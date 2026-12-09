@@ -510,6 +510,13 @@ def _launch_dbos(url: str) -> None:
 
 
 def _run_visual(conn: psycopg.Connection, env: str, gate: Any, fields: dict[str, Any]) -> bool:
+    result = _run_visual_result(conn, env, gate, fields)
+    return bool(result and result.get("status") == "stored")
+
+
+def _run_visual_result(
+    conn: psycopg.Connection, env: str, gate: Any, fields: dict[str, Any]
+) -> dict[str, Any] | None:
     from dbos import DBOS, SetWorkflowID
 
     from idea_factory.generation.visuals import visual_concept
@@ -517,7 +524,7 @@ def _run_visual(conn: psycopg.Connection, env: str, gate: Any, fields: dict[str,
     decision = resolve(conn, env, VISUAL, lambda b: gate.check().allowed)
     if decision.target is None:
         print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
-        return False
+        return None
     key = uuid.uuid4().hex
     req = {
         "environment": env,
@@ -526,9 +533,9 @@ def _run_visual(conn: psycopg.Connection, env: str, gate: Any, fields: dict[str,
         "idempotency_key": job_prefix() + key,
     } | fields
     with SetWorkflowID(f"{job_prefix()}visual-{key}"):
-        result = DBOS.start_workflow(visual_concept, req).get_result()
+        result: dict[str, Any] = DBOS.start_workflow(visual_concept, req).get_result()
     print(json.dumps(result))
-    return bool(result.get("status") == "stored")
+    return result
 
 
 def cmd_visualize(args: argparse.Namespace) -> None:
@@ -843,6 +850,159 @@ def cmd_rate_artwork(args: argparse.Namespace) -> None:
     print("Recorded.")
 
 
+def cmd_adapt(args: argparse.Namespace) -> None:
+    """Production files from the untouched master; optional mockups via the image backend."""
+    from idea_factory.knowledge.adaptation import PRODUCTS, adapt
+    from idea_factory.knowledge.assets import AssetLineage, record_asset, store_file
+
+    products = list(PRODUCTS) if args.product == ["all"] else args.product
+    unknown = [p for p in products if p not in PRODUCTS]
+    if unknown:
+        sys.exit(f"unknown product {unknown}; choose from: {', '.join(PRODUCTS)}")
+    art_id = UUID(args.artwork_id)
+    with _conn() as conn:
+        root = _asset_root(conn, args.assets)
+        row = conn.execute(
+            """SELECT w.business_id, w.title, w.master_asset_id, a.storage_path,
+                      a.license_terms, w.commercial_status
+               FROM artwork w JOIN asset a ON a.id = w.master_asset_id WHERE w.id = %s""",
+            (art_id,),
+        ).fetchone()
+        if row is None:
+            sys.exit("no such artwork")
+        business, title, master_id, rel, terms, status = row
+        master = root / rel
+        if not master.exists():
+            sys.exit(f"master file missing: {master}")
+        for product in products:
+            spec = PRODUCTS[product]
+            out, ops = adapt(master, product, root / "_tmp")
+            stored = store_file(root, out)
+            again = conn.execute(
+                """SELECT id FROM asset WHERE parent_id = %s AND sha256 = %s
+                   AND kind = 'production_file'""",
+                (master_id, stored.sha256),
+            ).fetchone()
+            asset_id = (
+                again[0]
+                if again
+                else record_asset(
+                    conn,
+                    stored,
+                    AssetLineage(
+                        business_id=business,
+                        kind="production_file",
+                        brief=f"{title}: {spec.kind} {spec.placement} ({spec.method})",
+                        prompt="derived: " + ", ".join(o["op"] for o in ops),
+                        prompt_version="adaptation-v1",
+                        provider="local",
+                        license_terms=terms,
+                        created_by=args.by,
+                        parent_id=master_id,
+                    ),
+                )
+            )
+            conn.execute(
+                """INSERT INTO product_adaptation (business_id, artwork_id, product_kind,
+                       placement, method, purpose, asset_id, operations, created_by)
+                   SELECT %s, %s, %s, %s, %s, 'production', %s, %s, %s
+                   WHERE NOT EXISTS (SELECT 1 FROM product_adaptation
+                                     WHERE artwork_id = %s AND asset_id = %s)""",
+                (
+                    business,
+                    art_id,
+                    spec.kind,
+                    spec.placement,
+                    spec.method,
+                    asset_id,
+                    Jsonb(ops),
+                    args.by,
+                    art_id,
+                    asset_id,
+                ),
+            )
+            out.unlink(missing_ok=True)
+            fit = next(o for o in ops if o["op"] == "fit")
+            warn = "  (upscaled: check sharpness)" if fit["upscaled"] else ""
+            dpi = fit["effective_dpi"]
+            print(f"production  {product:<24} {dpi} dpi{warn}  {root / stored.relpath}")
+        conn.commit()
+    if status != "cleared":
+        print(f"Note: this artwork is {status}; production files are not a sales clearance.")
+    if args.mockup:
+        _adapt_mockups(args, art_id, products)
+
+
+def _adapt_mockups(args: argparse.Namespace, art_id: UUID, products: list[str]) -> None:
+    from dbos import DBOS
+
+    from idea_factory.knowledge.adaptation import PRODUCTS
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_images(args, conn, env)
+    try:
+        row = conn.execute(
+            "SELECT business_id, master_asset_id FROM artwork WHERE id = %s", (art_id,)
+        ).fetchone()
+        assert row is not None  # noqa: S101
+        for product in products:
+            spec = PRODUCTS[product]
+            result = _run_visual_result(
+                conn,
+                env,
+                gate,
+                {
+                    "business_id": str(row[0]),
+                    "asset_root": str(_asset_root(conn, args.assets)),
+                    "idea_id": None,
+                    "parent_asset_id": str(row[1]),
+                    "instruction": (
+                        "Product mockup only: show this exact artwork on a "
+                        f"{spec.kind.replace('_', ' ')} ({spec.placement.replace('_', ' ')}),"
+                        " photographed realistically on a"
+                        " neutral background. Do not redesign the artwork."
+                    ),
+                },
+            )
+            if not result or result.get("status") != "stored":
+                print(f"mockup      {product:<24} not made; stopping")
+                sys.exit(EXIT_INCOMPLETE)
+            for asset_id in result["assets"]:
+                conn.execute(
+                    """INSERT INTO product_adaptation (business_id, artwork_id, product_kind,
+                           placement, method, purpose, asset_id, operations, created_by)
+                       VALUES (%s, %s, %s, %s, %s, 'mockup', %s, %s, %s)""",
+                    (
+                        row[0],
+                        art_id,
+                        spec.kind,
+                        spec.placement,
+                        spec.method,
+                        UUID(asset_id),
+                        Jsonb([{"op": "mockup", "provider": "image backend"}]),
+                        args.by,
+                    ),
+                )
+                conn.commit()
+                print(f"mockup      {product:<24} asset {asset_id}")
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_adaptations(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        root = _asset_root(conn, args.assets)
+        for r in conn.execute(
+            """SELECT p.purpose, p.product_kind, p.placement, p.method, p.status, a.storage_path
+               FROM product_adaptation p JOIN asset a ON a.id = p.asset_id
+               WHERE p.artwork_id = %s ORDER BY p.purpose DESC, p.created_at""",
+            (UUID(args.artwork_id),),
+        ):
+            print(f"{r[0]:<11} {r[1]}:{r[2]:<14} {r[3]:<16} {r[4]:<8} {root / r[5]}")
+
+
 def cmd_set_asset_root(args: argparse.Namespace) -> None:
     root = Path(args.path).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -1056,6 +1216,21 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--note", default="")
     s.add_argument("--by", required=True)
     s.set_defaults(func=cmd_rate_artwork)
+
+    s = sub.add_parser("adapt", help="product files from an artwork's untouched master")
+    s.add_argument("artwork_id")
+    s.add_argument(
+        "--product", nargs="+", required=True, help="kind:placement, e.g. hat:front, or all"
+    )
+    s.add_argument("--mockup", action="store_true", help="also make mockups (image backend)")
+    s.add_argument("--by", default="cli")
+    image_args(s)
+    s.set_defaults(func=cmd_adapt)
+
+    s = sub.add_parser("adaptations", help="list an artwork's production files and mockups")
+    s.add_argument("artwork_id")
+    s.add_argument("--assets")
+    s.set_defaults(func=cmd_adaptations)
 
     s = sub.add_parser("set-asset-root", help="set the one asset folder the CLI and app share")
     s.add_argument("path")
