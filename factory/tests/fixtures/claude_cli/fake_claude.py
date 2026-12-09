@@ -63,7 +63,39 @@ def result(structured=None, is_error=False, api_error=None, text="done") -> None
 
 now_ms = int(time.time() * 1000)
 
-if scenario.startswith("idea_batch:") and "Label the structure" in stdin:
+if scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
+    fan = "Creative mode: fan_art" in stdin
+
+    def brief(n: int) -> dict:
+        b = {
+            "title": f"Lantern Tide {n}",
+            "description": "A lone lighthouse keeper releases paper lanterns over a black sea "
+            "while the tide glows gold beneath them.",
+            "style": ["gold-leaf ink painting", "cinematic matte painting"][n % 2],
+            "subject": "lighthouse keeper and lanterns",
+            "mood": "quiet wonder",
+            "palette": ["black", "charcoal", "gold"],
+            "composition": "low horizon, keeper small at left, lanterns rising in a spiral",
+            "categories": ["maritime", "night scenes"],
+            "techniques": ["ink wash"],
+            "ip_basis": "original",
+            "ip_references": [],
+            "product_applications": ["poster", "canvas"],
+            "aspect": "portrait",
+            "render_prompt": "A lone lighthouse keeper on black rocks releasing glowing paper "
+            "lanterns over a dark sea, gold reflections, ink wash texture, portrait.",
+        }
+        if fan:
+            b["ip_basis"] = "fan_art"
+            b["ip_references"] = [
+                {"work": "Example Saga", "owner": "Example Studio", "elements": "hero"}
+            ]
+        return b
+
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"briefs": [brief(0), brief(1)]})
+elif scenario.startswith("idea_batch:") and "Label the structure" in stdin:
     # Structure labelling call: every idea gets the same niche keepsake-set structure.
     import re
 
