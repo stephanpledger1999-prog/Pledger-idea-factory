@@ -507,6 +507,20 @@ def decide(idea_id: UUID, body: m.DecisionRequest, ctx: DB) -> m.ReviewQueue:
         raise HTTPException(404, "no such idea")
     if row[1] != "human_review" or row[2] != "active":
         raise HTTPException(409, "this idea is not waiting for review")
+    # Approval leaves layer and status unchanged, so also refuse a second decision on
+    # the same arrival in review (e.g. a stale tab declining an idea just approved).
+    decided = ctx.conn.execute(
+        """SELECT d.decision FROM review_decision d WHERE d.idea_id = %s
+           AND d.created_at >= coalesce(
+             (SELECT e.created_at FROM idea_layer_event e WHERE e.idea_id = %s
+              AND e.to_layer = 'human_review' ORDER BY e.id DESC LIMIT 1),
+             (SELECT i.created_at FROM idea i WHERE i.id = %s))
+           ORDER BY d.id DESC LIMIT 1""",
+        (idea_id, idea_id, idea_id),
+    ).fetchone()
+    if decided is not None:
+        done = {"approve": "approved", "decline": "declined", "return": "sent back"}[decided[0]]
+        raise HTTPException(409, f"this idea was already {done}; refresh the queue")
     ctx.conn.execute(
         """INSERT INTO review_decision (idea_id, business_id, decision, note, actor)
            VALUES (%s, %s, %s, %s, %s)""",

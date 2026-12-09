@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -204,6 +205,13 @@ def test_review_capacity_and_decisions(client: TestClient, db_url: str) -> None:
         f"/api/ideas/{a}/decision", json={"actor": "Dani", "decision": "approve"}, headers=H
     )
     assert [i["id"] for i in r.json()["approved"]] == [a]
+    stale = client.post(
+        f"/api/ideas/{a}/decision",
+        json={"actor": "Stephan", "decision": "decline", "note": "stale tab"},
+        headers=H,
+    )
+    assert stale.status_code == 409
+    assert "already approved" in stale.json()["detail"]
     r = client.post(
         f"/api/ideas/{b}/decision", json={"actor": "Dani", "decision": "decline"}, headers=H
     )
@@ -426,3 +434,47 @@ def test_generate_uses_route_timeout_unless_given(db_url: str, setup_db: UUID) -
         assert cli._timeout(conn, env, cli.WORKFLOW, None) == 123
         assert cli._timeout(conn, env, cli.WORKFLOW, 45.0) == 45.0
         assert cli._timeout(conn, env, "no-such-workflow", None) == cli.DEFAULT_TIMEOUT_S
+
+
+def test_interrupted_job_operations_are_reconciled(conn: psycopg.Connection) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from idea_factory.ops.ledger import arm, reserve
+    from tests.integration.helpers import ENV, budget_totals, make_budget, setup_env, spec
+
+    setup_env(conn)
+    b = make_budget(conn, "1.00")
+    started = datetime.now(UTC) - timedelta(seconds=1)
+    reserved = reserve(conn, spec([b], "0.10"))
+    armed = reserve(conn, spec([b], "0.20"))
+    assert arm(conn, armed.operation_id)
+    assert jobs_module.active_operations(conn, ENV) == 2
+    assert jobs_module.reconcile_interrupted(conn, ENV, started, "job killed") == (1, 1)
+    assert jobs_module.active_operations(conn, ENV) == 0
+    states = dict(
+        conn.execute(
+            "SELECT id, state FROM external_operation WHERE id = ANY(%s)",
+            ([reserved.operation_id, armed.operation_id],),
+        ).fetchall()
+    )
+    assert states == {reserved.operation_id: "cancelled", armed.operation_id: "uncertain"}
+    # The uncertain call stays counted against the budget until a person reconciles it.
+    assert budget_totals(conn, b)[1] == Decimal("0.20")
+
+
+def test_job_runner_reports_reconciliation_after_cancel(tmp_path: Path) -> None:
+    script = tmp_path / "slow.py"
+    script.write_text("import time\nprint('working', flush=True)\ntime.sleep(30)\n")
+    seen: list[str] = []
+
+    def on_interrupted(job_id: str, started_at: Any) -> str:
+        seen.append(job_id)
+        return "reconciled interrupted calls: 0 released, 1 marked uncertain"
+
+    runner = jobs_module.JobRunner([sys.executable, str(script)], on_interrupted=on_interrupted)
+    job: Any = runner.start("generate", 1, "Stephan", tmp_path)
+    runner.cancel(job.id, "cancel pressed")
+    done = runner.wait(job.id, timeout=20)
+    assert done.state == "cancelled"
+    assert seen == [job.id]
+    assert "1 marked uncertain" in done.log_tail[-1]

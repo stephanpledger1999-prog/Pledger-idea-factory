@@ -15,14 +15,16 @@ import sys
 import threading
 import uuid
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
 import psycopg
 
 from idea_factory.api.models import Job
+from idea_factory.ops.ledger import InvalidState, mark_uncertain, release
 
 FACTORY_DIR = Path(__file__).resolve().parents[3]
 MAX_LOG_LINES = 200
@@ -40,6 +42,51 @@ def active_operations(conn: psycopg.Connection, environment: str) -> int:
         (environment,),
     ).fetchone()
     return int(row[0]) if row else 0
+
+
+def reconcile_interrupted(
+    conn: psycopg.Connection, environment: str, since: datetime, detail: str
+) -> tuple[int, int]:
+    """Settle the bookkeeping of a job that was killed or crashed mid-call.
+
+    A reserved operation never reached the provider, so its reservation is released.
+    An armed one may have reached it: it becomes uncertain (still counted, never
+    retried) for a person to reconcile. Only operations created since the job started
+    are touched; the app refuses to start a job while other operations are active.
+    Returns (released, uncertain).
+    """
+    rows = conn.execute(
+        """SELECT id, state FROM external_operation WHERE environment = %s
+           AND state IN ('reserved', 'armed') AND created_at >= %s ORDER BY created_at""",
+        (environment, since),
+    ).fetchall()
+    released = uncertain = 0
+    for op_id, state in rows:
+        if state == "reserved":
+            released += int(release(conn, op_id, detail))
+            continue
+        try:
+            mark_uncertain(conn, op_id, detail)
+            uncertain += 1
+        except InvalidState:
+            pass  # settled by the worker after all
+    return released, uncertain
+
+
+def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
+    from idea_factory.ops.environment import current_environment
+
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        return "DATABASE_URL not set; interrupted calls were not reconciled"
+    with psycopg.connect(url, autocommit=True, connect_timeout=5) as conn:
+        released, uncertain = reconcile_interrupted(
+            conn,
+            current_environment(),
+            started_at - timedelta(seconds=5),
+            f"interrupted: command center job {job_id} ended mid-call",
+        )
+    return f"reconciled interrupted calls: {released} released, {uncertain} marked uncertain"
 
 
 @dataclass
@@ -78,8 +125,14 @@ class _Run:
 
 
 class JobRunner:
-    def __init__(self, command_prefix: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        command_prefix: list[str] | None = None,
+        on_interrupted: Callable[[str, datetime], str] | None = None,
+    ) -> None:
         self._prefix = command_prefix or [sys.executable, "-m", "idea_factory.cli"]
+        # Called after a job is cancelled or fails, before it is reported as ended.
+        self._on_interrupted = on_interrupted
         self._lock = threading.Lock()
         self._runs: dict[str, _Run] = {}
 
@@ -118,6 +171,11 @@ class JobRunner:
             for line in run.proc.stdout:
                 run.log.append(line.rstrip())
         code = run.proc.wait()
+        if self._on_interrupted is not None and (run.cancelled or code != 0):
+            try:
+                run.log.append(f"[command center] {self._on_interrupted(run.id, run.started_at)}")
+            except Exception as exc:  # noqa: BLE001 - report, never lose the job's end
+                run.log.append(f"[command center] could not reconcile interrupted calls: {exc}")
         with self._lock:
             run.exit_code = code
             run.finished_at = datetime.now(UTC)
@@ -152,4 +210,4 @@ class JobRunner:
         return run.view()
 
 
-JOBS = JobRunner()
+JOBS = JobRunner(on_interrupted=_reconcile_with_env)
