@@ -122,14 +122,18 @@ def handle_result(
         attempt=attempt,
     )
     embedder = get_embedder(req.embedder)
-    near_duplicates = 0
+    near_duplicates = variants = 0
     for idea_id in ingested.created:
-        if link_idea(conn, idea_id, embedder).duplicate_of is not None:
+        link = link_idea(conn, idea_id, embedder)
+        if link.duplicate_of is not None:
             near_duplicates += 1
+        elif any(kind == "variant_of" for _, kind, _ in link.edges):
+            variants += 1
     return {
         "stored": len(ingested.created) + len(ingested.exact_duplicates),
         "near_duplicates": near_duplicates,
-        "distinct": len(ingested.created) - near_duplicates,
+        "variants": variants,
+        "distinct": len(ingested.created) - near_duplicates - variants,
         "exact_duplicates": len(ingested.exact_duplicates),
         "failures": ingested.failures,
         "usable": bool(ingested.created or ingested.exact_duplicates),

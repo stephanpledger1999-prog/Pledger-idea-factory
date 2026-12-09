@@ -63,7 +63,12 @@ def result(structured=None, is_error=False, api_error=None, text="done") -> None
 
 now_ms = int(time.time() * 1000)
 
-if scenario == "success_structured":
+if scenario.startswith("idea_batch:"):
+    # Structured output read from a file named in the scenario (the CLI env is allowlisted).
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=json.loads(Path(scenario.split(":", 1)[1]).read_text()))
+elif scenario == "success_structured":
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured={"ok": True})

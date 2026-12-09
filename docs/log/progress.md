@@ -2,6 +2,12 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: M2 slice pieces in place
+- Themes (create from suggestions, rename, merge, undo, history), embeddings with near-duplicate and variant detection, relationship edges, hybrid search with filters (10,000 ideas: p95 65 ms locally), slice metrics report, and a command line (`python -m idea_factory.cli`) for setup, authorizing the subscription backend, generating, searching, reporting, stopping and resuming.
+- Verified: 145 tests pass locally, including the command line end to end against the simulated Claude Code CLI.
+- Found: the cloud container cannot download embedding models (network policy), so semantic quality is measured on Stephan's PC later.
+- Not verified yet: any live generation; V-04 recall, V-06 recall benchmark, human audits (V-03, V-05), V-07 visuals, V-08 reconciliation.
+
 ## 2026-12-09: M2 started: idea records and validated generation
 - Migration 0005: ideas with append-only versions and claims, the five provenance classes enforced by database checks, layer events, feedback, generation failures, facets, themes with change log, relationship edges, embeddings (pgvector), row-level security on all of them.
 - Raw discovery workflow on durable dispatch: constraint card prompt (versioned), JSON schema passed to the backend, per-item validation with pydantic, retries on unusable output, idempotent storing per operation.

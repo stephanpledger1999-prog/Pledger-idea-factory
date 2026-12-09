@@ -30,8 +30,8 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | V-06 | Hybrid search on a 30-query benchmark: recall@10 at least 0.8; p95 under 1 second at 10,000 ideas | Evaluation script + load test | In progress: latency met (10,000 synthetic ideas, p95 65 ms locally with the hashing embedder; `test_search.py`). The 30-query recall benchmark needs real ideas and a semantic model |
 | V-07 | At least 20 ideas get a basic visual concept with full lineage (brief, provider, model, seed, cost, license terms) | Live run + inspection | Not started |
 | V-08 | Every paid call appears in the ledger; ledger totals equal the sum of provider-reported usage in responses, and match provider dashboards within 5% where available | Reconciliation script | Not started |
-| V-09 | Metrics report shows generated versus distinct ideas, duplication rate, category audit and retrieval scores | Report reviewed by Stephan | Not started |
-| V-10 | A 500-idea run completes within the authorized development budget; an emergency stop exercised mid-run produces a correct stop report and a clean resume | Live run + report | Not started |
+| V-09 | Metrics report shows generated versus distinct ideas, duplication rate, category audit and retrieval scores | Report reviewed by Stephan | In progress: `cli report` produces generated versus distinct, duplication, category and cost measures (tests pass). Needs a live run and Stephan's review |
+| V-10 | A 500-idea run completes within the authorized development budget; an emergency stop exercised mid-run produces a correct stop report and a clean resume | Live run + report | In progress: `cli generate`, `stop --emergency` and `resume` work end to end against the simulated CLI. The 500-idea live run needs Postgres on Stephan's PC |
 
 ## Phase 1 completion (milestone M3)
 | ID | Criterion | Verification | Status |

@@ -1,0 +1,331 @@
+"""Command line for the M2 slice: set up, generate, search, report, stop and resume.
+
+    uv run python -m idea_factory.cli setup --profile-file profile.txt
+    uv run python -m idea_factory.cli authorize-subscription --by "Stephan"
+    uv run python -m idea_factory.cli generate --ideas 30
+    uv run python -m idea_factory.cli search "anniversary gifts for churches"
+    uv run python -m idea_factory.cli report --hours 24
+    uv run python -m idea_factory.cli stop --reason "checking output"
+    uv run python -m idea_factory.cli resume --by "Stephan"
+
+Generation uses the Claude Code CLI on the signed-in subscription and must run on the
+machine where that sign-in lives (Stephan's PC), never in a cloud container. It never
+uses a paid API: the only route created here is the subscription backend, with automatic
+fallback disabled. Needs DATABASE_URL (development database) and FACTORY_ENV=development.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from idea_factory.db.migrations import apply_all
+from idea_factory.knowledge.embeddings import get_embedder
+from idea_factory.knowledge.ideas import Lane
+from idea_factory.knowledge.metrics import compute, render_markdown
+from idea_factory.knowledge.search import ensure_vector_index, search
+from idea_factory.ops.controls import (
+    Mode,
+    current_mode,
+    emergency_stop,
+    ensure_control_row,
+    set_mode,
+)
+from idea_factory.ops.environment import (
+    assert_database_matches,
+    assert_process_safe,
+    current_environment,
+    mark_database,
+)
+from idea_factory.ops.routing import Route, authorize_backend, resolve, save_route
+
+BACKEND = "claude_cli"
+WORKFLOW = "raw_discovery"
+DEFAULT_MODEL = "sonnet"
+EMBEDDER = "hashing-v1-512"
+LANE_SPLIT = {Lane.ESTABLISHED: 35, Lane.ADJACENT: 30, Lane.EXPERIMENTAL: 35}
+DEFAULT_PROFILE = (
+    "Pledger Customs: a customization, printing, engraving and creative manufacturing "
+    "business. Brand colors black, charcoal and metallic gold. Church partnerships are one "
+    "entry strategy, not the limit. No equipment ownership is confirmed yet, so ideas may "
+    "use any medium; feasibility is checked later."
+)
+
+
+def _conn() -> psycopg.Connection:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        sys.exit("DATABASE_URL is not set")
+    return psycopg.connect(url, autocommit=True)
+
+
+def _setting(conn: psycopg.Connection, key: str) -> Any:
+    row = conn.execute(
+        "SELECT value FROM setting WHERE environment = %s AND key = %s",
+        (current_environment(), key),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def _put_setting(conn: psycopg.Connection, key: str, value: Any, *, by: str) -> None:
+    conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (environment, key) DO UPDATE
+           SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
+        (current_environment(), key, Jsonb(value), by),
+    )
+
+
+def _business(conn: psycopg.Connection) -> UUID:
+    value = _setting(conn, "slice.business_id")
+    if value is None:
+        sys.exit("run `setup` first")
+    return UUID(value)
+
+
+def cmd_setup(args: argparse.Namespace) -> None:
+    env = current_environment()
+    with _conn() as conn:
+        apply_all(conn)
+        mark_database(conn, env, actor="setup")
+        ensure_control_row(conn, env)
+        if _setting(conn, "slice.business_id") is None:
+            ws = conn.execute(
+                "INSERT INTO workspace (name, environment) VALUES ('Pledger', %s) RETURNING id",
+                (env,),
+            ).fetchone()
+            assert ws is not None  # noqa: S101
+            biz = conn.execute(
+                """INSERT INTO business (workspace_id, name, kind)
+                   VALUES (%s, 'Pledger Customs', 'operating') RETURNING id""",
+                (ws[0],),
+            ).fetchone()
+            assert biz is not None  # noqa: S101
+            _put_setting(conn, "slice.business_id", str(biz[0]), by="setup")
+        profile = Path(args.profile_file).read_text("utf-8") if args.profile_file else None
+        if profile or _setting(conn, "slice.business_profile") is None:
+            _put_setting(conn, "slice.business_profile", profile or DEFAULT_PROFILE, by="setup")
+        save_route(
+            conn,
+            env,
+            Route(WORKFLOW, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
+            updated_by="setup",
+        )
+        emb = get_embedder(EMBEDDER)
+        ensure_vector_index(conn, emb.name, emb.dims)
+    print("Set up. Next: authorize-subscription --by <your name>, then generate.")
+
+
+def cmd_authorize(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        authorize_backend(
+            conn,
+            current_environment(),
+            BACKEND,
+            "subscription_usage",
+            authorized_by=args.by,
+            enabled=True,
+            note="Claude Code CLI on the signed-in subscription; paid API not authorized",
+        )
+    print(f"Subscription backend authorized by {args.by}.")
+
+
+def _lanes(batches: int) -> list[Lane]:
+    """Spread batches over lanes in the configured split, interleaved."""
+    total = sum(LANE_SPLIT.values())
+    quota = {lane: round(batches * share / total) for lane, share in LANE_SPLIT.items()}
+    while sum(quota.values()) < batches:
+        quota[Lane.ESTABLISHED] += 1
+    out: list[Lane] = []
+    while len(out) < batches:
+        for lane in LANE_SPLIT:
+            if quota[lane] > 0 and len(out) < batches:
+                out.append(lane)
+                quota[lane] -= 1
+    return out
+
+
+def cmd_generate(args: argparse.Namespace) -> None:
+    from dbos import DBOS, DBOSConfig, SetWorkflowID
+
+    from idea_factory.adapters.claude_cli import ClaudeCliConfig, ClaudeCliRunner
+    from idea_factory.adapters.claude_cli.provider import claude_cli_provider
+    from idea_factory.generation.workflow import raw_discovery
+    from idea_factory.ops import dispatch
+    from idea_factory.ops.usage_gate import PgUsageGate
+
+    env = current_environment()
+    url = os.environ["DATABASE_URL"]
+    conn = _conn()
+    assert_database_matches(conn, env)
+    if current_mode(conn, env)[0] is not Mode.RUNNING:
+        sys.exit("controls are not running; use `resume` first")
+    binary = shutil.which("claude")
+    if not binary:
+        sys.exit("Claude Code CLI not found on PATH")
+    gate = PgUsageGate(conn, env, BACKEND)
+    runner = ClaudeCliRunner(
+        ClaudeCliConfig(
+            binary=binary, timeout_s=args.timeout, max_concurrency=1, log_dir=Path(args.log_dir)
+        ),
+        gate,
+    )
+    dispatch.register_provider(BACKEND, claude_cli_provider(runner))
+    config: DBOSConfig = {
+        "name": "idea-factory",
+        "application_version": "slice-1",
+        "system_database_url": url.replace("postgresql://", "postgresql+psycopg://", 1),
+        "log_level": "WARNING",
+    }
+    DBOS(config=config)
+    dispatch.setup_dispatch(url)
+    DBOS.launch()
+    business = _business(conn)
+    profile = str(_setting(conn, "slice.business_profile"))
+    batches = -(-args.ideas // args.per_call)
+    stored = 0
+    try:
+        for n, lane in enumerate(_lanes(batches), start=1):
+            decision = resolve(conn, env, WORKFLOW, lambda b: gate.check().allowed)
+            if decision.target is None:
+                print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+                break
+            recent = [
+                r[0]
+                for r in conn.execute(
+                    """SELECT v.title FROM idea i JOIN idea_version v ON v.idea_id = i.id
+                   AND v.version = i.current_version WHERE i.business_id = %s AND i.lane = %s
+                   ORDER BY i.created_at DESC LIMIT 30""",
+                    (business, lane.value),
+                )
+            ]
+            req = {
+                "business_id": str(business),
+                "environment": env,
+                "lane": lane.value,
+                "count": args.per_call,
+                "business_profile": profile,
+                "backend": BACKEND,
+                "model": decision.target.model,
+                "effort": decision.target.effort,
+                "category": "subscription_usage",
+                "budget_ids": [],  # subscription usage is not money
+                "estimate_usd": "0",
+                "idempotency_key": uuid.uuid4().hex,
+                "avoid_titles": recent,
+                "embedder": EMBEDDER,
+            }
+            with SetWorkflowID(f"slice-{req['idempotency_key']}"):
+                result = DBOS.start_workflow(raw_discovery, req).get_result()
+            last = result["attempts"][-1] if result["attempts"] else {}
+            stored += int(last.get("stored", 0))
+            print(
+                f"[{n}/{batches}] {lane.value}: {result['status']} "
+                f"{json.dumps({k: v for k, v in last.items() if k != 'replayed'})}"
+            )
+            if result["status"] not in ("stored", "unusable_output"):
+                print("Stopping this run; the work can be resumed later.")
+                break
+    finally:
+        DBOS.destroy()
+        conn.close()
+    print(f"Stored {stored} ideas this run.")
+
+
+def cmd_search(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        for h in search(conn, _business(conn), args.query, get_embedder(EMBEDDER), k=args.k):
+            print(
+                f"{h.score:.4f}  {h.title}  (keyword {h.keyword_rank}, semantic {h.semantic_rank})"
+            )
+
+
+def cmd_report(args: argparse.Namespace) -> None:
+    end = datetime.now(UTC)
+    with _conn() as conn:
+        m = compute(
+            conn, _business(conn), end - timedelta(hours=args.hours), end, embedding_model=EMBEDDER
+        )
+    text = render_markdown(m)
+    if args.out:
+        Path(args.out).write_text(text, "utf-8")
+    print(text)
+
+
+def cmd_stop(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        if args.emergency:
+            change = emergency_stop(conn, current_environment(), actor=args.by, reason=args.reason)
+        else:
+            change = set_mode(
+                conn, current_environment(), Mode.STOPPED, actor=args.by, reason=args.reason
+            )
+    print(json.dumps(change.__dict__, default=str, indent=2))
+
+
+def cmd_resume(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        set_mode(conn, current_environment(), Mode.RUNNING, actor=args.by, reason=args.reason)
+    print("Running.")
+
+
+def main(argv: list[str] | None = None) -> None:
+    assert_process_safe()
+    p = argparse.ArgumentParser(prog="idea-factory")
+    sub = p.add_subparsers(required=True)
+
+    s = sub.add_parser("setup", help="migrate, create the business, route and budget rows")
+    s.add_argument("--profile-file")
+    s.add_argument("--model", default=DEFAULT_MODEL)
+    s.add_argument("--effort", default="medium")
+    s.set_defaults(func=cmd_setup)
+
+    s = sub.add_parser("authorize-subscription", help="record your authorization of the CLI")
+    s.add_argument("--by", required=True)
+    s.set_defaults(func=cmd_authorize)
+
+    s = sub.add_parser("generate", help="generate raw ideas on the subscription backend")
+    s.add_argument("--ideas", type=int, default=30)
+    s.add_argument("--per-call", type=int, default=10)
+    s.add_argument("--timeout", type=float, default=600)
+    s.add_argument("--log-dir", default="slice-logs")
+    s.set_defaults(func=cmd_generate)
+
+    s = sub.add_parser("search")
+    s.add_argument("query")
+    s.add_argument("-k", type=int, default=10)
+    s.set_defaults(func=cmd_search)
+
+    s = sub.add_parser("report")
+    s.add_argument("--hours", type=float, default=24)
+    s.add_argument("--out")
+    s.set_defaults(func=cmd_report)
+
+    s = sub.add_parser("stop")
+    s.add_argument("--by", required=True)
+    s.add_argument("--reason", required=True)
+    s.add_argument("--emergency", action="store_true")
+    s.set_defaults(func=cmd_stop)
+
+    s = sub.add_parser("resume")
+    s.add_argument("--by", required=True)
+    s.add_argument("--reason", default="resume")
+    s.set_defaults(func=cmd_resume)
+
+    args = p.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

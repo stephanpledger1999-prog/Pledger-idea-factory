@@ -1,0 +1,106 @@
+"""The slice command line end to end, against the simulated Claude Code CLI."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from tests.unit.test_generation_schema import GOOD, _item
+
+pytestmark = pytest.mark.integration
+FAKE = Path(__file__).parent.parent / "fixtures" / "claude_cli" / "fake_claude.py"
+
+
+def _cli(db_url: str, bindir: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FACTORY_")}
+    env |= {
+        "DATABASE_URL": db_url,
+        "FACTORY_ENV": "development",
+        "PATH": f"{bindir}{os.pathsep}{env.get('PATH', '')}",
+    }
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "idea_factory.cli", *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+
+
+@pytest.fixture
+def fake_cli(tmp_path: Path) -> Path:
+    batch = tmp_path / "batch.json"
+    others = [
+        (
+            "Slate memorial ornament",
+            "Hanging slate disc with a name and dates.",
+            "Remembrance ornament for families marking a first holiday after a loss.",
+        ),
+        (
+            "Acrylic church welcome sign",
+            "Lobby sign with service times and a verse.",
+            "Freestanding entry signage for congregations, refreshed each season.",
+        ),
+        (
+            "Leather luggage tag set",
+            "Stamped leather tags with initials.",
+            "Travel accessory bundle for honeymooners and frequent flyers.",
+        ),
+        (
+            "Glass teacher apple award",
+            "Etched glass apple with a class message.",
+            "End-of-year thank-you keepsake that students sign together.",
+        ),
+    ]
+    ideas = [GOOD] + [
+        _item(title=t, summary=s, description=d + " " + d, suggested_themes=[t.split()[0]])
+        for t, s, d in others
+    ]
+    batch.write_text(json.dumps({"ideas": ideas}))
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    claude = bindir / "claude"
+    claude.write_text(
+        f'#!/bin/sh\nexec {sys.executable} {FAKE} idea_batch:{batch} {tmp_path / "rec.json"} "$@"\n'
+    )
+    claude.chmod(claude.stat().st_mode | stat.S_IEXEC)
+    return bindir
+
+
+def test_setup_authorize_generate_report_stop(db_url: str, fake_cli: Path) -> None:
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5")
+    assert out.returncode != 0  # nothing set up yet
+    assert _cli(db_url, fake_cli, "setup").returncode == 0
+
+    # Not authorized: the work waits instead of running anywhere else.
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5")
+    assert out.returncode == 0, out.stderr
+    assert "Waiting" in out.stdout
+
+    assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "10", "--per-call", "5")
+    assert out.returncode == 0, out.stderr
+    assert "Stored 10 ideas" in out.stdout  # second batch repeats the first: exact duplicates
+
+    report = _cli(db_url, fake_cli, "report", "--hours", "1")
+    assert "| Generated ideas | 10 |" in report.stdout
+    assert "| Distinct ideas | 5 |" in report.stdout
+    hits = _cli(db_url, fake_cli, "search", "anniversary cutting board")
+    assert "Engraved anniversary cutting board" in hits.stdout.splitlines()[0]
+
+    stop = _cli(db_url, fake_cli, "stop", "--by", "Stephan", "--reason", "test", "--emergency")
+    assert stop.returncode == 0, stop.stderr
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5")
+    assert out.returncode != 0
+    assert "resume" in out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        states = c.execute("SELECT DISTINCT state FROM external_operation").fetchall()
+        assert states == [("succeeded",)]
