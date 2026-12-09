@@ -132,6 +132,34 @@ elif scenario.startswith("idea_batch:") and "Invent one complete, original brand
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured=concept)
+elif scenario.startswith("idea_batch:") and "Write the development packet" in stdin:
+    packet = {
+        "refined_concept": "A brass-inlaid walnut lantern box that holds a family's handwritten "
+        "recipes, engraved with the family name and a hand-drawn crest.",
+        "audience": "Adult children making a heirloom gift for a parent.",
+        "product_spec": "Walnut box 9 x 6 x 4 in, hinged lid, brass corner inlays, engraved lid.",
+        "materials": ["walnut", "brass inlay", "felt lining"],
+        "capabilities": [
+            {"capability": "laser engraving on hardwood", "capability_class": "planned"},
+            {"capability": "box joinery", "capability_class": "outsourced"},
+        ],
+        "variants": ["oak", "cherry"],
+        "personalization": "Family name and up to 3 dates on the lid.",
+        "visual_brief": "Box on a dark kitchen table, lid open, recipe cards fanned out, "
+        "warm light.",
+        "production_steps": ["Source blank boxes", "Engrave lid", "Inlay brass", "Finish"],
+        "unit_cost_estimate": [
+            {"item": "blank walnut box", "estimate_usd": 18.5, "basis": "typical wholesale"},
+            {"item": "brass inlay", "estimate_usd": 4, "basis": "sheet offcut estimate"},
+        ],
+        "price_hypothesis_usd": [95, 65],
+        "risks": ["Box supply quality varies"],
+        "open_questions": ["Which supplier makes blanks to size?"],
+        "next_validation_step": "Show three mockups to ten past customers and ask for preorders.",
+    }
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=packet)
 elif scenario.startswith("idea_batch:") and "Invent one original creative universe" in stdin:
 
     def person(name: str, role: str) -> dict:
