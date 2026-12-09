@@ -6,6 +6,62 @@ import { assetUrl, get, send, type ReviewItem, type ReviewQueue } from "@/lib/ap
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, LANE_LABEL, Loading, PageHeader, input, laneTone, when } from "@/components/ui";
 
+const CLASS_LABEL: Record<string, string> = {
+  current: "current",
+  planned: "planned",
+  future_experimental: "future / experimental",
+  outsourced: "outsourced (needs a verified supplier)",
+};
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/** The development packet's plan. Prices are speculation and costs are estimates; the labels stay on screen. */
+function Development({ dev }: { dev: NonNullable<ReviewItem["development"]> }) {
+  return (
+    <div className="mt-3 rounded-md border border-line/70 px-3 py-2 text-sm">
+      <div className="text-[11px] uppercase tracking-[0.14em] text-mute">Development plan v{dev.version}</div>
+      <p className="mt-1">
+        <span className="text-mute">Next step to validate:</span> {dev.next_validation_step}
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+        <div>
+          <div className="text-mute">Price idea</div>
+          <div className="text-base text-text">
+            {usd(dev.price_low_usd)}–{usd(dev.price_high_usd)}
+          </div>
+          <Badge tone="warn">{dev.price_label}</Badge>
+        </div>
+        <div>
+          <div className="text-mute">Unit cost</div>
+          <div className="text-base text-text">≈ {usd(dev.unit_cost_total_usd)}</div>
+          <Badge tone="warn">{dev.unit_cost_label}</Badge>
+        </div>
+      </div>
+      <details className="mt-2 text-xs text-mute">
+        <summary className="cursor-pointer hover:text-gold">Costs, capabilities, risks</summary>
+        <ul className="mt-1 list-disc pl-5">
+          {dev.unit_cost_lines.map((c, n) => (
+            <li key={n}>
+              {c.item}: {usd(c.estimate_usd)} <span className="opacity-80">({c.basis})</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2">Needs ({dev.capabilities_label}):</p>
+        <ul className="list-disc pl-5">
+          {dev.capabilities.map((c, n) => (
+            <li key={n}>
+              {c.capability} · {CLASS_LABEL[c.capability_class] ?? c.capability_class}
+              {c.note ? ` · ${c.note}` : ""}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2">{dev.product_spec}</p>
+        {dev.risks.length > 0 && <p className="mt-2">Risks: {dev.risks.join("; ")}</p>}
+        {dev.open_questions.length > 0 && <p className="mt-1">Open questions: {dev.open_questions.join("; ")}</p>}
+      </details>
+    </div>
+  );
+}
+
 function Decide({ item, onDone }: { item: ReviewItem; onDone: (q: ReviewQueue) => void }) {
   const { operator } = useOperator();
   const act = useAction();
@@ -92,6 +148,7 @@ export default function Review() {
                   )}
                 </div>
               </div>
+              {i.development && <Development dev={i.development} />}
               <Decide item={i} onDone={q.setData} />
             </Card>
           ))}

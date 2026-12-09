@@ -1453,6 +1453,29 @@
         "title": "Budgets",
         "type": "object"
       },
+      "CapabilityNeed": {
+        "properties": {
+          "capability": {
+            "title": "Capability",
+            "type": "string"
+          },
+          "capability_class": {
+            "title": "Capability Class",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability",
+          "capability_class",
+          "note"
+        ],
+        "title": "CapabilityNeed",
+        "type": "object"
+      },
       "Claim": {
         "properties": {
           "confidence": {
@@ -1606,6 +1629,29 @@
         "title": "ControlRequest",
         "type": "object"
       },
+      "CostLine": {
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "estimate_usd": {
+            "title": "Estimate Usd",
+            "type": "number"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "estimate_usd",
+          "basis"
+        ],
+        "title": "CostLine",
+        "type": "object"
+      },
       "Decision": {
         "properties": {
           "actor": {
@@ -1664,6 +1710,92 @@
           "decision"
         ],
         "title": "DecisionRequest",
+        "type": "object"
+      },
+      "DevelopmentSummary": {
+        "description": "The latest development packet, with its own labels: costs are estimates, the\nprice is speculation, and no equipment is assumed owned.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityNeed"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "capabilities_label": {
+            "title": "Capabilities Label",
+            "type": "string"
+          },
+          "next_validation_step": {
+            "title": "Next Validation Step",
+            "type": "string"
+          },
+          "open_questions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Open Questions",
+            "type": "array"
+          },
+          "price_high_usd": {
+            "title": "Price High Usd",
+            "type": "number"
+          },
+          "price_label": {
+            "title": "Price Label",
+            "type": "string"
+          },
+          "price_low_usd": {
+            "title": "Price Low Usd",
+            "type": "number"
+          },
+          "product_spec": {
+            "title": "Product Spec",
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risks",
+            "type": "array"
+          },
+          "unit_cost_label": {
+            "title": "Unit Cost Label",
+            "type": "string"
+          },
+          "unit_cost_lines": {
+            "items": {
+              "$ref": "#/components/schemas/CostLine"
+            },
+            "title": "Unit Cost Lines",
+            "type": "array"
+          },
+          "unit_cost_total_usd": {
+            "title": "Unit Cost Total Usd",
+            "type": "number"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "next_validation_step",
+          "price_low_usd",
+          "price_high_usd",
+          "price_label",
+          "unit_cost_total_usd",
+          "unit_cost_label",
+          "unit_cost_lines",
+          "capabilities",
+          "capabilities_label",
+          "product_spec",
+          "risks",
+          "open_questions"
+        ],
+        "title": "DevelopmentSummary",
         "type": "object"
       },
       "Execution": {
@@ -2739,6 +2871,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "development": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevelopmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2829,7 +2971,8 @@
           "asset_id",
           "sent_by",
           "sent_at",
-          "sent_reason"
+          "sent_reason",
+          "development"
         ],
         "title": "ReviewItem",
         "type": "object"

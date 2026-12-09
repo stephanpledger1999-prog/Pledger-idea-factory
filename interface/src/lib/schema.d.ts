@@ -1056,6 +1056,15 @@ export interface components {
             /** Uncertain Operations */
             uncertain_operations: number;
         };
+        /** CapabilityNeed */
+        CapabilityNeed: {
+            /** Capability */
+            capability: string;
+            /** Capability Class */
+            capability_class: string;
+            /** Note */
+            note: string;
+        };
         /** Claim */
         Claim: {
             /** Confidence */
@@ -1115,6 +1124,15 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** CostLine */
+        CostLine: {
+            /** Basis */
+            basis: string;
+            /** Estimate Usd */
+            estimate_usd: number;
+            /** Item */
+            item: string;
+        };
         /** Decision */
         Decision: {
             /** Actor */
@@ -1143,6 +1161,39 @@ export interface components {
              * @default
              */
             note: string;
+        };
+        /**
+         * DevelopmentSummary
+         * @description The latest development packet, with its own labels: costs are estimates, the
+         *     price is speculation, and no equipment is assumed owned.
+         */
+        DevelopmentSummary: {
+            /** Capabilities */
+            capabilities: components["schemas"]["CapabilityNeed"][];
+            /** Capabilities Label */
+            capabilities_label: string;
+            /** Next Validation Step */
+            next_validation_step: string;
+            /** Open Questions */
+            open_questions: string[];
+            /** Price High Usd */
+            price_high_usd: number;
+            /** Price Label */
+            price_label: string;
+            /** Price Low Usd */
+            price_low_usd: number;
+            /** Product Spec */
+            product_spec: string;
+            /** Risks */
+            risks: string[];
+            /** Unit Cost Label */
+            unit_cost_label: string;
+            /** Unit Cost Lines */
+            unit_cost_lines: components["schemas"]["CostLine"][];
+            /** Unit Cost Total Usd */
+            unit_cost_total_usd: number;
+            /** Version */
+            version: number;
         };
         /** Execution */
         Execution: {
@@ -1519,6 +1570,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            development: components["schemas"]["DevelopmentSummary"] | null;
             /**
              * Id
              * Format: uuid

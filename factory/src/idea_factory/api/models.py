@@ -183,10 +183,42 @@ class FeedbackRequest(Acting):
 # ---- review ---------------------------------------------------------------------------
 
 
+class CostLine(BaseModel):
+    item: str
+    estimate_usd: float
+    basis: str
+
+
+class CapabilityNeed(BaseModel):
+    capability: str
+    capability_class: str
+    note: str
+
+
+class DevelopmentSummary(BaseModel):
+    """The latest development packet, with its own labels: costs are estimates, the
+    price is speculation, and no equipment is assumed owned."""
+
+    version: int
+    next_validation_step: str
+    price_low_usd: float
+    price_high_usd: float
+    price_label: str
+    unit_cost_total_usd: float
+    unit_cost_label: str
+    unit_cost_lines: list[CostLine]
+    capabilities: list[CapabilityNeed]
+    capabilities_label: str
+    product_spec: str
+    risks: list[str]
+    open_questions: list[str]
+
+
 class ReviewItem(IdeaSummary):
     sent_by: str | None
     sent_at: datetime | None
     sent_reason: str | None
+    development: DevelopmentSummary | None
 
 
 class ReviewQueue(BaseModel):

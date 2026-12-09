@@ -694,3 +694,61 @@ def test_incomplete_run_is_reported_as_failed(tmp_path: Path) -> None:
     done = runner.wait(job.id, timeout=20)
     assert (done.state, done.exit_code) == ("failed", cli.EXIT_INCOMPLETE)
     assert "Waiting" in done.log_tail[0]
+
+
+def test_review_card_shows_latest_development_packet(
+    client: TestClient, db_url: str, setup_db: UUID
+) -> None:
+    from psycopg.types.json import Jsonb
+
+    ids = _ids(client)
+    idea = next(iter(ids.values()))
+    packet = {
+        "refined_concept": "A refined concept " * 5,
+        "audience": "church hospitality teams",
+        "product_spec": "A 12 inch acrylic sign with engraved text and standoffs.",
+        "materials": ["acrylic"],
+        "capabilities": [
+            {"capability": "laser engraving", "capability_class": "planned", "note": ""}
+        ],
+        "variants": [],
+        "personalization": "",
+        "visual_brief": "A clean lobby sign photographed on a light wall, gold accents.",
+        "production_steps": ["design", "engrave"],
+        "unit_cost_estimate": [
+            {"item": "acrylic blank", "estimate_usd": 6.5, "basis": "supplier list price"},
+            {"item": "standoffs", "estimate_usd": 3.25, "basis": "supplier list price"},
+        ],
+        "price_hypothesis_usd": [39.0, 59.0],
+        "risks": ["glare"],
+        "open_questions": ["size?"],
+        "next_validation_step": "Show two churches a mockup and ask for a price",
+        "provenance": {
+            "unit_cost_estimate": "estimate",
+            "price_hypothesis_usd": "speculation",
+            "capabilities": "no equipment assumed owned",
+        },
+    }
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        for version, step in ((1, "an older step"), (2, packet["next_validation_step"])):
+            conn.execute(
+                """INSERT INTO idea_development (idea_id, business_id, version, packet,
+                       prompt_version) VALUES (%s, %s, %s, %s, 'd1')""",
+                (idea, setup_db, version, Jsonb(packet | {"next_validation_step": step})),
+            )
+    r = client.post(
+        f"/api/ideas/{idea}/send-to-review",
+        json={"actor": "Stephan", "reason": "developed"},
+        headers=H,
+    )
+    assert r.status_code == 200, r.text
+    items = {i["id"]: i for i in client.get("/api/review").json()["waiting"]}
+    dev = items[idea]["development"]
+    assert dev["version"] == 2
+    assert dev["next_validation_step"] == "Show two churches a mockup and ask for a price"
+    assert (dev["price_low_usd"], dev["price_high_usd"]) == (39.0, 59.0)
+    assert dev["price_label"] == "speculation"
+    assert dev["unit_cost_total_usd"] == 9.75
+    assert dev["unit_cost_label"] == "estimate"
+    assert dev["capabilities"][0]["capability_class"] == "planned"
+    assert dev["capabilities_label"] == "no equipment assumed owned"
