@@ -9,17 +9,30 @@ export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], refresh
   const [loading, setLoading] = useState(true);
   const loadRef = useRef(load);
   loadRef.current = load;
+  // Each request (and each direct replacement) takes a new generation number; a response
+  // that arrives after a newer request started is dropped, so old results never win.
+  const generation = useRef(0);
 
   const reload = useCallback(async () => {
+    const mine = ++generation.current;
     try {
       const value = await loadRef.current();
+      if (mine !== generation.current) return;
       setData(value);
       setError(null);
     } catch (e) {
+      if (mine !== generation.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (mine === generation.current) setLoading(false);
     }
+  }, []);
+
+  const replace = useCallback((value: T | null) => {
+    generation.current++;
+    setData(value);
+    setError(null);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -30,7 +43,7 @@ export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], refresh
     return () => clearInterval(t);
   }, deps);
 
-  return { data, error, loading, reload, setData };
+  return { data, error, loading, reload, setData: replace };
 }
 
 export interface OperatorCtx {

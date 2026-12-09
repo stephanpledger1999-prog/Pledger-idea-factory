@@ -15,6 +15,8 @@ const WORKFLOW_LABEL: Record<string, string> = {
   visual_concept: "Visual concepts",
 };
 const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
+// Codex picks its own built-in image model; the factory can't choose it.
+const FIXED_MODEL = new Set(["codex_cli"]);
 
 function RouteEditor({ r, onSaved }: { r: S["RouteRow"]; onSaved: (e: Execution) => void }) {
   const { operator } = useOperator();
@@ -22,8 +24,8 @@ function RouteEditor({ r, onSaved }: { r: S["RouteRow"]; onSaved: (e: Execution)
   const [model, setModel] = useState(r.model);
   const [effort, setEffort] = useState(r.effort ?? "");
   const [timeout, setTimeoutS] = useState(r.timeout_s);
-  const [conc, setConc] = useState(r.max_concurrency);
-  const dirty = model !== r.model || effort !== (r.effort ?? "") || timeout !== r.timeout_s || conc !== r.max_concurrency;
+  const conc = r.max_concurrency;
+  const dirty = model !== r.model || effort !== (r.effort ?? "") || timeout !== r.timeout_s;
   return (
     <tr className="border-t border-line/60 align-top">
       <td className="py-2 pr-3">
@@ -31,23 +33,34 @@ function RouteEditor({ r, onSaved }: { r: S["RouteRow"]; onSaved: (e: Execution)
         <div className="text-[11px] text-mute">{r.workflow}</div>
       </td>
       <td className="py-2 pr-3 text-mute">{BACKEND_LABEL[r.primary_backend] ?? r.primary_backend}</td>
-      <td className="py-2 pr-3">
-        <input value={model} onChange={(e) => setModel(e.target.value)} className={`${input} w-36`} />
-      </td>
-      <td className="py-2 pr-3">
-        <select value={effort} onChange={(e) => setEffort(e.target.value)} className={input}>
-          {EFFORTS.map((x) => (
-            <option key={x} value={x}>
-              {x || "default"}
-            </option>
-          ))}
-        </select>
-      </td>
+      {FIXED_MODEL.has(r.primary_backend) ? (
+        <>
+          <td className="py-2 pr-3 text-mute" title="Chosen by Codex; not configurable">
+            {r.model}
+          </td>
+          <td className="py-2 pr-3 text-mute">{r.effort ?? "default"}</td>
+        </>
+      ) : (
+        <>
+          <td className="py-2 pr-3">
+            <input value={model} onChange={(e) => setModel(e.target.value)} className={`${input} w-36`} />
+          </td>
+          <td className="py-2 pr-3">
+            <select value={effort} onChange={(e) => setEffort(e.target.value)} className={input}>
+              {EFFORTS.map((x) => (
+                <option key={x} value={x}>
+                  {x || "default"}
+                </option>
+              ))}
+            </select>
+          </td>
+        </>
+      )}
       <td className="py-2 pr-3">
         <input type="number" min={30} max={3600} value={timeout} onChange={(e) => setTimeoutS(Number(e.target.value))} className={`${input} w-20`} />
       </td>
-      <td className="py-2 pr-3">
-        <input type="number" min={1} max={16} value={conc} onChange={(e) => setConc(Number(e.target.value))} className={`${input} w-16`} />
+      <td className="py-2 pr-3 text-mute" title="Runs make one call at a time; parallel calls are not built yet">
+        {r.max_concurrency}
       </td>
       <td className="py-2 pr-3">{r.allow_automatic_fallback ? <Badge tone="warn">on</Badge> : <Badge tone="ok">off</Badge>}</td>
       <td className="py-2">

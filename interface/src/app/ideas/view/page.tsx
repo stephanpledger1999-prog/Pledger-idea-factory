@@ -40,6 +40,11 @@ export default function IdeaViewPage() {
 
 function IdeaView() {
   const id = useSearchParams().get("id");
+  // A fresh component per idea, so a draft typed for one idea never carries over to another.
+  return <IdeaDetailView key={id ?? ""} id={id} />;
+}
+
+function IdeaDetailView({ id }: { id: string | null }) {
   const idea = useData(() => (id ? get<IdeaDetail>(`/ideas/${id}`) : Promise.resolve(null)), [id]);
   const { operator } = useOperator();
   const act = useAction();

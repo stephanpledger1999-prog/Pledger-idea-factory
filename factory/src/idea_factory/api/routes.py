@@ -31,6 +31,8 @@ from idea_factory.ops.controls import Mode, current_mode, set_mode
 from idea_factory.ops.usage_gate import PgUsageGate
 
 EMBEDDER = "hashing-v1-512"
+# Backends whose model is chosen by the tool itself (Codex's built-in image generator).
+FIXED_MODEL_BACKENDS = frozenset({"codex_cli"})
 LAYERS = [layer.value for layer in Layer]
 DB = Annotated[Ctx, Depends(open_ctx)]
 
@@ -816,6 +818,25 @@ def update_route(workflow: str, body: m.RouteUpdate, ctx: DB) -> m.Execution:
     """Change model, effort, timeout and concurrency. The backend and the fallback policy
     are not editable here: moving work to a paid backend needs Stephan's authorization."""
     actor = ctx.actor(body.actor)
+    current = ctx.conn.execute(
+        """SELECT primary_backend, model, effort, max_concurrency FROM execution_route
+           WHERE environment = %s AND workflow = %s FOR UPDATE""",
+        (ctx.env, workflow),
+    ).fetchone()
+    if current is None:
+        raise HTTPException(404, "no such workflow route")
+    # Only accept settings the runners actually use, so the screen never shows a
+    # configuration that is not what runs.
+    if body.max_concurrency != current[3]:
+        raise HTTPException(
+            422, "parallel calls are not supported yet; runs make one call at a time"
+        )
+    if current[0] in FIXED_MODEL_BACKENDS and (
+        body.model.strip() != current[1] or body.effort != current[2]
+    ):
+        raise HTTPException(
+            422, "this backend uses its built-in image model; model and effort can't be changed"
+        )
     row = ctx.conn.execute(
         """UPDATE execution_route SET model = %s, effort = %s, max_concurrency = %s,
                   timeout_s = %s, updated_by = %s, updated_at = now()

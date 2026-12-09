@@ -323,11 +323,54 @@ def test_execution_routes_gates_and_backends(client: TestClient) -> None:
             "actor": "Stephan",
             "model": "opus",
             "effort": "high",
+            "max_concurrency": 1,
+            "timeout_s": 900,
+        },
+        headers=H,
+    )
+    assert r.status_code == 200
+    # Settings the runners don't use are refused rather than shown as effective.
+    parallel = client.put(
+        "/api/execution/routes/raw_discovery",
+        json={
+            "actor": "Stephan",
+            "model": "opus",
+            "effort": "high",
             "max_concurrency": 2,
             "timeout_s": 900,
         },
         headers=H,
     )
+    assert parallel.status_code == 422
+    visual = next(
+        x
+        for x in client.get("/api/execution").json()["routes"]
+        if x["workflow"] == "visual_concept"
+    )
+    image_model = client.put(
+        "/api/execution/routes/visual_concept",
+        json={
+            "actor": "Stephan",
+            "model": "other-image-model",
+            "effort": visual["effort"],
+            "max_concurrency": 1,
+            "timeout_s": 900,
+        },
+        headers=H,
+    )
+    assert image_model.status_code == 422
+    image_timeout = client.put(
+        "/api/execution/routes/visual_concept",
+        json={
+            "actor": "Stephan",
+            "model": visual["model"],
+            "effort": visual["effort"],
+            "max_concurrency": 1,
+            "timeout_s": 900,
+        },
+        headers=H,
+    )
+    assert image_timeout.status_code == 200
     route = next(x for x in r.json()["routes"] if x["workflow"] == "raw_discovery")
     assert (route["model"], route["effort"], route["primary_backend"]) == (
         "opus",
