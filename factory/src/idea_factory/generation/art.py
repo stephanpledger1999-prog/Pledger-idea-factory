@@ -292,7 +292,9 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
         return summary
     parsed = parse_briefs_step(outcome["result"], req.mode)
     summary["rejected_briefs"] = parsed["rejected"]
-    for n, brief in enumerate(parsed["briefs"]):
+    # Never render more than asked: the count is also what mode caps allowed.
+    summary["surplus_briefs"] = max(0, len(parsed["briefs"]) - req.count)
+    for n, brief in enumerate(parsed["briefs"][: req.count]):
         b = ArtBrief.model_validate(brief)
         out = dispatch(
             {
