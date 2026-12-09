@@ -35,6 +35,7 @@ from idea_factory.knowledge.embeddings import get_embedder
 from idea_factory.knowledge.ideas import Lane
 from idea_factory.knowledge.metrics import compute, render_markdown
 from idea_factory.knowledge.search import ensure_vector_index, search
+from idea_factory.knowledge.themes import active_theme_names, consolidate_themes
 from idea_factory.ops.controls import (
     Mode,
     current_mode,
@@ -224,6 +225,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "estimate_usd": "0",
                 "idempotency_key": uuid.uuid4().hex,
                 "avoid_titles": recent,
+                "existing_themes": active_theme_names(conn, business),
                 "embedder": EMBEDDER,
             }
             with SetWorkflowID(f"slice-{req['idempotency_key']}"):
@@ -261,6 +263,20 @@ def cmd_report(args: argparse.Namespace) -> None:
     if args.out:
         Path(args.out).write_text(text, "utf-8")
     print(text)
+
+
+def cmd_consolidate(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        changes = consolidate_themes(
+            conn, _business(conn), threshold=args.threshold, actor="consolidate-themes"
+        )
+        rows = conn.execute(
+            "SELECT reason, before->>'name' FROM theme_change WHERE id = ANY(%s) ORDER BY id",
+            (changes,),
+        ).fetchall()
+    for reason, name in rows:
+        print(f"merged {name!r}: {reason}")
+    print(f"{len(changes)} merges (each can be undone).")
 
 
 def cmd_stop(args: argparse.Namespace) -> None:
@@ -311,6 +327,10 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--hours", type=float, default=24)
     s.add_argument("--out")
     s.set_defaults(func=cmd_report)
+
+    s = sub.add_parser("consolidate-themes", help="merge near-identical theme names")
+    s.add_argument("--threshold", type=float, default=0.7)
+    s.set_defaults(func=cmd_consolidate)
 
     s = sub.add_parser("stop")
     s.add_argument("--by", required=True)

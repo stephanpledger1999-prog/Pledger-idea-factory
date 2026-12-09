@@ -76,17 +76,47 @@ def fake_cli(tmp_path: Path) -> Path:
 
 
 def test_setup_authorize_generate_report_stop(db_url: str, fake_cli: Path) -> None:
-    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5")
+    out = _cli(
+        db_url,
+        fake_cli,
+        "generate",
+        "--ideas",
+        "5",
+        "--per-call",
+        "5",
+        "--log-dir",
+        str(fake_cli.parent / "logs"),
+    )
     assert out.returncode != 0  # nothing set up yet
     assert _cli(db_url, fake_cli, "setup").returncode == 0
 
     # Not authorized: the work waits instead of running anywhere else.
-    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5")
+    out = _cli(
+        db_url,
+        fake_cli,
+        "generate",
+        "--ideas",
+        "5",
+        "--per-call",
+        "5",
+        "--log-dir",
+        str(fake_cli.parent / "logs"),
+    )
     assert out.returncode == 0, out.stderr
     assert "Waiting" in out.stdout
 
     assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0
-    out = _cli(db_url, fake_cli, "generate", "--ideas", "10", "--per-call", "5")
+    out = _cli(
+        db_url,
+        fake_cli,
+        "generate",
+        "--ideas",
+        "10",
+        "--per-call",
+        "5",
+        "--log-dir",
+        str(fake_cli.parent / "logs"),
+    )
     assert out.returncode == 0, out.stderr
     assert "Stored 10 ideas" in out.stdout  # second batch repeats the first: exact duplicates
 
@@ -98,7 +128,17 @@ def test_setup_authorize_generate_report_stop(db_url: str, fake_cli: Path) -> No
 
     stop = _cli(db_url, fake_cli, "stop", "--by", "Stephan", "--reason", "test", "--emergency")
     assert stop.returncode == 0, stop.stderr
-    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5")
+    out = _cli(
+        db_url,
+        fake_cli,
+        "generate",
+        "--ideas",
+        "5",
+        "--per-call",
+        "5",
+        "--log-dir",
+        str(fake_cli.parent / "logs"),
+    )
     assert out.returncode != 0
     assert "resume" in out.stderr
     with psycopg.connect(db_url, autocommit=True) as c:

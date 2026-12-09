@@ -98,7 +98,8 @@ def keyword_search(
     q = sql.SQL(
         """SELECT i.id, v.title
            FROM idea i JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version,
-                websearch_to_tsquery('english', %s) q
+                -- Any word may match (OR); ranking rewards ideas that match more of them.
+                CAST(replace(plainto_tsquery('english', %s)::text, ' & ', ' | ') AS tsquery) q
            WHERE i.business_id = %s AND v.search_document @@ q AND {where}
            ORDER BY ts_rank_cd(v.search_document, q) DESC, i.id
            LIMIT %s"""

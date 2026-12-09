@@ -22,3 +22,6 @@ infra/dev/data/
 # OS
 .DS_Store
 smoke-logs/
+slice-logs/
+factory/slice-logs/
+factory/slice-report-*.md

@@ -88,14 +88,14 @@ class GeneratedIdea(BaseModel):
     audiences: list[Audience] = Field(min_length=1, max_length=4)
     media: list[Medium] = Field(min_length=1, max_length=4)
     price_band: PriceBand
-    suggested_themes: list[str] = Field(min_length=1, max_length=3)
+    suggested_themes: list[str] = Field(min_length=1, max_length=2)
     claims: list[GeneratedClaim] = Field(min_length=1, max_length=8)
 
     @model_validator(mode="after")
     def _clean_themes(self) -> GeneratedIdea:
         themes = [t.strip() for t in self.suggested_themes if t.strip()]
         if not themes or any(len(t) > 60 for t in themes):
-            raise ValueError("suggested_themes need 1 to 3 short names (60 characters or fewer)")
+            raise ValueError("suggested_themes need 1 or 2 short names (60 characters or fewer)")
         self.suggested_themes = themes
         return self
 

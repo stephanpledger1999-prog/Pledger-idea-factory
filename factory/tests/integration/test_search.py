@@ -178,3 +178,11 @@ def test_ten_thousand_ideas_p95_under_one_second(conn: psycopg.Connection) -> No
     print(f"V-06 load: p95 {p95 * 1000:.0f} ms, found {found}/{len(samples)}")
     assert p95 < 1.0, f"p95 {p95:.3f}s"
     assert found / len(samples) >= 0.8
+
+
+def test_keyword_search_matches_any_word(conn: psycopg.Connection) -> None:
+    biz = make_business(conn)
+    frame = _idea(conn, biz, "Anniversary star map frame", "Night sky print for a couple.")
+    hits = search(conn, biz, "anniversary gift", None)
+    assert [h.idea_id for h in hits] == [frame]
+    assert hits[0].keyword_rank == 1

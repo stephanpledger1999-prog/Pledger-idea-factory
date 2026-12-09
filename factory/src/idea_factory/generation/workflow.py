@@ -49,6 +49,7 @@ class DiscoveryRequest:
     effort: str | None = None
     focus: str | None = None
     avoid_titles: list[str] = field(default_factory=list)
+    existing_themes: list[str] = field(default_factory=list)
     max_parse_attempts: int = 2
     embedder: str = "hashing-v1-512"
 
@@ -60,6 +61,7 @@ def build_payload(req: DiscoveryRequest) -> dict[str, Any]:
         business_profile=req.business_profile,
         focus=req.focus,
         avoid_titles=tuple(req.avoid_titles),
+        existing_themes=tuple(req.existing_themes),
     )
     return {
         "prompt": build_prompt(card),

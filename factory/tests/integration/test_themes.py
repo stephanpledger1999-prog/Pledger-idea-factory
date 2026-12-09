@@ -107,3 +107,35 @@ def test_change_log_is_append_only(conn: psycopg.Connection, biz: UUID) -> None:
     assign_themes(conn, _idea(conn, biz, "Board"), ["X"], actor="gen")
     with pytest.raises(psycopg.errors.CheckViolation, match="append-only"):
         conn.execute("DELETE FROM theme_change")
+
+
+def test_similar_theme_names_join_the_existing_theme(conn: psycopg.Connection, biz: UUID) -> None:
+    (t,) = assign_themes(conn, _idea(conn, biz, "Board"), ["Anniversary keepsakes"], actor="g")
+    assert assign_themes(
+        conn, _idea(conn, biz, "Box"), ["Anniversary keepsake gifts"], actor="g"
+    ) == [t]
+    assert assign_themes(conn, _idea(conn, biz, "Mug"), ["Teacher appreciation"], actor="g") != [t]
+    assert find_theme(conn, biz, "anniversary keepsake gifts") == t  # stored as alias
+
+
+def test_name_similarity_examples() -> None:
+    from idea_factory.knowledge.themes import name_similarity
+
+    assert name_similarity("Church gifts", "Church gift") > 0.9
+    assert name_similarity("Memorial keepsakes", "Wedding signage") < 0.3
+
+
+def test_consolidate_merges_near_identical_names(conn: psycopg.Connection, biz: UUID) -> None:
+    from idea_factory.knowledge.themes import consolidate_themes, create_theme
+
+    a = _idea(conn, biz, "Board")
+    (big,) = assign_themes(conn, a, ["Church gifts"], actor="g")
+    assign_themes(conn, _idea(conn, biz, "Plaque"), ["Church gifts"], actor="g")
+    small = create_theme(conn, biz, "Church gift ideas", actor="g", reason="t")
+    other = create_theme(conn, biz, "Memorial keepsakes", actor="g", reason="t")
+    changes = consolidate_themes(conn, biz, actor="test")
+    assert len(changes) == 1
+    states = dict(conn.execute("SELECT id, status FROM theme").fetchall())
+    assert states[small] == "merged"
+    assert states[big] == "active"
+    assert states[other] == "active"

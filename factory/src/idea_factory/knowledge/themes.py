@@ -79,6 +79,62 @@ def _log(
     return int(row[0])
 
 
+_STOP = frozenset({"and", "the", "for", "of", "a", "an", "to", "with", "&"})
+
+
+def _name_vector(name: str) -> dict[str, float]:
+    """Bag of word stems and character trigrams for comparing short theme names."""
+    words = [w.rstrip("s") for w in re.findall(r"[a-z0-9]+", name.lower()) if w not in _STOP]
+    joined = " ".join(words)
+    feats: dict[str, float] = {}
+    for w in words:
+        feats[f"w:{w}"] = feats.get(f"w:{w}", 0.0) + 2.0
+    for i in range(max(0, len(joined) - 2)):
+        g = f"c:{joined[i : i + 3]}"
+        feats[g] = feats.get(g, 0.0) + 1.0
+    return feats
+
+
+def name_similarity(a: str, b: str) -> float:
+    va, vb = _name_vector(a), _name_vector(b)
+    dot = sum(v * vb.get(k, 0.0) for k, v in va.items())
+    na = sum(v * v for v in va.values()) ** 0.5
+    nb = sum(v * v for v in vb.values()) ** 0.5
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def closest_theme(
+    conn: psycopg.Connection, business_id: UUID, name: str, threshold: float
+) -> tuple[UUID, float] | None:
+    """Most similar active theme by name or alias, if at or above `threshold`."""
+    best: tuple[UUID, float] | None = None
+    for theme_id, label in conn.execute(
+        """SELECT t.id, t.name FROM theme t WHERE t.business_id = %s AND t.status = 'active'
+           UNION ALL
+           SELECT t.id, a.alias FROM theme t JOIN theme_alias a ON a.theme_id = t.id
+           WHERE t.business_id = %s AND t.status = 'active'""",
+        (business_id, business_id),
+    ).fetchall():
+        sim = name_similarity(name, label)
+        if sim >= threshold and (best is None or sim > best[1]):
+            best = (theme_id, sim)
+    return best
+
+
+def active_theme_names(conn: psycopg.Connection, business_id: UUID, limit: int = 40) -> list[str]:
+    """Largest active themes first; shown to the generator so it reuses them."""
+    return [
+        r[0]
+        for r in conn.execute(
+            """SELECT t.name FROM theme t
+               LEFT JOIN theme_membership m ON m.theme_id = t.id AND m.removed_at IS NULL
+               WHERE t.business_id = %s AND t.status = 'active'
+               GROUP BY t.id, t.name ORDER BY count(m.idea_id) DESC, t.name LIMIT %s""",
+            (business_id, limit),
+        ).fetchall()
+    ]
+
+
 def find_theme(conn: psycopg.Connection, business_id: UUID, name: str) -> UUID | None:
     """Active theme whose name or alias matches (case-insensitive); follows merges."""
     key = normalize_name(name).lower()
@@ -142,8 +198,10 @@ def assign_themes(
     *,
     actor: str,
     score: float | None = None,
+    match_threshold: float = 0.7,
 ) -> list[UUID]:
-    """Attach an idea to themes by name, creating themes that do not exist yet."""
+    """Attach an idea to themes: exact name or alias first, then the most similar existing
+    theme name at or above `match_threshold`, and only then a new theme."""
     row = conn.execute("SELECT business_id FROM idea WHERE id = %s", (idea_id,)).fetchone()
     if row is None:
         raise ThemeError(f"no idea {idea_id}")
@@ -162,6 +220,15 @@ def assign_themes(
                 (f"theme:{business_id}:{name.lower()}",),
             )
             theme_id = find_theme(conn, business_id, name)
+            if theme_id is None:
+                near = closest_theme(conn, business_id, name, match_threshold)
+                if near is not None:
+                    theme_id = near[0]
+                    conn.execute(
+                        """INSERT INTO theme_alias (theme_id, alias) VALUES (%s, %s)
+                           ON CONFLICT DO NOTHING""",
+                        (theme_id, name),
+                    )
             if theme_id is None:
                 theme_id = create_theme(
                     conn, business_id, name, actor=actor, reason=f"suggested for idea {idea_id}"
@@ -362,3 +429,44 @@ def _business(conn: psycopg.Connection, theme_id: UUID) -> UUID:
 def _state_for_update(conn: psycopg.Connection, theme_id: UUID) -> dict[str, Any]:
     conn.execute("SELECT 1 FROM theme WHERE id = %s FOR UPDATE", (theme_id,))
     return _state(conn, theme_id)
+
+
+def consolidate_themes(
+    conn: psycopg.Connection, business_id: UUID, *, threshold: float = 0.7, actor: str
+) -> list[int]:
+    """Merge each theme into the most similar larger theme whose name scores at or above
+    `threshold`. Every merge is logged and can be undone with `undo_change`."""
+    changes: list[int] = []
+    rows = conn.execute(
+        """SELECT t.id, t.name, count(m.idea_id) FROM theme t
+           LEFT JOIN theme_membership m ON m.theme_id = t.id AND m.removed_at IS NULL
+           WHERE t.business_id = %s AND t.status = 'active'
+           GROUP BY t.id, t.name ORDER BY count(m.idea_id), t.created_at""",
+        (business_id,),
+    ).fetchall()
+    size = {r[0]: int(r[2]) for r in rows}
+    names = {r[0]: r[1] for r in rows}
+    for theme_id, name, _ in rows:
+        if theme_id not in names:
+            continue
+        best: tuple[UUID, float] | None = None
+        for other, other_name in names.items():
+            if other == theme_id or size[other] < size[theme_id]:
+                continue
+            sim = name_similarity(name, other_name)
+            if sim >= threshold and (best is None or sim > best[1]):
+                best = (other, sim)
+        if best is None:
+            continue
+        changes.append(
+            merge_themes(
+                conn,
+                theme_id,
+                best[0],
+                actor=actor,
+                reason=f"name similarity {best[1]:.2f} to {names[best[0]]!r}",
+            )
+        )
+        size[best[0]] += size.pop(theme_id)
+        names.pop(theme_id)
+    return changes

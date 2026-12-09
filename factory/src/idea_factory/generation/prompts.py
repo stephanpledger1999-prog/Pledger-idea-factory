@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from idea_factory.knowledge.ideas import Lane
 
-PROMPT_VERSION = "raw-discovery-v1"
+PROMPT_VERSION = "raw-discovery-v2"
 
 LANE_GUIDANCE = {
     Lane.ESTABLISHED: (
@@ -44,6 +44,7 @@ class ConstraintCard:
     business_profile: str
     focus: str | None = None  # e.g. an occasion, audience or theme to explore
     avoid_titles: Sequence[str] = field(default_factory=tuple)  # recent ideas, to reduce repeats
+    existing_themes: Sequence[str] = field(default_factory=tuple)  # reuse before inventing
 
     def __post_init__(self) -> None:
         if not 1 <= self.count <= 20:
@@ -61,10 +62,23 @@ def build_prompt(card: ConstraintCard) -> str:
     if card.avoid_titles:
         listed = json.dumps(list(card.avoid_titles)[:40], ensure_ascii=False)
         parts.append(f"Do not repeat or lightly reword these existing ideas: {listed}")
+    if card.existing_themes:
+        themes = json.dumps(list(card.existing_themes)[:40], ensure_ascii=False)
+        parts.append(
+            "Existing themes: " + themes + ". For suggested_themes, reuse one of these "
+            "exactly when it fits; propose a new theme only for a genuinely different "
+            "concept. Themes are broad groupings (for example 'Anniversary keepsakes'), "
+            "not descriptions of a single product."
+        )
+    else:
+        parts.append(
+            "Themes are broad groupings (for example 'Anniversary keepsakes'), not "
+            "descriptions of a single product."
+        )
     parts.append(
         "For each idea give: title, a one or two sentence summary, a description of what it "
         "is and how it is personalized, product_type, occasions, audiences, the media it "
-        "could be made with, a price_band, one to three short suggested theme names, and "
+        "could be made with, a price_band, one or two short suggested theme names, and "
         "one to eight labelled claims (for example likely price, effort to make, who buys it). "
         'Return {"ideas": [...]}.'
     )
