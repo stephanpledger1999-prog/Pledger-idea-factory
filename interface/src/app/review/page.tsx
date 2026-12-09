@@ -17,6 +17,7 @@ function Decide({ item, onDone }: { item: ReviewItem; onDone: (q: ReviewQueue) =
       <textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
+        maxLength={2000}
         rows={2}
         placeholder="Your reasoning (needed to decline or send back; helps the factory learn)"
         className={`${input} w-full`}

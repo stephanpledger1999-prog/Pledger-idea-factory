@@ -53,14 +53,17 @@ export const useOperator = () => useContext(OperatorContext);
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+  // Resolves true when the action succeeded, false when it failed (the error is shown),
+  // so forms clear what the operator typed only after a successful save.
+  const run = useCallback(async (fn: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     setError(null);
     try {
-      return await fn();
+      await fn();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      return undefined;
+      return false;
     } finally {
       setBusy(false);
     }

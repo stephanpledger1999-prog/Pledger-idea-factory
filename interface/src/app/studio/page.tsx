@@ -43,7 +43,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </Link>
       )}
       <ErrorBox error={act.error} />
-      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Note (optional)" className={`${input} mt-3 w-full`} />
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={2} placeholder="Note (optional)" className={`${input} mt-3 w-full`} />
       <div className="mt-2 flex flex-wrap gap-2">
         {STATUSES.filter((s) => s !== d.status).map((s) => (
           <Button key={s} small tone={s === "approved" ? "gold" : s === "rejected" ? "danger" : "plain"} disabled={!operator || act.busy} onClick={() => mark(s)}>

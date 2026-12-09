@@ -184,13 +184,13 @@ function IdeaView() {
                 </button>
               ))}
             </div>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="What do you think?" className={`${input} w-full`} />
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={3} placeholder="What do you think?" className={`${input} w-full`} />
             <div className="mt-2">
               <Button
                 tone="gold"
                 disabled={act.busy || !operator || (!rating && !note.trim())}
                 onClick={async () => {
-                  await post("/feedback", { rating: rating || null, note: note || null });
+                  if (!(await post("/feedback", { rating: rating || null, note: note || null }))) return;
                   setRating(0);
                   setNote("");
                 }}

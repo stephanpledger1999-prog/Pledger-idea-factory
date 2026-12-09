@@ -218,7 +218,8 @@ export function ReasonForm({
   placeholder?: string;
   tone?: Tone;
   required?: boolean;
-  onSubmit: (reason: string) => void;
+  // Return a promise of false (failed) to keep the form open with the text kept.
+  onSubmit: (reason: string) => void | Promise<boolean>;
   busy?: boolean;
   small?: boolean;
 }) {
@@ -233,10 +234,10 @@ export function ReasonForm({
   return (
     <form
       className="flex flex-wrap items-center gap-2"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         if (required && !text.trim()) return;
-        onSubmit(text.trim());
+        if ((await onSubmit(text.trim())) === false) return;
         setOpen(false);
         setText("");
       }}
@@ -245,6 +246,7 @@ export function ReasonForm({
         autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}
+        maxLength={500}
         placeholder={placeholder}
         className="min-w-56 flex-1 rounded-md border border-line bg-ink px-2 py-1.5 text-sm outline-none focus:border-gold"
       />
