@@ -23,3 +23,4 @@ An Accepted record is a design commitment, not evidence that it works.
 | [0015](0015-owner-business-brand-entity-model.md) | Owner, legal entity, business, brand and product line model | Accepted |
 | [0016](0016-execution-backends-and-subscription-execution.md) | Execution backends, subscription-backed Claude Code, and spending categories | Accepted; adapter proof of concept in progress; terms question open |
 | [0017](0017-codex-cli-image-backend.md) | OpenAI Codex CLI on a ChatGPT plan as the image backend | Accepted; live factory run pending |
+| [0018](0018-creative-studio-artwork-universes-modes.md) | Creative expansion: structural diversity, artwork, universes, modes, adaptations, later pipeline layers | Accepted; live runs in progress |
