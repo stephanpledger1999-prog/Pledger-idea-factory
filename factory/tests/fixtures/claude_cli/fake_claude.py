@@ -63,7 +63,28 @@ def result(structured=None, is_error=False, api_error=None, text="done") -> None
 
 now_ms = int(time.time() * 1000)
 
-if scenario.startswith("idea_batch:") and "Invent one complete, original brand" in stdin:
+if scenario.startswith("idea_batch:") and "Rubric (1 to 5 each)" in stdin:
+    import re
+
+    refs = [int(r) for r in re.findall(r"^ref (\d+):", stdin, re.M)]
+
+    def score(r: int) -> dict:
+        v = 5 if r % 2 == 0 else 2
+        return {
+            "ref": r,
+            "originality": v,
+            "desirability": v,
+            "creative_quality": v,
+            "clarity": v,
+            "commercial_potential": v,
+            "feasibility": v,
+            "rationale": "Simulated score for the test.",
+        }
+
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"scores": [score(r) for r in refs]})
+elif scenario.startswith("idea_batch:") and "Invent one complete, original brand" in stdin:
     vis = {
         "description": "A clean mark built from a stylised tide line and a lantern.",
         "render_prompt": "Flat vector logo of a lantern over a tide line, the word "

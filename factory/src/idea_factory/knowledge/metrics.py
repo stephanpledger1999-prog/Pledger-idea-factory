@@ -51,6 +51,7 @@ class SliceMetrics:
     top_structure_share: float = 0.0
     top_structures: list[tuple[str, int]] = field(default_factory=list)
     by_strategy: dict[str, dict[str, int]] = field(default_factory=dict)
+    by_layer: dict[str, int] = field(default_factory=dict)
 
     @property
     def distinctness_rate(self) -> float:
@@ -110,6 +111,14 @@ def compute(
         m.distinct += distinct
 
     _structure(conn, m, business_id, start, end)
+    m.by_layer = {
+        str(r[0]): int(r[1])
+        for r in conn.execute(
+            """SELECT layer::text, count(*) FROM idea WHERE business_id = %s
+               AND status = 'active' GROUP BY layer ORDER BY layer""",
+            (business_id,),
+        )
+    }
 
     m.themes_active = int(
         _scalar(
@@ -289,6 +298,11 @@ def render_markdown(m: SliceMetrics) -> str:
         "| Lane | Generated | Distinct |",
         "| --- | --- | --- |",
         *(f"| {lane} | {v['generated']} | {v['distinct']} |" for lane, v in m.by_lane.items()),
+        "",
+        "## Pipeline layers (whole library, active ideas)",
+        "| Layer | Ideas |",
+        "| --- | --- |",
+        *(f"| {k} | {v} |" for k, v in m.by_layer.items()),
         "",
         "## Structure (wording-independent)",
         "| Measure | Value | Healthy range |",

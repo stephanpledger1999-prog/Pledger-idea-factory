@@ -150,3 +150,23 @@ def test_setup_authorize_generate_report_stop(db_url: str, fake_cli: Path) -> No
     with psycopg.connect(db_url, autocommit=True) as c:
         states = c.execute("SELECT DISTINCT state FROM external_operation").fetchall()
         assert states == [("succeeded",)]
+
+
+def test_qualify_promotes_the_best_of_each_lane(db_url: str, fake_cli: Path) -> None:
+    assert _cli(db_url, fake_cli, "setup").returncode == 0
+    assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5", "--no-curate")
+    assert out.returncode == 0, out.stderr
+    out = _cli(db_url, fake_cli, "qualify", "--share", "0.5")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "Scored 5 ideas" in out.stdout
+    with psycopg.connect(db_url, autocommit=True) as c:
+        layers = dict(c.execute("SELECT layer::text, count(*) FROM idea GROUP BY layer").fetchall())
+        assert layers.get("qualified", 0) >= 1
+        events = c.execute(
+            "SELECT reason FROM idea_layer_event WHERE to_layer = 'qualified'"
+        ).fetchall()
+        assert all("qualify-v1 overall 5" in r[0] for r in events)
+    # Running again promotes nothing new: the share is of everything scored.
+    again = _cli(db_url, fake_cli, "qualify", "--share", "0.5")
+    assert "promoted 0 to qualified" in again.stdout, again.stdout
