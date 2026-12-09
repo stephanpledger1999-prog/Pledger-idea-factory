@@ -27,3 +27,6 @@ factory/slice-logs/
 factory/slice-report-*.md
 factory/assets/
 assets/
+interface/out/
+interface/next-env.d.ts
+*.tsbuildinfo

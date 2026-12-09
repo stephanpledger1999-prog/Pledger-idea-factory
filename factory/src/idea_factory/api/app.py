@@ -81,7 +81,7 @@ def create_app(ui_dir: Path | None = None) -> FastAPI:
     if (ui / "index.html").is_file():
         app.mount("/_next", StaticFiles(directory=ui / "_next"), name="next-assets")
 
-        @app.get("/{path:path}", include_in_schema=False)
+        @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         def page(path: str) -> Response:
             # Static export: /ideas -> ideas.html, /ideas/ -> ideas/index.html.
             root = ui.resolve()

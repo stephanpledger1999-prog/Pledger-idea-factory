@@ -32,6 +32,14 @@ Last updated: 2026-12-09.
 | Codex limit messages contain words like "usage limit", "rate limit", "quota" or "credits" | ADR 0017 | Capture a real limit message from Stephan's PC |
 | No paid ChatGPT credits are used after plan limits, as long as credit auto top-up is off | ADR 0017 | Stephan confirmed 2026-12-09 that credits are disabled and top-up is off; re-check if plans or settings change (cannot be detected from Codex output) |
 
+## Command center app (M3, first version)
+- No sign-in: the app listens on 127.0.0.1 only and asks who is using it; anyone at the computer can pick a name. Fine for Stephan's own PC, not for any shared or remote use (F-02).
+- Runs started from the app ("Generate ideas", "Make visuals") are the existing command line started as a child process. Their records live in memory, so restarting the app forgets the job list (ideas and images stay in the database). One job at a time; the app refuses to start one while any model call from another process is reserved or in flight.
+- Cancelling a job, or pressing stop or emergency stop, terminates that child process. On Windows the Claude or Codex process it started may finish its current call; the factory's own stop checks still apply. Not yet tested on Windows.
+- Approve in the Review Queue records a decision only. Prototyping and production authorization (ADR 0008, 0012) are later phases.
+- Image editing, briefs and comparison in the Creative Studio, the knowledge graph, sub-categories, the Brand Incubator, lanes and schedules settings are not built; their screens say so.
+- No automated browser tests; screens were checked by hand against a seeded database.
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

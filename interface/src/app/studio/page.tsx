@@ -1,0 +1,152 @@
+"use client";
+
+import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { assetUrl, get, send, type AssetDetail, type AssetSummary } from "@/lib/api";
+import { useAction, useData, useOperator } from "@/lib/hooks";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, NotBuilt, PageHeader, cx, fullTime, input, when } from "@/components/ui";
+
+const STATUSES = ["draft", "shortlisted", "approved", "rejected"] as const;
+
+function statusTone(s: string) {
+  return s === "approved" ? "ok" : s === "rejected" ? "bad" : s === "shortlisted" ? "gold" : "plain";
+}
+
+function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const a = useData(() => get<AssetDetail>(`/assets/${id}`), [id]);
+  const { operator } = useOperator();
+  const act = useAction();
+  const [note, setNote] = useState("");
+  const d = a.data;
+  if (!d) return a.error ? <ErrorBox error={a.error} /> : <Loading />;
+  const mark = (status: string) =>
+    act.run(async () => {
+      a.setData(await send<AssetDetail>("POST", `/assets/${id}/status`, { actor: operator, status, note }));
+      setNote("");
+      onChanged();
+    });
+  return (
+    <Card>
+      <img src={assetUrl(d.id)} alt={d.brief} className="w-full rounded-md" />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge tone={statusTone(d.status)}>{d.status}</Badge>
+        <Badge>{d.kind}</Badge>
+        <span className="text-xs text-mute">
+          {d.width}×{d.height} · {d.provider} {d.model ?? ""} · {fullTime(d.created_at)}
+        </span>
+      </div>
+      {d.idea_id && (
+        <Link href={`/ideas/view?id=${d.idea_id}`} className="mt-2 block text-sm text-gold hover:underline">
+          {d.idea_title}
+        </Link>
+      )}
+      <ErrorBox error={act.error} />
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Note (optional)" className={`${input} mt-3 w-full`} />
+      <div className="mt-2 flex flex-wrap gap-2">
+        {STATUSES.filter((s) => s !== d.status).map((s) => (
+          <Button key={s} small tone={s === "approved" ? "gold" : s === "rejected" ? "danger" : "plain"} disabled={!operator || act.busy} onClick={() => mark(s)}>
+            {s === "draft" ? "Back to draft" : s === "shortlisted" ? "Shortlist" : s === "approved" ? "Approve" : "Reject"}
+          </Button>
+        ))}
+      </div>
+      <details className="mt-3 text-xs text-mute">
+        <summary className="cursor-pointer hover:text-gold">Brief, prompt and terms</summary>
+        <p className="mt-2 whitespace-pre-line">
+          <strong className="text-text">Brief:</strong> {d.brief}
+        </p>
+        <p className="mt-2 whitespace-pre-line">
+          <strong className="text-text">Prompt ({d.prompt_version}):</strong> {d.prompt}
+        </p>
+        <p className="mt-2">
+          <strong className="text-text">Terms:</strong> {d.license_terms}
+        </p>
+        {d.parent_id && (
+          <p className="mt-2">
+            Edited from <Link href={`/studio?asset=${d.parent_id}`} className="text-gold">another image</Link>
+          </p>
+        )}
+      </details>
+      {d.notes.length > 0 && (
+        <ul className="mt-3 space-y-1 border-t border-line/50 pt-2 text-xs text-mute">
+          {d.notes.map((n, i) => (
+            <li key={i}>
+              <span className="text-text">{n.actor}</span>: {n.note} ({when(n.created_at)})
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function Studio() {
+  const param = useSearchParams().get("asset");
+  const [filter, setFilter] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => {
+    if (param) setSelected(param);
+  }, [param]);
+  const list = useData(() => get<AssetSummary[]>("/assets", { status: filter }), [filter]);
+
+  return (
+    <div>
+      <PageHeader
+        title="Creative Studio"
+        intro="Visual concepts and mockups made for ideas. Shortlist, approve or reject them; every decision is kept with the image."
+        actions={
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} className={input}>
+            <option value="">All visuals</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        }
+      />
+      <div className="mb-4">
+        <NotBuilt
+          what="briefs and edits from the app, side-by-side comparison, brand style boards, vector and typography tools"
+          when="Phase 3, Creative Studio. New visuals can be started from the Command Center; edits still use the command line"
+        />
+      </div>
+      <ErrorBox error={list.error} />
+      <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
+        <div>
+          {list.data && list.data.length === 0 ? (
+            <Empty>No visuals yet. Start “Make visuals” on the Command Center.</Empty>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
+              {list.data?.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => setSelected(a.id)}
+                  className={cx(
+                    "overflow-hidden rounded-md border text-left transition",
+                    selected === a.id ? "border-gold" : "border-line hover:border-gold/60",
+                  )}
+                >
+                  <img src={assetUrl(a.id)} alt={a.brief} loading="lazy" className="aspect-square w-full object-cover" />
+                  <div className="p-2">
+                    <div className="truncate text-xs">{a.idea_title ?? a.kind}</div>
+                    <Badge tone={statusTone(a.status)}>{a.status}</Badge>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div>{selected ? <Detail id={selected} onChanged={() => void list.reload()} /> : <Empty>Select a visual.</Empty>}</div>
+      </div>
+    </div>
+  );
+}
+
+export default function StudioPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Studio />
+    </Suspense>
+  );
+}

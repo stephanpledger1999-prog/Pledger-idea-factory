@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0a0a0b;
+  --color-coal: #131416;
+  --color-panel: #1a1b1e;
+  --color-line: #2a2c30;
+  --color-mute: #8d8a83;
+  --color-text: #ece8df;
+  --color-gold: #c9a24a;
+  --color-gold-hi: #e8cd85;
+  --color-gold-lo: #8f6b25;
+  --color-ok: #6fbf8a;
+  --color-warn: #e0a84a;
+  --color-bad: #e06b5f;
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+}
+
+html,
+body {
+  background: var(--color-ink);
+  color: var(--color-text);
+}
+
+.gold-text {
+  background: linear-gradient(120deg, var(--color-gold-hi), var(--color-gold) 45%, var(--color-gold-lo));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gold-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-gold) 30%, var(--color-gold-hi) 50%, var(--color-gold) 70%, transparent);
+}
+
+.btn-gold {
+  background: linear-gradient(160deg, var(--color-gold-hi), var(--color-gold) 50%, var(--color-gold-lo));
+  color: #111;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #2c2d31;
+  border-radius: 6px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
