@@ -15,11 +15,13 @@ State lives in PostgreSQL:
 - `external_operation`: one row per paid call attempt: `state` (`reserved`, `armed`, `succeeded`, `failed`, `uncertain`, `cancelled`), `reservation_amount`, `epoch_at_reserve`, `armed_at`, `idempotency_key`.
 
 ### 1. Reserve (one datasource transaction)
-1. `SELECT mode, epoch FROM control_state ... FOR SHARE`. If `mode != running`, abort: no reservation.
-2. Lock the needed `budget` rows `FOR UPDATE` **in ascending id order** (prevents deadlocks).
-3. For every row require `settled + reserved + estimate <= limit`; otherwise abort and defer the work.
+1. Lock the needed `budget` rows `FOR UPDATE` **in ascending id order** (prevents deadlocks).
+2. For every row require `settled + reserved + estimate <= limit`; otherwise abort and defer the work.
+3. `SELECT mode, epoch FROM control_state ... FOR SHARE`. If `mode != running`, abort: no reservation.
 4. Increase `reserved`; insert `external_operation` with `state = reserved`, `epoch_at_reserve = epoch`.
 5. Commit.
+
+Revised 2026-12-09: control_state is locked **last**, not first. When it was locked first, every reserver waiting in the queue for a busy budget row already held its share lock on control_state, so an emergency stop had to wait for that whole queue (test G-08 hung with 80 workers on one budget). With control_state last, the share lock is held only for the final statements, and G-08 measured p99 16 ms. Arm already locks its operation row before control_state.
 
 ### 2. Arm (separate short transaction, immediately before sending)
 1. `SELECT mode, epoch FROM control_state ... FOR SHARE`.

@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "Pledger Idea Factory: autonomous creative R&D system (M0: tooling only, no functionality yet)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.2",
+]
 
 [dependency-groups]
 dev = [
