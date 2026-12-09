@@ -22,8 +22,8 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 ## Vertical slice (milestone M2)
 | ID | Criterion | Verification | Status |
 | --- | --- | --- | --- |
-| V-01 | Every generated idea is validated against its schema; invalid outputs are retried, then recorded as failures, never stored as ideas | Recorded-response tests with malformed outputs | Not started |
-| V-02 | Ideas persist with version history, and every claim has a provenance class | Integration test + 50-idea inspection | Not started |
+| V-01 | Every generated idea is validated against its schema; invalid outputs are retried, then recorded as failures, never stored as ideas | Recorded-response tests with malformed outputs | Passing (mock backend): per-item validation, failed outputs recorded in `generation_failure`, retried as a new ledger operation, stored once across crash recovery. Live run pending |
+| V-02 | Ideas persist with version history, and every claim has a provenance class | Integration test + 50-idea inspection | In progress: integration tests pass (append-only versions, five provenance classes enforced in code and database, models cannot produce verified or sourced claims). 50-idea inspection pending a live run |
 | V-03 | Every idea gets facets and at least one theme or an unsorted flag; themes are created automatically; the taxonomy on any past timestamp reconstructs from the change log | Integration test + human audit of 50 ideas (at least 80% sensible) | Not started |
 | V-04 | Duplicate detection: recall at least 90%, false merges at most 5% on a 100-pair seeded set | Evaluation script | Not started |
 | V-05 | Relationship edges are created on ingest; at least 75% of 20 sampled edges judged sensible | Integration test + human audit | Not started |

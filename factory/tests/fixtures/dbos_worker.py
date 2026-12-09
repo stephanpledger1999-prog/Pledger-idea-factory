@@ -1,4 +1,4 @@
-"""Subprocess used by the DBOS fault-injection tests (G-05, G-06, G-09).
+"""Subprocess used by the DBOS tests (G-05, G-06, G-09, G-11, V-01).
 
 Usage: dbos_worker.py start|recover <workflow_id> <fault_point|-> <request_json>
 Prints the workflow result as JSON. A fault point ends the process with exit code 137.
@@ -13,6 +13,7 @@ from typing import Any
 import psycopg
 from dbos import DBOS, DBOSConfig, SetWorkflowID
 
+from idea_factory.generation import workflow as generation
 from idea_factory.ops import dispatch
 
 mode, workflow_id, fault, request_json = sys.argv[1:5]
@@ -32,7 +33,14 @@ def mock_provider(payload: dict[str, Any]) -> tuple[dict[str, Any], Decimal]:
             "INSERT INTO mock_provider_call (payload) VALUES (%s) RETURNING id",
             (json.dumps(payload),),
         ).fetchone()
-    return {"text": "ok", "call": row[0] if row else None}, Decimal("0.01")
+    call = row[0] if row else None
+    mode = os.environ.get("MOCK_MODE", "")
+    if mode == "batch" or (mode == "garbage_then_batch" and call != 1):
+        batch = json.loads(os.environ["MOCK_BATCH"])
+        return {"text": "", "structured_output": batch, "model": "mock-model"}, Decimal("0.01")
+    if mode in ("garbage", "garbage_then_batch"):
+        return {"text": "Sorry, here are ideas: 1. Mug", "model": "mock-model"}, Decimal("0.01")
+    return {"text": "ok", "call": call}, Decimal("0.01")
 
 
 dispatch.register_provider("mock", mock_provider)
@@ -51,7 +59,12 @@ DBOS.launch()  # recovers pending workflows of this executor
 
 if mode == "start":
     with SetWorkflowID(workflow_id):
-        handle = DBOS.start_workflow(dispatch.dispatch, json.loads(request_json))
+        target = (
+            generation.raw_discovery
+            if os.environ.get("WORKFLOW") == "raw_discovery"
+            else dispatch.dispatch
+        )
+        handle = DBOS.start_workflow(target, json.loads(request_json))
 else:
     handle = DBOS.retrieve_workflow(workflow_id)
 print(json.dumps(handle.get_result()))

@@ -2,6 +2,13 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: M2 started: idea records and validated generation
+- Migration 0005: ideas with append-only versions and claims, the five provenance classes enforced by database checks, layer events, feedback, generation failures, facets, themes with change log, relationship edges, embeddings (pgvector), row-level security on all of them.
+- Raw discovery workflow on durable dispatch: constraint card prompt (versioned), JSON schema passed to the backend, per-item validation with pydantic, retries on unusable output, idempotent storing per operation.
+- Decision: generation runs without tools, so the model may only make assumption, speculation or estimate claims; `sourced` and `verified` are excluded from its output contract.
+- Verified: 129 tests pass locally.
+- Not verified yet: a live generation run on the subscription backend (needs Stephan's PC), V-02 50-idea inspection.
+
 ## 2026-12-09: M1 safety core complete (except load and nightly items)
 - Claude Code subscription backend wired into durable dispatch: success costs $0 against metered budgets; usage limits and timeouts defer the work with nothing charged; overage marks the call uncertain and never retries.
 - G-03 passing: nothing is sent without a committed arm (database unreachable, cancelled operation).

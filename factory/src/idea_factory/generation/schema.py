@@ -1,0 +1,187 @@
+"""Structured output contract for idea generation and its validation (V-01).
+
+A model returns a batch: {"ideas": [...]}. Each item is validated on its own, so one
+bad item does not discard a good batch. Invalid items, and outputs that are not a batch
+at all, become `generation_failure` rows; they are never stored as ideas.
+
+Generation runs with tools disabled, so the model has no way to look anything up.
+It may therefore only make assumption, speculation or estimate claims. `sourced` and
+`verified` are excluded from the contract: a link a model produced without retrieval
+would be unverifiable, and only a person can verify.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+ProductType = Literal[
+    "drinkware",
+    "signage",
+    "apparel",
+    "home_decor",
+    "jewelry_accessory",
+    "stationery_print",
+    "keepsake",
+    "gift_set",
+    "digital_product",
+    "service",
+    "other",
+]
+Occasion = Literal[
+    "wedding",
+    "anniversary",
+    "birthday",
+    "memorial",
+    "holiday",
+    "religious_milestone",
+    "corporate",
+    "everyday",
+    "other",
+]
+Audience = Literal[
+    "individuals", "couples", "families", "churches", "businesses", "schools_teams", "other"
+]
+Medium = Literal[
+    "laser_engraving",
+    "laser_cutting",
+    "uv_printing",
+    "sublimation",
+    "vinyl",
+    "embroidery",
+    "screen_printing",
+    "3d_printing",
+    "woodworking",
+    "digital_only",
+    "other",
+]
+PriceBand = Literal["under_25", "25_to_75", "75_to_200", "over_200"]
+
+
+class GeneratedClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    field: str = Field(min_length=1, max_length=60)
+    statement: str = Field(min_length=3, max_length=500)
+    provenance: Literal["assumption", "speculation", "estimate"]
+    confidence: float = Field(ge=0, le=1)
+    inputs: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _estimate_shows_inputs(self) -> GeneratedClaim:
+        if self.provenance == "estimate" and not self.inputs:
+            raise ValueError("an estimate must include the inputs it was calculated from")
+        return self
+
+
+class GeneratedIdea(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=5, max_length=120)
+    summary: str = Field(min_length=20, max_length=400)
+    description: str = Field(min_length=40, max_length=2500)
+    product_type: ProductType
+    occasions: list[Occasion] = Field(min_length=1, max_length=4)
+    audiences: list[Audience] = Field(min_length=1, max_length=4)
+    media: list[Medium] = Field(min_length=1, max_length=4)
+    price_band: PriceBand
+    suggested_themes: list[str] = Field(min_length=1, max_length=3)
+    claims: list[GeneratedClaim] = Field(min_length=1, max_length=8)
+
+    @model_validator(mode="after")
+    def _clean_themes(self) -> GeneratedIdea:
+        themes = [t.strip() for t in self.suggested_themes if t.strip()]
+        if not themes or any(len(t) > 60 for t in themes):
+            raise ValueError("suggested_themes need 1 to 3 short names (60 characters or fewer)")
+        self.suggested_themes = themes
+        return self
+
+
+class _Batch(BaseModel):
+    """Envelope only; items are validated one by one."""
+
+    ideas: list[dict[str, Any]] = Field(min_length=1)
+
+
+def batch_json_schema(max_items: int) -> dict[str, Any]:
+    """JSON Schema passed to the backend (for example `claude -p --json-schema`)."""
+    item = GeneratedIdea.model_json_schema()
+    defs = item.pop("$defs", {})
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["ideas"],
+        "properties": {
+            "ideas": {"type": "array", "minItems": 1, "maxItems": max_items, "items": item}
+        },
+        "$defs": defs,
+    }
+
+
+@dataclass(frozen=True)
+class ItemError:
+    index: int
+    raw: dict[str, Any]
+    errors: list[dict[str, Any]]
+
+
+@dataclass
+class BatchParse:
+    valid: list[GeneratedIdea] = field(default_factory=list)
+    invalid: list[ItemError] = field(default_factory=list)
+    fatal: list[dict[str, Any]] | None = None  # the output was not a usable batch at all
+
+    @property
+    def usable(self) -> bool:
+        return self.fatal is None and bool(self.valid)
+
+
+def _errors(exc: ValidationError) -> list[dict[str, Any]]:
+    return [
+        {"loc": [str(p) for p in e["loc"]], "type": e["type"], "msg": e["msg"]}
+        for e in exc.errors(include_url=False, include_input=False)
+    ]
+
+
+def parse_batch(
+    structured: Any, text: str | None = None, *, max_items: int | None = None
+) -> BatchParse:
+    """Validate a backend result: prefer its structured output, fall back to JSON in text."""
+    data = structured
+    if data is None:
+        if not text:
+            return BatchParse(fatal=[{"type": "empty_output", "msg": "no output"}])
+        try:
+            data = json.loads(_strip_fence(text))
+        except json.JSONDecodeError as exc:
+            return BatchParse(fatal=[{"type": "invalid_json", "msg": str(exc)}])
+    try:
+        envelope = _Batch.model_validate(data)
+    except ValidationError as exc:
+        return BatchParse(fatal=_errors(exc))
+    items = envelope.ideas
+    result = BatchParse()
+    if max_items is not None and len(items) > max_items:
+        for i, raw in enumerate(items[max_items:], start=max_items):
+            result.invalid.append(
+                ItemError(i, raw, [{"type": "too_many_items", "msg": f"limit {max_items}"}])
+            )
+        items = items[:max_items]
+    for i, raw in enumerate(items):
+        try:
+            result.valid.append(GeneratedIdea.model_validate(raw))
+        except ValidationError as exc:
+            result.invalid.append(ItemError(i, raw, _errors(exc)))
+    return result
+
+
+def _strip_fence(text: str) -> str:
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else ""
+        if t.rstrip().endswith("```"):
+            t = t.rstrip()[:-3]
+    return t.strip()
