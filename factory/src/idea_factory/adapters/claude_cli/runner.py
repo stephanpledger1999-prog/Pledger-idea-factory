@@ -36,7 +36,7 @@ from idea_factory.adapters.claude_cli.events import (
     UnparsableLine,
     parse_line,
 )
-from idea_factory.adapters.claude_cli.gate import UsageGate
+from idea_factory.adapters.claude_cli.gate import Gate, UsageGate
 
 # Environment variables that would make the CLI bill an API account or route
 # elsewhere instead of using the subscription. Never passed to the child.
@@ -201,9 +201,9 @@ def _signal_group(proc: asyncio.subprocess.Process, step: int) -> None:
 
 
 class ClaudeCliRunner:
-    def __init__(self, cfg: ClaudeCliConfig, gate: UsageGate | None = None) -> None:
+    def __init__(self, cfg: ClaudeCliConfig, gate: Gate | None = None) -> None:
         self.cfg = cfg
-        self.gate = gate or UsageGate()
+        self.gate: Gate = gate or UsageGate()
         self._sem = asyncio.Semaphore(cfg.max_concurrency)
 
     async def run(self, req: ExecutionRequest) -> ExecutionOutcome:

@@ -1,0 +1,94 @@
+"""Usage gate shared by all workers, persisted in Postgres (ADR 0016; acceptance E-11).
+
+Each call locks the backend's usage_gate row, loads it into the decision logic of
+`UsageGate`, applies the change, and saves the new state plus a history event in the
+same transaction. Has the same interface as `UsageGate`, so `ClaudeCliRunner` can use it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from idea_factory.adapters.claude_cli.events import RateLimitEvent
+from idea_factory.adapters.claude_cli.gate import GateDecision, GateState, HeadroomPolicy, UsageGate
+
+
+class PgUsageGate:
+    def __init__(
+        self,
+        conn: psycopg.Connection,
+        environment: str,
+        backend: str,
+        policy: HeadroomPolicy | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._conn, self._env, self._backend = conn, environment, backend
+        self._policy = policy
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
+        conn.execute(
+            """INSERT INTO usage_gate (environment, backend) VALUES (%s, %s)
+               ON CONFLICT DO NOTHING""",
+            (environment, backend),
+        )
+
+    def _apply(
+        self, change: Callable[[UsageGate], object], utilization: dict[str, float] | None = None
+    ) -> GateDecision:
+        with self._conn.transaction():
+            row = self._conn.execute(
+                """SELECT state, until, reason, backoff_level FROM usage_gate
+                   WHERE environment = %s AND backend = %s FOR UPDATE""",
+                (self._env, self._backend),
+            ).fetchone()
+            assert row is not None  # noqa: S101 (created in __init__)
+            gate = UsageGate(self._policy, self._clock)
+            gate.restore(GateState(row[0]), row[1], row[2], row[3])
+            before = gate.snapshot()
+            change(gate)
+            decision = gate.check()
+            after = gate.snapshot()
+            if after != before:
+                self._conn.execute(
+                    """UPDATE usage_gate SET state = %s, until = %s, reason = %s,
+                              backoff_level = %s, updated_at = now()
+                       WHERE environment = %s AND backend = %s""",
+                    (after[0].value, after[1], after[2], after[3], self._env, self._backend),
+                )
+                self._conn.execute(
+                    """INSERT INTO usage_gate_event
+                         (environment, backend, state, until, reason, window_utilization)
+                       VALUES (%s, %s, %s, %s, %s, %s)""",
+                    (
+                        self._env,
+                        self._backend,
+                        after[0].value,
+                        after[1],
+                        after[2],
+                        Jsonb(utilization or {}),
+                    ),
+                )
+            return decision
+
+    def check(self) -> GateDecision:
+        return self._apply(lambda g: None)
+
+    def observe(self, event: RateLimitEvent) -> None:
+        util = {
+            k: w.utilization
+            for k, w in event.window_utilizations().items()
+            if w.utilization is not None
+        }
+        self._apply(lambda g: g.observe(event), util)
+
+    def observe_limit_error(self, resets_at: datetime | None = None) -> None:
+        self._apply(lambda g: g.observe_limit_error(resets_at))
+
+    def suspend_manual(self, reason: str) -> None:
+        self._apply(lambda g: g.suspend_manual(reason))
+
+    def resume_manual(self, reason: str = "resumed by a person") -> None:
+        self._apply(lambda g: g.resume_manual(reason))

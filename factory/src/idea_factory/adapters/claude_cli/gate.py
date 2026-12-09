@@ -4,8 +4,8 @@ Decides whether new work may be dispatched to the Claude Code subscription backe
 It suspends on a hard limit (rejected), on configured headroom thresholds, and
 indefinitely on paid overage until a person resumes it.
 
-M1 note: this proof-of-concept gate keeps state in memory. The production gate
-persists state in Postgres so all workers share it (known-limitations.md).
+This class holds the decision logic and in-memory state. `idea_factory.ops.usage_gate`
+wraps it with Postgres persistence so all workers share one gate (E-11).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Protocol
 
 from idea_factory.adapters.claude_cli.events import RateLimitEvent
 
@@ -46,6 +47,16 @@ class GateDecision:
     reason: str
 
 
+class Gate(Protocol):
+    """Interface shared by the in-memory and the Postgres-backed gate."""
+
+    def check(self) -> GateDecision: ...
+    def observe(self, event: RateLimitEvent) -> None: ...
+    def observe_limit_error(self, resets_at: datetime | None = None) -> None: ...
+    def suspend_manual(self, reason: str) -> None: ...
+    def resume_manual(self, reason: str = ...) -> None: ...
+
+
 class UsageGate:
     def __init__(
         self,
@@ -59,6 +70,17 @@ class UsageGate:
         self._reason = "open"
         self._consecutive_unknown = 0
         self.history: list[tuple[datetime, GateState, datetime | None, str]] = []
+
+    def snapshot(self) -> tuple[GateState, datetime | None, str, int]:
+        return self._state, self._until, self._reason, self._consecutive_unknown
+
+    def restore(self, state: GateState, until: datetime | None, reason: str, level: int) -> None:
+        self._state, self._until, self._reason, self._consecutive_unknown = (
+            state,
+            until,
+            reason,
+            level,
+        )
 
     def check(self) -> GateDecision:
         now = self._clock()
