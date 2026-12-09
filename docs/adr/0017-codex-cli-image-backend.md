@@ -16,7 +16,7 @@ Stephan wants the image work (artwork, edits, mockups, branding, apparel and pac
 | Edits | `-i <image>` attaches an input image; edits worked in the PoC. |
 | Billing route | `codex login status` reports "Logged in using ChatGPT". If `OPENAI_API_KEY` (or `CODEX_API_KEY`) is present, usage can bill the API instead. |
 | Events | `thread.started`, `turn.started`, `item.*` (agent messages, commands, errors), `turn.completed` with token usage. No rate-limit or quota events. |
-| Cost per image | About 60 to 70 seconds and about 125,000 to 150,000 input tokens per run, mostly cached. OpenAI says image generation uses plan limits 3 to 5 times faster than text. |
+| Cost per image | Factory runs (user config skipped): 48 to 67 seconds and about 52,000 input tokens per image, about 86,000 for an edit, mostly cached. The first manual PoC used about 125,000 to 150,000. OpenAI says image generation uses plan limits 3 to 5 times faster than text. |
 
 ## Decision
 1. **Adapter** (`adapters/codex_cli`). The runner runs the unmodified CLI:
@@ -41,11 +41,13 @@ Stephan wants the image work (artwork, edits, mockups, branding, apparel and pac
 ## Limitations to accept before autonomous operation
 1. **Paid credits cannot be detected.** After plan limits run out, Codex can continue on purchased credits, and nothing in the event stream says so. Mitigation: Stephan keeps credit auto-purchase or auto top-up off in his ChatGPT settings. The factory stops on the first limit message it sees. It cannot prove that no credits were used.
 2. **Limit detection relies on error wording.** There are no structured quota events, so the remaining allowance cannot be shown, only "limited" or "not limited". A change in OpenAI's wording could make a limit look like a plain failure. In that case the run fails and is not retried, so the effect is lost work, not extra spending.
-3. **Plan usage is heavy.** Each image carries about 125,000 tokens of Codex's own context, and images draw down limits faster than text. Image runs share the plan with Stephan's own ChatGPT and Codex use.
+3. **Plan usage is heavy.** Each image carries about 52,000 tokens (86,000 for an edit) of Codex's own context, and images draw down limits faster than text. Image runs share the plan with Stephan's own ChatGPT and Codex use.
 4. **The images folder is shared.** Images Stephan makes himself in Codex at the same moment could be picked up as the factory's output. The thread-folder preference makes this unlikely, but not impossible.
 5. **Windows stop path is untested.** Stopping a timed-out run on Windows (terminate, then kill) has not yet been exercised.
 6. **Rights.** Generated images fall under OpenAI's terms at the time they are generated. No trademark or copyright clearance is done. Each asset row carries this note.
 7. **Unattended use.** Running image jobs on a schedule is a separate step from running them on request. It stays off until Stephan enables it after reading this list.
+
+8. **Intermediate renders.** Codex sometimes saves more than one image per run (seen on an edit). The factory keeps only the newest file and logs the rest as discarded intermediates. If Codex ever saves the final image first, the wrong one would be kept; the log keeps the paths so it can be checked.
 
 ## Consequences
 - Images cost no money beyond the existing plan, at the price of the limits above.

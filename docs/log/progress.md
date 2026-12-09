@@ -6,7 +6,8 @@ Newest first. Each entry: date, milestone, what changed, what was verified, what
 - Proof of concept on Stephan's PC: `codex exec` with `$imagegen` makes images headless on his ChatGPT plan; edits with `-i` work.
 - Built: Codex adapter (API keys stripped from its environment, ChatGPT sign-in checked before every run, limit and sign-in detection that pauses the queue, timeout stop, per-run logs), migration 0006 asset store with lineage, `visual_concept` workflow for concepts and edits, commands `authorize-codex`, `visualize`, `edit-asset`, `assets`.
 - Verified: 166 tests pass locally (16 new), against a simulated Codex CLI: key stripping, API-key sign-in refused before any run, limit closes the gate and later runs wait without calling Codex, edits link to their parent, $0 settled per image.
-- Not verified yet: a live factory run on Stephan's PC, Windows timeout path, wording of real limit messages.
+- Live run on Stephan's PC: 3 mockups (47 to 67 s, about 52k input tokens each) and 1 edit (88 s, 86k tokens); all matched their ideas, text spelled correctly; no limit messages. The edit saved an unchanged intermediate render as well as the final image, so the provider now keeps only the newest image and lists the others as discarded intermediates.
+- Not verified yet: Windows timeout path, wording of real limit messages.
 
 ## 2026-12-09: M2 slice pieces in place
 - Themes (create from suggestions, rename, merge, undo, history), embeddings with near-duplicate and variant detection, relationship edges, hybrid search with filters (10,000 ideas: p95 65 ms locally), slice metrics report, and a command line (`python -m idea_factory.cli`) for setup, authorizing the subscription backend, generating, searching, reporting, stopping and resuming.

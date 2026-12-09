@@ -192,3 +192,11 @@ def test_store_is_content_addressed(tmp_path: Path) -> None:
     bad.write_bytes(b"GIF")
     with pytest.raises(ValueError, match="unsupported"):
         store_file(tmp_path / "s", bad)
+
+
+def test_provider_keeps_only_the_final_image(tmp_path: Path) -> None:
+    runner, _ = runner_for(tmp_path, "two")
+    result, _ = codex_image_provider(runner, tmp_path / "assets")({"prompt": "x"})
+    (img,) = result["images"]
+    assert (img["width"], img["height"]) == (16, 12)
+    assert len(result["discarded_intermediates"]) == 1

@@ -33,10 +33,14 @@ def codex_image_provider(
         )
         out = asyncio.run(runner.run(req))
         if out.status is CodexStatus.SUCCEEDED:
-            stored = [store_file(asset_root, Path(p)).as_dict() for p in out.images]
+            # Codex can save intermediate renders in the same thread folder (seen on an edit
+            # 2026-12-09: an unchanged re-render, then the real edit). Keep only the newest.
+            final = out.images[-1]
+            stored = [store_file(asset_root, Path(final)).as_dict()]
             return (
                 {
                     "images": stored,
+                    "discarded_intermediates": out.images[:-1],
                     "thread_id": out.thread_id,
                     "usage": out.usage,
                     "agent_messages": out.agent_messages[-3:],

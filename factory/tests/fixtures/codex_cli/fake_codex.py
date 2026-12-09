@@ -65,10 +65,13 @@ if scenario == "auth":
     emit({"type": "error", "message": "401 Unauthorized: please sign in again"})
     sys.exit(1)
 
-if scenario == "ok":
+if scenario in ("ok", "two"):
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     out = home / "generated_images" / thread
     out.mkdir(parents=True, exist_ok=True)
+    if scenario == "two":  # an intermediate render first, then the final one
+        (out / "exec-0.png").write_bytes(png(8, 8, 7))
+        time.sleep(0.05)
     (out / "exec-1.png").write_bytes(png(16, 12, len(records) + len(stdin)))
     emit({"type": "item.completed", "item": {"type": "agent_message", "text": "Image made."}})
 
