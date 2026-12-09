@@ -60,10 +60,12 @@ VISUAL = "visual_concept"
 LABELING = "structure_labeling"
 ART_BRIEFS = "art_briefs"
 ART_RENDER = "art_render"
+BRAND_CONCEPT = "brand_concept"
+BRAND_RENDER = "brand_render"
 # Workflows that run on the reasoning backend (Claude Code on the subscription).
-REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING, ART_BRIEFS)
+REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING, ART_BRIEFS, BRAND_CONCEPT)
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
-IMAGE_WORKFLOWS = (VISUAL, ART_RENDER)
+IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER)
 IMAGE_BACKEND = "codex_cli"
 DEFAULT_STYLE = (
     "premium, clean product photography; brand palette black, charcoal and metallic "
@@ -234,6 +236,7 @@ def _launch_reasoning(
     from idea_factory.adapters.claude_cli.provider import claude_cli_provider
     from idea_factory.generation import (  # noqa: F401 - registers the workflows
         art,
+        brand,
         curation,
         structure_labeling,
         workflow,
@@ -443,7 +446,7 @@ def cmd_authorize_codex(args: argparse.Namespace) -> None:
 def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str) -> Any:
     from idea_factory.adapters.codex_cli import CodexConfig, CodexRunner
     from idea_factory.adapters.codex_cli.provider import codex_image_provider
-    from idea_factory.generation import art, visuals  # noqa: F401 - registers the workflows
+    from idea_factory.generation import art, brand, visuals  # noqa: F401 - registers workflows
     from idea_factory.ops import dispatch
     from idea_factory.ops.usage_gate import PgUsageGate
 
@@ -641,6 +644,86 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     finally:
         DBOS.destroy()
         conn.close()
+
+
+def cmd_incubate_brand(args: argparse.Namespace) -> None:
+    """One brand end to end: concept on the Claude plan, logos and products on ChatGPT."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.brand import brand_incubation
+
+    env = current_environment()
+    conn = _conn()
+    claude_gate = _launch_reasoning(args, conn, env, launch=False)
+    codex_gate = _launch_images(args, conn, env)
+    business = _business(conn)
+    try:
+        concept_route = resolve(conn, env, BRAND_CONCEPT, lambda b: claude_gate.check().allowed)
+        render_route = resolve(conn, env, BRAND_RENDER, lambda b: codex_gate.check().allowed)
+        for name, d in (("concept", concept_route), ("rendering", render_route)):
+            if d.target is None:
+                print(f"Waiting ({name}): {d.reason} ({'; '.join(d.skipped)})")
+                sys.exit(EXIT_INCOMPLETE)
+        assert concept_route.target is not None  # noqa: S101
+        assert render_route.target is not None  # noqa: S101
+        existing = [
+            r[0] for r in conn.execute("SELECT name FROM brand WHERE business_id = %s", (business,))
+        ]
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business),
+            "environment": env,
+            "reasoning_backend": concept_route.target.backend,
+            "reasoning_model": concept_route.target.model,
+            "reasoning_effort": concept_route.target.effort,
+            "image_backend": render_route.target.backend,
+            "category": "subscription_usage",
+            "idempotency_key": key,
+            "asset_root": args.assets,
+            "direction": args.direction or "",
+            "existing_brands": tuple(existing),
+        }
+        with SetWorkflowID(f"brand-{key}"):
+            result = DBOS.start_workflow(brand_incubation, req).get_result()
+        print(json.dumps(result, indent=1))
+        if result["status"] != "done":
+            sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_brand(args: argparse.Namespace) -> None:
+    """Print a brand's latest concept, its images and its collection."""
+    with _conn() as conn:
+        root = _asset_root(conn, None)
+        row = conn.execute(
+            """SELECT b.id, b.name, b.lifecycle_stage, c.concept, c.version
+               FROM brand b JOIN brand_concept c ON c.brand_id = b.id
+               WHERE b.business_id = %s AND (%s::uuid IS NULL OR b.id = %s::uuid)
+               ORDER BY b.created_at DESC, c.version DESC LIMIT 1""",
+            (_business(conn), args.brand_id, args.brand_id),
+        ).fetchone()
+        if row is None:
+            sys.exit("no brand concept yet")
+        print(f"# {row[1]} (stage {row[2]}, concept v{row[4]}, id {row[0]})")
+        print("Working name only: no trademark or domain check has been made.\n")
+        print(json.dumps(row[3], indent=1))
+        print("\nImages:")
+        for r in conn.execute(
+            """SELECT w.mode, w.title, a.storage_path FROM artwork w
+               JOIN asset a ON a.id = w.master_asset_id WHERE w.brand_id = %s
+               ORDER BY w.created_at""",
+            (row[0],),
+        ):
+            print(f"  {r[0]:<14} {r[1]}  {root / r[2]}")
+        for r in conn.execute(
+            """SELECT c.name, count(m.*) FROM collection c
+               LEFT JOIN collection_member m ON m.collection_id = c.id
+               WHERE c.brand_id = %s GROUP BY c.name""",
+            (row[0],),
+        ):
+            print(f"Collection: {r[0]} ({r[1]} pieces)")
 
 
 def cmd_artworks(args: argparse.Namespace) -> None:
@@ -860,6 +943,15 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--direction", help="extra creative direction for this run")
     image_args(s)
     s.set_defaults(func=cmd_make_art)
+
+    s = sub.add_parser("incubate-brand", help="develop one brand end to end, with images")
+    s.add_argument("--direction", help="optional creative direction for the brand")
+    image_args(s)
+    s.set_defaults(func=cmd_incubate_brand)
+
+    s = sub.add_parser("brand", help="show a brand's concept, images and collection")
+    s.add_argument("brand_id", nargs="?")
+    s.set_defaults(func=cmd_brand)
 
     s = sub.add_parser("artworks", help="list artwork in the library")
     s.add_argument("--limit", type=int, default=30)
