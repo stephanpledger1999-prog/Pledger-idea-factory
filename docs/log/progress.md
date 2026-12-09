@@ -7,7 +7,8 @@ Newest first. Each entry: date, milestone, what changed, what was verified, what
 - Added `infra/dev/db.sh` (local PostgreSQL 16 + pgvector without Docker) and `scripts/cloud-env-setup.sh` (setup script for the cloud environment).
 - Added GitHub Actions CI: lint, format, mypy, tests against a pgvector/pgvector:pg16 service; gitleaks secret scan. Never runs `live` tests.
 - Verified locally: ruff, format and mypy clean; 3 tests pass (package import, Postgres major version 16, pgvector distance query).
-- Not yet verified: CI run on GitHub (pending first push); whether the cloud environment's setup script matches `scripts/cloud-env-setup.sh`.
+- Verified on GitHub: CI run 48329455057 on dd444ea green (factory job and secret scan).
+- Not yet verified: whether the cloud environment's setup script matches `scripts/cloud-env-setup.sh`.
 - New dependencies (all free, open source): ruff, mypy, pytest, pytest-cov, hypothesis, psycopg[binary], hatchling.
 
 ## 2026-12-09: Repository connected (A-01 done)
