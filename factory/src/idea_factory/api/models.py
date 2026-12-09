@@ -445,3 +445,127 @@ class Job(BaseModel):
     finished_at: datetime | None
     exit_code: int | None
     log_tail: list[str]
+
+
+# ---- artwork library ------------------------------------------------------------------
+
+
+class ArtworkSummary(BaseModel):
+    id: UUID
+    title: str
+    mode: str
+    style: str
+    subject: str
+    status: str
+    ip_basis: str
+    ip_reference_count: int
+    commercial_status: str
+    master_asset_id: UUID
+    thumbnail_asset_id: UUID | None
+    brand_id: UUID | None
+    brand_name: str | None
+    artistic_score: float | None
+    commercial_score: float | None
+    rating: float | None
+    created_at: datetime
+
+
+class ArtworkPage(BaseModel):
+    total: int
+    items: list[ArtworkSummary]
+
+
+class FacetCount(BaseModel):
+    value: str
+    count: int
+
+
+class CollectionFacet(BaseModel):
+    id: UUID
+    name: str
+    count: int
+
+
+class ArtworkFacets(BaseModel):
+    total: int
+    modes: list[FacetCount]
+    statuses: list[FacetCount]
+    ip_bases: list[FacetCount]
+    commercial_statuses: list[FacetCount]
+    tags: dict[str, list[FacetCount]]
+    collections: list[CollectionFacet]
+
+
+class ArtworkTag(BaseModel):
+    kind: str
+    value: str
+    assigned_by: str
+
+
+class ArtworkEvaluation(BaseModel):
+    kind: str
+    overall: float | None
+    scores: dict[str, Any]
+    evaluator: str
+    created_at: datetime
+
+
+class ArtworkFeedback(BaseModel):
+    actor: str
+    rating: int | None
+    note: str
+    created_at: datetime
+
+
+class ArtworkAdaptation(BaseModel):
+    id: UUID
+    asset_id: UUID
+    product_kind: str
+    placement: str
+    method: str
+    purpose: str
+    status: str
+    created_at: datetime
+
+
+class ArtworkLink(BaseModel):
+    id: UUID
+    title: str
+    relation: str
+
+
+class ArtworkDetail(ArtworkSummary):
+    description: str
+    mood: str | None
+    palette: list[dict[str, Any]]
+    width: int | None
+    height: int | None
+    aspect_ratio: str | None
+    prompt: str
+    brief: dict[str, Any]
+    provider: str
+    model: str | None
+    product_applications: list[Any]
+    ip_references: list[Any]
+    cleared_by: str | None
+    clearance_basis: str | None
+    cleared_at: datetime | None
+    created_by: str
+    universe_name: str | None
+    characters: list[str]
+    tags: list[ArtworkTag]
+    evaluations: list[ArtworkEvaluation]
+    feedback: list[ArtworkFeedback]
+    adaptations: list[ArtworkAdaptation]
+    related: list[ArtworkLink]
+    collections: list[str]
+
+
+class ArtworkStatusRequest(Acting):
+    status: Literal["draft", "shortlisted", "favorite", "archived", "rejected"]
+    note: str = Field(default="", max_length=2000)
+
+
+class ArtworkFeedbackRequest(Acting):
+    rating: int | None = Field(default=None, ge=1, le=5)
+    note: str = Field(default="", max_length=2000)

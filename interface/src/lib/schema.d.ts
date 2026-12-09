@@ -4,6 +4,91 @@
  */
 
 export interface paths {
+    "/api/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Artwork */
+        get: operations["list_artwork_api_artwork_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork-facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Artwork Facets */
+        get: operations["artwork_facets_api_artwork_facets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Artwork */
+        get: operations["get_artwork_api_artwork__artwork_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Artwork Feedback */
+        post: operations["add_artwork_feedback_api_artwork__artwork_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Artwork Status */
+        post: operations["set_artwork_status_api_artwork__artwork_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets": {
         parameters: {
             query?: never;
@@ -495,6 +580,284 @@ export interface components {
             /** Actor */
             actor: string;
         };
+        /** ArtworkAdaptation */
+        ArtworkAdaptation: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Method */
+            method: string;
+            /** Placement */
+            placement: string;
+            /** Product Kind */
+            product_kind: string;
+            /** Purpose */
+            purpose: string;
+            /** Status */
+            status: string;
+        };
+        /** ArtworkDetail */
+        ArtworkDetail: {
+            /** Adaptations */
+            adaptations: components["schemas"]["ArtworkAdaptation"][];
+            /** Artistic Score */
+            artistic_score: number | null;
+            /** Aspect Ratio */
+            aspect_ratio: string | null;
+            /** Brand Id */
+            brand_id: string | null;
+            /** Brand Name */
+            brand_name: string | null;
+            /** Brief */
+            brief: {
+                [key: string]: unknown;
+            };
+            /** Characters */
+            characters: string[];
+            /** Clearance Basis */
+            clearance_basis: string | null;
+            /** Cleared At */
+            cleared_at: string | null;
+            /** Cleared By */
+            cleared_by: string | null;
+            /** Collections */
+            collections: string[];
+            /** Commercial Score */
+            commercial_score: number | null;
+            /** Commercial Status */
+            commercial_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Description */
+            description: string;
+            /** Evaluations */
+            evaluations: components["schemas"]["ArtworkEvaluation"][];
+            /** Feedback */
+            feedback: components["schemas"]["ArtworkFeedback"][];
+            /** Height */
+            height: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ip Basis */
+            ip_basis: string;
+            /** Ip Reference Count */
+            ip_reference_count: number;
+            /** Ip References */
+            ip_references: unknown[];
+            /**
+             * Master Asset Id
+             * Format: uuid
+             */
+            master_asset_id: string;
+            /** Mode */
+            mode: string;
+            /** Model */
+            model: string | null;
+            /** Mood */
+            mood: string | null;
+            /** Palette */
+            palette: {
+                [key: string]: unknown;
+            }[];
+            /** Product Applications */
+            product_applications: unknown[];
+            /** Prompt */
+            prompt: string;
+            /** Provider */
+            provider: string;
+            /** Rating */
+            rating: number | null;
+            /** Related */
+            related: components["schemas"]["ArtworkLink"][];
+            /** Status */
+            status: string;
+            /** Style */
+            style: string;
+            /** Subject */
+            subject: string;
+            /** Tags */
+            tags: components["schemas"]["ArtworkTag"][];
+            /** Thumbnail Asset Id */
+            thumbnail_asset_id: string | null;
+            /** Title */
+            title: string;
+            /** Universe Name */
+            universe_name: string | null;
+            /** Width */
+            width: number | null;
+        };
+        /** ArtworkEvaluation */
+        ArtworkEvaluation: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evaluator */
+            evaluator: string;
+            /** Kind */
+            kind: string;
+            /** Overall */
+            overall: number | null;
+            /** Scores */
+            scores: {
+                [key: string]: unknown;
+            };
+        };
+        /** ArtworkFacets */
+        ArtworkFacets: {
+            /** Collections */
+            collections: components["schemas"]["CollectionFacet"][];
+            /** Commercial Statuses */
+            commercial_statuses: components["schemas"]["FacetCount"][];
+            /** Ip Bases */
+            ip_bases: components["schemas"]["FacetCount"][];
+            /** Modes */
+            modes: components["schemas"]["FacetCount"][];
+            /** Statuses */
+            statuses: components["schemas"]["FacetCount"][];
+            /** Tags */
+            tags: {
+                [key: string]: components["schemas"]["FacetCount"][];
+            };
+            /** Total */
+            total: number;
+        };
+        /** ArtworkFeedback */
+        ArtworkFeedback: {
+            /** Actor */
+            actor: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Note */
+            note: string;
+            /** Rating */
+            rating: number | null;
+        };
+        /** ArtworkFeedbackRequest */
+        ArtworkFeedbackRequest: {
+            /** Actor */
+            actor: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Rating */
+            rating?: number | null;
+        };
+        /** ArtworkLink */
+        ArtworkLink: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Relation */
+            relation: string;
+            /** Title */
+            title: string;
+        };
+        /** ArtworkPage */
+        ArtworkPage: {
+            /** Items */
+            items: components["schemas"]["ArtworkSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** ArtworkStatusRequest */
+        ArtworkStatusRequest: {
+            /** Actor */
+            actor: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "shortlisted" | "favorite" | "archived" | "rejected";
+        };
+        /** ArtworkSummary */
+        ArtworkSummary: {
+            /** Artistic Score */
+            artistic_score: number | null;
+            /** Brand Id */
+            brand_id: string | null;
+            /** Brand Name */
+            brand_name: string | null;
+            /** Commercial Score */
+            commercial_score: number | null;
+            /** Commercial Status */
+            commercial_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ip Basis */
+            ip_basis: string;
+            /** Ip Reference Count */
+            ip_reference_count: number;
+            /**
+             * Master Asset Id
+             * Format: uuid
+             */
+            master_asset_id: string;
+            /** Mode */
+            mode: string;
+            /** Rating */
+            rating: number | null;
+            /** Status */
+            status: string;
+            /** Style */
+            style: string;
+            /** Subject */
+            subject: string;
+            /** Thumbnail Asset Id */
+            thumbnail_asset_id: string | null;
+            /** Title */
+            title: string;
+        };
+        /** ArtworkTag */
+        ArtworkTag: {
+            /** Assigned By */
+            assigned_by: string;
+            /** Kind */
+            kind: string;
+            /** Value */
+            value: string;
+        };
         /** AssetDetail */
         AssetDetail: {
             /** Brief */
@@ -710,6 +1073,18 @@ export interface components {
             /** Statement */
             statement: string;
         };
+        /** CollectionFacet */
+        CollectionFacet: {
+            /** Count */
+            count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** ControlEvent */
         ControlEvent: {
             /** Actor */
@@ -783,6 +1158,13 @@ export interface components {
             recent: components["schemas"]["Operation"][];
             /** Routes */
             routes: components["schemas"]["RouteRow"][];
+        };
+        /** FacetCount */
+        FacetCount: {
+            /** Count */
+            count: number;
+            /** Value */
+            value: string;
         };
         /** Feedback */
         Feedback: {
@@ -1413,6 +1795,168 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_artwork_api_artwork_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                mode?: string;
+                status?: string;
+                ip_basis?: string;
+                commercial_status?: string;
+                /** @description kind:value, e.g. style:linocut */
+                tag?: string;
+                collection?: string | null;
+                brand?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artwork_facets_api_artwork_facets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkFacets"];
+                };
+            };
+        };
+    };
+    get_artwork_api_artwork__artwork_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_artwork_feedback_api_artwork__artwork_id__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_artwork_status_api_artwork__artwork_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_assets_api_assets_get: {
         parameters: {
             query?: {

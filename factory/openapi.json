@@ -16,6 +16,826 @@
         "title": "Acting",
         "type": "object"
       },
+      "ArtworkAdaptation": {
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "placement": {
+            "title": "Placement",
+            "type": "string"
+          },
+          "product_kind": {
+            "title": "Product Kind",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "asset_id",
+          "product_kind",
+          "placement",
+          "method",
+          "purpose",
+          "status",
+          "created_at"
+        ],
+        "title": "ArtworkAdaptation",
+        "type": "object"
+      },
+      "ArtworkDetail": {
+        "properties": {
+          "adaptations": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkAdaptation"
+            },
+            "title": "Adaptations",
+            "type": "array"
+          },
+          "artistic_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artistic Score"
+          },
+          "aspect_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspect Ratio"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "brand_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Name"
+          },
+          "brief": {
+            "additionalProperties": true,
+            "title": "Brief",
+            "type": "object"
+          },
+          "characters": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Characters",
+            "type": "array"
+          },
+          "clearance_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clearance Basis"
+          },
+          "cleared_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "cleared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared By"
+          },
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Collections",
+            "type": "array"
+          },
+          "commercial_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Score"
+          },
+          "commercial_status": {
+            "title": "Commercial Status",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "evaluations": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkEvaluation"
+            },
+            "title": "Evaluations",
+            "type": "array"
+          },
+          "feedback": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkFeedback"
+            },
+            "title": "Feedback",
+            "type": "array"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ip_basis": {
+            "title": "Ip Basis",
+            "type": "string"
+          },
+          "ip_reference_count": {
+            "title": "Ip Reference Count",
+            "type": "integer"
+          },
+          "ip_references": {
+            "items": {},
+            "title": "Ip References",
+            "type": "array"
+          },
+          "master_asset_id": {
+            "format": "uuid",
+            "title": "Master Asset Id",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "mood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mood"
+          },
+          "palette": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Palette",
+            "type": "array"
+          },
+          "product_applications": {
+            "items": {},
+            "title": "Product Applications",
+            "type": "array"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "related": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkLink"
+            },
+            "title": "Related",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkTag"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "thumbnail_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Asset Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "universe_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Name"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "mode",
+          "style",
+          "subject",
+          "status",
+          "ip_basis",
+          "ip_reference_count",
+          "commercial_status",
+          "master_asset_id",
+          "thumbnail_asset_id",
+          "brand_id",
+          "brand_name",
+          "artistic_score",
+          "commercial_score",
+          "rating",
+          "created_at",
+          "description",
+          "mood",
+          "palette",
+          "width",
+          "height",
+          "aspect_ratio",
+          "prompt",
+          "brief",
+          "provider",
+          "model",
+          "product_applications",
+          "ip_references",
+          "cleared_by",
+          "clearance_basis",
+          "cleared_at",
+          "created_by",
+          "universe_name",
+          "characters",
+          "tags",
+          "evaluations",
+          "feedback",
+          "adaptations",
+          "related",
+          "collections"
+        ],
+        "title": "ArtworkDetail",
+        "type": "object"
+      },
+      "ArtworkEvaluation": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evaluator": {
+            "title": "Evaluator",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "overall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall"
+          },
+          "scores": {
+            "additionalProperties": true,
+            "title": "Scores",
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "overall",
+          "scores",
+          "evaluator",
+          "created_at"
+        ],
+        "title": "ArtworkEvaluation",
+        "type": "object"
+      },
+      "ArtworkFacets": {
+        "properties": {
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionFacet"
+            },
+            "title": "Collections",
+            "type": "array"
+          },
+          "commercial_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/FacetCount"
+            },
+            "title": "Commercial Statuses",
+            "type": "array"
+          },
+          "ip_bases": {
+            "items": {
+              "$ref": "#/components/schemas/FacetCount"
+            },
+            "title": "Ip Bases",
+            "type": "array"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/FacetCount"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/FacetCount"
+            },
+            "title": "Statuses",
+            "type": "array"
+          },
+          "tags": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/FacetCount"
+              },
+              "type": "array"
+            },
+            "title": "Tags",
+            "type": "object"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "modes",
+          "statuses",
+          "ip_bases",
+          "commercial_statuses",
+          "tags",
+          "collections"
+        ],
+        "title": "ArtworkFacets",
+        "type": "object"
+      },
+      "ArtworkFeedback": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "required": [
+          "actor",
+          "rating",
+          "note",
+          "created_at"
+        ],
+        "title": "ArtworkFeedback",
+        "type": "object"
+      },
+      "ArtworkFeedbackRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Note",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ArtworkFeedbackRequest",
+        "type": "object"
+      },
+      "ArtworkLink": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "relation"
+        ],
+        "title": "ArtworkLink",
+        "type": "object"
+      },
+      "ArtworkPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "ArtworkPage",
+        "type": "object"
+      },
+      "ArtworkStatusRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "shortlisted",
+              "favorite",
+              "archived",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "ArtworkStatusRequest",
+        "type": "object"
+      },
+      "ArtworkSummary": {
+        "properties": {
+          "artistic_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artistic Score"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "brand_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Name"
+          },
+          "commercial_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Score"
+          },
+          "commercial_status": {
+            "title": "Commercial Status",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ip_basis": {
+            "title": "Ip Basis",
+            "type": "string"
+          },
+          "ip_reference_count": {
+            "title": "Ip Reference Count",
+            "type": "integer"
+          },
+          "master_asset_id": {
+            "format": "uuid",
+            "title": "Master Asset Id",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "thumbnail_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Asset Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "mode",
+          "style",
+          "subject",
+          "status",
+          "ip_basis",
+          "ip_reference_count",
+          "commercial_status",
+          "master_asset_id",
+          "thumbnail_asset_id",
+          "brand_id",
+          "brand_name",
+          "artistic_score",
+          "commercial_score",
+          "rating",
+          "created_at"
+        ],
+        "title": "ArtworkSummary",
+        "type": "object"
+      },
+      "ArtworkTag": {
+        "properties": {
+          "assigned_by": {
+            "title": "Assigned By",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value",
+          "assigned_by"
+        ],
+        "title": "ArtworkTag",
+        "type": "object"
+      },
       "AssetDetail": {
         "properties": {
           "brief": {
@@ -690,6 +1510,30 @@
         "title": "Claim",
         "type": "object"
       },
+      "CollectionFacet": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "title": "CollectionFacet",
+        "type": "object"
+      },
       "ControlEvent": {
         "properties": {
           "actor": {
@@ -876,6 +1720,24 @@
           "recent"
         ],
         "title": "Execution",
+        "type": "object"
+      },
+      "FacetCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "FacetCount",
         "type": "object"
       },
       "Feedback": {
@@ -2647,6 +3509,313 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/artwork": {
+      "get": {
+        "operationId": "list_artwork_api_artwork_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ip_basis",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Ip Basis",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commercial_status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Commercial Status",
+              "type": "string"
+            }
+          },
+          {
+            "description": "kind:value, e.g. style:linocut",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "kind:value, e.g. style:linocut",
+              "title": "Tag",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collection"
+            }
+          },
+          {
+            "in": "query",
+            "name": "brand",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Artwork"
+      }
+    },
+    "/api/artwork-facets": {
+      "get": {
+        "operationId": "artwork_facets_api_artwork_facets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkFacets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Artwork Facets"
+      }
+    },
+    "/api/artwork/{artwork_id}": {
+      "get": {
+        "operationId": "get_artwork_api_artwork__artwork_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Artwork"
+      }
+    },
+    "/api/artwork/{artwork_id}/feedback": {
+      "post": {
+        "operationId": "add_artwork_feedback_api_artwork__artwork_id__feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Artwork Feedback"
+      }
+    },
+    "/api/artwork/{artwork_id}/status": {
+      "post": {
+        "operationId": "set_artwork_status_api_artwork__artwork_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Artwork Status"
+      }
+    },
     "/api/assets": {
       "get": {
         "operationId": "list_assets_api_assets_get",

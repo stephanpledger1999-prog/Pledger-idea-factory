@@ -20,6 +20,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from idea_factory.api.artwork import router as artwork_router
 from idea_factory.api.routes import router
 
 CLIENT_HEADER = "x-factory-client"
@@ -76,6 +77,7 @@ def create_app(ui_dir: Path | None = None) -> FastAPI:
         return response
 
     app.include_router(router)
+    app.include_router(artwork_router)
 
     ui = ui_dir if ui_dir is not None else Path(os.environ.get("FACTORY_UI_DIR", default_ui_dir()))
     if (ui / "index.html").is_file():
