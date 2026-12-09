@@ -52,6 +52,8 @@ class DiscoveryRequest:
     existing_themes: list[str] = field(default_factory=list)
     max_parse_attempts: int = 2
     embedder: str = "hashing-v1-512"
+    strategy: str = "gift_product"
+    overused_structures: list[str] = field(default_factory=list)
 
 
 def build_payload(req: DiscoveryRequest) -> dict[str, Any]:
@@ -62,6 +64,8 @@ def build_payload(req: DiscoveryRequest) -> dict[str, Any]:
         focus=req.focus,
         avoid_titles=tuple(req.avoid_titles),
         existing_themes=tuple(req.existing_themes),
+        strategy=req.strategy,
+        overused_structures=tuple(req.overused_structures),
     )
     return {
         "prompt": build_prompt(card),
@@ -122,6 +126,7 @@ def handle_result(
         origin=origin,
         workflow=WORKFLOW,
         attempt=attempt,
+        strategy=req.strategy,
     )
     embedder = get_embedder(req.embedder)
     near_duplicates = variants = 0

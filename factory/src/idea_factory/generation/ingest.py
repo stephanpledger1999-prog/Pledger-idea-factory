@@ -35,14 +35,17 @@ class IngestResult:
     failures: int = 0
 
 
-def to_content(idea: GeneratedIdea) -> IdeaContent:
+def to_content(idea: GeneratedIdea, strategy: str | None = None) -> IdeaContent:
+    body: dict[str, Any] = {
+        "description": idea.description,
+        "suggested_themes": idea.suggested_themes,
+    }
+    if strategy:
+        body["strategy"] = strategy
     return IdeaContent(
         title=idea.title,
         summary=idea.summary,
-        body={
-            "description": idea.description,
-            "suggested_themes": idea.suggested_themes,
-        },
+        body=body,
         claims=tuple(
             ClaimInput(
                 field=c.field,
@@ -61,11 +64,13 @@ def to_content(idea: GeneratedIdea) -> IdeaContent:
     )
 
 
-def _facets(idea: GeneratedIdea) -> list[tuple[str, str]]:
+def _facets(idea: GeneratedIdea, strategy: str | None = None) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = [
         ("product_type", idea.product_type),
         ("price_band", idea.price_band),
     ]
+    if strategy:
+        pairs.append(("strategy", strategy))
     pairs += [("occasion", v) for v in dict.fromkeys(idea.occasions)]
     pairs += [("audience", v) for v in dict.fromkeys(idea.audiences)]
     pairs += [("medium", v) for v in dict.fromkeys(idea.media)]
@@ -100,6 +105,7 @@ def ingest_batch(
     origin: Origin,
     workflow: str,
     attempt: int,
+    strategy: str | None = None,
 ) -> IngestResult:
     result = IngestResult()
     if parsed.fatal is not None:
@@ -128,7 +134,7 @@ def ingest_batch(
         )
         result.failures += 1
     for gen in parsed.valid:
-        content = to_content(gen)
+        content = to_content(gen, strategy)
         existing = conn.execute(
             """SELECT v.idea_id FROM idea_version v JOIN idea i ON i.id = v.idea_id
                WHERE v.business_id = %s AND v.content_hash = %s AND i.status = 'active'
@@ -144,7 +150,7 @@ def ingest_batch(
             origin=origin,
         )
         with conn.transaction():
-            for facet, value in _facets(gen):
+            for facet, value in _facets(gen, strategy):
                 conn.execute(
                     """INSERT INTO idea_facet (idea_id, business_id, facet, value, assigned_by)
                        VALUES (%s, %s, %s, %s, %s)""",

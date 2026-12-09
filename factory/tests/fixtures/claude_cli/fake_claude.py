@@ -63,7 +63,27 @@ def result(structured=None, is_error=False, api_error=None, text="done") -> None
 
 now_ms = int(time.time() * 1000)
 
-if scenario.startswith("idea_batch:"):
+if scenario.startswith("idea_batch:") and "Label the structure" in stdin:
+    # Structure labelling call: every idea gets the same niche keepsake-set structure.
+    import re
+
+    refs = [int(r) for r in re.findall(r"^ref (\d+):", stdin, re.M)]
+    labels = [
+        {
+            "ref": r,
+            "archetype": "matched_set_or_bundle",
+            "personalization": "name_or_text",
+            "object_count": "three_plus",
+            "audience_specificity": "niche",
+            "value_driver": "sentimental",
+            "novelty_axis": "new_audience",
+        }
+        for r in refs
+    ]
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"labels": labels})
+elif scenario.startswith("idea_batch:"):
     # Structured output read from a file named in the scenario (the CLI env is allowlisted).
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
