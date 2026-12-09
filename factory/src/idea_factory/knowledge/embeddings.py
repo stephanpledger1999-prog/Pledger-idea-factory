@@ -24,6 +24,7 @@ from typing import Protocol
 from uuid import UUID
 
 import psycopg
+from psycopg import sql
 
 from idea_factory.knowledge.ideas import mark_duplicate
 
@@ -130,14 +131,18 @@ def nearest(
     exclude: UUID | None = None,
 ) -> list[Neighbour]:
     """Closest current-version embeddings of the same model, most similar first."""
-    rows = conn.execute(
-        """SELECT e.idea_id, 1 - (e.vec <=> %s::vector) AS sim, i.status
+    # Same cast as the per-model HNSW index (search.ensure_vector_index), so it can be used.
+    dims = sql.Literal(len(vec))
+    query = sql.SQL(
+        """SELECT e.idea_id, 1 - ((e.vec::vector({d})) <=> %s::vector({d})) AS sim, i.status
            FROM embedding e
            JOIN idea i ON i.id = e.idea_id AND e.version = i.current_version
            WHERE e.business_id = %s AND e.model = %s AND e.idea_id IS DISTINCT FROM %s
-           ORDER BY e.vec <=> %s::vector, e.idea_id
-           LIMIT %s""",
-        (to_pgvector(vec), business_id, model, exclude, to_pgvector(vec), k),
+           ORDER BY (e.vec::vector({d})) <=> %s::vector({d}), e.idea_id
+           LIMIT %s"""
+    ).format(d=dims)
+    rows = conn.execute(
+        query, (to_pgvector(vec), business_id, model, exclude, to_pgvector(vec), k)
     ).fetchall()
     return [Neighbour(r[0], float(r[1]), r[2]) for r in rows]
 

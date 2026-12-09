@@ -50,6 +50,7 @@ addopts = "-ra --strict-markers --strict-config"
 markers = [
     "integration: needs a real PostgreSQL 16 + pgvector database (DATABASE_URL)",
     "live: calls a paid external provider; never run by default or in CI",
+    "load: larger data volumes (thousands of rows); slower",
 ]
 filterwarnings = ["error"]
 
