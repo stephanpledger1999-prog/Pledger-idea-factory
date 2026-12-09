@@ -188,7 +188,8 @@ def compute(
         """SELECT state, count(*), coalesce(sum(actual_usd), 0),
                   coalesce(sum((result->>'api_equivalent_usd_estimate')::numeric), 0)
            FROM external_operation
-           WHERE workflow IN ('raw_discovery', 'theme_curation', 'structure_labeling')
+           WHERE workflow IN ('raw_discovery', 'theme_curation', 'structure_labeling',
+                              'qualification', 'development')
              AND created_at >= %s AND created_at < %s
            GROUP BY state""",
         (start, end),

@@ -170,3 +170,43 @@ def test_qualify_promotes_the_best_of_each_lane(db_url: str, fake_cli: Path) -> 
     # Running again promotes nothing new: the share is of everything scored.
     again = _cli(db_url, fake_cli, "qualify", "--share", "0.5")
     assert "promoted 0 to qualified" in again.stdout, again.stdout
+
+
+def test_develop_then_review_within_capacity(db_url: str, fake_cli: Path) -> None:
+    assert _cli(db_url, fake_cli, "setup").returncode == 0
+    assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "10", "--per-call", "5", "--no-curate")
+    assert out.returncode == 0, out.stderr
+    assert _cli(db_url, fake_cli, "qualify", "--share", "0.5").returncode == 0
+    with psycopg.connect(db_url, autocommit=True) as c:
+        qualified = c.execute("SELECT count(*) FROM idea WHERE layer = 'qualified'").fetchone()
+        assert qualified is not None
+        assert qualified[0] >= 2
+        c.execute(
+            """INSERT INTO setting (environment, key, value, updated_by)
+               VALUES ('development', 'review.capacity_per_week', '1', 'test')
+               ON CONFLICT (environment, key) DO UPDATE SET value = '1'"""
+        )
+    out = _cli(db_url, fake_cli, "develop", "--limit", "2")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "Developed 2 ideas." in out.stdout
+    with psycopg.connect(db_url, autocommit=True) as c:
+        packets = c.execute(
+            "SELECT packet->'price_hypothesis_usd', packet->'provenance' FROM idea_development"
+        ).fetchall()
+        assert len(packets) == 2
+        assert packets[0][0] == [65, 95]  # sorted low, high
+        assert packets[0][1]["price_hypothesis_usd"] == "speculation"
+    out_dir = fake_cli.parent / "packets"
+    review = _cli(db_url, fake_cli, "send-to-review", "--out", str(out_dir))
+    assert review.returncode == 0, review.stdout + review.stderr
+    assert "Sent 1 (capacity 1/week)" in review.stdout
+    packet = next(out_dir.glob("review-packet-*.md")).read_text()
+    assert "price (speculation)" in packet
+    assert "not a production authorization" in packet
+    full = _cli(db_url, fake_cli, "send-to-review")
+    assert "weekly capacity 1 used" in full.stdout
+    with psycopg.connect(db_url, autocommit=True) as c:
+        layers = dict(c.execute("SELECT layer::text, count(*) FROM idea GROUP BY layer").fetchall())
+    assert layers["human_review"] == 1
+    assert layers["developed"] == 1

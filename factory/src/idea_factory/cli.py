@@ -66,6 +66,7 @@ BRAND_RENDER = "brand_render"
 QUALIFY = "qualification"
 UNIVERSE_CONCEPT = "universe_concept"
 CHARACTER_RENDER = "character_render"
+DEVELOP = "development"
 # Workflows that run on the reasoning backend (Claude Code on the subscription).
 REASONING_WORKFLOWS = (
     WORKFLOW,
@@ -75,6 +76,7 @@ REASONING_WORKFLOWS = (
     BRAND_CONCEPT,
     QUALIFY,
     UNIVERSE_CONCEPT,
+    DEVELOP,
 )
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
 IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER, CHARACTER_RENDER)
@@ -712,6 +714,75 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     finally:
         DBOS.destroy()
         conn.close()
+
+
+def cmd_develop(args: argparse.Namespace) -> None:
+    """Write development packets for the best qualified ideas (qualified -> developed)."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.development import candidates, develop_idea
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_reasoning(args, conn, env)
+    business = _business(conn)
+    profile = str(_setting(conn, "slice.business_profile"))
+    done = 0
+    try:
+        for idea in candidates(conn, business, args.limit):
+            decision = resolve(conn, env, DEVELOP, lambda b: gate.check().allowed)
+            if decision.target is None:
+                print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+                sys.exit(EXIT_INCOMPLETE)
+            key = uuid.uuid4().hex
+            req = {
+                "business_id": str(business),
+                "environment": env,
+                "backend": decision.target.backend,
+                "model": decision.target.model,
+                "effort": decision.target.effort,
+                "category": "subscription_usage",
+                "idempotency_key": job_prefix() + key,
+                "idea": idea,
+                "profile": profile,
+            }
+            with SetWorkflowID(f"{job_prefix()}develop-{key}"):
+                result = DBOS.start_workflow(develop_idea, req).get_result()
+            print(f"{result['status']:<16} {idea['title']}")
+            if result["status"] == "developed":
+                done += 1
+            elif result["status"] != "unusable_output":
+                print(f"Developed {done}; stopping: {result['status']}")
+                sys.exit(EXIT_INCOMPLETE)
+        print(f"Developed {done} ideas.")
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_send_to_review(args: argparse.Namespace) -> None:
+    """Move the best developed ideas to human review within the weekly capacity."""
+    from idea_factory.generation.development import (
+        DEFAULT_REVIEW_CAPACITY,
+        review_room,
+        send_to_review,
+        write_packet,
+    )
+
+    with _conn() as conn:
+        business = _business(conn)
+        capacity = int(_setting(conn, "review.capacity_per_week") or DEFAULT_REVIEW_CAPACITY)
+        sent = send_to_review(conn, business, capacity, args.limit, args.by)
+        if not sent:
+            room = review_room(conn, business, capacity)
+            why = "no developed ideas waiting" if room else f"weekly capacity {capacity} used"
+            print(f"Nothing sent: {why}.")
+            return
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+        path = write_packet(sent, Path(args.out), stamp)
+    for it in sent:
+        print(f"to review  {it['title']}")
+    print(f"Sent {len(sent)} (capacity {capacity}/week). Packet: {path.resolve()}")
 
 
 def cmd_create_universe(args: argparse.Namespace) -> None:
@@ -1352,6 +1423,18 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--universe", help="set the pieces in this original universe (id)")
     image_args(s)
     s.set_defaults(func=cmd_make_art)
+
+    s = sub.add_parser("develop", help="write development packets for qualified ideas")
+    s.add_argument("--limit", type=int, default=5)
+    s.add_argument("--timeout", type=float, default=None)
+    s.add_argument("--log-dir", default="slice-logs")
+    s.set_defaults(func=cmd_develop)
+
+    s = sub.add_parser("send-to-review", help="move developed ideas to human review")
+    s.add_argument("--limit", type=int, default=10)
+    s.add_argument("--out", default="review-packets")
+    s.add_argument("--by", default="send-to-review")
+    s.set_defaults(func=cmd_send_to_review)
 
     s = sub.add_parser("create-universe", help="an original world and cast with reference sheets")
     s.add_argument("--characters", type=int, default=3, choices=range(2, 6))
