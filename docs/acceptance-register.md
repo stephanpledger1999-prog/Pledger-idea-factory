@@ -2,7 +2,7 @@
 
 Every criterion, how it is verified, and its current status. Status values: **Not started**, **In progress**, **Passing** (automated evidence linked), **Failing**, **Accepted** (Stephan signed off). Updated with each change that affects an item.
 
-Last updated: 2026-12-09. Nothing has been built; every item is Not started.
+Last updated: 2026-12-09. Only the E items marked Passing have evidence; everything else is Not started.
 
 ## Guarantees (ADRs 0004, 0006, 0007, 0011)
 | ID | Criterion | Verification | Milestone | Status |
@@ -68,6 +68,23 @@ Last updated: 2026-12-09. Nothing has been built; every item is Not started.
 | B-10 | Overlap detection proposes merge or differentiation for brand pairs above threshold; idea-to-brand proposals cite their source ideas | Integration test + audit | BR-4 | Not started |
 | B-11 | Every brand shows its full lineage (ideas, missions, sources, decisions) | Integration test | BR-1 | Not started |
 | B-12 | Graduation to an independent business keeps knowledge, assets, history and relationships (T-03) and creates separate budgets and registries | Integration test | BR-5 | Not started |
+
+## AI execution backends (ADR 0016)
+| ID | Criterion | Verification | Milestone | Status |
+| --- | --- | --- | --- | --- |
+| E-01 | The CLI runs with no tools, no settings, no MCP servers, no slash commands, no session persistence, in an empty working directory; the prompt goes via stdin | Contract test against simulated CLI; real CLI 2.1.340 reported only the `StructuredOutput` tool | M1 | Passing (`test_command_disables_tools_settings_and_persistence`) |
+| E-02 | API keys, bearer tokens, base URLs and cloud-provider switches never reach the CLI process | Contract tests | M1 | Passing (`test_forbidden_env_*`, `test_child_process_does_not_receive_api_key`) |
+| E-03 | A run whose CLI reports any credential other than subscription sign-in is stopped and the backend suspended until a person resumes it | Contract test | M1 | Passing (`test_api_key_source_stops_run_and_closes_gate`) |
+| E-04 | Paid overage stops the run immediately and suspends the backend until a person resumes it | Contract test | M1 | Passing (simulated); real overage event format unverified |
+| E-05 | A rejected usage limit suspends the queue until the reported reset; unknown reset uses capped exponential backoff; work is retryable | Contract and unit tests | M1 | Passing (simulated) |
+| E-06 | Configured headroom (default 60% five-hour, 50% weekly) suspends voluntarily and resumes at reset | Contract and unit tests | M1 | Passing (simulated) |
+| E-07 | Timeout and cancellation stop the whole process tree (interrupt, terminate, kill) | Contract tests incl. a process ignoring interrupt | M1 | Passing on Linux; Windows path unverified |
+| E-08 | Concurrent runs never exceed the configured limit | Contract test | M1 | Passing |
+| E-09 | Errors are classified (sign-in, usage limit, invalid output, crash, unparsable lines) and each run writes a persistent log without the prompt text or any credential | Contract tests incl. recorded real CLI output | M1 | Passing |
+| E-10 | Real subscription smoke test: structured and plain calls succeed with `apiKeySource: none`, and usage-window events are reported | `scripts/claude_cli_smoke.py` on Stephan's machine | M1 | Not started (needs Stephan, A-14) |
+| E-11 | Gate state is shared by all workers and survives restarts (Postgres) | Integration test | M1 | Not started |
+| E-12 | No workflow is ever routed to a paid backend without Stephan's authorization; with no allowed backend, work waits | Integration test of routing | M1 | Not started |
+| E-13 | Spending is reported by category (subscription fixed, subscription usage, metered API, image, infrastructure, development) | Integration test + status page | M3 | Not started |
 
 ## Later phases
 Phase 2 to 6 criteria from the approved architecture review are copied here, with IDs, when each phase is planned in detail after the M2 slice report.

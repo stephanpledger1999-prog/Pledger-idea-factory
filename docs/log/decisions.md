@@ -4,6 +4,10 @@ Human decisions (by Stephan or Dani) and pointers to ADRs. Newest first.
 
 | Date | Decision | By | Recorded in |
 | --- | --- | --- | --- |
+| 2026-12-09 | Operating budget approved: $200 per month ceiling including $25 for brand development; a ceiling, not a target; unused metered allocations stay unspent unless Stephan authorizes redistribution | Stephan | ADR 0016; dependencies A-11 |
+| 2026-12-09 | Human review capacity starts at 10 ideas per week, adjustable | Stephan | ADR 0008 |
+| 2026-12-09 | Equipment, backup storage provider, image providers, sales channels, scripture translations and final brand assets stay configurable and undecided; they must not block core development | Stephan | This log |
+| 2026-12-09 | Prefer Stephan's Claude subscription through the official headless Claude Code CLI where permitted; multiple execution backends with per-workflow model and effort; a paid API is never mandatory and never used automatically without authorization | Stephan | ADR 0016 |
 | 2026-12-09 | Add a Brand Development and Incubation Engine, integrated into the existing architecture, with independent budgets, schedules, limits and quality requirements; must not delay the first Idea Factory release | Stephan | ADR 0014; milestones (BR track) |
 | 2026-12-09 | Distinguish brand, product line, business profile and legal entity; brands can graduate into independent business profiles; cross-business knowledge sharing only by explicit authorization | Stephan | ADR 0015 |
 | 2026-12-09 | The factory may not register businesses, buy domains, file trademarks, create public accounts, contact suppliers, publish products or commit money without explicit authorization; trademark screening is never legal clearance | Stephan | ADR 0014 |

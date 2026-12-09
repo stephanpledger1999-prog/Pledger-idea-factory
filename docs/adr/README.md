@@ -21,3 +21,4 @@ An Accepted record is a design commitment, not evidence that it works.
 | [0013](0013-creative-intelligence-metrics.md) | Creative intelligence metrics and diminishing returns | Accepted |
 | [0014](0014-brand-incubation-engine.md) | Brand Development and Incubation Engine | Accepted |
 | [0015](0015-owner-business-brand-entity-model.md) | Owner, legal entity, business, brand and product line model | Accepted |
+| [0016](0016-execution-backends-and-subscription-execution.md) | Execution backends, subscription-backed Claude Code, and spending categories | Accepted; adapter proof of concept in progress; terms question open |

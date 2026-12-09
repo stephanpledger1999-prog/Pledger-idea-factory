@@ -2,6 +2,13 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: Subscription-backed execution (ADR 0016) and proof of concept
+- Stephan approved the $200 ceiling incl. $25 brand budget, review capacity 10/week, and asked for subscription-backed Claude Code execution with multiple backends.
+- Researched Anthropic's current terms and Claude Code docs; findings and limits in ADR 0016.
+- Built `adapters/claude_cli`: locked-down headless CLI runner, stream-json parser, usage gate (hard limit, headroom, overage stop, auto-resume), credential safety checks, timeouts, cancellation, concurrency limit, per-run logs.
+- Verified: 22 contract and unit tests against a simulated CLI and recorded real CLI 2.1.340 output (unauthenticated, no model call). Ruff, mypy strict clean.
+- Not verified: behavior with a real subscription sign-in (needs Stephan's machine, A-14); Windows process handling; whether unattended use is permitted (A-15).
+
 ## 2026-12-09: M0 tooling
 - Added `factory/` Python 3.12 project (uv, locked): ruff, mypy strict, pytest, pytest-cov, Hypothesis, psycopg. Package `idea_factory` is a skeleton with no functionality.
 - Added `infra/dev/db.sh` (local PostgreSQL 16 + pgvector without Docker) and `scripts/cloud-env-setup.sh` (setup script for the cloud environment).

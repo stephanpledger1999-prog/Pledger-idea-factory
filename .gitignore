@@ -21,3 +21,4 @@ infra/dev/data/
 *.dump
 # OS
 .DS_Store
+smoke-logs/
