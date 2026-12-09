@@ -78,6 +78,20 @@ def _conn() -> psycopg.Connection:
     return psycopg.connect(url, autocommit=True)
 
 
+DEFAULT_TIMEOUT_S = 600.0
+
+
+def _timeout(conn: psycopg.Connection, env: str, workflow: str, given: float | None) -> float:
+    """--timeout wins; otherwise the route's saved timeout (editable in the app)."""
+    if given is not None:
+        return given
+    row = conn.execute(
+        "SELECT timeout_s FROM execution_route WHERE environment = %s AND workflow = %s",
+        (env, workflow),
+    ).fetchone()
+    return float(row[0]) if row else DEFAULT_TIMEOUT_S
+
+
 def _setting(conn: psycopg.Connection, key: str) -> Any:
     row = conn.execute(
         "SELECT value FROM setting WHERE environment = %s AND key = %s",
@@ -127,13 +141,27 @@ def cmd_setup(args: argparse.Namespace) -> None:
         save_route(
             conn,
             env,
-            Route(WORKFLOW, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
+            Route(
+                WORKFLOW,
+                BACKEND,
+                args.model,
+                args.effort,
+                allow_automatic_fallback=False,
+                timeout_s=int(DEFAULT_TIMEOUT_S),
+            ),
             updated_by="setup",
         )
         save_route(
             conn,
             env,
-            Route(CURATION, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
+            Route(
+                CURATION,
+                BACKEND,
+                args.model,
+                args.effort,
+                allow_automatic_fallback=False,
+                timeout_s=int(DEFAULT_TIMEOUT_S),
+            ),
             updated_by="setup",
         )
         save_route(
@@ -145,6 +173,7 @@ def cmd_setup(args: argparse.Namespace) -> None:
                 "gpt-image (Codex built-in)",
                 None,
                 allow_automatic_fallback=False,
+                timeout_s=int(DEFAULT_TIMEOUT_S),
             ),
             updated_by="setup",
         )
@@ -204,7 +233,10 @@ def cmd_generate(args: argparse.Namespace) -> None:
     gate = PgUsageGate(conn, env, BACKEND)
     runner = ClaudeCliRunner(
         ClaudeCliConfig(
-            binary=binary, timeout_s=args.timeout, max_concurrency=1, log_dir=Path(args.log_dir)
+            binary=binary,
+            timeout_s=_timeout(conn, env, WORKFLOW, args.timeout),
+            max_concurrency=1,
+            log_dir=Path(args.log_dir),
         ),
         gate,
     )
@@ -330,7 +362,12 @@ def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str)
         sys.exit("Codex CLI not found on PATH")
     gate = PgUsageGate(conn, env, IMAGE_BACKEND)
     runner = CodexRunner(
-        CodexConfig(binary=binary, timeout_s=args.timeout, log_dir=Path(args.log_dir)), gate
+        CodexConfig(
+            binary=binary,
+            timeout_s=_timeout(conn, env, VISUAL, args.timeout),
+            log_dir=Path(args.log_dir),
+        ),
+        gate,
     )
     dispatch.register_provider(IMAGE_BACKEND, codex_image_provider(runner, Path(args.assets)))
     config: DBOSConfig = {
@@ -519,7 +556,9 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("generate", help="generate raw ideas on the subscription backend")
     s.add_argument("--ideas", type=int, default=30)
     s.add_argument("--per-call", type=int, default=10)
-    s.add_argument("--timeout", type=float, default=600)
+    s.add_argument(
+        "--timeout", type=float, default=None, help="seconds; default: the route's timeout"
+    )
     s.add_argument("--log-dir", default="slice-logs")
     s.add_argument("--no-curate", action="store_true", help="skip theme curation afterwards")
     s.add_argument("--target-themes", type=int, default=15)
@@ -531,7 +570,9 @@ def main(argv: list[str] | None = None) -> None:
 
     def image_args(s: argparse.ArgumentParser) -> None:
         s.add_argument("--assets", default="assets", help="folder for the asset store")
-        s.add_argument("--timeout", type=float, default=600)
+        s.add_argument(
+            "--timeout", type=float, default=None, help="seconds; default: the route's timeout"
+        )
         s.add_argument("--log-dir", default="slice-logs")
 
     s = sub.add_parser("visualize", help="make a product visual for ideas without one")

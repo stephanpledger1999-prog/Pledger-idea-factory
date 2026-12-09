@@ -375,3 +375,54 @@ def test_job_runner_runs_and_cancels(tmp_path: Path) -> None:
     slow = runner.start("visualize", 1, "Dani", tmp_path)
     runner.cancel_all("stop pressed")
     assert runner.wait(slow.id, timeout=20).state == "cancelled"
+
+
+def test_pause_keeps_running_jobs_but_stop_cancels(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from idea_factory.api import routes
+
+    cancelled: list[str] = []
+
+    class FakeJobs:
+        def cancel_all(self, reason: str) -> None:
+            cancelled.append(reason)
+
+    monkeypatch.setattr(routes, "JOBS", FakeJobs())
+    for action in ("pause", "resume"):
+        r = client.post(
+            "/api/control", json={"actor": "Stephan", "action": action, "reason": "x"}, headers=H
+        )
+        assert r.status_code == 200
+    assert cancelled == []
+    for action in ("stop", "resume", "emergency"):
+        client.post(
+            "/api/control", json={"actor": "Stephan", "action": action, "reason": "x"}, headers=H
+        )
+    assert [c.split(" ")[0] for c in cancelled] == ["stop", "emergency"]
+
+
+def test_search_respects_status_filter(client: TestClient) -> None:
+    idea = _ids(client)["Acrylic church welcome sign"]
+    client.post(f"/api/ideas/{idea}/archive", json={"actor": "Dani", "reason": "later"}, headers=H)
+    active = client.get("/api/ideas", params={"q": "church sign"}).json()["items"]
+    assert idea not in [i["id"] for i in active]
+    archived = client.get("/api/ideas", params={"q": "church sign", "status": "archived"}).json()[
+        "items"
+    ]
+    assert [i["id"] for i in archived] == [idea]
+    assert all(i["status"] == "archived" for i in archived)
+
+
+def test_generate_uses_route_timeout_unless_given(db_url: str, setup_db: UUID) -> None:
+    from idea_factory.ops.environment import current_environment
+
+    env = current_environment()
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE execution_route SET timeout_s = 123 WHERE environment = %s AND workflow = %s",
+            (env, cli.WORKFLOW),
+        )
+        assert cli._timeout(conn, env, cli.WORKFLOW, None) == 123
+        assert cli._timeout(conn, env, cli.WORKFLOW, 45.0) == 45.0
+        assert cli._timeout(conn, env, "no-such-workflow", None) == cli.DEFAULT_TIMEOUT_S

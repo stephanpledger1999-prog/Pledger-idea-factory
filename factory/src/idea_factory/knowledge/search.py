@@ -27,6 +27,8 @@ class SearchFilters:
     facets: Sequence[tuple[str, str]] = ()  # every (facet, value) must match
     theme_id: UUID | None = None
     include_duplicates: bool = False
+    # When set, only ideas whose status is listed match (overrides include_duplicates).
+    statuses: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,10 @@ def ensure_vector_index(conn: psycopg.Connection, model: str, dims: int) -> None
 def _filters_sql(f: SearchFilters) -> tuple[sql.Composable, list[object]]:
     parts: list[sql.Composable] = []
     params: list[object] = []
-    if not f.include_duplicates:
+    if f.statuses:
+        parts.append(sql.SQL("i.status = ANY(%s)"))
+        params.append(list(f.statuses))
+    elif not f.include_duplicates:
         parts.append(sql.SQL("i.status = 'active'"))
     if f.layers:
         parts.append(sql.SQL("i.layer::text = ANY(%s)"))

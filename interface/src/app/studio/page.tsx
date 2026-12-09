@@ -19,7 +19,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const act = useAction();
   const [note, setNote] = useState("");
   const d = a.data;
-  if (!d) return a.error ? <ErrorBox error={a.error} /> : <Loading />;
+  // Never show or act on a previously selected asset while the new one loads.
+  if (!d || d.id !== id) return a.error ? <ErrorBox error={a.error} /> : <Loading />;
   const mark = (status: string) =>
     act.run(async () => {
       a.setData(await send<AssetDetail>("POST", `/assets/${id}/status`, { actor: operator, status, note }));
@@ -137,7 +138,7 @@ function Studio() {
             </div>
           )}
         </div>
-        <div>{selected ? <Detail id={selected} onChanged={() => void list.reload()} /> : <Empty>Select a visual.</Empty>}</div>
+        <div>{selected ? <Detail key={selected} id={selected} onChanged={() => void list.reload()} /> : <Empty>Select a visual.</Empty>}</div>
       </div>
     </div>
   );

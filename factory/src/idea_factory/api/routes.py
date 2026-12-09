@@ -181,7 +181,9 @@ def control(body: m.ControlRequest, ctx: DB) -> m.Status:
         "resume": Mode.RUNNING,
     }[body.action]
     set_mode(ctx.conn, ctx.env, target, actor=actor, reason=body.reason)
-    if target is not Mode.RUNNING:
+    # Pause only holds new work; running jobs finish their current step. Stop and
+    # emergency end running jobs.
+    if target in (Mode.STOPPED, Mode.EMERGENCY):
         JOBS.cancel_all(f"{body.action} by {actor}")
     return status(ctx)
 
@@ -210,7 +212,7 @@ def list_ideas(
                 layers=[layer] if layer else (),
                 lanes=[lane] if lane else (),
                 theme_id=theme,
-                include_duplicates=status == "duplicate",
+                statuses=[status],
             ),
             k=limit,
         )
