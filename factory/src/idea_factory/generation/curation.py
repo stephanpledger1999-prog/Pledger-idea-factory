@@ -23,7 +23,7 @@ from idea_factory.knowledge.themes import create_theme, find_theme, merge_themes
 from idea_factory.ops.dispatch import dispatch
 
 WORKFLOW = "theme_curation"
-PROMPT_VERSION = "theme-curation-v1"
+PROMPT_VERSION = "theme-curation-v2"
 
 SYSTEM_PROMPT = (
     "You organize the idea library of a customization, engraving and printing business. "
@@ -85,8 +85,9 @@ def build_prompt(overview: list[dict[str, Any]], target: int) -> str:
         "two to four words that describe the kind of idea, occasion or customer (for "
         "example 'Memorial keepsakes', 'Church milestones', 'Business openings'), not a "
         "poetic collection name. Every current theme should appear in exactly one group's "
-        "members, spelled exactly as given. A group may keep an existing theme's name if "
-        "it is already broad and plain."
+        "members, spelled exactly as given. Keep existing themes stable: when a theme "
+        "already has a broad, plain name, keep that exact name as the group name and add "
+        "narrower themes to it, rather than renaming or reshaping it."
     )
 
 
@@ -188,7 +189,9 @@ def overview_step(business_id: str) -> list[dict[str, Any]]:
 def curate_themes(req_fields: dict[str, Any]) -> dict[str, Any]:
     req = CurationRequest(**req_fields)
     overview = overview_step(req.business_id)
-    if len(overview) <= req.target_themes:
+    # Only curate when new themes pushed the count clearly past the target, so stable
+    # themes are not reshaped on every run.
+    if len(overview) <= req.target_themes + max(3, req.target_themes // 5):
         return {"status": "nothing_to_do", "themes": len(overview)}
     outcome = dispatch(
         {

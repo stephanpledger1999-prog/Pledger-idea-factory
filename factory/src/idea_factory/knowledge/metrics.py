@@ -169,7 +169,7 @@ def compute(
         """SELECT state, count(*), coalesce(sum(actual_usd), 0),
                   coalesce(sum((result->>'api_equivalent_usd_estimate')::numeric), 0)
            FROM external_operation
-           WHERE workflow = 'raw_discovery' AND created_at >= %s AND created_at < %s
+           WHERE workflow IN ('raw_discovery', 'theme_curation') AND created_at >= %s AND created_at < %s
            GROUP BY state""",
         (start, end),
     ).fetchall()
@@ -247,7 +247,8 @@ def render_markdown(m: SliceMetrics) -> str:
         f"| Active themes | {m.themes_active} | |",
         f"| Themes with fewer than 3 ideas | {m.themes_small} | |",
         f"| Unsorted share | {m.unsorted_share:.0%} | under 15% |",
-        f"| Theme entropy (bits) | {m.theme_entropy_bits:.2f} | not falling |",
+        f"| Theme entropy (bits) | {m.theme_entropy_bits:.2f} | not falling between "
+        "curations (a curation merge lowers it by design) |",
         f"| Product type x occasion coverage (raw ideas) | {m.facet_grid_coverage:.0%} | rising |",
         "| Mean pairwise semantic distance | "
         + ("n/a" if m.mean_pairwise_distance is None else f"{m.mean_pairwise_distance:.3f}")
@@ -256,7 +257,7 @@ def render_markdown(m: SliceMetrics) -> str:
         "## Generation calls and cost",
         "| Measure | Value |",
         "| --- | --- |",
-        f"| Calls (all businesses) | {m.generation_calls} ({states}) |",
+        f"| Calls, generation and theme curation (all businesses) | {m.generation_calls} ({states}) |",
         f"| Outputs or items rejected by validation | {m.generation_failures} |",
         f"| Metered spend | ${m.metered_usd:.2f} |",
         f"| Subscription usage, API-equivalent estimate (not money spent) | {api_eq} |",
