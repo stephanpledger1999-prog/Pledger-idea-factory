@@ -590,3 +590,12 @@ def test_long_armed_call_still_counts_as_active(conn: psycopg.Connection) -> Non
         (op.operation_id,),
     )
     assert jobs_module.active_operations(conn, ENV) == 0
+
+
+def test_asset_root_setting_wins_over_environment(
+    client: TestClient, db_url: str, tmp_path: Path
+) -> None:
+    shared = tmp_path / "shared-assets"
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        cli._put_setting(conn, "assets.root", str(shared), by="test")
+    assert client.get("/api/settings").json()["asset_root"] == str(shared.resolve())

@@ -39,9 +39,17 @@ DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
 
-def asset_root() -> Path:
+def asset_root(ctx: Ctx) -> Path:
+    """The one asset folder shared by the app and the command line.
+
+    The `assets.root` setting (an absolute path in the database) wins, so every process
+    reading the same database finds the same files; FACTORY_ASSET_ROOT is the fallback.
+    """
     import os
 
+    configured = ctx.setting("assets.root")
+    if isinstance(configured, str) and configured.strip():
+        return Path(configured).resolve()
     return Path(os.environ.get("FACTORY_ASSET_ROOT", "assets")).resolve()
 
 
@@ -684,7 +692,7 @@ def asset_file(asset_id: UUID, ctx: DB) -> FileResponse:
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such asset")
-    root = asset_root()
+    root = asset_root(ctx)
     path = (root / str(row[0])).resolve()
     if not path.is_relative_to(root):
         raise HTTPException(400, "asset path is outside the asset store")
@@ -984,7 +992,7 @@ def get_settings(ctx: DB) -> m.Settings:
             str(ctx.setting("budget.monthly_ceiling_usd", DEFAULT_CEILING_USD))
         ),
         business_profile=str(ctx.setting("slice.business_profile", "")),
-        asset_root=str(asset_root()),
+        asset_root=str(asset_root(ctx)),
     )
 
 
@@ -1085,7 +1093,7 @@ def start_job(body: m.JobRequest, ctx: DB) -> m.Job:
             "line); wait for it to finish",
         )
     try:
-        job = JOBS.start(body.kind, body.count, actor, asset_root())
+        job = JOBS.start(body.kind, body.count, actor, asset_root(ctx))
     except JobError as exc:
         raise HTTPException(409, str(exc)) from exc
     ctx.audit(actor, f"job.{body.kind}", job.id, {"count": body.count})
