@@ -58,8 +58,12 @@ WORKFLOW = "raw_discovery"
 CURATION = "theme_curation"
 VISUAL = "visual_concept"
 LABELING = "structure_labeling"
+ART_BRIEFS = "art_briefs"
+ART_RENDER = "art_render"
 # Workflows that run on the reasoning backend (Claude Code on the subscription).
-REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING)
+REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING, ART_BRIEFS)
+# Workflows that run on the image backend (Codex on the ChatGPT plan).
+IMAGE_WORKFLOWS = (VISUAL, ART_RENDER)
 IMAGE_BACKEND = "codex_cli"
 DEFAULT_STYLE = (
     "premium, clean product photography; brand palette black, charcoal and metallic "
@@ -174,19 +178,20 @@ def cmd_setup(args: argparse.Namespace) -> None:
                 ),
                 updated_by="setup",
             )
-        save_route(
-            conn,
-            env,
-            Route(
-                VISUAL,
-                IMAGE_BACKEND,
-                "gpt-image (Codex built-in)",
-                None,
-                allow_automatic_fallback=False,
-                timeout_s=int(DEFAULT_TIMEOUT_S),
-            ),
-            updated_by="setup",
-        )
+        for workflow in IMAGE_WORKFLOWS:
+            save_route(
+                conn,
+                env,
+                Route(
+                    workflow,
+                    IMAGE_BACKEND,
+                    "gpt-image (Codex built-in)",
+                    None,
+                    allow_automatic_fallback=False,
+                    timeout_s=int(DEFAULT_TIMEOUT_S),
+                ),
+                updated_by="setup",
+            )
         emb = get_embedder(EMBEDDER)
         ensure_vector_index(conn, emb.name, emb.dims)
     print("Set up. Next: authorize-subscription --by <your name>, then generate.")
@@ -221,13 +226,18 @@ def _lanes(batches: int) -> list[Lane]:
     return out
 
 
-def _launch_reasoning(args: argparse.Namespace, conn: psycopg.Connection, env: str) -> Any:
-    """Register the Claude Code subscription backend and launch DBOS. Returns the gate."""
-    from dbos import DBOS, DBOSConfig
-
+def _launch_reasoning(
+    args: argparse.Namespace, conn: psycopg.Connection, env: str, *, launch: bool = True
+) -> Any:
+    """Register the Claude Code subscription backend (and launch DBOS). Returns the gate."""
     from idea_factory.adapters.claude_cli import ClaudeCliConfig, ClaudeCliRunner
     from idea_factory.adapters.claude_cli.provider import claude_cli_provider
-    from idea_factory.generation import curation, structure_labeling, workflow  # noqa: F401
+    from idea_factory.generation import (  # noqa: F401 - registers the workflows
+        art,
+        curation,
+        structure_labeling,
+        workflow,
+    )
     from idea_factory.ops import dispatch
     from idea_factory.ops.usage_gate import PgUsageGate
 
@@ -249,15 +259,8 @@ def _launch_reasoning(args: argparse.Namespace, conn: psycopg.Connection, env: s
         gate,
     )
     dispatch.register_provider(BACKEND, claude_cli_provider(runner))
-    config: DBOSConfig = {
-        "name": "idea-factory",
-        "application_version": "slice-1",
-        "system_database_url": url.replace("postgresql://", "postgresql+psycopg://", 1),
-        "log_level": "WARNING",
-    }
-    DBOS(config=config)
-    dispatch.setup_dispatch(url)
-    DBOS.launch()
+    if launch:
+        _launch_dbos(url)
     return gate
 
 
@@ -438,11 +441,9 @@ def cmd_authorize_codex(args: argparse.Namespace) -> None:
 
 
 def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str) -> Any:
-    from dbos import DBOS, DBOSConfig
-
     from idea_factory.adapters.codex_cli import CodexConfig, CodexRunner
     from idea_factory.adapters.codex_cli.provider import codex_image_provider
-    from idea_factory.generation import visuals  # noqa: F401 - registers the workflow
+    from idea_factory.generation import art, visuals  # noqa: F401 - registers the workflows
     from idea_factory.ops import dispatch
     from idea_factory.ops.usage_gate import PgUsageGate
 
@@ -464,6 +465,15 @@ def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str)
     )
     args.assets = str(_asset_root(conn, args.assets))
     dispatch.register_provider(IMAGE_BACKEND, codex_image_provider(runner, Path(args.assets)))
+    _launch_dbos(url)
+    return gate
+
+
+def _launch_dbos(url: str) -> None:
+    from dbos import DBOS, DBOSConfig
+
+    from idea_factory.ops import dispatch
+
     config: DBOSConfig = {
         "name": "idea-factory",
         "application_version": "slice-1",
@@ -473,7 +483,6 @@ def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str)
     DBOS(config=config)
     dispatch.setup_dispatch(url)
     DBOS.launch()
-    return gate
 
 
 def _run_visual(conn: psycopg.Connection, env: str, gate: Any, fields: dict[str, Any]) -> bool:
@@ -568,6 +577,110 @@ def cmd_edit_asset(args: argparse.Namespace) -> None:
     finally:
         DBOS.destroy()
         conn.close()
+
+
+def cmd_make_art(args: argparse.Namespace) -> None:
+    """Standalone artwork: briefs on the Claude plan, renders on the ChatGPT plan."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.art import ART_MODES, art_generation
+    from idea_factory.knowledge.artwork import overused_styles
+
+    if args.mode not in ART_MODES:
+        sys.exit(f"unknown mode {args.mode!r}; modes: {', '.join(ART_MODES)}")
+    env = current_environment()
+    conn = _conn()
+    claude_gate = _launch_reasoning(args, conn, env, launch=False)
+    codex_gate = _launch_images(args, conn, env)
+    business = _business(conn)
+    try:
+        brief_route = resolve(conn, env, ART_BRIEFS, lambda b: claude_gate.check().allowed)
+        render_route = resolve(conn, env, ART_RENDER, lambda b: codex_gate.check().allowed)
+        for name, d in (("briefs", brief_route), ("rendering", render_route)):
+            if d.target is None:
+                print(f"Waiting ({name}): {d.reason} ({'; '.join(d.skipped)})")
+                sys.exit(EXIT_INCOMPLETE)
+        assert brief_route.target is not None  # noqa: S101
+        assert render_route.target is not None  # noqa: S101
+        recent = [
+            r[0]
+            for r in conn.execute(
+                "SELECT title FROM artwork WHERE business_id = %s ORDER BY created_at DESC "
+                "LIMIT 30",
+                (business,),
+            )
+        ]
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business),
+            "environment": env,
+            "mode": args.mode,
+            "count": args.count,
+            "reasoning_backend": brief_route.target.backend,
+            "reasoning_model": brief_route.target.model,
+            "reasoning_effort": brief_route.target.effort,
+            "image_backend": render_route.target.backend,
+            "category": "subscription_usage",
+            "idempotency_key": key,
+            "asset_root": args.assets,
+            "avoid_styles": overused_styles(conn, business),
+            "recent_titles": recent,
+            "extra_direction": args.direction or "",
+        }
+        with SetWorkflowID(f"art-{key}"):
+            result = DBOS.start_workflow(art_generation, req).get_result()
+        for a in result.get("artworks", []):
+            print(f"made  {a['id']}  {a['title']}")
+        for a in result.get("not_rendered", []):
+            print(f"not rendered: {a['title']} ({a['status']}: {a.get('detail')})")
+        for r in result.get("rejected_briefs", []):
+            print(f"brief rejected: {r}")
+        print(f"Artwork run: {result['status']}, {len(result.get('artworks', []))} made.")
+        if result["status"] != "done":
+            sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_artworks(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        root = _asset_root(conn, args.assets)
+        for r in conn.execute(
+            """SELECT w.id, w.mode, w.ip_basis, w.commercial_status, w.width, w.height,
+                      a.storage_path, w.title, w.style
+               FROM artwork w JOIN asset a ON a.id = w.master_asset_id
+               WHERE w.business_id = %s ORDER BY w.created_at DESC LIMIT %s""",
+            (_business(conn), args.limit),
+        ):
+            print(
+                f"{r[0]}  {r[1]:<16} {r[2]:<18} {r[3]:<20} {r[4]}x{r[5]}  {r[7]}  [{r[8]}]\n"
+                f"    {root / r[6]}"
+            )
+
+
+def cmd_clear_artwork(args: argparse.Namespace) -> None:
+    from idea_factory.knowledge.artwork import clear_for_commercial_use
+
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT title, ip_basis, ip_references FROM artwork WHERE id = %s",
+            (UUID(args.artwork_id),),
+        ).fetchone()
+        if row is None:
+            sys.exit("no such artwork")
+        clear_for_commercial_use(conn, UUID(args.artwork_id), by=args.by, basis=args.basis)
+    print(f"Cleared {row[0]!r} ({row[1]}) for commercial use by {args.by}: {args.basis}")
+
+
+def cmd_rate_artwork(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        conn.execute(
+            """INSERT INTO artwork_feedback (artwork_id, business_id, actor, rating, note)
+               SELECT id, business_id, %s, %s, %s FROM artwork WHERE id = %s""",
+            (args.by, args.rating, args.note, UUID(args.artwork_id)),
+        )
+    print("Recorded.")
 
 
 def cmd_set_asset_root(args: argparse.Namespace) -> None:
@@ -740,6 +853,31 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--limit", type=int, default=20)
     s.add_argument("--assets")
     s.set_defaults(func=cmd_assets)
+
+    s = sub.add_parser("make-art", help="generate standalone artwork for one creative mode")
+    s.add_argument("--mode", default="open_exploration")
+    s.add_argument("--count", type=int, default=4)
+    s.add_argument("--direction", help="extra creative direction for this run")
+    image_args(s)
+    s.set_defaults(func=cmd_make_art)
+
+    s = sub.add_parser("artworks", help="list artwork in the library")
+    s.add_argument("--limit", type=int, default=30)
+    s.add_argument("--assets")
+    s.set_defaults(func=cmd_artworks)
+
+    s = sub.add_parser("clear-artwork", help="record a person's commercial-use clearance")
+    s.add_argument("artwork_id")
+    s.add_argument("--by", required=True)
+    s.add_argument("--basis", required=True, help="the legal basis, e.g. a license reference")
+    s.set_defaults(func=cmd_clear_artwork)
+
+    s = sub.add_parser("rate-artwork", help="record feedback on an artwork")
+    s.add_argument("artwork_id")
+    s.add_argument("rating", type=int, choices=range(1, 6))
+    s.add_argument("--note", default="")
+    s.add_argument("--by", required=True)
+    s.set_defaults(func=cmd_rate_artwork)
 
     s = sub.add_parser("set-asset-root", help="set the one asset folder the CLI and app share")
     s.add_argument("path")
