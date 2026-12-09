@@ -31,7 +31,7 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | V-07 | At least 20 ideas get a basic visual concept with full lineage (brief, provider, model, seed, cost, license terms) | Live run + inspection | In progress: Codex backend, asset store and lineage built; tested against a simulated CLI (V-07 needs 20 live ideas) |
 | V-08 | Every paid call appears in the ledger; ledger totals equal the sum of provider-reported usage in responses, and match provider dashboards within 5% where available | Reconciliation script | Not started |
 | V-09 | Metrics report shows generated versus distinct ideas, duplication rate, category audit and retrieval scores | Report reviewed by Stephan | In progress: `cli report` produces generated versus distinct, duplication, category and cost measures (tests pass). Needs a live run and Stephan's review |
-| V-10 | A 500-idea run completes within the authorized development budget; an emergency stop exercised mid-run produces a correct stop report and a clean resume | Live run + report | In progress: `cli generate`, `stop --emergency` and `resume` work end to end against the simulated CLI. The 500-idea live run needs Postgres on Stephan's PC |
+| V-10 | A 500-idea run completes within the authorized development budget; an emergency stop exercised mid-run produces a correct stop report and a clean resume | Live run + report | Passing 2026-12-09 on Stephan's PC: 500 new ideas in 76 min, $0 metered ($7.27 API-equivalent subscription usage); emergency stop at 250 new ideas let the one armed call finish, started nothing new, left 0 armed/uncertain/reserved rows; resume completed the remaining 240 |
 
 ## Phase 1 completion (milestone M3)
 | ID | Criterion | Verification | Status |

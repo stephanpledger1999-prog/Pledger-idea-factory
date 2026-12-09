@@ -2,6 +2,13 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: 500-idea live run with emergency stop (V-10)
+- Stephan's PC, Claude Max subscription, 50 calls of 10 ideas: 500 new ideas (576 total) in 76 minutes; no usage-limit messages, gate pauses, validation failures or errors.
+- Emergency stop at 250 new ideas: the call armed before the stop finished and stored its ideas (as ADR 0006 intends); no operation was created or armed after it; the process exited cleanly 2m21s later; 0 rows left armed, uncertain or reserved. Resume then finished the remaining 240.
+- Report: 574 of 576 distinct (2 variants, 0 near-duplicates); 14 themes, none under 3 ideas, 0% unsorted; product type x occasion coverage 82% (from 51%); mean pairwise distance 0.568 (from 0.552); $0 metered, $7.27 API-equivalent.
+- Search spot checks: "church" top 10 all relevant; "memorial gift" top 4 relevant, 5th off-topic (hashing embedder; a semantic model is still pending).
+- Not verified yet: valuable-discovery rate, category audit (V-03, V-05), duplicate-detection recall (V-04, V-06).
+
 ## 2026-12-09: Codex image backend (ADR 0017)
 - Proof of concept on Stephan's PC: `codex exec` with `$imagegen` makes images headless on his ChatGPT plan; edits with `-i` work.
 - Built: Codex adapter (API keys stripped from its environment, ChatGPT sign-in checked before every run, limit and sign-in detection that pauses the queue, timeout stop, per-run logs), migration 0006 asset store with lineage, `visual_concept` workflow for concepts and edits, commands `authorize-codex`, `visualize`, `edit-asset`, `assets`.
