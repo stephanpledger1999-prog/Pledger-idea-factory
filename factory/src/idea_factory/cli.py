@@ -64,10 +64,20 @@ ART_RENDER = "art_render"
 BRAND_CONCEPT = "brand_concept"
 BRAND_RENDER = "brand_render"
 QUALIFY = "qualification"
+UNIVERSE_CONCEPT = "universe_concept"
+CHARACTER_RENDER = "character_render"
 # Workflows that run on the reasoning backend (Claude Code on the subscription).
-REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING, ART_BRIEFS, BRAND_CONCEPT, QUALIFY)
+REASONING_WORKFLOWS = (
+    WORKFLOW,
+    CURATION,
+    LABELING,
+    ART_BRIEFS,
+    BRAND_CONCEPT,
+    QUALIFY,
+    UNIVERSE_CONCEPT,
+)
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
-IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER)
+IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER, CHARACTER_RENDER)
 IMAGE_BACKEND = "codex_cli"
 DEFAULT_STYLE = (
     "premium, clean product photography; brand palette black, charcoal and metallic "
@@ -643,6 +653,16 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     codex_gate = _launch_images(args, conn, env)
     business = _business(conn)
     args.count = _mode_room(conn, env, args.mode, business, args.count)
+    direction = args.direction or ""
+    if args.universe:
+        from idea_factory.generation.universe import art_direction, universe_bible
+
+        _mode_room(conn, env, "universe", business, args.count)
+        try:
+            bible = universe_bible(conn, UUID(args.universe))
+        except ValueError as e:
+            sys.exit(str(e))
+        direction = (art_direction(bible) + "\n" + direction).strip()
     try:
         brief_route = resolve(conn, env, ART_BRIEFS, lambda b: claude_gate.check().allowed)
         render_route = resolve(conn, env, ART_RENDER, lambda b: codex_gate.check().allowed)
@@ -675,7 +695,8 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             "asset_root": args.assets,
             "avoid_styles": overused_styles(conn, business),
             "recent_titles": recent,
-            "extra_direction": args.direction or "",
+            "extra_direction": direction,
+            "universe_id": args.universe,
         }
         with SetWorkflowID(f"{job_prefix()}art-{key}"):
             result = DBOS.start_workflow(art_generation, req).get_result()
@@ -691,6 +712,91 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     finally:
         DBOS.destroy()
         conn.close()
+
+
+def cmd_create_universe(args: argparse.Namespace) -> None:
+    """An original universe and cast on the Claude plan; character sheets on ChatGPT."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.universe import universe_creation
+
+    env = current_environment()
+    conn = _conn()
+    claude_gate = _launch_reasoning(args, conn, env, launch=False)
+    codex_gate = _launch_images(args, conn, env)
+    business = _business(conn)
+    _mode_room(conn, env, "universe", business, 1)
+    try:
+        concept = resolve(conn, env, UNIVERSE_CONCEPT, lambda b: claude_gate.check().allowed)
+        render = resolve(conn, env, CHARACTER_RENDER, lambda b: codex_gate.check().allowed)
+        for name, d in (("concept", concept), ("rendering", render)):
+            if d.target is None:
+                print(f"Waiting ({name}): {d.reason} ({'; '.join(d.skipped)})")
+                sys.exit(EXIT_INCOMPLETE)
+        assert concept.target is not None  # noqa: S101
+        assert render.target is not None  # noqa: S101
+        existing = tuple(
+            r[0]
+            for r in conn.execute("SELECT name FROM universe WHERE business_id = %s", (business,))
+        )
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business),
+            "environment": env,
+            "reasoning_backend": concept.target.backend,
+            "reasoning_model": concept.target.model,
+            "reasoning_effort": concept.target.effort,
+            "image_backend": render.target.backend,
+            "category": "subscription_usage",
+            "idempotency_key": job_prefix() + key,
+            "asset_root": args.assets,
+            "characters": args.characters,
+            "direction": args.direction or "",
+            "existing": existing,
+            "created_by": args.by,
+        }
+        with SetWorkflowID(f"{job_prefix()}universe-{key}"):
+            result = DBOS.start_workflow(universe_creation, req).get_result()
+        print(json.dumps(result, indent=1))
+        if result["status"] != "done":
+            sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_universes(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        root = _asset_root(conn, args.assets)
+        if not args.universe_id:
+            for r in conn.execute(
+                """SELECT u.id, u.name, u.status, u.logline,
+                          (SELECT count(*) FROM character c WHERE c.universe_id = u.id),
+                          (SELECT count(*) FROM artwork w WHERE w.universe_id = u.id)
+                   FROM universe u WHERE u.business_id = %s ORDER BY u.created_at""",
+                (_business(conn),),
+            ):
+                print(f"{r[0]}  {r[1]} [{r[2]}] {r[4]} characters, {r[5]} artworks\n    {r[3]}")
+            return
+        from idea_factory.generation.universe import universe_bible
+        from idea_factory.knowledge.assets import asset_path
+
+        bible = universe_bible(conn, UUID(args.universe_id))
+        spec = bible["spec"]
+        print(f"{bible['name']}: {bible['logline']}\nTone: {spec.get('tone')}")
+        print("Visual rules: " + "; ".join(spec.get("visual_rules", [])))
+        for c in bible["characters"]:
+            sheet = ""
+            if c["reference_asset_id"]:
+                sheet = str(asset_path(conn, root, c["reference_asset_id"]))
+            print(f"  {c['name']} ({c['spec'].get('role')}): {sheet or 'no sheet yet'}")
+        for r in conn.execute(
+            """SELECT w.title, a.storage_path FROM artwork w
+               JOIN asset a ON a.id = w.master_asset_id
+               WHERE w.universe_id = %s ORDER BY w.created_at""",
+            (UUID(args.universe_id),),
+        ):
+            print(f"  art: {r[0]}  {root / r[1]}")
 
 
 def cmd_qualify(args: argparse.Namespace) -> None:
@@ -1243,8 +1349,21 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--mode", default="open_exploration")
     s.add_argument("--count", type=int, default=4)
     s.add_argument("--direction", help="extra creative direction for this run")
+    s.add_argument("--universe", help="set the pieces in this original universe (id)")
     image_args(s)
     s.set_defaults(func=cmd_make_art)
+
+    s = sub.add_parser("create-universe", help="an original world and cast with reference sheets")
+    s.add_argument("--characters", type=int, default=3, choices=range(2, 6))
+    s.add_argument("--direction", help="optional creative direction")
+    s.add_argument("--by", default="cli")
+    image_args(s)
+    s.set_defaults(func=cmd_create_universe)
+
+    s = sub.add_parser("universes", help="list universes, or show one with its cast and art")
+    s.add_argument("universe_id", nargs="?")
+    s.add_argument("--assets")
+    s.set_defaults(func=cmd_universes)
 
     s = sub.add_parser("qualify", help="score raw ideas and promote the best to qualified")
     s.add_argument("--limit", type=int, default=200)
