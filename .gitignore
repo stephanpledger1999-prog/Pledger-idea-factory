@@ -25,3 +25,5 @@ smoke-logs/
 slice-logs/
 factory/slice-logs/
 factory/slice-report-*.md
+factory/assets/
+assets/

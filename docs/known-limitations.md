@@ -29,6 +29,9 @@ Last updated: 2026-12-09.
 | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stops the CLI writing per-run memory folders under `~/.claude/projects` | runner.py | Check after next real run |
 | Initial thresholds (distinctness 0.85 cosine, saturation rules) are sensible | docs/metrics.md | Calibration against human ratings in M2 and Phase 2 |
 
+| Codex limit messages contain words like "usage limit", "rate limit", "quota" or "credits" | ADR 0017 | Capture a real limit message from Stephan's PC |
+| No paid ChatGPT credits are used after plan limits, as long as credit auto top-up is off | ADR 0017 | Stephan checks his ChatGPT settings; it cannot be detected from Codex output |
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

@@ -54,6 +54,12 @@ from idea_factory.ops.routing import Route, authorize_backend, resolve, save_rou
 BACKEND = "claude_cli"
 WORKFLOW = "raw_discovery"
 CURATION = "theme_curation"
+VISUAL = "visual_concept"
+IMAGE_BACKEND = "codex_cli"
+DEFAULT_STYLE = (
+    "premium, clean product photography; brand palette black, charcoal and metallic "
+    "gold where it suits the product"
+)
 DEFAULT_MODEL = "sonnet"
 EMBEDDER = "hashing-v1-512"
 LANE_SPLIT = {Lane.ESTABLISHED: 35, Lane.ADJACENT: 30, Lane.EXPERIMENTAL: 35}
@@ -128,6 +134,18 @@ def cmd_setup(args: argparse.Namespace) -> None:
             conn,
             env,
             Route(CURATION, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
+            updated_by="setup",
+        )
+        save_route(
+            conn,
+            env,
+            Route(
+                VISUAL,
+                IMAGE_BACKEND,
+                "gpt-image (Codex built-in)",
+                None,
+                allow_automatic_fallback=False,
+            ),
             updated_by="setup",
         )
         emb = get_embedder(EMBEDDER)
@@ -280,6 +298,158 @@ def _curate(conn: psycopg.Connection, env: str, business: UUID, gate: Any, targe
     print(f"Theme curation: {json.dumps(result)}")
 
 
+def cmd_authorize_codex(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        authorize_backend(
+            conn,
+            current_environment(),
+            IMAGE_BACKEND,
+            "subscription_usage",
+            authorized_by=args.by,
+            enabled=True,
+            note="OpenAI Codex CLI on the signed-in ChatGPT plan; OpenAI API key not authorized",
+        )
+    print(f"Codex image backend authorized by {args.by}.")
+
+
+def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str) -> Any:
+    from dbos import DBOS, DBOSConfig
+
+    from idea_factory.adapters.codex_cli import CodexConfig, CodexRunner
+    from idea_factory.adapters.codex_cli.provider import codex_image_provider
+    from idea_factory.generation import visuals  # noqa: F401 - registers the workflow
+    from idea_factory.ops import dispatch
+    from idea_factory.ops.usage_gate import PgUsageGate
+
+    url = os.environ["DATABASE_URL"]
+    assert_database_matches(conn, env)
+    if current_mode(conn, env)[0] is not Mode.RUNNING:
+        sys.exit("controls are not running; use `resume` first")
+    binary = shutil.which("codex")
+    if not binary:
+        sys.exit("Codex CLI not found on PATH")
+    gate = PgUsageGate(conn, env, IMAGE_BACKEND)
+    runner = CodexRunner(
+        CodexConfig(binary=binary, timeout_s=args.timeout, log_dir=Path(args.log_dir)), gate
+    )
+    dispatch.register_provider(IMAGE_BACKEND, codex_image_provider(runner, Path(args.assets)))
+    config: DBOSConfig = {
+        "name": "idea-factory",
+        "application_version": "slice-1",
+        "system_database_url": url.replace("postgresql://", "postgresql+psycopg://", 1),
+        "log_level": "WARNING",
+    }
+    DBOS(config=config)
+    dispatch.setup_dispatch(url)
+    DBOS.launch()
+    return gate
+
+
+def _run_visual(conn: psycopg.Connection, env: str, gate: Any, fields: dict[str, Any]) -> bool:
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.visuals import visual_concept
+
+    decision = resolve(conn, env, VISUAL, lambda b: gate.check().allowed)
+    if decision.target is None:
+        print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+        return False
+    key = uuid.uuid4().hex
+    req = {
+        "environment": env,
+        "backend": decision.target.backend,
+        "category": "subscription_usage",
+        "idempotency_key": key,
+    } | fields
+    with SetWorkflowID(f"visual-{key}"):
+        result = DBOS.start_workflow(visual_concept, req).get_result()
+    print(json.dumps(result))
+    return bool(result.get("status") == "stored")
+
+
+def cmd_visualize(args: argparse.Namespace) -> None:
+    from dbos import DBOS
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_images(args, conn, env)
+    business = _business(conn)
+    try:
+        ids = [
+            r[0]
+            for r in conn.execute(
+                """SELECT i.id FROM idea i WHERE i.business_id = %s AND i.status = 'active'
+                 AND NOT EXISTS (SELECT 1 FROM asset a WHERE a.idea_id = i.id)
+               ORDER BY i.created_at DESC LIMIT %s""",
+                (business, args.ideas),
+            )
+        ]
+        made = 0
+        for n, idea_id in enumerate(ids, start=1):
+            print(f"[{n}/{len(ids)}] idea {idea_id}")
+            ok = _run_visual(
+                conn,
+                env,
+                gate,
+                {
+                    "business_id": str(business),
+                    "asset_root": str(Path(args.assets).resolve()),
+                    "idea_id": str(idea_id),
+                    "kind": "mockup",
+                    "style": args.style,
+                },
+            )
+            if not ok:
+                print("Stopping this run; the work can be resumed later.")
+                break
+            made += 1
+        print(f"Made visuals for {made} ideas.")
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_edit_asset(args: argparse.Namespace) -> None:
+    from dbos import DBOS
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_images(args, conn, env)
+    try:
+        row = conn.execute(
+            "SELECT business_id, idea_id FROM asset WHERE id = %s", (UUID(args.asset_id),)
+        ).fetchone()
+        if row is None:
+            sys.exit("no such asset")
+        _run_visual(
+            conn,
+            env,
+            gate,
+            {
+                "business_id": str(row[0]),
+                "asset_root": str(Path(args.assets).resolve()),
+                "idea_id": None if row[1] is None else str(row[1]),
+                "parent_asset_id": args.asset_id,
+                "instruction": args.instruction,
+            },
+        )
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_assets(args: argparse.Namespace) -> None:
+    with _conn() as conn:
+        for r in conn.execute(
+            """SELECT a.id, a.kind, a.width, a.height, a.storage_path, coalesce(v.title, '')
+               FROM asset a LEFT JOIN idea i ON i.id = a.idea_id
+               LEFT JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
+               WHERE a.business_id = %s ORDER BY a.created_at DESC LIMIT %s""",
+            (_business(conn), args.limit),
+        ):
+            print(f"{r[0]}  {r[1]:<7} {r[2]}x{r[3]}  {Path(args.assets) / r[4]}  {r[5]}")
+
+
 def cmd_search(args: argparse.Namespace) -> None:
     with _conn() as conn:
         for h in search(conn, _business(conn), args.query, get_embedder(EMBEDDER), k=args.k):
@@ -354,6 +524,32 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--no-curate", action="store_true", help="skip theme curation afterwards")
     s.add_argument("--target-themes", type=int, default=15)
     s.set_defaults(func=cmd_generate)
+
+    s = sub.add_parser("authorize-codex", help="record your authorization of Codex for images")
+    s.add_argument("--by", required=True)
+    s.set_defaults(func=cmd_authorize_codex)
+
+    def image_args(s: argparse.ArgumentParser) -> None:
+        s.add_argument("--assets", default="assets", help="folder for the asset store")
+        s.add_argument("--timeout", type=float, default=600)
+        s.add_argument("--log-dir", default="slice-logs")
+
+    s = sub.add_parser("visualize", help="make a product visual for ideas without one")
+    s.add_argument("--ideas", type=int, default=3)
+    s.add_argument("--style", default=DEFAULT_STYLE)
+    image_args(s)
+    s.set_defaults(func=cmd_visualize)
+
+    s = sub.add_parser("edit-asset", help="edit an existing image")
+    s.add_argument("asset_id")
+    s.add_argument("instruction")
+    image_args(s)
+    s.set_defaults(func=cmd_edit_asset)
+
+    s = sub.add_parser("assets", help="list recent assets")
+    s.add_argument("--limit", type=int, default=20)
+    s.add_argument("--assets", default="assets")
+    s.set_defaults(func=cmd_assets)
 
     s = sub.add_parser("search")
     s.add_argument("query")

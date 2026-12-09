@@ -1,0 +1,80 @@
+"""Simulated `codex` CLI for contract tests. Never contacts any service.
+
+Usage: fake_codex.py <scenario> <record_path> [codex args...]
+Scenarios: ok, limit, noimage, slow, auth, apikey (login status reports an API key).
+`codex login status` prints the sign-in mode; `codex exec` records argv, environment
+variable names and stdin to record_path, then behaves as the scenario says. Images are
+written to $CODEX_HOME/generated_images/<thread id>/ like the real CLI.
+"""
+
+import json
+import os
+import struct
+import sys
+import time
+import zlib
+from pathlib import Path
+
+scenario, record_path, *argv = sys.argv[1:]
+
+
+def emit(obj: dict[str, object]) -> None:
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def png(width: int, height: int, seed: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    raw = b"".join(b"\x00" + bytes([seed % 256, 0, 0]) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+
+
+if argv[:2] == ["login", "status"]:
+    print("Logged in using an API key" if scenario == "apikey" else "Logged in using ChatGPT")
+    sys.exit(0)
+
+stdin = sys.stdin.read()
+records = []
+if Path(record_path).exists():
+    records = json.loads(Path(record_path).read_text())
+records.append({"argv": argv, "env_keys": sorted(os.environ), "stdin": stdin})
+Path(record_path).write_text(json.dumps(records))
+
+thread = f"thread-{len(records)}-{os.getpid()}"
+emit({"type": "thread.started", "thread_id": thread})
+emit({"type": "turn.started"})
+
+if scenario == "slow":
+    time.sleep(60)
+
+if scenario == "limit":
+    emit({"type": "error", "message": "You've hit your usage limit. Try again in 3 hours."})
+    emit({"type": "turn.failed", "error": {"message": "You've hit your usage limit."}})
+    sys.exit(1)
+
+if scenario == "auth":
+    emit({"type": "error", "message": "401 Unauthorized: please sign in again"})
+    sys.exit(1)
+
+if scenario == "ok":
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    out = home / "generated_images" / thread
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "exec-1.png").write_bytes(png(16, 12, len(records) + len(stdin)))
+    emit({"type": "item.completed", "item": {"type": "agent_message", "text": "Image made."}})
+
+emit(
+    {
+        "type": "turn.completed",
+        "usage": {"input_tokens": 125000, "cached_input_tokens": 120000, "output_tokens": 300},
+    }
+)
