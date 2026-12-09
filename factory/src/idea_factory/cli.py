@@ -154,6 +154,19 @@ def _asset_root(conn: psycopg.Connection, explicit: str | None) -> Path:
     return Path(value or "assets").resolve()
 
 
+def _mode_room(conn: psycopg.Connection, env: str, name: str, business: UUID, wanted: int) -> int:
+    """Apply the creative mode's switch and caps; exit (incomplete) when nothing is allowed."""
+    from idea_factory.knowledge.modes import allowance
+
+    a = allowance(conn, env, name, business, wanted)
+    if a.allowed <= 0:
+        print(f"Not running: {a.reason}.")
+        sys.exit(EXIT_INCOMPLETE)
+    if a.allowed < wanted:
+        print(f"Mode {name!r} allows {a.allowed} of {wanted} now ({a.reason}).")
+    return a.allowed
+
+
 def _business(conn: psycopg.Connection) -> UUID:
     value = _setting(conn, "slice.business_id")
     if value is None:
@@ -199,6 +212,9 @@ def cmd_setup(args: argparse.Namespace) -> None:
                 ),
                 updated_by="setup",
             )
+        from idea_factory.knowledge.modes import seed
+
+        seed(conn, env, by="setup")
         for workflow in IMAGE_WORKFLOWS:
             save_route(
                 conn,
@@ -297,6 +313,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
     gate = _launch_reasoning(args, conn, env)
     business = _business(conn)
     profile = str(_setting(conn, "slice.business_profile"))
+    if args.ideas > 0:
+        args.ideas = _mode_room(conn, env, "ideas", business, args.ideas)
     batches = -(-args.ideas // args.per_call) if args.ideas > 0 else 0
     strategies = _strategies(args.strategy)
     stored = 0
@@ -624,6 +642,7 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     claude_gate = _launch_reasoning(args, conn, env, launch=False)
     codex_gate = _launch_images(args, conn, env)
     business = _business(conn)
+    args.count = _mode_room(conn, env, args.mode, business, args.count)
     try:
         brief_route = resolve(conn, env, ART_BRIEFS, lambda b: claude_gate.check().allowed)
         render_route = resolve(conn, env, ART_RENDER, lambda b: codex_gate.check().allowed)
@@ -741,6 +760,7 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
     claude_gate = _launch_reasoning(args, conn, env, launch=False)
     codex_gate = _launch_images(args, conn, env)
     business = _business(conn)
+    _mode_room(conn, env, "brand", business, 1)
     try:
         concept_route = resolve(conn, env, BRAND_CONCEPT, lambda b: claude_gate.check().allowed)
         render_route = resolve(conn, env, BRAND_RENDER, lambda b: codex_gate.check().allowed)
@@ -871,6 +891,8 @@ def cmd_adapt(args: argparse.Namespace) -> None:
         if row is None:
             sys.exit("no such artwork")
         business, title, master_id, rel, terms, status = row
+        room = _mode_room(conn, current_environment(), "adaptation", business, len(products))
+        products = products[:room]
         master = root / rel
         if not master.exists():
             sys.exit(f"master file missing: {master}")
@@ -1001,6 +1023,49 @@ def cmd_adaptations(args: argparse.Namespace) -> None:
             (UUID(args.artwork_id),),
         ):
             print(f"{r[0]:<11} {r[1]}:{r[2]:<14} {r[3]:<16} {r[4]:<8} {root / r[5]}")
+
+
+def cmd_modes(args: argparse.Namespace) -> None:
+    from idea_factory.knowledge.modes import all_modes, allowance
+
+    env = current_environment()
+    with _conn() as conn:
+        business = _business(conn)
+        print(f"{'mode':<18} {'kind':<11} {'on':<4} {'prio':>4} {'day':>5} {'week':>5}  now")
+        for m in all_modes(conn, env):
+            a = allowance(conn, env, m.name, business, 10**6)
+            print(
+                f"{m.name:<18} {m.kind:<11} {'yes' if m.enabled else 'no':<4} {m.priority:>4}"
+                f" {m.daily_limit or '-':>5} {m.weekly_limit or '-':>5}  {a.reason}"
+                + (f"  schedule: {m.schedule} (not active)" if m.schedule else "")
+            )
+    print("Scheduled and unattended runs are off; schedules are stored for later.")
+
+
+def cmd_set_mode(args: argparse.Namespace) -> None:
+    from idea_factory.knowledge.modes import update
+
+    fields: dict[str, Any] = {}
+    if args.on or args.off:
+        fields["enabled"] = bool(args.on)
+    for name in ("priority", "daily_limit", "weekly_limit", "quality_min", "schedule"):
+        value = getattr(args, name)
+        if value is not None:
+            fields[name] = value
+    with _conn() as conn:
+        try:
+            update(conn, current_environment(), args.name, by=args.by, **fields)
+        except ValueError as e:
+            sys.exit(str(e))
+    print(f"Updated {args.name}: {fields}")
+
+
+def cmd_mode_preset(args: argparse.Namespace) -> None:
+    from idea_factory.knowledge.modes import apply_preset
+
+    with _conn() as conn:
+        apply_preset(conn, current_environment(), args.preset, by=args.by)
+    print(f"Preset {args.preset} applied. Run `modes` to see it.")
 
 
 def cmd_set_asset_root(args: argparse.Namespace) -> None:
@@ -1226,6 +1291,27 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--by", default="cli")
     image_args(s)
     s.set_defaults(func=cmd_adapt)
+
+    s = sub.add_parser("modes", help="list creative modes, their switches and caps")
+    s.set_defaults(func=cmd_modes)
+
+    s = sub.add_parser("set-mode", help="switch a creative mode on or off, or set its caps")
+    s.add_argument("name")
+    on_off = s.add_mutually_exclusive_group()
+    on_off.add_argument("--on", action="store_true")
+    on_off.add_argument("--off", action="store_true")
+    s.add_argument("--priority", type=int)
+    s.add_argument("--daily-limit", type=int, help="items per UTC day; 0 = no cap of its own")
+    s.add_argument("--weekly-limit", type=int, help="items per ISO week; 0 = no cap")
+    s.add_argument("--quality-min", type=float)
+    s.add_argument("--schedule", help="stored only; scheduled runs are not enabled yet")
+    s.add_argument("--by", required=True)
+    s.set_defaults(func=cmd_set_mode)
+
+    s = sub.add_parser("mode-preset", help="switch whole groups: all, art-only, ideas-only ...")
+    s.add_argument("preset", choices=["all", "art-only", "ideas-only", "brands-only"])
+    s.add_argument("--by", required=True)
+    s.set_defaults(func=cmd_mode_preset)
 
     s = sub.add_parser("adaptations", help="list an artwork's production files and mockups")
     s.add_argument("artwork_id")
