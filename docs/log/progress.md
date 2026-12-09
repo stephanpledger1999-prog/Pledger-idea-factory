@@ -2,6 +2,11 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: Repository connected (A-01 done)
+- Stephan created the private repo `stephanpledger1999-prog/Pledger-idea-factory`; M0 and brand-design commits pushed to `main`.
+- Verified: `git push` succeeded. Still no functional code.
+- Next: M0 tooling (uv, ruff, mypy, pytest), dev Postgres+pgvector setup script, CI. A-02 still open.
+
 ## 2026-12-09: Brand Incubation Engine added to the plan
 - New ADRs 0014 (brand engine) and 0015 (owner, legal entity, business, brand, product line model).
 - Milestones: brand track BR-1 to BR-5 alongside Phases 2 to 6; only tenancy keys enter M1, so the first Idea Factory release is not delayed.

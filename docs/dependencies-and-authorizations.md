@@ -4,7 +4,7 @@ Nothing in this list is activated until Stephan authorizes it explicitly. Status
 
 | ID | Dependency | Why | Cost | Needed for | Status |
 | --- | --- | --- | --- | --- | --- |
-| A-01 | Private GitHub repository `pledger-idea-factory` in Stephan's account (`stephanpledger1999-prog`) | The development container's disk is temporary; code must live in version control | Free | M0 | Authorized 2026-12-09; Stephan to create the empty repo and add it to the project, because this session cannot create repositories |
+| A-01 | Private GitHub repository `pledger-idea-factory` in Stephan's account (`stephanpledger1999-prog`) | The development container's disk is temporary; code must live in version control | Free | M0 | Done 2026-12-09: Stephan created `Pledger-idea-factory` (private) and M0 commits are pushed to `main` |
 | A-02 | Development cloud environment for Claude Code sessions in this project, with a setup script that installs PostgreSQL 16 + pgvector, `uv` and Python 3.12 | This project currently runs on a built-in environment with no settings, so the database setup does not persist between sessions | Free | M1 | Needed now |
 | A-03 | Development language-model API key (Claude by default) with a provider-side spend limit, stored as an environment variable in the development environment (readable by commands in that environment's sessions) | Real generation for the vertical slice | Proposed development cap: $25 for M2 | M2 | Needed later |
 | A-04 | Development image-generation key (Recraft proposed for the slice) with a provider-side spend limit | Basic visual concepts in the slice | Proposed cap: $5 for M2 | M2 | Needed later |
