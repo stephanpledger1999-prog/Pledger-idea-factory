@@ -1,0 +1,20 @@
+# Dependencies requiring Stephan's authorization
+
+Nothing in this list is activated until Stephan authorizes it explicitly. Status values: **Needed now**, **Needed later**, **Authorized** (with date), **Declined**.
+
+| ID | Dependency | Why | Cost | Needed for | Status |
+| --- | --- | --- | --- | --- | --- |
+| A-01 | Private GitHub repository `pledger-idea-factory` in Stephan's account (`stephanpledger1999-prog`) | The development container's disk is temporary; code must live in version control. Holds code, ADRs, registers and logs | Free | M0 | Needed now |
+| A-02 | Development cloud environment for Claude Code sessions in this project, with a setup script that installs PostgreSQL 16 + pgvector, `uv` and Python 3.12 | This project currently runs on a built-in environment with no settings, so the database setup does not persist between sessions | Free | M1 | Needed now |
+| A-03 | Development language-model API key (Claude by default) with a provider-side spend limit, stored as an environment variable in the development environment (readable by commands in that environment's sessions) | Real generation for the vertical slice | Proposed development cap: $25 for M2 | M2 | Needed later |
+| A-04 | Development image-generation key (Recraft proposed for the slice) with a provider-side spend limit | Basic visual concepts in the slice | Proposed cap: $5 for M2 | M2 | Needed later |
+| A-05 | Embeddings for the slice: a local open-source model running in the development environment | Duplicate detection, themes, search, without a paid service | Free | M2 | No authorization needed unless a hosted embedding API is preferred |
+| A-06 | Production database and storage (Supabase Pro proposed) | Production environment | From $25 per month | After M3 | Needed later |
+| A-07 | Production worker host (Railway or Fly.io proposed) and interface host (Vercel proposed) | Production environment | About $10 to $40 per month combined (estimate) | After M3 | Needed later |
+| A-08 | Owned backup storage bucket in Stephan's account (for example AWS S3 or Backblaze B2) | Data ownership independent of the host | A few dollars per month at expected size (estimate) | M3 (restore drill), production | Needed later |
+| A-09 | Production model and image provider keys with spend limits | Production operation within the $200 ceiling | Within the approved budget | After M3 | Needed later |
+| A-10 | Tracing service (Langfuse) | Trace browsing and prompt management | Free tier or self-hosted | Optional, after M2; the slice uses our own tables | Needed later |
+
+## Not required
+- DBOS Transact is open-source and runs inside our process; DBOS's paid cloud is not used.
+- No domain, email service, marketplace or payment account is needed through Phase 5.

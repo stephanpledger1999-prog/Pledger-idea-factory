@@ -1,0 +1,21 @@
+# Architecture decision records
+
+Each record states a decision, why it was made, and what would make us revisit it.
+Status values: **Proposed**, **Accepted** (approved design, not yet built), **Implemented** (built, and its verification items in the acceptance register pass), **Superseded**.
+An Accepted record is a design commitment, not evidence that it works.
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-repository-layout-and-languages.md) | Repository layout and languages | Accepted |
+| [0003](0003-postgres-system-of-record-and-portability.md) | Postgres as system of record; data ownership and portability | Accepted |
+| [0004](0004-durable-workflows-with-dbos.md) | Durable workflows with DBOS | Accepted, pending spike |
+| [0005](0005-provider-independence.md) | Provider independence for all external services | Accepted |
+| [0006](0006-budget-reservation-and-emergency-stop.md) | Budget reservation, dispatch arming and emergency stop | Accepted |
+| [0007](0007-external-operations-and-uncertain-charges.md) | External operations, retries and uncertain charges | Accepted |
+| [0008](0008-pipeline-layers-and-capability-classes.md) | Pipeline layers and the four capability classes | Accepted |
+| [0009](0009-exploration-lanes-and-automatic-adjustment.md) | Exploration lanes and limits on automatic adjustment | Accepted |
+| [0010](0010-autonomous-research-missions.md) | Autonomous research missions | Accepted |
+| [0011](0011-environments-and-budgets.md) | Separate development and production environments | Accepted |
+| [0012](0012-manufacturing-verification.md) | Manufacturing verification against authoritative sources | Accepted |
+| [0013](0013-creative-intelligence-metrics.md) | Creative intelligence metrics and diminishing returns | Accepted |
