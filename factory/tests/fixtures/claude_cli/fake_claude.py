@@ -63,7 +63,55 @@ def result(structured=None, is_error=False, api_error=None, text="done") -> None
 
 now_ms = int(time.time() * 1000)
 
-if scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
+if scenario.startswith("idea_batch:") and "Invent one complete, original brand" in stdin:
+    vis = {
+        "description": "A clean mark built from a stylised tide line and a lantern.",
+        "render_prompt": "Flat vector logo of a lantern over a tide line, the word "
+        "'TIDEWORK' in a wide serif, deep teal and brass, plain background, no mockup.",
+    }
+    concept = {
+        "working_name": "Tidework",
+        "tagline": "Gear for people who work the water",
+        "category": "Maritime workwear and goods",
+        "audience": "Commercial fishers, deckhands and harbor workers aged 25 to 55.",
+        "insight": "Working-water people want gear that looks like it respects the job.",
+        "positioning": "Durable workwear with harbor heritage graphics, priced for crews.",
+        "mission": "Make gear that crews are proud to wear on and off the boat.",
+        "vision": "The brand every harbor town recognises on the dock and in the bar.",
+        "goals": ["Launch 5 products", "Sell through two harbor shops", "Reach 500 buyers"],
+        "values": [
+            {"name": "Grit", "meaning": "Built for salt, sun and long shifts."},
+            {"name": "Crew", "meaning": "Made for the whole crew, not one hero."},
+            {"name": "Tide", "meaning": "Respect the water and its rhythm."},
+        ],
+        "personality": ["steady", "dry humor", "proud"],
+        "voice": "Short, plain sentences with dock-side humor and no marketing fluff.",
+        "voice_examples": ["Built for the 4 a.m. start.", "Salt-tested. Crew-approved."],
+        "palette": [
+            {"hex": "#0f3d3e", "name": "Deep Teal", "role": "primary"},
+            {"hex": "#b08d57", "name": "Brass", "role": "accent"},
+            {"hex": "#f2efe6", "name": "Sailcloth", "role": "background"},
+        ],
+        "typography": "Wide slab serif for headlines, condensed sans for body text.",
+        "visual_direction": "Harbor heritage: rope, lanterns, charts, worn brass.",
+        "logo_concepts": [
+            {"name": n, **vis} for n in ("Wordmark", "Lantern symbol", "Harbor emblem")
+        ],
+        "product_designs": [
+            {"name": n, "product_type": t, **vis}
+            for n, t in (("Deck hoodie", "hoodie"), ("Crew cap", "cap"), ("Tide mug", "mug"))
+        ],
+        "collection_name": "First Light",
+        "collection_story": "Everything a crew needs for the first light shift.",
+        "market_statements": [
+            {"statement": "Harbor shops stock local workwear brands.", "provenance": "assumption"},
+            {"statement": "Crews would pay more for gear with pride.", "provenance": "speculation"},
+        ],
+    }
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=concept)
+elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
     fan = "Creative mode: fan_art" in stdin
 
     def brief(n: int) -> dict:
