@@ -99,16 +99,6 @@ def test_unusable_output_is_fatal(structured: Any, text: str | None, kind: str) 
                 }
             ]
         ),
-        _item(
-            claims=[
-                {
-                    "field": "time",
-                    "statement": "14 minutes",
-                    "provenance": "estimate",
-                    "confidence": 0.5,
-                }
-            ]
-        ),
         _item(product_type="spaceship"),
         _item(title=""),
         _item(occasions=[]),
@@ -154,3 +144,21 @@ def test_prompt_mentions_lane_count_and_avoid_list() -> None:
     assert "Old idea" in prompt
     with pytest.raises(ValueError, match="count"):
         ConstraintCard(lane=Lane.ADJACENT, count=0, business_profile="x")
+
+
+def test_estimate_without_inputs_is_relabelled_as_assumption() -> None:
+    item = _item(
+        claims=[
+            {
+                "field": "price",
+                "statement": "About $40 to $70",
+                "provenance": "estimate",
+                "confidence": 0.5,
+            }
+        ]
+    )
+    parsed = parse_batch({"ideas": [item]})
+    assert len(parsed.valid) == 1
+    claim = parsed.valid[0].claims[0]
+    assert claim.provenance == "assumption"
+    assert claim.relabelled

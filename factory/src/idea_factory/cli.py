@@ -53,6 +53,7 @@ from idea_factory.ops.routing import Route, authorize_backend, resolve, save_rou
 
 BACKEND = "claude_cli"
 WORKFLOW = "raw_discovery"
+CURATION = "theme_curation"
 DEFAULT_MODEL = "sonnet"
 EMBEDDER = "hashing-v1-512"
 LANE_SPLIT = {Lane.ESTABLISHED: 35, Lane.ADJACENT: 30, Lane.EXPERIMENTAL: 35}
@@ -123,6 +124,12 @@ def cmd_setup(args: argparse.Namespace) -> None:
             Route(WORKFLOW, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
             updated_by="setup",
         )
+        save_route(
+            conn,
+            env,
+            Route(CURATION, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
+            updated_by="setup",
+        )
         emb = get_embedder(EMBEDDER)
         ensure_vector_index(conn, emb.name, emb.dims)
     print("Set up. Next: authorize-subscription --by <your name>, then generate.")
@@ -162,6 +169,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
 
     from idea_factory.adapters.claude_cli import ClaudeCliConfig, ClaudeCliRunner
     from idea_factory.adapters.claude_cli.provider import claude_cli_provider
+    from idea_factory.generation import curation  # noqa: F401 - registers the workflow
     from idea_factory.generation.workflow import raw_discovery
     from idea_factory.ops import dispatch
     from idea_factory.ops.usage_gate import PgUsageGate
@@ -194,7 +202,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
     DBOS.launch()
     business = _business(conn)
     profile = str(_setting(conn, "slice.business_profile"))
-    batches = -(-args.ideas // args.per_call)
+    batches = -(-args.ideas // args.per_call) if args.ideas > 0 else 0
     stored = 0
     try:
         for n, lane in enumerate(_lanes(batches), start=1):
@@ -239,10 +247,37 @@ def cmd_generate(args: argparse.Namespace) -> None:
             if result["status"] not in ("stored", "unusable_output"):
                 print("Stopping this run; the work can be resumed later.")
                 break
+        print(f"Stored {stored} ideas this run.")
+        if not args.no_curate:
+            _curate(conn, env, business, gate, args.target_themes)
     finally:
         DBOS.destroy()
         conn.close()
-    print(f"Stored {stored} ideas this run.")
+
+
+def _curate(conn: psycopg.Connection, env: str, business: UUID, gate: Any, target: int) -> None:
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.curation import curate_themes
+
+    decision = resolve(conn, env, CURATION, lambda b: gate.check().allowed)
+    if decision.target is None:
+        print(f"Theme curation waiting: {decision.reason}")
+        return
+    key = uuid.uuid4().hex
+    req = {
+        "business_id": str(business),
+        "environment": env,
+        "backend": decision.target.backend,
+        "model": decision.target.model,
+        "effort": decision.target.effort,
+        "category": "subscription_usage",
+        "idempotency_key": key,
+        "target_themes": target,
+    }
+    with SetWorkflowID(f"curate-{key}"):
+        result = DBOS.start_workflow(curate_themes, req).get_result()
+    print(f"Theme curation: {json.dumps(result)}")
 
 
 def cmd_search(args: argparse.Namespace) -> None:
@@ -316,6 +351,8 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--per-call", type=int, default=10)
     s.add_argument("--timeout", type=float, default=600)
     s.add_argument("--log-dir", default="slice-logs")
+    s.add_argument("--no-curate", action="store_true", help="skip theme curation afterwards")
+    s.add_argument("--target-themes", type=int, default=15)
     s.set_defaults(func=cmd_generate)
 
     s = sub.add_parser("search")

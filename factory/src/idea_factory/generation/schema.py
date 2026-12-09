@@ -16,7 +16,14 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    model_validator,
+)
 
 ProductType = Literal[
     "drinkware",
@@ -70,11 +77,20 @@ class GeneratedClaim(BaseModel):
     confidence: float = Field(ge=0, le=1)
     inputs: dict[str, Any] | None = None
 
+    _relabelled: bool = PrivateAttr(default=False)
+
     @model_validator(mode="after")
     def _estimate_shows_inputs(self) -> GeneratedClaim:
+        # An "estimate" without the inputs it was calculated from is, by definition, an
+        # assumption. Relabel it honestly (and record that) instead of discarding the idea.
         if self.provenance == "estimate" and not self.inputs:
-            raise ValueError("an estimate must include the inputs it was calculated from")
+            self.provenance = "assumption"
+            self._relabelled = True
         return self
+
+    @property
+    def relabelled(self) -> bool:
+        return self._relabelled
 
 
 class GeneratedIdea(BaseModel):

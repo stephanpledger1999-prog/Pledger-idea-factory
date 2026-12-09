@@ -50,6 +50,11 @@ def to_content(idea: GeneratedIdea) -> IdeaContent:
                 provenance=Provenance(c.provenance),
                 confidence=c.confidence,
                 inputs=c.inputs,
+                value=(
+                    {"relabelled_from": "estimate", "reason": "no inputs given"}
+                    if c.relabelled
+                    else None
+                ),
             )
             for c in idea.claims
         ),

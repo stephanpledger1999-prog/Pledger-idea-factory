@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from idea_factory.knowledge.ideas import Lane
 
-PROMPT_VERSION = "raw-discovery-v2"
+PROMPT_VERSION = "raw-discovery-v3"
 
 LANE_GUIDANCE = {
     Lane.ESTABLISHED: (
@@ -80,6 +80,9 @@ def build_prompt(card: ConstraintCard) -> str:
         "is and how it is personalized, product_type, occasions, audiences, the media it "
         "could be made with, a price_band, one or two short suggested theme names, and "
         "one to eight labelled claims (for example likely price, effort to make, who buys it). "
+        "Label a claim 'estimate' only when you include its inputs, for example "
+        '{"material_cost_usd": 8, "markup": 3}; a price you cannot calculate is an '
+        "'assumption'. "
         'Return {"ideas": [...]}.'
     )
     return "\n\n".join(parts)
