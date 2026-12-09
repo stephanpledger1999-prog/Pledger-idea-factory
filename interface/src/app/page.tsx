@@ -135,9 +135,13 @@ export default function CommandCenter() {
                 .slice(0, 3)
                 .map((j) => (
                   <li key={j.id}>
-                    <Badge tone={j.state === "finished" ? "ok" : j.state === "failed" ? "bad" : "warn"}>{j.state}</Badge>{" "}
+                    <Badge tone={j.state === "finished" ? "ok" : j.state === "failed" ? "bad" : "warn"}>
+                      {j.state === "failed" && j.exit_code === 2 ? "stopped early" : j.state}
+                    </Badge>{" "}
                     {j.kind} {j.count} by {j.actor}, {when(j.finished_at)}
-                    {j.state === "failed" && j.log_tail.length > 0 && <span className="text-bad"> · {j.log_tail.at(-1)}</span>}
+                    {j.log_tail.length > 0 && (
+                      <span className={j.state === "finished" ? "" : "text-bad"}> · {j.log_tail.at(-1)}</span>
+                    )}
                   </li>
                 ))}
             </ul>

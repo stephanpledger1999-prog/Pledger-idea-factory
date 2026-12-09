@@ -599,3 +599,36 @@ def test_asset_root_setting_wins_over_environment(
     with psycopg.connect(db_url, autocommit=True) as conn:
         cli._put_setting(conn, "assets.root", str(shared), by="test")
     assert client.get("/api/settings").json()["asset_root"] == str(shared.resolve())
+
+
+def test_exported_pages_resolve_with_or_without_trailing_slash(tmp_path: Path) -> None:
+    ui = tmp_path / "out"
+    (ui / "_next").mkdir(parents=True)
+    (ui / "ideas").mkdir()
+    for name, body in {
+        "index.html": "home",
+        "ideas.html": "library",
+        "ideas/view.html": "detail",
+        "404.html": "missing",
+    }.items():
+        (ui / name).write_text(body)
+    with TestClient(create_app(ui_dir=ui), base_url="http://127.0.0.1") as c:
+        assert c.get("/").text == "home"
+        assert c.get("/ideas").text == "library"
+        assert c.get("/ideas/").text == "library"
+        assert c.get("/ideas/view/?id=x").text == "detail"
+        r = c.get("/no-such-page")
+        assert (r.status_code, r.text) == (404, "missing")
+        assert c.get("/../secrets").status_code == 404
+
+
+def test_incomplete_run_is_reported_as_failed(tmp_path: Path) -> None:
+    script = tmp_path / "partial.py"
+    script.write_text(
+        f"print('Waiting: gate closed', flush=True)\nraise SystemExit({cli.EXIT_INCOMPLETE})\n"
+    )
+    runner = jobs_module.JobRunner([sys.executable, str(script)])
+    job: Any = runner.start("generate", 1, "Stephan", tmp_path)
+    done = runner.wait(job.id, timeout=20)
+    assert (done.state, done.exit_code) == ("failed", cli.EXIT_INCOMPLETE)
+    assert "Waiting" in done.log_tail[0]

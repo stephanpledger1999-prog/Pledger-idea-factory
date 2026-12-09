@@ -79,6 +79,7 @@ def _conn() -> psycopg.Connection:
 
 
 DEFAULT_TIMEOUT_S = 600.0
+EXIT_INCOMPLETE = 2  # the run stopped early or produced nothing; see its output
 
 
 def _timeout(conn: psycopg.Connection, env: str, workflow: str, given: float | None) -> float:
@@ -254,11 +255,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
     profile = str(_setting(conn, "slice.business_profile"))
     batches = -(-args.ideas // args.per_call) if args.ideas > 0 else 0
     stored = 0
+    stopped_early = False
     try:
         for n, lane in enumerate(_lanes(batches), start=1):
             decision = resolve(conn, env, WORKFLOW, lambda b: gate.check().allowed)
             if decision.target is None:
                 print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+                stopped_early = True
                 break
             recent = [
                 r[0]
@@ -296,8 +299,12 @@ def cmd_generate(args: argparse.Namespace) -> None:
             )
             if result["status"] not in ("stored", "unusable_output"):
                 print("Stopping this run; the work can be resumed later.")
+                stopped_early = True
                 break
         print(f"Stored {stored} ideas this run.")
+        if stopped_early or (batches and not stored):
+            # A non-zero exit lets callers (the command center) show the run did not finish.
+            sys.exit(EXIT_INCOMPLETE)
         if not args.no_curate:
             _curate(conn, env, business, gate, args.target_themes)
     finally:
@@ -438,7 +445,8 @@ def cmd_visualize(args: argparse.Namespace) -> None:
             )
             if not ok:
                 print("Stopping this run; the work can be resumed later.")
-                break
+                print(f"Made visuals for {made} ideas.")
+                sys.exit(EXIT_INCOMPLETE)
             made += 1
         print(f"Made visuals for {made} ideas.")
     finally:

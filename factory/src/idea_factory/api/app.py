@@ -83,9 +83,14 @@ def create_app(ui_dir: Path | None = None) -> FastAPI:
 
         @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         def page(path: str) -> Response:
-            # Static export: /ideas -> ideas.html, /ideas/ -> ideas/index.html.
+            # Static export writes flat pages: / -> index.html, /ideas and /ideas/ ->
+            # ideas.html. Unknown paths get the 404 page, never another screen.
             root = ui.resolve()
-            for candidate in (path, f"{path}.html", f"{path}/index.html", "index.html"):
+            path = path.strip("/")
+            candidates = (
+                ("index.html",) if not path else (path, f"{path}.html", f"{path}/index.html")
+            )
+            for candidate in candidates:
                 target = (root / candidate).resolve()
                 if target.is_relative_to(root) and target.is_file():
                     return FileResponse(target)
