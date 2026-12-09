@@ -6,8 +6,10 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "dbos>=3.7.0",
+    "fastapi>=0.166.0",
     "psycopg[binary]>=3.2",
     "pydantic>=2.9",
+    "uvicorn>=0.56.0",
 ]
 
 [dependency-groups]
@@ -18,6 +20,7 @@ dev = [
     "pytest-cov",
     "hypothesis",
     "psycopg[binary]",
+    "httpx2>=2.18.1",
 ]
 
 [build-system]

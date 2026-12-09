@@ -1,0 +1,447 @@
+"""Request and response shapes of the command center API (source of the interface types)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+Mode = Literal["running", "paused", "stopped", "emergency"]
+
+
+class Acting(BaseModel):
+    actor: str = Field(min_length=1, max_length=60)
+
+
+class Reasoned(Acting):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+# ---- status ---------------------------------------------------------------------------
+
+
+class ControlEvent(BaseModel):
+    from_mode: str
+    to_mode: str
+    actor: str
+    reason: str
+    at: datetime
+    armed: int
+
+
+class Gate(BaseModel):
+    backend: str
+    state: str
+    until: datetime | None
+    reason: str
+    updated_at: datetime
+
+
+class Status(BaseModel):
+    environment: str
+    business_id: UUID
+    mode: Mode
+    epoch: int
+    mode_changed_by: str
+    mode_reason: str
+    mode_changed_at: datetime
+    ideas_total: int
+    ideas_active: int
+    ideas_duplicate: int
+    ideas_archived: int
+    by_layer: dict[str, int]
+    by_lane: dict[str, int]
+    themes_active: int
+    unsorted: int
+    assets: int
+    review_waiting: int
+    review_capacity: int
+    review_added_7d: int
+    gates: list[Gate]
+    operations_active: int
+    recent_controls: list[ControlEvent]
+    operators: list[str]
+
+
+class ControlRequest(Reasoned):
+    action: Literal["pause", "stop", "emergency", "resume"]
+
+
+# ---- ideas ----------------------------------------------------------------------------
+
+
+class ThemeRef(BaseModel):
+    id: UUID
+    name: str
+
+
+class IdeaSummary(BaseModel):
+    id: UUID
+    title: str
+    summary: str
+    lane: str
+    layer: str
+    status: str
+    created_at: datetime
+    themes: list[ThemeRef]
+    asset_id: UUID | None
+    score: float | None = None
+
+
+class IdeaPage(BaseModel):
+    items: list[IdeaSummary]
+    total: int | None
+    query: str | None
+
+
+class Claim(BaseModel):
+    field: str
+    statement: str
+    provenance: str
+    confidence: float | None
+    inputs: Any
+    sources: list[Any]
+    model: str | None
+
+
+class Related(BaseModel):
+    id: UUID
+    title: str
+    kind: str
+    direction: Literal["out", "in"]
+    score: float | None
+
+
+class Feedback(BaseModel):
+    rating: int | None
+    note: str | None
+    actor: str
+    created_at: datetime
+
+
+class LayerEvent(BaseModel):
+    from_layer: str | None
+    to_layer: str
+    reason: str
+    actor: str
+    created_at: datetime
+
+
+class Decision(BaseModel):
+    decision: str
+    note: str
+    actor: str
+    created_at: datetime
+
+
+class AssetSummary(BaseModel):
+    id: UUID
+    idea_id: UUID | None
+    idea_title: str | None
+    parent_id: UUID | None
+    kind: str
+    status: str
+    width: int | None
+    height: int | None
+    brief: str
+    provider: str
+    model: str | None
+    created_at: datetime
+
+
+class IdeaDetail(BaseModel):
+    id: UUID
+    title: str
+    summary: str
+    description: str | None
+    lane: str
+    layer: str
+    status: str
+    duplicate_of: UUID | None
+    version: int
+    model: str | None
+    prompt_version: str | None
+    created_at: datetime
+    themes: list[ThemeRef]
+    facets: dict[str, list[str]]
+    claims: list[Claim]
+    related: list[Related]
+    assets: list[AssetSummary]
+    feedback: list[Feedback]
+    history: list[LayerEvent]
+    decisions: list[Decision]
+
+
+class FeedbackRequest(Acting):
+    rating: int | None = Field(default=None, ge=1, le=5)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+# ---- review ---------------------------------------------------------------------------
+
+
+class ReviewItem(IdeaSummary):
+    sent_by: str | None
+    sent_at: datetime | None
+    sent_reason: str | None
+
+
+class ReviewQueue(BaseModel):
+    waiting: list[ReviewItem]
+    approved: list[ReviewItem]
+    capacity_per_week: int
+    added_7d: int
+    recent: list[Decision]
+
+
+class SendToReview(Reasoned):
+    override_capacity: bool = False
+
+
+class DecisionRequest(Acting):
+    decision: Literal["approve", "decline", "return"]
+    note: str = Field(default="", max_length=2000)
+
+
+# ---- themes ---------------------------------------------------------------------------
+
+
+class Theme(BaseModel):
+    id: UUID
+    name: str
+    description: str
+    ideas: int
+    aliases: list[str]
+    created_at: datetime
+
+
+class ThemeChange(BaseModel):
+    id: int
+    theme_id: UUID
+    kind: str
+    name_before: str | None
+    name_after: str | None
+    actor: str
+    reason: str
+    created_at: datetime
+    undone: bool
+    undoable: bool
+
+
+class Themes(BaseModel):
+    themes: list[Theme]
+    unsorted: int
+    changes: list[ThemeChange]
+
+
+class RenameRequest(Reasoned):
+    name: str = Field(min_length=1, max_length=60)
+
+
+# ---- studio ---------------------------------------------------------------------------
+
+
+class AssetNote(BaseModel):
+    actor: str
+    note: str
+    created_at: datetime
+
+
+class AssetDetail(AssetSummary):
+    prompt: str
+    prompt_version: str
+    license_terms: str
+    mime: str
+    bytes: int
+    notes: list[AssetNote]
+    children: list[UUID]
+
+
+class AssetStatusRequest(Acting):
+    status: Literal["draft", "shortlisted", "rejected", "approved"]
+    note: str = Field(default="", max_length=2000)
+
+
+# ---- execution ------------------------------------------------------------------------
+
+
+class Backend(BaseModel):
+    backend: str
+    billing_class: str
+    authorized: bool
+    enabled: bool
+    authorized_by: str | None
+    authorized_at: datetime | None
+    note: str | None
+
+
+class RouteRow(BaseModel):
+    workflow: str
+    primary_backend: str
+    model: str
+    effort: str | None
+    allow_automatic_fallback: bool
+    max_concurrency: int
+    timeout_s: int
+    updated_by: str
+    updated_at: datetime
+
+
+class GateEvent(BaseModel):
+    backend: str
+    state: str
+    until: datetime | None
+    reason: str
+    window_utilization: dict[str, Any]
+    at: datetime
+
+
+class Operation(BaseModel):
+    id: UUID
+    backend: str
+    workflow: str
+    state: str
+    category: str
+    reservation_usd: Decimal
+    actual_usd: Decimal | None
+    attempt: int
+    detail: str | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class OperationCount(BaseModel):
+    backend: str
+    state: str
+    count: int
+
+
+class Execution(BaseModel):
+    backends: list[Backend]
+    routes: list[RouteRow]
+    gates: list[Gate]
+    gate_events: list[GateEvent]
+    counts_7d: list[OperationCount]
+    recent: list[Operation]
+
+
+class RouteUpdate(Acting):
+    model: str = Field(min_length=1, max_length=80)
+    effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
+    max_concurrency: int = Field(ge=1, le=16)
+    timeout_s: int = Field(ge=30, le=3600)
+
+
+class GateRequest(Reasoned):
+    action: Literal["suspend", "open"]
+
+
+class BackendEnabled(Acting):
+    enabled: bool
+
+
+# ---- budgets --------------------------------------------------------------------------
+
+
+class SpendingCategory(BaseModel):
+    name: str
+    counts_toward_ceiling: bool
+    description: str
+
+
+class Budget(BaseModel):
+    id: int
+    scope_kind: str
+    scope_key: str
+    category: str | None
+    period_start: datetime | None
+    period_end: datetime | None
+    limit_usd: Decimal
+    reserved_usd: Decimal
+    settled_usd: Decimal
+    overrun_usd: Decimal
+
+
+class Budgets(BaseModel):
+    ceiling_usd: Decimal
+    categories: list[SpendingCategory]
+    budgets: list[Budget]
+    settled_30d_by_category: dict[str, Decimal]
+    uncertain_operations: int
+
+
+class BudgetUpdate(Reasoned):
+    limit_usd: Decimal = Field(ge=0, le=100000)
+
+
+# ---- settings, logs, metrics -----------------------------------------------------------
+
+
+class Settings(BaseModel):
+    operators: list[str]
+    review_capacity_per_week: int
+    monthly_ceiling_usd: Decimal
+    business_profile: str
+    asset_root: str
+
+
+class SettingsUpdate(Acting):
+    operators: list[str] | None = Field(default=None, min_length=1, max_length=10)
+    review_capacity_per_week: int | None = Field(default=None, ge=0, le=500)
+    monthly_ceiling_usd: Decimal | None = Field(default=None, ge=0, le=100000)
+    business_profile: str | None = Field(default=None, min_length=10, max_length=8000)
+
+
+class AuditEntry(BaseModel):
+    id: int
+    at: datetime
+    actor: str
+    action: str
+    subject: str | None
+    details: dict[str, Any]
+
+
+class Metrics(BaseModel):
+    hours: float
+    generated: int
+    distinct: int
+    exact_duplicates: int
+    near_duplicates: int
+    variants: int
+    distinctness_rate: float
+    duplication_rate: float
+    by_lane: dict[str, dict[str, int]]
+    themes_active: int
+    unsorted: int
+    unsorted_share: float
+    theme_entropy_bits: float
+    facet_grid_coverage: float
+    mean_pairwise_distance: float | None
+    generation_calls: int
+    generation_failures: int
+    calls_by_state: dict[str, int]
+    metered_usd: Decimal
+    api_equivalent_usd: Decimal
+
+
+# ---- jobs -----------------------------------------------------------------------------
+
+
+class JobRequest(Acting):
+    kind: Literal["generate", "visualize"]
+    count: int = Field(ge=1, le=500)
+
+
+class Job(BaseModel):
+    id: str
+    kind: str
+    count: int
+    actor: str
+    state: Literal["running", "finished", "failed", "cancelled"]
+    started_at: datetime
+    finished_at: datetime | None
+    exit_code: int | None
+    log_tail: list[str]
