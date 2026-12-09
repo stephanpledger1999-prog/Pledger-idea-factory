@@ -12,6 +12,8 @@ Last updated: 2026-12-09.
 - No nightly CI job yet for the long-running trial counts (G-02 at 1,000 trials).
 - Windows process-group handling in the CLI runner is written but untested; tests run on Linux only.
 
+- Embeddings currently use a lexical hashing embedder. The cloud development container cannot download model files (Hugging Face and the fastembed bucket are blocked by its network policy), so a semantic model must run on Stephan's PC or in an environment allowed to reach those hosts. Duplicate thresholds are uncalibrated defaults until V-04 runs on a semantic model.
+
 ## Unverified assumptions
 | Assumption | Where | How it will be checked |
 | --- | --- | --- |

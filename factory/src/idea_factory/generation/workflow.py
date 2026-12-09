@@ -26,6 +26,7 @@ from idea_factory.generation.prompts import (
     build_prompt,
 )
 from idea_factory.generation.schema import batch_json_schema, parse_batch
+from idea_factory.knowledge.embeddings import get_embedder, link_idea
 from idea_factory.knowledge.ideas import Lane, Origin
 from idea_factory.ops.dispatch import dispatch
 
@@ -49,6 +50,7 @@ class DiscoveryRequest:
     focus: str | None = None
     avoid_titles: list[str] = field(default_factory=list)
     max_parse_attempts: int = 2
+    embedder: str = "hashing-v1-512"
 
 
 def build_payload(req: DiscoveryRequest) -> dict[str, Any]:
@@ -119,9 +121,15 @@ def handle_result(
         workflow=WORKFLOW,
         attempt=attempt,
     )
+    embedder = get_embedder(req.embedder)
+    near_duplicates = 0
+    for idea_id in ingested.created:
+        if link_idea(conn, idea_id, embedder).duplicate_of is not None:
+            near_duplicates += 1
     return {
         "stored": len(ingested.created) + len(ingested.exact_duplicates),
-        "distinct": len(ingested.created),
+        "near_duplicates": near_duplicates,
+        "distinct": len(ingested.created) - near_duplicates,
         "exact_duplicates": len(ingested.exact_duplicates),
         "failures": ingested.failures,
         "usable": bool(ingested.created or ingested.exact_duplicates),
