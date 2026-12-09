@@ -7,6 +7,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "dbos>=3.7.0",
     "fastapi>=0.166.0",
+    "psutil>=7.2.2",
     "psycopg[binary]>=3.2",
     "pydantic>=2.9",
     "uvicorn>=0.56.0",
@@ -21,6 +22,7 @@ dev = [
     "hypothesis",
     "psycopg[binary]",
     "httpx2>=2.18.1",
+    "types-psutil>=7.2.2.20261206",
 ]
 
 [build-system]

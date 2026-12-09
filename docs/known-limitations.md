@@ -35,7 +35,8 @@ Last updated: 2026-12-09.
 ## Command center app (M3, first version)
 - No sign-in: the app listens on 127.0.0.1 only and asks who is using it; anyone at the computer can pick a name. Fine for Stephan's own PC, not for any shared or remote use (F-02).
 - Runs started from the app ("Generate ideas", "Make visuals") are the existing command line started as a child process. Their records live in memory, so restarting the app forgets the job list (ideas and images stay in the database). One job at a time; the app refuses to start one while any model call from another process is reserved or in flight.
-- Cancelling a job, or pressing stop or emergency stop, terminates that child process. On Windows the Claude or Codex process it started may finish its current call; the factory's own stop checks still apply. Not yet tested on Windows.
+- Cancelling a job, or pressing stop or emergency stop, terminates the child process and every Claude or Codex process it started (terminate, then kill after 10 s), before the job is shown as cancelled; the interrupted call is recorded as uncertain. Tested on Linux; not yet tested on Windows. Pause lets running jobs finish their current step.
+- An in-flight call counts as active for the longest route timeout plus 10 minutes. A command line started by hand with a longer `--timeout` that then crashes can be missed by that check.
 - Approve in the Review Queue records a decision only. Prototyping and production authorization (ADR 0008, 0012) are later phases.
 - Image editing, briefs and comparison in the Creative Studio, the knowledge graph, sub-categories, the Brand Incubator, lanes and schedules settings are not built; their screens say so.
 - No automated browser tests; screens were checked by hand against a seeded database.

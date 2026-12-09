@@ -9,6 +9,7 @@ database).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
+import psutil
 import psycopg
 
 from idea_factory.api.models import Job
@@ -35,10 +37,22 @@ class JobError(RuntimeError):
 
 
 def active_operations(conn: psycopg.Connection, environment: str) -> int:
-    """External calls reserved or in flight in the last 30 minutes, from any process."""
+    """External calls reserved or in flight, from any process.
+
+    A reservation not armed within 30 minutes is stale (the ledger sweeps it). An armed
+    call counts for as long as any route may run (longest route timeout plus 10 minutes,
+    never less than 30 minutes): age alone doesn't prove a long call has ended. Calls of
+    jobs this app interrupts are reconciled at once; a crashed command line started by
+    hand with a longer --timeout than any route is the remaining blind spot.
+    """
     row = conn.execute(
-        """SELECT count(*) FROM external_operation WHERE environment = %s
-           AND state IN ('reserved', 'armed') AND created_at > now() - interval '30 minutes'""",
+        """SELECT count(*) FROM external_operation o WHERE o.environment = %s AND (
+             (o.state = 'reserved' AND o.created_at > now() - interval '30 minutes')
+             OR (o.state = 'armed' AND o.created_at > now() - GREATEST(
+                   interval '30 minutes',
+                   interval '10 minutes' + make_interval(secs => coalesce(
+                     (SELECT max(timeout_s) FROM execution_route r
+                      WHERE r.environment = o.environment), 0)))))""",
         (environment,),
     ).fetchone()
     return int(row[0]) if row else 0
@@ -102,6 +116,7 @@ class _Run:
     exit_code: int | None = None
     cancelled: bool = False
     done: threading.Event = field(default_factory=threading.Event)
+    killer: threading.Thread | None = None
 
     def view(self) -> Job:
         state: Literal["running", "finished", "failed", "cancelled"]
@@ -122,6 +137,31 @@ class _Run:
             exit_code=self.exit_code,
             log_tail=list(self.log)[-60:],
         )
+
+
+def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
+    """Stop a worker and every process it started, then reap them.
+
+    The provider runners start Claude Code and Codex in their own process groups, so
+    stopping only the worker would leave them running and using plan limits. The tree is
+    listed before anything is stopped (an orphan can't be found afterwards); children go
+    first, then the worker; whatever ignores the polite request is killed. Returns the
+    pids that were still alive and had to be killed.
+    """
+    try:
+        parent = psutil.Process(pid)
+        procs = [*parent.children(recursive=True), parent]
+    except psutil.NoSuchProcess:
+        return []
+    for p in procs:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            p.terminate()
+    _, alive = psutil.wait_procs(procs, timeout=grace_s)
+    for p in alive:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            p.kill()
+    psutil.wait_procs(alive, timeout=5)
+    return [p.pid for p in alive]
 
 
 class JobRunner:
@@ -171,6 +211,8 @@ class JobRunner:
             for line in run.proc.stdout:
                 run.log.append(line.rstrip())
         code = run.proc.wait()
+        if run.killer is not None:
+            run.killer.join()  # provider processes are gone before the job is ended
         if self._on_interrupted is not None and (run.cancelled or code != 0):
             try:
                 run.log.append(f"[command center] {self._on_interrupted(run.id, run.started_at)}")
@@ -191,10 +233,14 @@ class JobRunner:
             run = self._runs.get(job_id)
             if run is None:
                 raise JobError("no such job")
-            if run.exit_code is None:
+            if run.exit_code is None and run.killer is None:
                 run.cancelled = True
                 run.log.append(f"[command center] {reason}")
-                run.proc.terminate()
+                # The job is reported ended only after the whole tree is gone (see _pump).
+                run.killer = threading.Thread(
+                    target=terminate_tree, args=(run.proc.pid,), daemon=True
+                )
+                run.killer.start()
             return run.view()
 
     def cancel_all(self, reason: str) -> None:

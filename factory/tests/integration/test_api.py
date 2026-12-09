@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
@@ -536,3 +537,56 @@ def test_job_runner_reports_reconciliation_after_cancel(tmp_path: Path) -> None:
     assert done.state == "cancelled"
     assert seen == [job.id]
     assert "1 marked uncertain" in done.log_tail[-1]
+
+
+def test_cancel_stops_detached_provider_processes(tmp_path: Path) -> None:
+    import psutil
+
+    pidfile = tmp_path / "child.pid"
+    worker = tmp_path / "worker.py"
+    # Like the provider runners: the child runs in its own session/process group.
+    worker.write_text(
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'],"
+        " start_new_session=(sys.platform != 'win32'))\n"
+        f"open({str(pidfile)!r}, 'w').write(str(child.pid))\n"
+        "print('started', flush=True)\n"
+        "time.sleep(120)\n"
+    )
+    runner = jobs_module.JobRunner([sys.executable, str(worker)])
+    job: Any = runner.start("generate", 1, "Stephan", tmp_path)
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text():
+            break
+        time.sleep(0.1)
+    child_pid = int(pidfile.read_text())
+    runner.cancel(job.id, "stop pressed")
+    assert runner.wait(job.id, timeout=30).state == "cancelled"
+    assert not psutil.pid_exists(child_pid) or (
+        psutil.Process(child_pid).status() == psutil.STATUS_ZOMBIE
+    )
+
+
+def test_long_armed_call_still_counts_as_active(conn: psycopg.Connection) -> None:
+    from idea_factory.ops.ledger import arm, reserve
+    from tests.integration.helpers import ENV, make_budget, setup_env, spec
+
+    setup_env(conn)
+    b = make_budget(conn, "1.00")
+    op = reserve(conn, spec([b], "0.10"))
+    assert arm(conn, op.operation_id)
+    conn.execute(
+        "UPDATE external_operation SET created_at = now() - interval '45 minutes' WHERE id = %s",
+        (op.operation_id,),
+    )
+    conn.execute(
+        """INSERT INTO execution_route (environment, workflow, primary_backend, model,
+             timeout_s, updated_by) VALUES (%s, 'long', 'claude_cli', 'm', 3600, 'test')""",
+        (ENV,),
+    )
+    assert jobs_module.active_operations(conn, ENV) == 1
+    conn.execute(
+        "UPDATE external_operation SET created_at = now() - interval '2 hours' WHERE id = %s",
+        (op.operation_id,),
+    )
+    assert jobs_module.active_operations(conn, ENV) == 0
