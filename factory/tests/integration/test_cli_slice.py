@@ -122,6 +122,11 @@ def test_setup_authorize_generate_report_stop(db_url: str, fake_cli: Path) -> No
     assert "Stored 10 ideas" in out.stdout  # second batch repeats the first: exact duplicates
 
     report = _cli(db_url, fake_cli, "report", "--hours", "1")
+    # Generation labels structure afterwards (active ideas only: 5 are exact repeats).
+    assert "| Ideas with a structure label | 5 of 10 |" in report.stdout, report.stdout
+    assert "| Structural repeats (5+ earlier ideas share the full structure) | 0 |" in (
+        report.stdout
+    )
     assert "| Generated ideas | 10 |" in report.stdout
     assert "| Distinct ideas | 5 |" in report.stdout
     hits = _cli(db_url, fake_cli, "search", "anniversary cutting board")

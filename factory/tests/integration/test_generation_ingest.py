@@ -15,7 +15,7 @@ from tests.unit.test_generation_schema import GOOD, _item
 
 pytestmark = pytest.mark.integration
 
-ORIGIN = Origin(created_by="generator", model="test-model", prompt_version="raw-discovery-v3")
+ORIGIN = Origin(created_by="generator", model="test-model", prompt_version="raw-discovery-v4")
 
 
 def _ingest(conn: psycopg.Connection, biz: UUID, structured: object, text: str | None = None):  # type: ignore[no-untyped-def]

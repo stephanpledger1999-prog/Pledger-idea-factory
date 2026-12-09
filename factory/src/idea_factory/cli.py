@@ -31,10 +31,12 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from idea_factory.db.migrations import apply_all
+from idea_factory.knowledge.assets import store_file
 from idea_factory.knowledge.embeddings import get_embedder
 from idea_factory.knowledge.ideas import Lane
 from idea_factory.knowledge.metrics import compute, render_markdown
 from idea_factory.knowledge.search import ensure_vector_index, search
+from idea_factory.knowledge.structure import overused, unlabelled
 from idea_factory.knowledge.themes import active_theme_names, consolidate_themes
 from idea_factory.ops.controls import (
     Mode,
@@ -55,6 +57,9 @@ BACKEND = "claude_cli"
 WORKFLOW = "raw_discovery"
 CURATION = "theme_curation"
 VISUAL = "visual_concept"
+LABELING = "structure_labeling"
+# Workflows that run on the reasoning backend (Claude Code on the subscription).
+REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING)
 IMAGE_BACKEND = "codex_cli"
 DEFAULT_STYLE = (
     "premium, clean product photography; brand palette black, charcoal and metallic "
@@ -64,10 +69,13 @@ DEFAULT_MODEL = "sonnet"
 EMBEDDER = "hashing-v1-512"
 LANE_SPLIT = {Lane.ESTABLISHED: 35, Lane.ADJACENT: 30, Lane.EXPERIMENTAL: 35}
 DEFAULT_PROFILE = (
-    "Pledger Customs: a customization, printing, engraving and creative manufacturing "
-    "business. Brand colors black, charcoal and metallic gold. Church partnerships are one "
-    "entry strategy, not the limit. No equipment ownership is confirmed yet, so ideas may "
-    "use any medium; feasibility is checked later."
+    "Pledger Customs: a creative manufacturing and design studio. Customization, printing, "
+    "engraving and apparel are where it starts, but it also creates original artwork, "
+    "apparel and headwear designs, premium products, collections and whole new brands. "
+    "Brand colors black, charcoal and metallic gold apply to Pledger Customs itself, not to "
+    "every product or brand it creates. Church partnerships are one entry strategy, not the "
+    "limit. No equipment ownership is confirmed yet, so ideas may use any medium, including "
+    "outsourced manufacturing; feasibility is checked later."
 )
 
 
@@ -110,6 +118,17 @@ def _put_setting(conn: psycopg.Connection, key: str, value: Any, *, by: str) -> 
     )
 
 
+def _asset_root(conn: psycopg.Connection, explicit: str | None) -> Path:
+    """--assets, else the shared `assets.root` setting, else FACTORY_ASSET_ROOT, else ./assets.
+
+    The dashboard reads the same setting, so the CLI and the app use one asset store.
+    """
+    if explicit:
+        return Path(explicit).resolve()
+    value = _setting(conn, "assets.root") or os.environ.get("FACTORY_ASSET_ROOT")
+    return Path(value or "assets").resolve()
+
+
 def _business(conn: psycopg.Connection) -> UUID:
     value = _setting(conn, "slice.business_id")
     if value is None:
@@ -137,34 +156,24 @@ def cmd_setup(args: argparse.Namespace) -> None:
             assert biz is not None  # noqa: S101
             _put_setting(conn, "slice.business_id", str(biz[0]), by="setup")
         profile = Path(args.profile_file).read_text("utf-8") if args.profile_file else None
+        if args.refresh_profile:
+            profile = DEFAULT_PROFILE
         if profile or _setting(conn, "slice.business_profile") is None:
             _put_setting(conn, "slice.business_profile", profile or DEFAULT_PROFILE, by="setup")
-        save_route(
-            conn,
-            env,
-            Route(
-                WORKFLOW,
-                BACKEND,
-                args.model,
-                args.effort,
-                allow_automatic_fallback=False,
-                timeout_s=int(DEFAULT_TIMEOUT_S),
-            ),
-            updated_by="setup",
-        )
-        save_route(
-            conn,
-            env,
-            Route(
-                CURATION,
-                BACKEND,
-                args.model,
-                args.effort,
-                allow_automatic_fallback=False,
-                timeout_s=int(DEFAULT_TIMEOUT_S),
-            ),
-            updated_by="setup",
-        )
+        for workflow in REASONING_WORKFLOWS:
+            save_route(
+                conn,
+                env,
+                Route(
+                    workflow,
+                    BACKEND,
+                    args.model,
+                    args.effort,
+                    allow_automatic_fallback=False,
+                    timeout_s=int(DEFAULT_TIMEOUT_S),
+                ),
+                updated_by="setup",
+            )
         save_route(
             conn,
             env,
@@ -212,19 +221,17 @@ def _lanes(batches: int) -> list[Lane]:
     return out
 
 
-def cmd_generate(args: argparse.Namespace) -> None:
-    from dbos import DBOS, DBOSConfig, SetWorkflowID
+def _launch_reasoning(args: argparse.Namespace, conn: psycopg.Connection, env: str) -> Any:
+    """Register the Claude Code subscription backend and launch DBOS. Returns the gate."""
+    from dbos import DBOS, DBOSConfig
 
     from idea_factory.adapters.claude_cli import ClaudeCliConfig, ClaudeCliRunner
     from idea_factory.adapters.claude_cli.provider import claude_cli_provider
-    from idea_factory.generation import curation  # noqa: F401 - registers the workflow
-    from idea_factory.generation.workflow import raw_discovery
+    from idea_factory.generation import curation, structure_labeling, workflow  # noqa: F401
     from idea_factory.ops import dispatch
     from idea_factory.ops.usage_gate import PgUsageGate
 
-    env = current_environment()
     url = os.environ["DATABASE_URL"]
-    conn = _conn()
     assert_database_matches(conn, env)
     if current_mode(conn, env)[0] is not Mode.RUNNING:
         sys.exit("controls are not running; use `resume` first")
@@ -251,13 +258,26 @@ def cmd_generate(args: argparse.Namespace) -> None:
     DBOS(config=config)
     dispatch.setup_dispatch(url)
     DBOS.launch()
+    return gate
+
+
+def cmd_generate(args: argparse.Namespace) -> None:
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.workflow import raw_discovery
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_reasoning(args, conn, env)
     business = _business(conn)
     profile = str(_setting(conn, "slice.business_profile"))
     batches = -(-args.ideas // args.per_call) if args.ideas > 0 else 0
+    strategies = _strategies(args.strategy)
     stored = 0
     stopped_early = False
     try:
         for n, lane in enumerate(_lanes(batches), start=1):
+            strategy = strategies[(n - 1) % len(strategies)]
             decision = resolve(conn, env, WORKFLOW, lambda b: gate.check().allowed)
             if decision.target is None:
                 print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
@@ -288,13 +308,15 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "avoid_titles": recent,
                 "existing_themes": active_theme_names(conn, business),
                 "embedder": EMBEDDER,
+                "strategy": strategy,
+                "overused_structures": overused(conn, business),
             }
             with SetWorkflowID(f"slice-{req['idempotency_key']}"):
                 result = DBOS.start_workflow(raw_discovery, req).get_result()
             last = result["attempts"][-1] if result["attempts"] else {}
             stored += int(last.get("stored", 0))
             print(
-                f"[{n}/{batches}] {lane.value}: {result['status']} "
+                f"[{n}/{batches}] {lane.value} / {strategy}: {result['status']} "
                 f"{json.dumps({k: v for k, v in last.items() if k != 'replayed'})}"
             )
             if result["status"] not in ("stored", "unusable_output"):
@@ -305,8 +327,72 @@ def cmd_generate(args: argparse.Namespace) -> None:
         if stopped_early or (batches and not stored):
             # A non-zero exit lets callers (the command center) show the run did not finish.
             sys.exit(EXIT_INCOMPLETE)
+        if not args.no_label:
+            _label(conn, env, business, gate, limit=10_000, batch=25)
         if not args.no_curate:
             _curate(conn, env, business, gate, args.target_themes)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def _strategies(choice: str) -> list[str]:
+    from idea_factory.generation.strategies import DEFAULT_ROTATION, get
+
+    if choice == "rotate":
+        return list(DEFAULT_ROTATION)
+    names = [c.strip() for c in choice.split(",") if c.strip()]
+    for name in names:
+        get(name)
+    return names
+
+
+def _label(
+    conn: psycopg.Connection, env: str, business: UUID, gate: Any, *, limit: int, batch: int
+) -> int:
+    """Label the structure of unlabelled ideas, `batch` per call. Returns how many."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.structure_labeling import structure_labeling
+
+    done = 0
+    while done < limit:
+        items = unlabelled(conn, business, min(batch, limit - done))
+        if not items:
+            break
+        decision = resolve(conn, env, LABELING, lambda b: gate.check().allowed)
+        if decision.target is None:
+            print(f"Structure labelling waiting: {decision.reason}")
+            break
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business),
+            "environment": env,
+            "backend": decision.target.backend,
+            "model": decision.target.model,
+            "effort": decision.target.effort,
+            "category": "subscription_usage",
+            "idempotency_key": key,
+            "items": [{**it, "idea_id": str(it["idea_id"])} for it in items],
+        }
+        with SetWorkflowID(f"label-{key}"):
+            result = DBOS.start_workflow(structure_labeling, req).get_result()
+        print(f"Structure labels: {json.dumps(result)}")
+        if result.get("status") != "stored" or not result.get("labelled"):
+            break
+        done += int(result["labelled"])
+    return done
+
+
+def cmd_label(args: argparse.Namespace) -> None:
+    from dbos import DBOS
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_reasoning(args, conn, env)
+    try:
+        n = _label(conn, env, _business(conn), gate, limit=args.limit, batch=args.batch)
+        print(f"Labelled {n} ideas.")
     finally:
         DBOS.destroy()
         conn.close()
@@ -376,6 +462,7 @@ def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str)
         ),
         gate,
     )
+    args.assets = str(_asset_root(conn, args.assets))
     dispatch.register_provider(IMAGE_BACKEND, codex_image_provider(runner, Path(args.assets)))
     config: DBOSConfig = {
         "name": "idea-factory",
@@ -483,8 +570,42 @@ def cmd_edit_asset(args: argparse.Namespace) -> None:
         conn.close()
 
 
+def cmd_set_asset_root(args: argparse.Namespace) -> None:
+    root = Path(args.path).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    with _conn() as conn:
+        _put_setting(conn, "assets.root", str(root), by=args.by)
+    print(f"Asset root set to {root}")
+
+
+def cmd_gather_assets(args: argparse.Namespace) -> None:
+    """Copy files that asset rows point to but the root lacks, checking every hash."""
+    source = Path(args.source).resolve()
+    copied = missing = 0
+    with _conn() as conn:
+        root = _asset_root(conn, args.assets)
+        for asset_id, rel, sha in conn.execute(
+            "SELECT id, storage_path, sha256 FROM asset WHERE business_id = %s",
+            (_business(conn),),
+        ).fetchall():
+            target = root / rel
+            if target.exists():
+                continue
+            candidate = source / rel
+            if not candidate.exists():
+                print(f"missing: {asset_id} {rel}")
+                missing += 1
+                continue
+            stored = store_file(root, candidate)
+            if stored.sha256 != sha:
+                sys.exit(f"hash mismatch for {asset_id}: refusing to continue")
+            copied += 1
+    print(f"Copied {copied} files into {root}; {missing} still missing.")
+
+
 def cmd_assets(args: argparse.Namespace) -> None:
     with _conn() as conn:
+        args.assets = str(_asset_root(conn, args.assets))
         for r in conn.execute(
             """SELECT a.id, a.kind, a.width, a.height, a.storage_path, coalesce(v.title, '')
                FROM asset a LEFT JOIN idea i ON i.id = a.idea_id
@@ -492,7 +613,9 @@ def cmd_assets(args: argparse.Namespace) -> None:
                WHERE a.business_id = %s ORDER BY a.created_at DESC LIMIT %s""",
             (_business(conn), args.limit),
         ):
-            print(f"{r[0]}  {r[1]:<7} {r[2]}x{r[3]}  {Path(args.assets) / r[4]}  {r[5]}")
+            path = Path(args.assets) / r[4]
+            flag = "" if path.exists() else "  [FILE MISSING]"
+            print(f"{r[0]}  {r[1]:<7} {r[2]}x{r[3]}  {path}  {r[5]}{flag}")
 
 
 def cmd_search(args: argparse.Namespace) -> None:
@@ -555,6 +678,11 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--profile-file")
     s.add_argument("--model", default=DEFAULT_MODEL)
     s.add_argument("--effort", default="medium")
+    s.add_argument(
+        "--refresh-profile",
+        action="store_true",
+        help="replace the business profile with the default",
+    )
     s.set_defaults(func=cmd_setup)
 
     s = sub.add_parser("authorize-subscription", help="record your authorization of the CLI")
@@ -569,15 +697,28 @@ def main(argv: list[str] | None = None) -> None:
     )
     s.add_argument("--log-dir", default="slice-logs")
     s.add_argument("--no-curate", action="store_true", help="skip theme curation afterwards")
+    s.add_argument("--no-label", action="store_true", help="skip structure labelling afterwards")
+    s.add_argument(
+        "--strategy",
+        default="rotate",
+        help="'rotate' through all strategies, or one or more names separated by commas",
+    )
     s.add_argument("--target-themes", type=int, default=15)
     s.set_defaults(func=cmd_generate)
+
+    s = sub.add_parser("label-structures", help="label the structure of unlabelled ideas")
+    s.add_argument("--limit", type=int, default=1000)
+    s.add_argument("--batch", type=int, default=25)
+    s.add_argument("--timeout", type=float, default=None)
+    s.add_argument("--log-dir", default="slice-logs")
+    s.set_defaults(func=cmd_label)
 
     s = sub.add_parser("authorize-codex", help="record your authorization of Codex for images")
     s.add_argument("--by", required=True)
     s.set_defaults(func=cmd_authorize_codex)
 
     def image_args(s: argparse.ArgumentParser) -> None:
-        s.add_argument("--assets", default="assets", help="folder for the asset store")
+        s.add_argument("--assets", help="asset store folder (default: the assets.root setting)")
         s.add_argument(
             "--timeout", type=float, default=None, help="seconds; default: the route's timeout"
         )
@@ -597,8 +738,20 @@ def main(argv: list[str] | None = None) -> None:
 
     s = sub.add_parser("assets", help="list recent assets")
     s.add_argument("--limit", type=int, default=20)
-    s.add_argument("--assets", default="assets")
+    s.add_argument("--assets")
     s.set_defaults(func=cmd_assets)
+
+    s = sub.add_parser("set-asset-root", help="set the one asset folder the CLI and app share")
+    s.add_argument("path")
+    s.add_argument("--by", required=True)
+    s.set_defaults(func=cmd_set_asset_root)
+
+    s = sub.add_parser(
+        "gather-assets", help="copy asset files missing from the asset root in from another folder"
+    )
+    s.add_argument("source")
+    s.add_argument("--assets")
+    s.set_defaults(func=cmd_gather_assets)
 
     s = sub.add_parser("search")
     s.add_argument("query")
