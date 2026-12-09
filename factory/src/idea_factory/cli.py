@@ -397,10 +397,10 @@ def _label(
             "model": decision.target.model,
             "effort": decision.target.effort,
             "category": "subscription_usage",
-            "idempotency_key": key,
+            "idempotency_key": job_prefix() + key,
             "items": [{**it, "idea_id": str(it["idea_id"])} for it in items],
         }
-        with SetWorkflowID(f"label-{key}"):
+        with SetWorkflowID(f"{job_prefix()}label-{key}"):
             result = DBOS.start_workflow(structure_labeling, req).get_result()
         print(f"Structure labels: {json.dumps(result)}")
         if result.get("status") != "stored" or not result.get("labelled"):
@@ -643,13 +643,13 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             "reasoning_effort": brief_route.target.effort,
             "image_backend": render_route.target.backend,
             "category": "subscription_usage",
-            "idempotency_key": key,
+            "idempotency_key": job_prefix() + key,
             "asset_root": args.assets,
             "avoid_styles": overused_styles(conn, business),
             "recent_titles": recent,
             "extra_direction": args.direction or "",
         }
-        with SetWorkflowID(f"art-{key}"):
+        with SetWorkflowID(f"{job_prefix()}art-{key}"):
             result = DBOS.start_workflow(art_generation, req).get_result()
         for a in result.get("artworks", []):
             print(f"made  {a['id']}  {a['title']}")
@@ -697,12 +697,12 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
             "reasoning_effort": concept_route.target.effort,
             "image_backend": render_route.target.backend,
             "category": "subscription_usage",
-            "idempotency_key": key,
+            "idempotency_key": job_prefix() + key,
             "asset_root": args.assets,
             "direction": args.direction or "",
             "existing_brands": tuple(existing),
         }
-        with SetWorkflowID(f"brand-{key}"):
+        with SetWorkflowID(f"{job_prefix()}brand-{key}"):
             result = DBOS.start_workflow(brand_incubation, req).get_result()
         print(json.dumps(result, indent=1))
         if result["status"] != "done":
