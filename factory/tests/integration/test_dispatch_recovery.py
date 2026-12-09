@@ -24,10 +24,12 @@ pytestmark = pytest.mark.integration
 WORKER = Path(__file__).parent.parent / "fixtures" / "dbos_worker.py"
 
 
-def run_worker(db_url: str, mode: str, wid: str, fault: str, request: dict[str, object]):  # type: ignore[no-untyped-def]
+def run_worker(  # type: ignore[no-untyped-def]
+    db_url: str, mode: str, wid: str, fault: str, request: dict[str, object], **env: str
+):
     return subprocess.run(  # noqa: S603
         [sys.executable, str(WORKER), mode, wid, fault, json.dumps(request)],
-        env=os.environ | {"DATABASE_URL": db_url},
+        env=os.environ | {"DATABASE_URL": db_url} | env,
         capture_output=True,
         text=True,
         timeout=120,
@@ -108,3 +110,31 @@ def test_controls_stop_workflow_before_any_call(db_url: str, mode: Mode) -> None
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout.strip().splitlines()[-1])["status"] == "stopped_by_controls"
     assert state(db_url) == ([], 0)
+
+
+# G-11: the retry cap holds across recovery, and every attempt is a ledger row
+def test_retry_cap_of_one_leaves_uncertain_without_retry(db_url: str) -> None:
+    with psycopg.connect(db_url, autocommit=True) as c:
+        setup_env(c)
+        b = make_budget(c, "1.00")
+    wid = f"wf-{uuid.uuid4().hex}"
+    req = request(b) | {"max_attempts": 1}
+    assert run_worker(db_url, "start", wid, "after_send_before_settle", req).returncode == 137
+    second = run_worker(db_url, "recover", wid, "-", {})
+    assert second.returncode == 0, second.stderr
+    assert json.loads(second.stdout.strip().splitlines()[-1])["status"] == "uncertain"
+    assert state(db_url) == (["uncertain"], 1)
+
+
+def test_deferred_provider_releases_nothing_charged(db_url: str) -> None:
+    with psycopg.connect(db_url, autocommit=True) as c:
+        setup_env(c)
+        b = make_budget(c, "1.00")
+    out = run_worker(db_url, "start", f"wf-{uuid.uuid4().hex}", "-", request(b), MOCK_MODE="defer")
+    assert out.returncode == 0, out.stderr
+    result = json.loads(out.stdout.strip().splitlines()[-1])
+    assert result["status"] == "deferred"
+    assert result["retry_after"] == "2026-12-09T18:00:00Z"
+    with psycopg.connect(db_url, autocommit=True) as c:
+        assert budget_totals(c, b)[1:] == (Decimal("0"), Decimal("0"))
+        assert c.execute("SELECT state FROM external_operation").fetchall() == [("failed",)]

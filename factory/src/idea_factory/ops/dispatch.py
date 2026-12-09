@@ -109,10 +109,27 @@ def controls_running(environment: str) -> bool:
         return current_mode(conn, environment)[0] is Mode.RUNNING
 
 
+class ProviderDeferred(Exception):
+    """The provider cannot take work now (for example a usage limit); nothing was charged."""
+
+    def __init__(self, reason: str, retry_after: str | None = None) -> None:
+        super().__init__(reason)
+        self.retry_after = retry_after
+
+
+class ProviderUncertain(Exception):
+    """The call may have been charged (for example paid overage); keep it counted."""
+
+
 @DBOS.step()
 def call_provider(operation_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return call_provider_impl(_app_url(), operation_id, payload)
+
+
+def call_provider_impl(app_url: str, operation_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Arm, send and settle one operation. Sends only after a committed arm (G-03)."""
     op = UUID(operation_id)
-    with psycopg.connect(_app_url(), autocommit=True) as conn:
+    with psycopg.connect(app_url, autocommit=True) as conn:
         row = conn.execute(
             "SELECT state, backend, result FROM external_operation WHERE id = %s", (op,)
         ).fetchone()
@@ -132,6 +149,12 @@ def call_provider(operation_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         provider = _providers[backend]
         try:
             result, cost = provider(payload)
+        except ProviderDeferred as exc:
+            ledger.settle(conn, op, Decimal(0), succeeded=False, detail=f"deferred: {exc}")
+            return {"status": "deferred", "reason": str(exc), "retry_after": exc.retry_after}
+        except ProviderUncertain as exc:
+            ledger.mark_uncertain(conn, op, f"provider reported possible charge: {exc}")
+            return {"status": "uncertain_no_retry", "reason": str(exc)}
         except Exception as exc:  # noqa: BLE001 (provider errors become failed operations)
             ledger.settle(conn, op, Decimal(0), succeeded=False, detail=f"provider error: {exc}")
             return {"status": "failed", "error": str(exc)}

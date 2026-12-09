@@ -25,6 +25,8 @@ with psycopg.connect(url, autocommit=True) as c:
 
 
 def mock_provider(payload: dict[str, Any]) -> tuple[dict[str, Any], Decimal]:
+    if os.environ.get("MOCK_MODE") == "defer":
+        raise dispatch.ProviderDeferred("usage limit reached", "2026-12-09T18:00:00Z")
     with psycopg.connect(url, autocommit=True) as c:
         row = c.execute(
             "INSERT INTO mock_provider_call (payload) VALUES (%s) RETURNING id",

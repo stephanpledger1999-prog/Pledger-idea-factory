@@ -9,15 +9,15 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | --- | --- | --- | --- | --- |
 | G-01 | With 500 concurrent reservation attempts against a $1.00 budget, reserved plus settled never exceeds $1.00 | Concurrency test + property-based test | M1 | Passing: 500 attempts from 50 concurrent workers + Hypothesis property test (`test_ledger.py`) |
 | G-02 | No operation reaches `armed` after an emergency stop commits; operations armed before it are listed in the stop report | Concurrency test with stop injected at random points (1,000 trials) | M1 | Passing: 25 trials per run, 12 workers, stop at random points; 1,000 trials via `FACTORY_STOP_TRIALS=1000` (nightly job not yet set up) |
-| G-03 | With the database unreachable, the gateway sends no request | Fault-injection test against mock provider | M1 | Not started |
+| G-03 | With the database unreachable, the gateway sends no request | Fault-injection test against mock provider | M1 | Passing: `test_safety_boundaries.py`; sending requires a committed arm, so an unreachable database or a cancelled operation sends nothing |
 | G-04 | A reservation released by the TTL sweeper can never be armed afterwards | Concurrency test racing sweeper and late arm | M1 | Passing: sweeper racing 4 arming workers over 200 operations |
 | G-05 | After a crash between send and settle, a recovered step does not resend a `succeeded` operation, marks an `armed` one `uncertain`, and retries only with a new reservation | Fault-injection test, kill points before and after send | M1 | Passing: kill points after arm, after send, after settle (`test_dispatch_recovery.py`) |
 | G-06 | Reserve and settle transactions apply exactly once across crashes and DBOS recovery | Fault-injection test on DBOS datasource transactions | M1 | Passing for reserve (kill before and after commit). Settle runs inside the at-least-once step guarded by operation state, not as a datasource transaction; covered by G-05 cases |
 | G-07 | Uncertain operations stay counted at their full reservation until reconciled | Integration test | M1 | Passing: ledger test and recovery tests |
 | G-08 | Emergency stop commits within 1 second while 200 workers are reserving and arming | Load test, p99 of 100 trials | M1 | Passing with 80 workers (p99 16 ms locally); 200 workers needs connection pooling, not yet tested |
 | G-09 | Pause and stop prevent new arms immediately; stop cancels workflows at the next step boundary | Integration test | M1 | Passing: pause, stop and emergency block reserve and arm; workflows check controls at each step boundary. Cancelling a workflow mid-step not yet tested |
-| G-10 | A development process cannot load production configuration or keys | Integration test + configuration review | M1 | Not started |
-| G-11 | Per-step retry caps are enforced and every attempt appears in the ledger | Integration test | M1 | In progress: dispatch caps attempts (default 2) and each attempt is its own ledger row; per-step configuration not yet built |
+| G-10 | A development process cannot load production configuration or keys | Integration test + configuration review | M1 | Passing: a development process refuses visible `FACTORY_PROD_*` variables and refuses a database marked for the other environment. Configuration review still due before production |
+| G-11 | Per-step retry caps are enforced and every attempt appears in the ledger | Integration test | M1 | Passing: the attempt cap holds across crash recovery and every attempt is its own ledger row. The cap is set per dispatch request; per-workflow defaults come with M2 routing config |
 
 ## Vertical slice (milestone M2)
 | ID | Criterion | Verification | Status |

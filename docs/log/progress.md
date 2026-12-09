@@ -2,6 +2,14 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: M1 safety core complete (except load and nightly items)
+- Claude Code subscription backend wired into durable dispatch: success costs $0 against metered budgets; usage limits and timeouts defer the work with nothing charged; overage marks the call uncertain and never retries.
+- G-03 passing: nothing is sent without a committed arm (database unreachable, cancelled operation).
+- G-10 passing: development processes refuse production variables and production-marked databases.
+- G-11 passing: attempt cap holds across crash recovery; every attempt is a ledger row.
+- Verified: 89 tests pass locally; mypy strict and ruff clean.
+- Not verified yet: 200-worker load (needs pooling), nightly long trials, Windows timeout path, sign-in expiry alert.
+
 ## 2026-12-09: M1 safety core (most of it)
 - Schema v1 (migrations 0001 to 0004): tenancy with row-level security, control state, budgets, external operations, spending categories, backend authorization, routing, shared usage gate.
 - Reservation ledger and controls. G-08 found that emergency stop waited behind every reserver queued on a busy budget row, and hung with 80 workers. Fixed by locking control_state last (ADR 0006 revised). p99 is now 16 ms.

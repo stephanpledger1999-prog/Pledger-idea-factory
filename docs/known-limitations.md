@@ -6,10 +6,10 @@ Last updated: 2026-12-09.
 
 ## Incomplete functionality
 - No idea generation, knowledge, evaluation or interface yet. Built so far (M1): schema v1, migrations, reservation ledger, controls, row-level security, routing, shared usage gate, durable dispatch on DBOS, and the subscription CLI adapter.
-- The CLI adapter is not yet wired into `dispatch` as a provider; dispatch is tested with a mock provider only.
+- The CLI adapter is wired into `dispatch` (`claude_cli_provider`) but only tested against the simulated CLI; usage-limited and timed-out runs are deferred with nothing charged, overage is marked uncertain and never retried.
+- No sign-in expiry alert yet (planned: warn 10 days before a long-lived token expires).
 - No connection pooling yet; G-08 ran with 80 concurrent workers instead of 200.
 - No nightly CI job yet for the long-running trial counts (G-02 at 1,000 trials).
-- G-03 (database unreachable) and G-10 (development cannot load production configuration) are not yet tested.
 - Windows process-group handling in the CLI runner is written but untested; tests run on Linux only.
 
 ## Unverified assumptions
