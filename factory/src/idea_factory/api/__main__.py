@@ -1,4 +1,4 @@
-"""Start the command center: `uv run python -m idea_factory.api [--port 8765] [--open]`."""
+"""Start the command center: `uv run python -m idea_factory.api [--port 8766] [--open]`."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from idea_factory.ops.environment import assert_database_matches, assert_process
 def main() -> None:
     env = assert_process_safe()
     p = argparse.ArgumentParser(prog="idea-factory-app")
-    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--port", type=int, default=8766)
     p.add_argument("--open", action="store_true", help="open the app in the browser")
     p.add_argument("--openapi", action="store_true", help="print the API schema and exit")
     args = p.parse_args()

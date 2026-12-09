@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\Start-IdeaFactory.ps1
 powershell -ExecutionPolicy Bypass -File scripts\windows\Install-DesktopShortcut.ps1   # once: desktop shortcut
 ```
 
-It opens http://127.0.0.1:8765 (this computer only). The first start builds the interface with Node.js.
+It opens http://127.0.0.1:8766 (this computer only). The first start builds the interface with Node.js.
 Elsewhere: `cd interface && npm ci && npm run build`, then `cd factory && uv run python -m idea_factory.api --open`
 with `DATABASE_URL` and `FACTORY_ENV` set.
 

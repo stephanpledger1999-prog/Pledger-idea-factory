@@ -3,11 +3,11 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\windows\Start-IdeaFactory.ps1
 #
 # It builds the interface the first time (and after an update), then runs the app on
-# http://127.0.0.1:8765. Only this computer can reach it. Close the window to stop it.
+# http://127.0.0.1:8766. Only this computer can reach it. Close the window to stop it.
 # Needs: uv, Node.js (only to build the interface), and the Docker database running.
 
 param(
-    [int]$Port = 8765,
+    [int]$Port = 8766,
     [switch]$NoBrowser,
     [switch]$Rebuild
 )
