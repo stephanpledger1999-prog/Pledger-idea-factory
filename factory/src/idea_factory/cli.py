@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import uuid
@@ -69,6 +70,23 @@ DEFAULT_PROFILE = (
     "entry strategy, not the limit. No equipment ownership is confirmed yet, so ideas may "
     "use any medium; feasibility is checked later."
 )
+
+
+JOB_ID_ENV = "FACTORY_JOB_ID"
+
+
+def job_prefix() -> str:
+    """Prefix for workflow IDs and idempotency keys of a run started by the command center.
+
+    The app sets FACTORY_JOB_ID for the runs it starts, so it can cancel exactly that
+    run's durable workflows and settle exactly its operations, and never another run's.
+    """
+    job = os.environ.get(JOB_ID_ENV, "")
+    if not job:
+        return ""
+    if not re.fullmatch(r"[0-9a-f]{12}", job):
+        sys.exit(f"{JOB_ID_ENV} must be 12 lowercase hex characters")
+    return f"job-{job}-"
 
 
 def _conn() -> psycopg.Connection:
@@ -284,12 +302,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "category": "subscription_usage",
                 "budget_ids": [],  # subscription usage is not money
                 "estimate_usd": "0",
-                "idempotency_key": uuid.uuid4().hex,
+                "idempotency_key": job_prefix() + uuid.uuid4().hex,
                 "avoid_titles": recent,
                 "existing_themes": active_theme_names(conn, business),
                 "embedder": EMBEDDER,
             }
-            with SetWorkflowID(f"slice-{req['idempotency_key']}"):
+            key = str(req["idempotency_key"]).removeprefix(job_prefix())
+            with SetWorkflowID(f"{job_prefix()}slice-{key}"):
                 result = DBOS.start_workflow(raw_discovery, req).get_result()
             last = result["attempts"][-1] if result["attempts"] else {}
             stored += int(last.get("stored", 0))
@@ -329,10 +348,10 @@ def _curate(conn: psycopg.Connection, env: str, business: UUID, gate: Any, targe
         "model": decision.target.model,
         "effort": decision.target.effort,
         "category": "subscription_usage",
-        "idempotency_key": key,
+        "idempotency_key": job_prefix() + key,
         "target_themes": target,
     }
-    with SetWorkflowID(f"curate-{key}"):
+    with SetWorkflowID(f"{job_prefix()}curate-{key}"):
         result = DBOS.start_workflow(curate_themes, req).get_result()
     print(f"Theme curation: {json.dumps(result)}")
 
@@ -403,9 +422,9 @@ def _run_visual(conn: psycopg.Connection, env: str, gate: Any, fields: dict[str,
         "environment": env,
         "backend": decision.target.backend,
         "category": "subscription_usage",
-        "idempotency_key": key,
+        "idempotency_key": job_prefix() + key,
     } | fields
-    with SetWorkflowID(f"visual-{key}"):
+    with SetWorkflowID(f"{job_prefix()}visual-{key}"):
         result = DBOS.start_workflow(visual_concept, req).get_result()
     print(json.dumps(result))
     return bool(result.get("status") == "stored")

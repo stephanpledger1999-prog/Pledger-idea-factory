@@ -496,6 +496,7 @@ def test_generate_uses_route_timeout_unless_given(db_url: str, setup_db: UUID) -
 
 
 def test_interrupted_job_operations_are_reconciled(conn: psycopg.Connection) -> None:
+    import dataclasses
     from datetime import UTC, datetime, timedelta
 
     from idea_factory.ops.ledger import arm, reserve
@@ -503,22 +504,76 @@ def test_interrupted_job_operations_are_reconciled(conn: psycopg.Connection) -> 
 
     setup_env(conn)
     b = make_budget(conn, "1.00")
+    job = "abc123def456"
+
+    def job_spec(estimate: str) -> Any:
+        s = spec([b], estimate)
+        return dataclasses.replace(s, idempotency_key=f"job-{job}-{s.idempotency_key}#1")
+
     started = datetime.now(UTC) - timedelta(seconds=1)
-    reserved = reserve(conn, spec([b], "0.10"))
-    armed = reserve(conn, spec([b], "0.20"))
+    reserved = reserve(conn, job_spec("0.10"))
+    armed = reserve(conn, job_spec("0.20"))
     assert arm(conn, armed.operation_id)
-    assert jobs_module.active_operations(conn, ENV) == 2
-    assert jobs_module.reconcile_interrupted(conn, ENV, started, "job killed") == (1, 1)
-    assert jobs_module.active_operations(conn, ENV) == 0
+    # A run started by hand at the same time is not the job's to settle.
+    other = reserve(conn, spec([b], "0.05"))
+    assert arm(conn, other.operation_id)
+    assert jobs_module.active_operations(conn, ENV) == 3
+    assert jobs_module.reconcile_interrupted(conn, ENV, job, started, "job killed") == (1, 1)
+    assert jobs_module.active_operations(conn, ENV) == 1
     states = dict(
         conn.execute(
             "SELECT id, state FROM external_operation WHERE id = ANY(%s)",
-            ([reserved.operation_id, armed.operation_id],),
+            ([reserved.operation_id, armed.operation_id, other.operation_id],),
         ).fetchall()
     )
-    assert states == {reserved.operation_id: "cancelled", armed.operation_id: "uncertain"}
+    assert states == {
+        reserved.operation_id: "cancelled",
+        armed.operation_id: "uncertain",
+        other.operation_id: "armed",
+    }
     # The uncertain call stays counted against the budget until a person reconciles it.
-    assert budget_totals(conn, b)[1] == Decimal("0.20")
+    assert budget_totals(conn, b)[1] == Decimal("0.25")
+
+
+def test_cancel_job_workflows_cancels_only_that_job(db_url: str) -> None:
+    from dbos import DBOSClient
+
+    job, other = "0123456789ab", "ba9876543210"
+    url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    ids = {
+        f"job-{job}-slice-1": "PENDING",
+        f"job-{job}-slice-1-2": "PENDING",  # a child dispatch workflow
+        f"job-{job}-visual-1": "SUCCESS",
+        f"job-{other}-slice-1": "PENDING",
+        "slice-by-hand": "PENDING",
+    }
+    client = DBOSClient(system_database_url=url)
+    try:
+        client._sys_db.run_migrations()  # a run's DBOS.launch() normally creates these
+        with psycopg.connect(db_url, autocommit=True) as c:
+            for wf_id, status in ids.items():
+                c.execute(
+                    """INSERT INTO dbos.workflow_status (workflow_uuid, status, name)
+                       VALUES (%s, %s, 'test')""",
+                    (wf_id, status),
+                )
+        assert jobs_module.cancel_job_workflows(db_url, job) == 2
+        after = {w.workflow_id: w.status for w in client.list_workflows(workflow_ids=list(ids))}
+    finally:
+        client.destroy()
+    assert after == ids | {f"job-{job}-slice-1": "CANCELLED", f"job-{job}-slice-1-2": "CANCELLED"}
+
+
+def test_job_prefix_scopes_workflow_ids_and_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    from idea_factory import cli
+
+    monkeypatch.delenv(cli.JOB_ID_ENV, raising=False)
+    assert cli.job_prefix() == ""
+    monkeypatch.setenv(cli.JOB_ID_ENV, "0123456789ab")
+    assert cli.job_prefix() == "job-0123456789ab-"
+    monkeypatch.setenv(cli.JOB_ID_ENV, "x%")
+    with pytest.raises(SystemExit):
+        cli.job_prefix()
 
 
 def test_job_runner_reports_reconciliation_after_cancel(tmp_path: Path) -> None:
@@ -530,12 +585,19 @@ def test_job_runner_reports_reconciliation_after_cancel(tmp_path: Path) -> None:
         seen.append(job_id)
         return "reconciled interrupted calls: 0 released, 1 marked uncertain"
 
-    runner = jobs_module.JobRunner([sys.executable, str(script)], on_interrupted=on_interrupted)
+    def on_cancel(job_id: str) -> str:
+        seen.append(f"cancel {job_id}")
+        return "cancelled 1 unfinished workflow(s)"
+
+    runner = jobs_module.JobRunner(
+        [sys.executable, str(script)], on_interrupted=on_interrupted, on_cancel=on_cancel
+    )
     job: Any = runner.start("generate", 1, "Stephan", tmp_path)
     runner.cancel(job.id, "cancel pressed")
     done = runner.wait(job.id, timeout=20)
     assert done.state == "cancelled"
-    assert seen == [job.id]
+    # Workflows are cancelled before the worker is stopped, and again once it has ended.
+    assert seen == [f"cancel {job.id}", f"cancel {job.id}", job.id]
     assert "1 marked uncertain" in done.log_tail[-1]
 
 

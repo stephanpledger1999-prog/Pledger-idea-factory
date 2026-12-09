@@ -58,21 +58,29 @@ def active_operations(conn: psycopg.Connection, environment: str) -> int:
     return int(row[0]) if row else 0
 
 
+def job_key_pattern(job_id: str) -> str:
+    """LIKE pattern for the idempotency keys of one job's operations (see cli.job_prefix)."""
+    if not job_id.isalnum():
+        raise JobError("bad job id")
+    return f"job-{job_id}-%"
+
+
 def reconcile_interrupted(
-    conn: psycopg.Connection, environment: str, since: datetime, detail: str
+    conn: psycopg.Connection, environment: str, job_id: str, since: datetime, detail: str
 ) -> tuple[int, int]:
     """Settle the bookkeeping of a job that was killed or crashed mid-call.
 
     A reserved operation never reached the provider, so its reservation is released.
     An armed one may have reached it: it becomes uncertain (still counted, never
-    retried) for a person to reconcile. Only operations created since the job started
-    are touched; the app refuses to start a job while other operations are active.
+    retried) for a person to reconcile. Only this job's operations are touched (their
+    idempotency keys carry the job id), never those of a run started by hand.
     Returns (released, uncertain).
     """
     rows = conn.execute(
         """SELECT id, state FROM external_operation WHERE environment = %s
-           AND state IN ('reserved', 'armed') AND created_at >= %s ORDER BY created_at""",
-        (environment, since),
+           AND state IN ('reserved', 'armed') AND created_at >= %s
+           AND idempotency_key LIKE %s ORDER BY created_at""",
+        (environment, since, job_key_pattern(job_id)),
     ).fetchall()
     released = uncertain = 0
     for op_id, state in rows:
@@ -87,6 +95,41 @@ def reconcile_interrupted(
     return released, uncertain
 
 
+def cancel_job_workflows(system_database_url: str, job_id: str) -> int:
+    """Cancel the job's durable workflows (and their children) that haven't finished.
+
+    Without this, the next run's DBOS.launch() would recover them and they could call a
+    provider again after the job was reported cancelled. Returns how many were cancelled.
+    """
+    from dbos import DBOSClient
+
+    prefix = job_key_pattern(job_id).removesuffix("%")
+    client = DBOSClient(system_database_url=_sqlalchemy_url(system_database_url))
+    try:
+        pending = client.list_workflows(
+            workflow_id_prefix=prefix,
+            status=["PENDING", "ENQUEUED"],
+            load_input=False,
+            load_output=False,
+        )
+        for wf in pending:
+            client.cancel_workflow(wf.workflow_id, cancel_children=True)
+        return len(pending)
+    finally:
+        client.destroy()
+
+
+def _sqlalchemy_url(url: str) -> str:
+    return url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+
+def _cancel_with_env(job_id: str) -> str:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        return "DATABASE_URL not set; durable workflows were not cancelled"
+    return f"cancelled {cancel_job_workflows(url, job_id)} unfinished workflow(s)"
+
+
 def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
     from idea_factory.ops.environment import current_environment
 
@@ -97,6 +140,7 @@ def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
         released, uncertain = reconcile_interrupted(
             conn,
             current_environment(),
+            job_id,
             started_at - timedelta(seconds=5),
             f"interrupted: command center job {job_id} ended mid-call",
         )
@@ -169,10 +213,13 @@ class JobRunner:
         self,
         command_prefix: list[str] | None = None,
         on_interrupted: Callable[[str, datetime], str] | None = None,
+        on_cancel: Callable[[str], str] | None = None,
     ) -> None:
         self._prefix = command_prefix or [sys.executable, "-m", "idea_factory.cli"]
         # Called after a job is cancelled or fails, before it is reported as ended.
         self._on_interrupted = on_interrupted
+        # Called before the worker is stopped, and again after any interrupted end.
+        self._on_cancel = on_cancel
         self._lock = threading.Lock()
         self._runs: dict[str, _Run] = {}
 
@@ -189,6 +236,8 @@ class JobRunner:
                 raise JobError("a job is already running; wait for it or cancel it")
             env = dict(os.environ)
             env["PYTHONUNBUFFERED"] = "1"
+            job_id = uuid.uuid4().hex[:12]
+            env["FACTORY_JOB_ID"] = job_id
             proc = subprocess.Popen(  # noqa: S603 (fixed argument list, no shell)
                 self._command(kind, count, assets),
                 cwd=FACTORY_DIR,
@@ -200,7 +249,7 @@ class JobRunner:
                 encoding="utf-8",
                 errors="replace",
             )
-            run = _Run(uuid.uuid4().hex[:12], kind, count, actor, proc, datetime.now(UTC))
+            run = _Run(job_id, kind, count, actor, proc, datetime.now(UTC))
             self._runs[run.id] = run
         threading.Thread(target=self._pump, args=(run,), daemon=True).start()
         return run.view()
@@ -213,6 +262,8 @@ class JobRunner:
         code = run.proc.wait()
         if run.killer is not None:
             run.killer.join()  # provider processes are gone before the job is ended
+        if run.cancelled or code != 0:
+            self._cancel_workflows(run)
         if self._on_interrupted is not None and (run.cancelled or code != 0):
             try:
                 run.log.append(f"[command center] {self._on_interrupted(run.id, run.started_at)}")
@@ -222,6 +273,19 @@ class JobRunner:
             run.exit_code = code
             run.finished_at = datetime.now(UTC)
         run.done.set()
+
+    def _cancel_workflows(self, run: _Run) -> None:
+        if self._on_cancel is None:
+            return
+        try:
+            run.log.append(f"[command center] {self._on_cancel(run.id)}")
+        except Exception as exc:  # noqa: BLE001 - report, never lose the job's end
+            run.log.append(f"[command center] could not cancel workflows: {exc}")
+
+    def _stop(self, run: _Run) -> None:
+        # Durable workflows first, so nothing recovers them; then the processes.
+        self._cancel_workflows(run)
+        terminate_tree(run.proc.pid)
 
     def list(self) -> list[Job]:
         with self._lock:
@@ -237,9 +301,7 @@ class JobRunner:
                 run.cancelled = True
                 run.log.append(f"[command center] {reason}")
                 # The job is reported ended only after the whole tree is gone (see _pump).
-                run.killer = threading.Thread(
-                    target=terminate_tree, args=(run.proc.pid,), daemon=True
-                )
+                run.killer = threading.Thread(target=self._stop, args=(run,), daemon=True)
                 run.killer.start()
             return run.view()
 
@@ -256,4 +318,4 @@ class JobRunner:
         return run.view()
 
 
-JOBS = JobRunner(on_interrupted=_reconcile_with_env)
+JOBS = JobRunner(on_interrupted=_reconcile_with_env, on_cancel=_cancel_with_env)
