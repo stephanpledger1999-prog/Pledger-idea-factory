@@ -169,7 +169,8 @@ def compute(
         """SELECT state, count(*), coalesce(sum(actual_usd), 0),
                   coalesce(sum((result->>'api_equivalent_usd_estimate')::numeric), 0)
            FROM external_operation
-           WHERE workflow IN ('raw_discovery', 'theme_curation') AND created_at >= %s AND created_at < %s
+           WHERE workflow IN ('raw_discovery', 'theme_curation')
+             AND created_at >= %s AND created_at < %s
            GROUP BY state""",
         (start, end),
     ).fetchall()
@@ -257,7 +258,8 @@ def render_markdown(m: SliceMetrics) -> str:
         "## Generation calls and cost",
         "| Measure | Value |",
         "| --- | --- |",
-        f"| Calls, generation and theme curation (all businesses) | {m.generation_calls} ({states}) |",
+        "| Calls, generation and theme curation (all businesses) | "
+        f"{m.generation_calls} ({states}) |",
         f"| Outputs or items rejected by validation | {m.generation_failures} |",
         f"| Metered spend | ${m.metered_usd:.2f} |",
         f"| Subscription usage, API-equivalent estimate (not money spent) | {api_eq} |",
