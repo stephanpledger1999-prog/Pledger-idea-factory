@@ -12,6 +12,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from idea_factory.cli import EXIT_INCOMPLETE
 from tests.unit.test_generation_schema import GOOD, _item
 
 pytestmark = pytest.mark.integration
@@ -102,7 +103,7 @@ def test_setup_authorize_generate_report_stop(db_url: str, fake_cli: Path) -> No
         "--log-dir",
         str(fake_cli.parent / "logs"),
     )
-    assert out.returncode == 0, out.stderr
+    assert out.returncode == EXIT_INCOMPLETE, out.stderr  # stopped early, not done
     assert "Waiting" in out.stdout
 
     assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0

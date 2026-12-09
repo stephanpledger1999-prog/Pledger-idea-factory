@@ -13,6 +13,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from idea_factory.cli import EXIT_INCOMPLETE
 from tests.integration.test_cli_slice import fake_cli  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.integration
@@ -103,7 +104,7 @@ def test_usage_limit_pauses_image_queue(db_url: str, fake_cli: Path) -> None:  #
     assert _cli(db_url, fake_cli, "authorize-codex", "--by", "Stephan").returncode == 0
     record = _codex(fake_cli, "limit")
     out = _cli(db_url, fake_cli, "visualize", "--ideas", "3")
-    assert out.returncode == 0, out.stderr
+    assert out.returncode == EXIT_INCOMPLETE, out.stderr  # stopped early, not done
     assert "Made visuals for 0 ideas." in out.stdout
     assert len(json.loads(record.read_text())) == 1  # stopped after the first limit
 
