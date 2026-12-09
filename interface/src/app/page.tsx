@@ -214,9 +214,9 @@ export default function CommandCenter() {
               <dt className="text-mute">Facet coverage</dt>
               <dd>{pct(m.facet_grid_coverage)}</dd>
               <dt className="text-mute">AI calls</dt>
-              <dd>
-                {m.generation_calls} ({m.generation_failures} failed)
-              </dd>
+              <dd>{m.generation_calls}</dd>
+              <dt className="text-mute">Items rejected by validation</dt>
+              <dd>{m.generation_failures}</dd>
               <dt className="text-mute">Metered spend</dt>
               <dd>${Number(m.metered_usd).toFixed(2)}</dd>
             </dl>
