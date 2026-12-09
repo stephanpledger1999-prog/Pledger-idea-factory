@@ -287,6 +287,9 @@ CREATE POLICY theme_alias_read ON theme_alias FOR SELECT TO factory_app
 CREATE POLICY theme_alias_insert ON theme_alias FOR INSERT TO factory_app
     WITH CHECK (EXISTS (SELECT 1 FROM theme th WHERE th.id = theme_id
                         AND th.business_id = app_current_business()));
+CREATE POLICY theme_alias_delete ON theme_alias FOR DELETE TO factory_app
+    USING (EXISTS (SELECT 1 FROM theme th WHERE th.id = theme_id
+                   AND th.business_id = app_current_business()));
 
 -- History is kept by the triggers above; the application role may not delete it.
 REVOKE DELETE ON idea_version, claim, idea_layer_event, theme_change FROM factory_app;

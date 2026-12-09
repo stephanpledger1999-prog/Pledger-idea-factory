@@ -109,3 +109,26 @@ def test_store_step_is_idempotent_per_operation(conn: psycopg.Connection) -> Non
     assert first["distinct"] == 1
     assert again["replayed"] is True
     assert _count(conn, "idea") == 1
+
+
+def test_every_stored_idea_gets_a_theme(conn: psycopg.Connection) -> None:
+    from idea_factory.knowledge.themes import unsorted_ideas
+
+    biz = make_business(conn)
+    result = _ingest(
+        conn,
+        biz,
+        {
+            "ideas": [
+                GOOD,
+                _item(
+                    title="Memorial slate ornament",
+                    summary="Slate ornament with names.",
+                    suggested_themes=["Memorial gifts"],
+                ),
+            ]
+        },
+    )
+    assert len(result.created) == 2
+    assert unsorted_ideas(conn, biz) == []
+    assert _count(conn, "theme") == 2

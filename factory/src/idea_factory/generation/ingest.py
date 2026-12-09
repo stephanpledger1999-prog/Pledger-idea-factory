@@ -25,6 +25,7 @@ from idea_factory.knowledge.ideas import (
     create_idea,
     mark_duplicate,
 )
+from idea_factory.knowledge.themes import assign_themes
 
 
 @dataclass
@@ -144,6 +145,7 @@ def ingest_batch(
                        VALUES (%s, %s, %s, %s, %s)""",
                     (idea_id, business_id, facet, value, origin.model or origin.created_by),
                 )
+        assign_themes(conn, idea_id, gen.suggested_themes, actor=origin.model or origin.created_by)
         if existing is not None:
             mark_duplicate(conn, idea_id, existing[0], score=1.0, actor="exact-hash")
             result.exact_duplicates.append(idea_id)
