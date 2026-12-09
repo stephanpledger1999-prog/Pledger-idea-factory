@@ -80,17 +80,18 @@ class UsageGate:
         if event.status == "rejected":
             self._suspend_until(event.resets_at, f"{event.limit_type or 'usage'} limit reached")
             return
-        threshold = self._policy.max_utilization.get(event.limit_type or "")
-        if (
-            threshold is not None
-            and event.utilization is not None
-            and event.utilization >= threshold
-        ):
-            self._suspend_until(
-                event.resets_at,
-                f"{event.limit_type} utilization {event.utilization:.0%} "
-                f"reached headroom limit {threshold:.0%}",
-            )
+        for name, window in event.window_utilizations().items():
+            threshold = self._policy.max_utilization.get(name)
+            if (
+                threshold is not None
+                and window.utilization is not None
+                and window.utilization >= threshold
+            ):
+                self._suspend_until(
+                    window.resets_at or event.resets_at,
+                    f"{name} utilization {window.utilization:.0%} "
+                    f"reached headroom limit {threshold:.0%}",
+                )
 
     def observe_limit_error(self, resets_at: datetime | None = None) -> None:
         """A run failed with a rate-limit error but no rate_limit_event."""

@@ -101,7 +101,7 @@ def test_forbidden_env_never_passed_even_if_allowlisted() -> None:
     parent = {k: "secret" for k in FORBIDDEN_ENV} | {"PATH": "/bin", "CLAUDE_CODE_OAUTH_TOKEN": "t"}
     cfg = ClaudeCliConfig(env_allowlist=(*FORBIDDEN_ENV, "PATH", "CLAUDE_CODE_OAUTH_TOKEN"))
     env = build_env(cfg, parent)
-    assert set(env) == {"PATH", "CLAUDE_CODE_OAUTH_TOKEN"}
+    assert set(env) == {"PATH", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"}
 
 
 def test_child_process_does_not_receive_api_key(
@@ -294,3 +294,22 @@ def test_build_command_omits_optional_flags() -> None:
     assert "--json-schema" not in cmd
     assert "--effort" not in cmd
     assert "--system-prompt" not in cmd
+
+
+# Shape observed with a real Max subscription (CLI 2.1.280, 2026-12-09):
+# utilization lives under rate_limit_info.unifiedWindows, not at the top level.
+def test_unified_windows_are_read_and_below_headroom(tmp_path: Path) -> None:
+    runner, _ = runner_for(tmp_path, "unified_real_shape")
+    outcome = run(runner)
+    assert outcome.status is OutcomeStatus.SUCCEEDED
+    assert outcome.window_utilization == {"five_hour": 0.14, "seven_day": 0.19}
+    assert runner.gate.check().allowed
+
+
+def test_weekly_window_over_headroom_suspends(tmp_path: Path) -> None:
+    runner, _ = runner_for(tmp_path, "unified_weekly_high")
+    outcome = run(runner)
+    assert outcome.status is OutcomeStatus.SUCCEEDED
+    decision = runner.gate.check()
+    assert decision.state is GateState.SUSPENDED_UNTIL
+    assert "seven_day" in decision.reason

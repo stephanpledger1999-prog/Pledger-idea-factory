@@ -88,6 +88,27 @@ elif scenario == "headroom":
     init()
     rate("allowed_warning", "five_hour", 0.7, resets_ms=now_ms + 1_800_000)
     result(structured={"ok": True})
+elif scenario in ("unified_real_shape", "unified_weekly_high"):
+    init()
+    weekly = 0.19 if scenario == "unified_real_shape" else 0.55
+    emit(
+        {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "allowed",
+                "rateLimitType": "five_hour",
+                "isUsingOverage": False,
+                "overageStatus": "rejected",
+                "overageDisabledReason": "out_of_credits",
+                "unifiedWindows": {
+                    "five_hour": {"utilization": 0.14, "resetsAt": now_ms + 3_600_000},
+                    "seven_day": {"utilization": weekly, "resetsAt": now_ms + 86_400_000},
+                },
+            },
+            "session_id": "sess-1",
+        }
+    )
+    result(structured={"ok": True})
 elif scenario == "hang":
     init()
     time.sleep(60)

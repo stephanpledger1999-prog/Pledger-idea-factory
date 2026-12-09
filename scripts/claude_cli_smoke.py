@@ -80,6 +80,8 @@ async def main() -> int:
                 f"  usage window {info.get('rateLimitType')}: status={info.get('status')} "
                 f"utilization={info.get('utilization')} overage={info.get('isUsingOverage')}"
             )
+        for name, util in out.window_utilization.items():
+            print(f"  {name} utilization: {util:.0%}")
         if not out.rate_limits:
             print("  no usage-window information was reported")
         print(f"  API-equivalent estimate (not a charge): {out.estimated_api_equivalent_usd}")

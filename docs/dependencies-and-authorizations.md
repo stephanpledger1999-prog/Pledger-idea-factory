@@ -17,7 +17,7 @@ Nothing in this list is activated until Stephan authorizes it explicitly. Status
 
 | A-11 | Brand engine budget line ($25 a month proposed, reallocated within the $200 ceiling) | Brand discovery and development from BR-1 | No new spend; reallocation | BR-1 | Needed later |
 | A-12 | Any paid trademark, domain or social-handle screening service | Better screening than free public sources | To be quoted | BR-3, optional | Needed later |
-| A-14 | Stephan runs `scripts/claude_cli_smoke.py` once on his own machine, signed in to Claude Code with his subscription (or lets a Remote Control session run it there) | Verifies the subscription backend for real (E-10) | Two short requests of subscription usage | M1 | Needed now |
+| A-14 | Stephan runs `scripts/claude_cli_smoke.py` once on his own machine, signed in to Claude Code with his subscription (or lets a Remote Control session run it there) | Verifies the subscription backend for real (E-10) | Two short requests of subscription usage | M1 | Done 2026-12-09: passed on Stephan's Windows PC (Claude Max) |
 | A-15 | Confirmation from Anthropic that unattended, scheduled factory use of Claude Code on Stephan's plan is permitted (or a move to a plan where it is) | Consumer Terms restrict automated access; until confirmed, only personal-batch mode is enabled | Free to ask | Before unattended operation | Needed later |
 | A-13 | Any registration, purchase, filing, public account, public market test, or supplier contact for a brand | Launch actions; never done by the factory itself | Varies | BR-5 onward | Requires a separate explicit authorization each time |
 

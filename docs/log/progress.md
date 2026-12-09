@@ -2,6 +2,12 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: Real subscription smoke test passed (E-10)
+- Ran `scripts/claude_cli_smoke.py` on Stephan's Windows 11 PC through Remote Control, after he signed in the CLI with `claude auth login` himself. Claude Code 2.1.280, Claude Max plan.
+- Both calls succeeded with `apiKeySource: none`; overage disabled on the account (`out_of_credits`); five-hour 14%, weekly 19% utilization at the time.
+- Found: utilization is reported under `rate_limit_info.unifiedWindows`, not at the top level. Adapter and gate fixed to read every window; 2 new tests. Child processes now set `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
+- Found: about 9.5k cached system-prompt tokens per call; batching needed (technical debt).
+
 ## 2026-12-09: Subscription-backed execution (ADR 0016) and proof of concept
 - Stephan approved the $200 ceiling incl. $25 brand budget, review capacity 10/week, and asked for subscription-backed Claude Code execution with multiple backends.
 - Researched Anthropic's current terms and Claude Code docs; findings and limits in ADR 0016.

@@ -21,12 +21,14 @@ Last updated: 2026-12-09.
 | Social platforms offer a permitted way to check username availability | ADR 0014 | Research task before BR-3; otherwise manual check |
 | A specificity (swap) test can reliably catch generic brand statements | ADR 0014 | B-03 blind audit |
 | Unattended, scheduled factory use of Claude Code on a consumer subscription is permitted | ADR 0016 | A-15: ask Anthropic; until then personal-batch mode only |
-| The CLI's `rate_limit_event` fields (status, rateLimitType, utilization, resetsAt, isUsingOverage) appear as documented by third parties when signed in with a subscription | ADR 0016 | E-10 smoke test |
-| `apiKeySource` reads `none` for subscription sign-in and `CLAUDE_CODE_OAUTH_TOKEN` | ADR 0016 | E-10 smoke test |
+| `apiKeySource` reads `none` with `CLAUDE_CODE_OAUTH_TOKEN` (verified only for `claude auth login`) | ADR 0016 | Re-run smoke test after Stephan sets up a long-lived token |
+| Per-window `resetsAt` sits under `unifiedWindows.<window>.resetsAt` (utilization location verified; reset field name not yet confirmed) | ADR 0016 | Inspect logs from the next real runs |
+| `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` stops the CLI writing per-run memory folders under `~/.claude/projects` | runner.py | Check after next real run |
 | Initial thresholds (distinctness 0.85 cosine, saturation rules) are sensible | docs/metrics.md | Calibration against human ratings in M2 and Phase 2 |
 
 ## Technical debt
-None yet.
+- Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
+- The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.
 
 ## Quarantined or failing tests
 None.

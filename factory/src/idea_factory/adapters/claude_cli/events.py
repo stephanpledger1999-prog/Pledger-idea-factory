@@ -24,13 +24,29 @@ class InitEvent:
 
 
 @dataclass(frozen=True)
+class UsageWindow:
+    utilization: float | None  # 0.0 to 1.0
+    resets_at: datetime | None
+
+
+@dataclass(frozen=True)
 class RateLimitEvent:
     status: str | None  # allowed | allowed_warning | rejected
     limit_type: str | None  # five_hour | seven_day | overage | ...
-    utilization: float | None  # 0.0 to 1.0
+    utilization: float | None  # 0.0 to 1.0, for limit_type (often absent)
     resets_at: datetime | None
     is_using_overage: bool
     raw: dict[str, Any]
+    # Per-window figures from rate_limit_info.unifiedWindows (observed with a real
+    # Max subscription, CLI 2.1.280): {"five_hour": {...}, "seven_day": {...}}.
+    windows: dict[str, UsageWindow] = field(default_factory=dict)
+
+    def window_utilizations(self) -> dict[str, UsageWindow]:
+        """All known windows, including the top-level one when it carries a figure."""
+        merged = dict(self.windows)
+        if self.limit_type and self.utilization is not None and self.limit_type not in merged:
+            merged[self.limit_type] = UsageWindow(self.utilization, self.resets_at)
+        return merged
 
 
 @dataclass(frozen=True)
@@ -120,6 +136,16 @@ def parse_line(line: str) -> Event | None:
         info = data.get("rate_limit_info")
         info = info if isinstance(info, dict) else {}
         util = info.get("utilization")
+        windows: dict[str, UsageWindow] = {}
+        unified = info.get("unifiedWindows")
+        if isinstance(unified, dict):
+            for name, w in unified.items():
+                if isinstance(name, str) and isinstance(w, dict):
+                    wu = w.get("utilization")
+                    windows[name] = UsageWindow(
+                        utilization=float(wu) if isinstance(wu, int | float) else None,
+                        resets_at=_ms_to_datetime(w.get("resetsAt")),
+                    )
         return RateLimitEvent(
             status=_opt_str(info.get("status")),
             limit_type=_opt_str(info.get("rateLimitType")),
@@ -127,6 +153,7 @@ def parse_line(line: str) -> Event | None:
             resets_at=_ms_to_datetime(info.get("resetsAt")),
             is_using_overage=info.get("isUsingOverage") is True,
             raw=data,
+            windows=windows,
         )
     if kind == "system" and subtype == "api_retry":
         return ApiRetryEvent(

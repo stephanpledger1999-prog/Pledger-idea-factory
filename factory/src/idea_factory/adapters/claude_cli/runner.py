@@ -130,6 +130,7 @@ class ExecutionOutcome:
     usage: dict[str, Any] = field(default_factory=dict)
     estimated_api_equivalent_usd: float | None = None
     rate_limits: list[dict[str, Any]] = field(default_factory=list)
+    window_utilization: dict[str, float] = field(default_factory=dict)  # latest per window
     retries: int = 0
     exit_code: int | None = None
     duration_s: float = 0.0
@@ -173,7 +174,10 @@ def build_command(cfg: ClaudeCliConfig, req: ExecutionRequest) -> list[str]:
 
 def build_env(cfg: ClaudeCliConfig, parent: Mapping[str, str] | None = None) -> dict[str, str]:
     source = os.environ if parent is None else parent
-    return {k: source[k] for k in cfg.env_allowlist if k in source and k not in FORBIDDEN_ENV}
+    env = {k: source[k] for k in cfg.env_allowlist if k in source and k not in FORBIDDEN_ENV}
+    # Each run uses a fresh temp directory; stop the CLI keeping per-directory memory for it.
+    env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+    return env
 
 
 def _process_group_kwargs() -> dict[str, Any]:
@@ -326,6 +330,9 @@ class ClaudeCliRunner:
                 out.session_id, out.model = e.session_id, e.model
             elif isinstance(e, RateLimitEvent):
                 out.rate_limits.append(e.raw.get("rate_limit_info", {}))
+                for name, w in e.window_utilizations().items():
+                    if w.utilization is not None:
+                        out.window_utilization[name] = w.utilization
             elif isinstance(e, ApiRetryEvent) and e.error == "rate_limit":
                 rate_limited_error = True
         result = next((e for e in reversed(events) if isinstance(e, ResultEvent)), None)
