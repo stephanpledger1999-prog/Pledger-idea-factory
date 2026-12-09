@@ -1,0 +1,76 @@
+"""Artwork-to-product adaptation: the master is never changed (ADR 0018)."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+from idea_factory.knowledge.adaptation import DPI, PRODUCTS, adapt, remove_background
+
+
+def _master(tmp_path: Path, busy: bool = False) -> Path:
+    im = Image.new("RGB", (600, 800), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    if busy:
+        for x in range(0, 600, 7):
+            d.line([(x, 0), (599 - x, 799)], fill=(x % 255, 40, 200 - x % 200), width=3)
+    d.ellipse([150, 200, 450, 600], fill=(200, 30, 30))
+    d.rectangle([250, 300, 350, 500], fill=(20, 20, 120))
+    path = tmp_path / "master.png"
+    im.save(path)
+    return path
+
+
+def _sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def test_master_untouched_and_print_size_exact(tmp_path: Path) -> None:
+    master = _master(tmp_path)
+    before = _sha(master)
+    out, ops = adapt(master, "tshirt:front", tmp_path / "out")
+    assert _sha(master) == before
+    with Image.open(out) as im:
+        assert im.size == (12 * DPI, 16 * DPI)
+        assert im.mode == "RGBA"
+        assert im.getpixel((0, 0))[3] == 0  # background removed
+        assert im.getpixel((im.width // 2, im.height // 2))[3] == 255
+    fit = next(o for o in ops if o["op"] == "fit")
+    assert fit["upscaled"]
+    assert "not AI-upscaled" in fit["note"]
+    assert fit["effective_dpi"] < DPI
+
+
+def test_embroidery_limits_colors(tmp_path: Path) -> None:
+    out, ops = adapt(_master(tmp_path), "hat:front", tmp_path / "out")
+    reduce = next(o for o in ops if o["op"] == "reduce_colors")
+    assert reduce["colors"] == 6
+    with Image.open(out) as im:
+        opaque = {c for c in im.get_flattened_data() if c[3] == 255}
+        assert len({c[:3] for c in opaque}) <= 6
+
+
+def test_engraving_is_one_color(tmp_path: Path) -> None:
+    out, ops = adapt(_master(tmp_path), "wood_panel:engraved", tmp_path / "out")
+    assert [o["op"] for o in ops] == ["fit", "engraving_dither", "export"]
+    with Image.open(out) as im:
+        assert set(im.get_flattened_data()) <= {0, 255}
+
+
+def test_busy_background_is_left_alone(tmp_path: Path) -> None:
+    with Image.open(_master(tmp_path, busy=True)) as im:
+        _, op = remove_background(im.convert("RGBA"))
+    assert op["applied"] is False
+
+
+def test_unknown_product_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unknown product"):
+        adapt(_master(tmp_path), "spaceship:hull", tmp_path / "out")
+
+
+def test_every_product_has_a_method_and_size() -> None:
+    assert len(PRODUCTS) >= 15
+    assert all(p.width_in > 0 and p.height_in > 0 and p.method for p in PRODUCTS.values())

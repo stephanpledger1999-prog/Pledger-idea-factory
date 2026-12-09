@@ -1,0 +1,211 @@
+"""Artwork-to-product adaptation: production files made from an untouched master (ADR 0018).
+
+Each adaptation is a new file in the asset store, recorded as a `product_adaptation` with
+the exact operations applied. The master artwork is only ever read. Production files
+(purpose `production`) are what a maker would use; mockups (purpose `mockup`) are pictures
+of a product and are made separately by the image backend. The two are never confused.
+
+Print areas below are typical starting values, not supplier specifications: confirm them
+against the actual blank, machine or supplier before production (ADR 0012).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
+
+DPI = 300
+
+
+@dataclass(frozen=True)
+class ProductSpec:
+    kind: str
+    placement: str
+    width_in: float
+    height_in: float
+    method: str
+    transparent: bool = True
+    max_colors: int | None = None  # e.g. embroidery or screen print
+    one_color: bool = False  # e.g. laser engraving
+
+
+PRODUCTS: dict[str, ProductSpec] = {
+    p.kind + ":" + p.placement: p
+    for p in [
+        ProductSpec("tshirt", "front", 12, 16, "dtf_transfer"),
+        ProductSpec("tshirt", "back", 12, 16, "dtf_transfer"),
+        ProductSpec("tshirt", "left_chest", 4, 4, "screen_print", max_colors=4),
+        ProductSpec("tshirt", "sleeve", 3.5, 3.5, "dtf_transfer"),
+        ProductSpec("hoodie", "front", 12, 12, "dtf_transfer"),
+        ProductSpec("hoodie", "back", 13, 16, "dtf_transfer"),
+        ProductSpec("hat", "front", 4.5, 2.25, "embroidery", max_colors=6),
+        ProductSpec("hat", "side", 2, 1.5, "embroidery", max_colors=4),
+        ProductSpec("hat", "rear", 3, 1, "embroidery", max_colors=3),
+        ProductSpec("tumbler", "full_wrap", 9.25, 8.2, "sublimation", transparent=False),
+        ProductSpec("canvas", "full", 16, 20, "uv_printing", transparent=False),
+        ProductSpec("poster", "full", 18, 24, "textile_printing", transparent=False),
+        ProductSpec("metal_print", "full", 12, 12, "sublimation", transparent=False),
+        ProductSpec("acrylic_plaque", "full", 8, 10, "uv_printing"),
+        ProductSpec("wood_panel", "engraved", 8, 10, "laser_engraving", one_color=True),
+        ProductSpec("phone_case", "back", 3, 6, "uv_printing", transparent=False),
+        ProductSpec("sticker", "die_cut", 3, 3, "vinyl"),
+        ProductSpec("all_over_tee", "all_over", 28, 36, "sublimation", transparent=False),
+    ]
+}
+
+
+def spec(name: str) -> ProductSpec:
+    try:
+        return PRODUCTS[name]
+    except KeyError:
+        raise ValueError(f"unknown product {name!r}; known: {', '.join(PRODUCTS)}") from None
+
+
+def remove_background(im: Image.Image, tolerance: int = 28) -> tuple[Image.Image, dict[str, Any]]:
+    """Make the background transparent by flood-filling from the corners.
+
+    Works for artwork on a plain or near-plain background; busy backgrounds are left alone
+    (reported, not guessed), because a wrong cut-out is worse than none.
+    """
+    rgba = im.convert("RGBA")
+    w, h = rgba.size
+    corners = [
+        rgba.getpixel((0, 0)),
+        rgba.getpixel((w - 1, 0)),
+        rgba.getpixel((0, h - 1)),
+        rgba.getpixel((w - 1, h - 1)),
+    ]
+    ref = corners[0]
+    if not isinstance(ref, tuple):
+        return rgba, {"op": "remove_background", "applied": False, "reason": "unknown mode"}
+    spread = max(
+        max(abs(int(c[i]) - int(ref[i])) for i in range(3))  # type: ignore[index]
+        for c in corners
+    )
+    if spread > tolerance:
+        return rgba, {
+            "op": "remove_background",
+            "applied": False,
+            "reason": "background is not plain; left as is",
+        }
+    mask = Image.new("L", (w, h), 0)
+    rgb = rgba.convert("RGB")
+    marker = (255, 0, 255)
+    filled = rgb.copy()
+    for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        ImageDraw.floodfill(filled, xy, marker, thresh=tolerance)
+    px_f = filled.load()
+    px_m = mask.load()
+    assert px_f is not None  # noqa: S101
+    assert px_m is not None  # noqa: S101
+    cleared = 0
+    for y in range(h):
+        for x in range(w):
+            if px_f[x, y] == marker:
+                cleared += 1
+            else:
+                px_m[x, y] = 255
+    rgba.putalpha(mask)
+    return rgba, {
+        "op": "remove_background",
+        "applied": True,
+        "share_cleared": round(cleared / (w * h), 3),
+    }
+
+
+def fit(
+    im: Image.Image, width_px: int, height_px: int, transparent: bool
+) -> tuple[Image.Image, dict[str, Any]]:
+    """Scale to fit inside the print area, centred; never stretch."""
+    src_w, src_h = im.size
+    scale = min(width_px / src_w, height_px / src_h)
+    new = (max(1, round(src_w * scale)), max(1, round(src_h * scale)))
+    resized = im.resize(new, Image.Resampling.LANCZOS)
+    mode = "RGBA" if transparent else "RGB"
+    canvas = Image.new(
+        mode, (width_px, height_px), (0, 0, 0, 0) if transparent else (255, 255, 255)
+    )
+    canvas.paste(
+        resized,
+        ((width_px - new[0]) // 2, (height_px - new[1]) // 2),
+        resized if resized.mode == "RGBA" else None,
+    )
+    return canvas, {
+        "op": "fit",
+        "scale": round(scale, 3),
+        "print_px": [width_px, height_px],
+        "effective_dpi": round(DPI / scale, 1) if scale > 1 else DPI,
+        "upscaled": scale > 1,
+        "note": "resampled with Lanczos, not AI-upscaled" if scale > 1 else "downscaled",
+    }
+
+
+def _hex(c: Any) -> str:
+    r, g, b = c[:3]
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def reduce_colors(im: Image.Image, n: int) -> tuple[Image.Image, dict[str, Any]]:
+    alpha = (
+        im.getchannel("A").point(lambda a: 255 if a >= 128 else 0) if im.mode == "RGBA" else None
+    )
+    simplified = im.convert("RGB").filter(ImageFilter.MedianFilter(5))
+    quant = simplified.quantize(colors=n, method=Image.Quantize.MEDIANCUT).convert("RGB")
+    out = quant.convert("RGBA")
+    if alpha is not None:
+        out.putalpha(alpha)
+    pal = sorted({c for _, c in (quant.getcolors(n * 4) or [])})
+    return out, {
+        "op": "reduce_colors",
+        "colors": n,
+        "separations": [_hex(c) for c in pal],
+    }
+
+
+def to_engraving(im: Image.Image) -> tuple[Image.Image, dict[str, Any]]:
+    gray = ImageOps.autocontrast(im.convert("L"))
+    bw = gray.convert("1", dither=Image.Dither.FLOYDSTEINBERG)
+    return bw.convert("L"), {
+        "op": "engraving_dither",
+        "method": "Floyd-Steinberg 1-bit",
+        "note": "black = burn; check against the material before use",
+    }
+
+
+def adapt(master: Path, product: str, out_dir: Path) -> tuple[Path, list[dict[str, Any]]]:
+    """Make a production file for `product` from `master`. Returns the file and operations."""
+    p = spec(product)
+    ops: list[dict[str, Any]] = []
+    with Image.open(master) as src:
+        im: Image.Image = src.convert("RGBA")
+    if p.transparent and not p.one_color:
+        im, op = remove_background(im)
+        ops.append(op)
+    w_px, h_px = round(p.width_in * DPI), round(p.height_in * DPI)
+    if p.one_color:
+        im, op = fit(im.convert("RGB"), w_px, h_px, transparent=False)
+        ops.append(op)
+        im, op = to_engraving(im)
+        ops.append(op)
+    else:
+        im, op = fit(im, w_px, h_px, transparent=p.transparent)
+        ops.append(op)
+        if p.max_colors:  # after resizing, so resampling cannot add in-between colors
+            im, op = reduce_colors(im, p.max_colors)
+            ops.append(op)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / f"{master.stem[:16]}-{p.kind}-{p.placement}.png"
+    im.save(target, "PNG", dpi=(DPI, DPI), optimize=True)
+    ops.append(
+        {
+            "op": "export",
+            "format": "PNG",
+            "dpi": DPI,
+            "inches": [p.width_in, p.height_in],
+            "method": p.method,
+        }
+    )
+    return target, ops
