@@ -96,6 +96,7 @@ class ArtBrief(BaseModel):
     ip_basis: Literal["original", "fan_art", "public_domain", "reference_inspired"]
     ip_references: list[IpReference] = Field(default_factory=list, max_length=5)
     product_applications: list[str] = Field(default_factory=list, max_length=8)
+    characters: list[str] = Field(default_factory=list, max_length=4)
     aspect: Literal["square", "portrait", "landscape"]
     render_prompt: str = Field(min_length=40, max_length=2000)
 
@@ -161,7 +162,9 @@ def build_brief_prompt(
     return "\n\n".join(parts)
 
 
-def parse_briefs(data: Any, mode: str) -> tuple[list[ArtBrief], list[dict[str, Any]]]:
+def parse_briefs(
+    data: Any, mode: str, require_original: bool = False
+) -> tuple[list[ArtBrief], list[dict[str, Any]]]:
     good: list[ArtBrief] = []
     bad: list[dict[str, Any]] = []
     items = data.get("briefs") if isinstance(data, dict) else None
@@ -176,7 +179,9 @@ def parse_briefs(data: Any, mode: str) -> tuple[list[ArtBrief], list[dict[str, A
         if mode == "fan_art" and brief.ip_basis != "fan_art":
             bad.append({"item": i, "error": "fan art mode needs ip_basis fan_art"})
             continue
-        if mode in ("original_anime", "character_design") and brief.ip_basis != "original":
+        if (
+            mode in ("original_anime", "character_design") or require_original
+        ) and brief.ip_basis != "original":
             bad.append({"item": i, "error": f"{mode} must be original"})
             continue
         good.append(brief)
@@ -216,14 +221,34 @@ class ArtRequest:
 
 
 @DBOS.step()
-def parse_briefs_step(result: dict[str, Any], mode: str) -> dict[str, Any]:
-    good, bad = parse_briefs(result.get("structured_output"), mode)
+def parse_briefs_step(
+    result: dict[str, Any], mode: str, require_original: bool = False
+) -> dict[str, Any]:
+    good, bad = parse_briefs(result.get("structured_output"), mode, require_original)
     return {"briefs": [b.model_dump() for b in good], "rejected": bad}
 
 
 @DBOS.step()
+def universe_refs_step(req_fields: dict[str, Any], names: list[str]) -> dict[str, Any]:
+    """Reference sheets and ids for the universe characters a brief names."""
+    from idea_factory.generation.universe import reference_images, universe_bible
+
+    req = ArtRequest(**req_fields)
+    if not req.universe_id or not names:
+        return {"paths": [], "ids": []}
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        bible = universe_bible(conn, UUID(req.universe_id))
+        paths, ids = reference_images(conn, Path(req.asset_root), bible, names)
+    return {"paths": paths, "ids": [str(i) for i in ids]}
+
+
+@DBOS.step()
 def record_art_step(
-    req_fields: dict[str, Any], brief: dict[str, Any], operation_id: str, result: dict[str, Any]
+    req_fields: dict[str, Any],
+    brief: dict[str, Any],
+    operation_id: str,
+    result: dict[str, Any],
+    character_ids: list[str] | None = None,
 ) -> str | None:
     req = ArtRequest(**req_fields)
     images = result.get("images") or []
@@ -249,6 +274,7 @@ def record_art_step(
         tags={"category": b.categories, "technique": b.techniques, "theme": [b.mood]},
         universe_id=UUID(req.universe_id) if req.universe_id else None,
         brand_id=UUID(req.brand_id) if req.brand_id else None,
+        character_ids=[UUID(c) for c in character_ids or []],
         created_by=RENDER_WORKFLOW,
         operation_id=UUID(operation_id),
         provider_ref=result.get("thread_id"),
@@ -290,12 +316,20 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
     if outcome.get("status") != "succeeded":
         summary["status"] = f"briefs_{outcome.get('status')}"
         return summary
-    parsed = parse_briefs_step(outcome["result"], req.mode)
+    parsed = parse_briefs_step(outcome["result"], req.mode, bool(req.universe_id))
     summary["rejected_briefs"] = parsed["rejected"]
     # Never render more than asked: the count is also what mode caps allowed.
     summary["surplus_briefs"] = max(0, len(parsed["briefs"]) - req.count)
     for n, brief in enumerate(parsed["briefs"][: req.count]):
         b = ArtBrief.model_validate(brief)
+        refs = universe_refs_step(asdict(req), b.characters) if req.universe_id else None
+        payload: dict[str, Any] = {"prompt": render_instruction(b), "workflow": RENDER_WORKFLOW}
+        if refs and refs["paths"]:
+            payload["input_images"] = refs["paths"]
+            payload["prompt"] = render_instruction(b) + (
+                " The attached images are character reference sheets: keep those characters"
+                " exactly as shown (face, outfit, signature details)."
+            )
         out = dispatch(
             {
                 "environment": req.environment,
@@ -305,13 +339,19 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                 "estimate_usd": "0",
                 "budget_ids": [],
                 "idempotency_key": f"{req.idempotency_key}/render{n}",
-                "payload": {"prompt": render_instruction(b), "workflow": RENDER_WORKFLOW},
+                "payload": payload,
                 "max_attempts": 1,
             }
         )
         status = out.get("status")
         if status == "succeeded":
-            art_id = record_art_step(asdict(req), brief, out["operation_id"], out["result"])
+            art_id = record_art_step(
+                asdict(req),
+                brief,
+                out["operation_id"],
+                out["result"],
+                refs["ids"] if refs else None,
+            )
             if art_id:
                 summary["artworks"].append({"id": art_id, "title": b.title})
             continue

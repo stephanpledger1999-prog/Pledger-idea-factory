@@ -132,8 +132,44 @@ elif scenario.startswith("idea_batch:") and "Invent one complete, original brand
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured=concept)
+elif scenario.startswith("idea_batch:") and "Invent one original creative universe" in stdin:
+
+    def person(name: str, role: str) -> dict:
+        return {
+            "name": name,
+            "role": role,
+            "appearance": "Tall, weathered, silver-streaked braid, a burn scar across the "
+            "left cheek and pale grey eyes.",
+            "outfit": "Oilskin coat with brass buttons and a lantern on the belt.",
+            "signature_details": ["burn scar on left cheek", "brass lantern on belt"],
+            "palette": ["#111111", "#c9a24b"],
+            "personality": "Patient, stubborn, quietly funny.",
+            "story": "Keeps the last working lighthouse on a coast where the sea glows.",
+        }
+
+    universe = {
+        "name": "The Glowtide Coast",
+        "logline": "A coast where the sea glows gold at night and keepers guard the light.",
+        "setting": "Black basalt cliffs, drowned towns and lighthouses along a sea whose "
+        "tide glows gold after dark.",
+        "tone": "quiet wonder with menace",
+        "visual_rules": ["gold light only from the sea", "black and charcoal land", "ink wash"],
+        "palette": ["#0b0b0b", "#2b2b2b", "#c9a24b"],
+        "factions": ["Keepers", "Drowned Guild"],
+        "mythology": "The tide is the memory of the drowned towns.",
+        "art_directions": ["character portraits", "night seascapes", "apparel back prints"],
+        "characters": [
+            person("Mara Venn", "lighthouse keeper"),
+            person("Oren Salt", "drowned-town diver"),
+            person("Mara Venn", "duplicate the model repeated"),
+        ],
+    }
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=universe)
 elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
     fan = "Creative mode: fan_art" in stdin
+    in_universe = "original universe" in stdin
 
     def brief(n: int) -> dict:
         b = {
@@ -154,6 +190,8 @@ elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
             "render_prompt": "A lone lighthouse keeper on black rocks releasing glowing paper "
             "lanterns over a dark sea, gold reflections, ink wash texture, portrait.",
         }
+        if in_universe and n == 0:
+            b["characters"] = ["Mara Venn"]
         if fan:
             b["ip_basis"] = "fan_art"
             b["ip_references"] = [
