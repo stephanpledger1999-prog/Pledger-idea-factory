@@ -494,6 +494,15 @@ def send_to_review(idea_id: UUID, body: m.SendToReview, ctx: DB) -> m.IdeaDetail
     return get_idea(idea_id, ctx)
 
 
+def _layer_before_review(ctx: Ctx, idea_id: UUID) -> Layer:
+    prev = ctx.conn.execute(
+        """SELECT from_layer::text FROM idea_layer_event WHERE idea_id = %s
+           AND to_layer = 'human_review' ORDER BY id DESC LIMIT 1""",
+        (idea_id,),
+    ).fetchone()
+    return Layer(prev[0]) if prev and prev[0] else Layer.RAW
+
+
 @router.post("/ideas/{idea_id}/decision")
 def decide(idea_id: UUID, body: m.DecisionRequest, ctx: DB) -> m.ReviewQueue:
     actor = ctx.actor(body.actor)
@@ -527,14 +536,18 @@ def decide(idea_id: UUID, body: m.DecisionRequest, ctx: DB) -> m.ReviewQueue:
         (idea_id, row[0], body.decision, note, actor),
     )
     if body.decision == "decline":
+        # Leave the review layer before archiving, so a later restore puts the idea back
+        # where it came from and it can be sent to review again (history is kept).
+        move_layer(
+            ctx.conn,
+            idea_id,
+            _layer_before_review(ctx, idea_id),
+            reason=f"declined in review: {note}",
+            actor=actor,
+        )
         _set_status(ctx, idea_id, "archived", actor, f"declined in review: {note}")
     elif body.decision == "return":
-        prev = ctx.conn.execute(
-            """SELECT from_layer::text FROM idea_layer_event WHERE idea_id = %s
-               AND to_layer = 'human_review' ORDER BY id DESC LIMIT 1""",
-            (idea_id,),
-        ).fetchone()
-        back = Layer(prev[0]) if prev and prev[0] else Layer.RAW
+        back = _layer_before_review(ctx, idea_id)
         move_layer(ctx.conn, idea_id, back, reason=f"returned from review: {note}", actor=actor)
     ctx.audit(actor, f"review.{body.decision}", str(idea_id), {"note": note})
     return review_queue(ctx)

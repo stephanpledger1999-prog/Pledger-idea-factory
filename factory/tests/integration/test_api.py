@@ -230,7 +230,22 @@ def test_review_capacity_and_decisions(client: TestClient, db_url: str) -> None:
     q = r.json()
     assert q["waiting"] == []
     assert len(q["recent"]) == 3
-    assert client.get(f"/api/ideas/{b}").json()["status"] == "archived"
+    declined = client.get(f"/api/ideas/{b}").json()
+    assert declined["status"] == "archived"
+    assert declined["layer"] == "raw"  # left review, so a restore can re-enter it
+    r = client.post(
+        f"/api/ideas/{b}/restore",
+        json={"actor": "Dani", "reason": "worth a second look"},
+        headers=H,
+    )
+    assert r.json()["status"] == "active"
+    r = client.post(
+        f"/api/ideas/{b}/send-to-review",
+        json={"actor": "Dani", "reason": "again", "override_capacity": True},
+        headers=H,
+    )
+    assert r.json()["layer"] == "human_review"
+    assert b in [i["id"] for i in client.get("/api/review").json()["waiting"]]
     assert client.get(f"/api/ideas/{c}").json()["layer"] == "raw"
     # Approval is not production: the idea stays in review, approved.
     assert client.get(f"/api/ideas/{a}").json()["layer"] == "human_review"
