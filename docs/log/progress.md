@@ -2,6 +2,14 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: M1 safety core (most of it)
+- Schema v1 (migrations 0001 to 0004): tenancy with row-level security, control state, budgets, external operations, spending categories, backend authorization, routing, shared usage gate.
+- Reservation ledger and controls. G-08 found that emergency stop waited behind every reserver queued on a busy budget row, and hung with 80 workers. Fixed by locking control_state last (ADR 0006 revised). p99 is now 16 ms.
+- Per-workflow routing: never uses an unauthorized or paid backend automatically; work waits instead (E-12). The usage gate is now shared through Postgres (E-11).
+- DBOS spike: durable dispatch with crash recovery at five kill points (G-05, G-06) and controls checked at each step (G-09). Found and fixed a way the ledger could commit outside DBOS's exactly-once record.
+- Verified: 74 tests pass locally (unit, integration, concurrency, property, fault injection).
+- Not verified yet: G-03, G-10, G-11 complete, 200-worker load, Windows timeout path.
+
 ## 2026-12-09: Real subscription smoke test passed (E-10)
 - Ran `scripts/claude_cli_smoke.py` on Stephan's Windows 11 PC through Remote Control, after he signed in the CLI with `claude auth login` himself. Claude Code 2.1.280, Claude Max plan.
 - Both calls succeeded with `apiKeySource: none`; overage disabled on the account (`out_of_credits`); five-hour 14%, weekly 19% utilization at the time.

@@ -7,17 +7,17 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 ## Guarantees (ADRs 0004, 0006, 0007, 0011)
 | ID | Criterion | Verification | Milestone | Status |
 | --- | --- | --- | --- | --- |
-| G-01 | With 500 concurrent reservation attempts against a $1.00 budget, reserved plus settled never exceeds $1.00 | Concurrency test + property-based test | M1 | Not started |
-| G-02 | No operation reaches `armed` after an emergency stop commits; operations armed before it are listed in the stop report | Concurrency test with stop injected at random points (1,000 trials) | M1 | Not started |
+| G-01 | With 500 concurrent reservation attempts against a $1.00 budget, reserved plus settled never exceeds $1.00 | Concurrency test + property-based test | M1 | Passing: 500 attempts from 50 concurrent workers + Hypothesis property test (`test_ledger.py`) |
+| G-02 | No operation reaches `armed` after an emergency stop commits; operations armed before it are listed in the stop report | Concurrency test with stop injected at random points (1,000 trials) | M1 | Passing: 25 trials per run, 12 workers, stop at random points; 1,000 trials via `FACTORY_STOP_TRIALS=1000` (nightly job not yet set up) |
 | G-03 | With the database unreachable, the gateway sends no request | Fault-injection test against mock provider | M1 | Not started |
-| G-04 | A reservation released by the TTL sweeper can never be armed afterwards | Concurrency test racing sweeper and late arm | M1 | Not started |
-| G-05 | After a crash between send and settle, a recovered step does not resend a `succeeded` operation, marks an `armed` one `uncertain`, and retries only with a new reservation | Fault-injection test, kill points before and after send | M1 | Not started |
-| G-06 | Reserve and settle transactions apply exactly once across crashes and DBOS recovery | Fault-injection test on DBOS datasource transactions | M1 | Not started |
-| G-07 | Uncertain operations stay counted at their full reservation until reconciled | Integration test | M1 | Not started |
-| G-08 | Emergency stop commits within 1 second while 200 workers are reserving and arming | Load test, p99 of 100 trials | M1 | Not started |
-| G-09 | Pause and stop prevent new arms immediately; stop cancels workflows at the next step boundary | Integration test | M1 | Not started |
+| G-04 | A reservation released by the TTL sweeper can never be armed afterwards | Concurrency test racing sweeper and late arm | M1 | Passing: sweeper racing 4 arming workers over 200 operations |
+| G-05 | After a crash between send and settle, a recovered step does not resend a `succeeded` operation, marks an `armed` one `uncertain`, and retries only with a new reservation | Fault-injection test, kill points before and after send | M1 | Passing: kill points after arm, after send, after settle (`test_dispatch_recovery.py`) |
+| G-06 | Reserve and settle transactions apply exactly once across crashes and DBOS recovery | Fault-injection test on DBOS datasource transactions | M1 | Passing for reserve (kill before and after commit). Settle runs inside the at-least-once step guarded by operation state, not as a datasource transaction; covered by G-05 cases |
+| G-07 | Uncertain operations stay counted at their full reservation until reconciled | Integration test | M1 | Passing: ledger test and recovery tests |
+| G-08 | Emergency stop commits within 1 second while 200 workers are reserving and arming | Load test, p99 of 100 trials | M1 | Passing with 80 workers (p99 16 ms locally); 200 workers needs connection pooling, not yet tested |
+| G-09 | Pause and stop prevent new arms immediately; stop cancels workflows at the next step boundary | Integration test | M1 | Passing: pause, stop and emergency block reserve and arm; workflows check controls at each step boundary. Cancelling a workflow mid-step not yet tested |
 | G-10 | A development process cannot load production configuration or keys | Integration test + configuration review | M1 | Not started |
-| G-11 | Per-step retry caps are enforced and every attempt appears in the ledger | Integration test | M1 | Not started |
+| G-11 | Per-step retry caps are enforced and every attempt appears in the ledger | Integration test | M1 | In progress: dispatch caps attempts (default 2) and each attempt is its own ledger row; per-step configuration not yet built |
 
 ## Vertical slice (milestone M2)
 | ID | Criterion | Verification | Status |
@@ -49,9 +49,9 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 ## Tenancy (milestone M1, ADR 0015)
 | ID | Criterion | Verification | Status |
 | --- | --- | --- | --- |
-| T-01 | Row-level security prevents a business from reading another business's private rows without a sharing grant | Integration test with two businesses | Not started |
-| T-02 | A sharing grant exposes only its named data categories and is recorded with who authorized it | Integration test | Not started |
-| T-03 | Moving a brand between businesses preserves all linked records, assets and history (no orphans, no copies) | Integration test | Not started |
+| T-01 | Row-level security prevents a business from reading another business's private rows without a sharing grant | Integration test with two businesses | Passing (`test_tenancy.py`, applied to brands; later tables reuse `app_can_read`) |
+| T-02 | A sharing grant exposes only its named data categories and is recorded with who authorized it | Integration test | Passing |
+| T-03 | Moving a brand between businesses preserves all linked records, assets and history (no orphans, no copies) | Integration test | In progress: brand record and move event pass; linked collections and assets arrive with the brand engine |
 
 ## Brand Incubation Engine (ADR 0014)
 | ID | Criterion | Verification | Milestone | Status |
@@ -82,8 +82,8 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | E-08 | Concurrent runs never exceed the configured limit | Contract test | M1 | Passing |
 | E-09 | Errors are classified (sign-in, usage limit, invalid output, crash, unparsable lines) and each run writes a persistent log without the prompt text or any credential | Contract tests incl. recorded real CLI output | M1 | Passing |
 | E-10 | Real subscription smoke test: structured and plain calls succeed with `apiKeySource: none`, and usage-window events are reported | `scripts/claude_cli_smoke.py` on Stephan's machine | M1 | Passing 2026-12-09: Windows 11, CLI 2.1.280, Claude Max; structured (sonnet) and plain (haiku) calls succeeded, `apiKeySource: none`, five-hour and weekly windows reported, overage disabled on the account |
-| E-11 | Gate state is shared by all workers and survives restarts (Postgres) | Integration test | M1 | Not started |
-| E-12 | No workflow is ever routed to a paid backend without Stephan's authorization; with no allowed backend, work waits | Integration test of routing | M1 | Not started |
+| E-11 | Gate state is shared by all workers and survives restarts (Postgres) | Integration test (`test_routing_and_gate.py`) | M1 | Passing |
+| E-12 | No workflow is ever routed to a paid backend without Stephan's authorization; with no allowed backend, work waits | Integration test of routing | M1 | Passing |
 | E-13 | Spending is reported by category (subscription fixed, subscription usage, metered API, image, infrastructure, development) | Integration test + status page | M3 | Not started |
 
 ## Later phases

@@ -5,15 +5,16 @@ Kept current with every change. Nothing here is hidden from status reports.
 Last updated: 2026-12-09.
 
 ## Incomplete functionality
-- Almost everything. The only application code is the subscription-backend proof of concept (`factory/src/idea_factory/adapters/claude_cli/`), tested against a simulated CLI. It is not yet connected to any workflow, database, routing or budget ledger.
-- The usage gate keeps its state in memory; it must move to Postgres before more than one worker uses it (E-11).
+- No idea generation, knowledge, evaluation or interface yet. Built so far (M1): schema v1, migrations, reservation ledger, controls, row-level security, routing, shared usage gate, durable dispatch on DBOS, and the subscription CLI adapter.
+- The CLI adapter is not yet wired into `dispatch` as a provider; dispatch is tested with a mock provider only.
+- No connection pooling yet; G-08 ran with 80 concurrent workers instead of 200.
+- No nightly CI job yet for the long-running trial counts (G-02 at 1,000 trials).
+- G-03 (database unreachable) and G-10 (development cannot load production configuration) are not yet tested.
 - Windows process-group handling in the CLI runner is written but untested; tests run on Linux only.
 
 ## Unverified assumptions
 | Assumption | Where | How it will be checked |
 | --- | --- | --- |
-| DBOS step and transaction semantics match its documentation | ADR 0004 | G-05, G-06, G-09 (M1 spike) |
-| PostgreSQL row locking lets emergency stop commit quickly under heavy reservation load | ADR 0006 | G-08 |
 | Worst-case cost estimates are true upper bounds for each provider | ADR 0007 | V-08 reconciliation |
 | Cost estimates in the architecture review (about 10,000 raw ideas a month within $30) | Architecture review | V-10 and the M2 slice report |
 | A local embedding model is good enough for duplicate detection and theme discovery | Milestone M2 | V-04, V-06 |
