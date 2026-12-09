@@ -46,5 +46,28 @@ Last updated: 2026-12-09. Nothing has been built; every item is Not started.
 | F-08 | Equipment becomes `current` only through a human verification record | Integration test | Not started |
 | F-09 | Outsourced production cannot be authorized without a verified, unexpired supplier record | Integration test | Not started |
 
+## Tenancy (milestone M1, ADR 0015)
+| ID | Criterion | Verification | Status |
+| --- | --- | --- | --- |
+| T-01 | Row-level security prevents a business from reading another business's private rows without a sharing grant | Integration test with two businesses | Not started |
+| T-02 | A sharing grant exposes only its named data categories and is recorded with who authorized it | Integration test | Not started |
+| T-03 | Moving a brand between businesses preserves all linked records, assets and history (no orphans, no copies) | Integration test | Not started |
+
+## Brand Incubation Engine (ADR 0014)
+| ID | Criterion | Verification | Milestone | Status |
+| --- | --- | --- | --- | --- |
+| B-01 | Every brand record field is stored with a provenance class; versions are append-only | Integration test + inspection of 20 brands | BR-1 | Not started |
+| B-02 | Brand budget, schedule, throughput and quality settings are independent of the idea pipeline; exhausting one does not stop the other | Integration test | BR-1 | Not started |
+| B-03 | Swap test: at least 80% of brands that pass the specificity gate are judged non-generic by Stephan in a blind audit of 20 | Human audit | BR-1 | Not started |
+| B-04 | Industries and markets for brands are discovered and categorized automatically, with the same change log and undo as themes | Integration test + audit | BR-1 | Not started |
+| B-05 | Dormant brands keep all data and are re-evaluated when a linked capability changes class or a linked signal arrives | Integration test | BR-1, BR-4 | Not started |
+| B-06 | Each brand's visual directions use the brand's own profile, not Pledger Customs'; distinctness check flags identities too close to another brand | Integration test + audit | BR-2 | Not started |
+| B-07 | Every trademark screening report states it is preliminary and not legal clearance; launch approval cannot be recorded without an attorney-review field | Interface and integration tests | BR-3 | Not started |
+| B-08 | Domain and username results carry a timestamp and verification status; unverifiable usernames are marked for manual checking | Integration test | BR-3 | Not started |
+| B-09 | No code path can register, purchase, file, publish, create accounts or contact third parties; the brand engine has no tools for these | Code review + test that the tool registry contains none | BR-1 onward | Not started |
+| B-10 | Overlap detection proposes merge or differentiation for brand pairs above threshold; idea-to-brand proposals cite their source ideas | Integration test + audit | BR-4 | Not started |
+| B-11 | Every brand shows its full lineage (ideas, missions, sources, decisions) | Integration test | BR-1 | Not started |
+| B-12 | Graduation to an independent business keeps knowledge, assets, history and relationships (T-03) and creates separate budgets and registries | Integration test | BR-5 | Not started |
+
 ## Later phases
 Phase 2 to 6 criteria from the approved architecture review are copied here, with IDs, when each phase is planned in detail after the M2 slice report.

@@ -22,6 +22,8 @@ factory/src/idea_factory/
   research/      research missions and the bounded research agent
   studio/        visual briefs, provider routing, preparation, mockups, visual checks
   capabilities/  equipment, processes, materials, capability classes, suppliers, safety rules
+  brands/        brand records, brand lifecycle, identity systems, collections, portfolio, screening
+  tenancy/       owner, legal entities, businesses, brand ownership, sharing grants (ADR 0015)
   commerce/      products, sales, clients, partners (Phase 6)
   ops/           planner, gateway, budget ledger, external operations, controls, settings, audit
   metrics/       creative intelligence indicators

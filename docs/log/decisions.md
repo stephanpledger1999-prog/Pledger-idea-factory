@@ -4,6 +4,10 @@ Human decisions (by Stephan or Dani) and pointers to ADRs. Newest first.
 
 | Date | Decision | By | Recorded in |
 | --- | --- | --- | --- |
+| 2026-12-09 | Add a Brand Development and Incubation Engine, integrated into the existing architecture, with independent budgets, schedules, limits and quality requirements; must not delay the first Idea Factory release | Stephan | ADR 0014; milestones (BR track) |
+| 2026-12-09 | Distinguish brand, product line, business profile and legal entity; brands can graduate into independent business profiles; cross-business knowledge sharing only by explicit authorization | Stephan | ADR 0015 |
+| 2026-12-09 | The factory may not register businesses, buy domains, file trademarks, create public accounts, contact suppliers, publish products or commit money without explicit authorization; trademark screening is never legal clearance | Stephan | ADR 0014 |
+| 2026-12-09 | Create a private GitHub repository for the project | Stephan (decision card) | dependencies A-01 |
 | 2026-12-09 | Architecture revision 2 approved; no further redesign; move to implementation | Stephan | Architecture review; this log |
 | 2026-12-09 | $200 per month proposed initial operating ceiling; all allocations, limits, schedules, capacities and priorities configurable | Stephan | ADR 0009, ADR 0011 |
 | 2026-12-09 | No paid services, subscriptions or charges without explicit authorization | Stephan | ADR 0011; dependencies list |

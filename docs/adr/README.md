@@ -19,3 +19,5 @@ An Accepted record is a design commitment, not evidence that it works.
 | [0011](0011-environments-and-budgets.md) | Separate development and production environments | Accepted |
 | [0012](0012-manufacturing-verification.md) | Manufacturing verification against authoritative sources | Accepted |
 | [0013](0013-creative-intelligence-metrics.md) | Creative intelligence metrics and diminishing returns | Accepted |
+| [0014](0014-brand-incubation-engine.md) | Brand Development and Incubation Engine | Accepted |
+| [0015](0015-owner-business-brand-entity-model.md) | Owner, legal entity, business, brand and product line model | Accepted |

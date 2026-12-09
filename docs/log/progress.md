@@ -2,6 +2,14 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: Brand Incubation Engine added to the plan
+- New ADRs 0014 (brand engine) and 0015 (owner, legal entity, business, brand, product line model).
+- Milestones: brand track BR-1 to BR-5 alongside Phases 2 to 6; only tenancy keys enter M1, so the first Idea Factory release is not delayed.
+- Acceptance register: T-01 to T-03 and B-01 to B-12 added. Metrics: brand indicators added.
+- Proposed $25 monthly brand budget from BR-1 onward, within the $200 ceiling; awaiting approval.
+- GitHub repository authorized by Stephan, but this session cannot create repositories; Stephan needs to create an empty private repo and add it to the project.
+- Verified: nothing functional; still no code.
+
 ## 2026-12-09: M0 project setup started
 - Architecture approved by Stephan (revision 2), with final requirements: four capability classes, research missions, creative intelligence metrics, early vertical slice, engineering safeguards, provider independence, development authorization for Phase 1 foundations.
 - Development environment inspected (see `docs/environment.md`). pgvector installed in the session container.

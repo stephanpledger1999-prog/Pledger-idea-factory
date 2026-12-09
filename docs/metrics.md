@@ -28,3 +28,13 @@ All thresholds below are **initial values**, to be calibrated against Stephan an
 
 ## Diminishing returns
 For each strategy, lane, theme and mission type, the factory tracks **marginal yield**: valuable discoveries per dollar over a rolling 2-week window, compared with its 8-week average. A source is flagged as saturating when marginal yield falls below 50% of its average for 2 consecutive windows, or when its duplication rate rises above 30%. Responses follow ADR 0009: budget moves within bands are automatic and logged; larger changes are proposals with the evidence attached. The weekly digest lists saturating and improving sources.
+
+## Brand indicators (ADR 0014)
+| Indicator | How it is measured |
+| --- | --- |
+| Brand specificity | Swap-test similarity of mission, values and story to a generic-statement corpus and to other brands; blind human audit pass rate |
+| Brand coherence | Judge scores for each pair of mission, values, personality, visuals and products, with cited links |
+| Brand distinctness | Name, visual and positioning similarity to other brands in the portfolio and to Pledger Customs |
+| Brand portfolio diversity | Spread of brands across discovered industries, audiences and price positions |
+| Cost per developed brand | AI and image spend per brand reaching each stage group |
+| Dormant reactivation yield | Share of re-evaluated dormant brands that advance a stage after reactivation |
