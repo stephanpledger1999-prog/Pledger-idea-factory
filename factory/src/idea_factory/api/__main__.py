@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import threading
 import webbrowser
 from pathlib import Path
 
+import psycopg
 import uvicorn
 
 from idea_factory.api.app import create_app
-from idea_factory.ops.environment import assert_process_safe
+from idea_factory.db.migrations import apply_all
+from idea_factory.ops.environment import assert_database_matches, assert_process_safe
 
 
 def main() -> None:
@@ -25,6 +28,14 @@ def main() -> None:
         schema = create_app().openapi()
         Path(args.openapi).write_text(json.dumps(schema, indent=2, sort_keys=True) + "\n", "utf-8")
         return
+    database = os.environ.get("DATABASE_URL")
+    if not database:
+        raise SystemExit("DATABASE_URL is not set")
+    with psycopg.connect(database, autocommit=True) as conn:
+        assert_database_matches(conn, env)
+        applied = apply_all(conn)
+    if applied:
+        print("Applied database migrations: " + ", ".join(applied))
     url = f"http://127.0.0.1:{args.port}/"
     print(f"Idea Factory command center ({env}) at {url}  (Ctrl+C to stop)")
     if args.open:
