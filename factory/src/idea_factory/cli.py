@@ -63,8 +63,9 @@ ART_BRIEFS = "art_briefs"
 ART_RENDER = "art_render"
 BRAND_CONCEPT = "brand_concept"
 BRAND_RENDER = "brand_render"
+QUALIFY = "qualification"
 # Workflows that run on the reasoning backend (Claude Code on the subscription).
-REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING, ART_BRIEFS, BRAND_CONCEPT)
+REASONING_WORKFLOWS = (WORKFLOW, CURATION, LABELING, ART_BRIEFS, BRAND_CONCEPT, QUALIFY)
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
 IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER)
 IMAGE_BACKEND = "codex_cli"
@@ -256,6 +257,7 @@ def _launch_reasoning(
         art,
         brand,
         curation,
+        qualification,
         structure_labeling,
         workflow,
     )
@@ -665,6 +667,62 @@ def cmd_make_art(args: argparse.Namespace) -> None:
         conn.close()
 
 
+def cmd_qualify(args: argparse.Namespace) -> None:
+    """Score raw ideas on the rubric, then promote the best of each lane to qualified."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.qualification import eligible, promote, score_ideas
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_reasoning(args, conn, env)
+    business = _business(conn)
+    stopped = False
+    try:
+        done = 0
+        while done < args.limit:
+            items = eligible(conn, business, min(args.batch, args.limit - done))
+            if not items:
+                break
+            decision = resolve(conn, env, QUALIFY, lambda b: gate.check().allowed)
+            if decision.target is None:
+                print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+                stopped = True
+                break
+            key = uuid.uuid4().hex
+            req = {
+                "business_id": str(business),
+                "environment": env,
+                "backend": decision.target.backend,
+                "model": decision.target.model,
+                "effort": decision.target.effort,
+                "category": "subscription_usage",
+                "idempotency_key": job_prefix() + key,
+                "items": items,
+            }
+            with SetWorkflowID(f"{job_prefix()}qualify-{key}"):
+                result = DBOS.start_workflow(score_ideas, req).get_result()
+            print(f"Scores: {json.dumps(result)}")
+            if result.get("status") != "stored" or not result.get("scored"):
+                stopped = True
+                break
+            done += int(result["scored"])
+        promoted = promote(conn, business, share=args.share, min_overall=args.min_score)
+        print(f"Scored {done} ideas; promoted {len(promoted)} to qualified.")
+        for idea_id, lane, score in promoted:
+            title = conn.execute(
+                """SELECT v.title FROM idea i JOIN idea_version v ON v.idea_id = i.id
+                   AND v.version = i.current_version WHERE i.id = %s""",
+                (idea_id,),
+            ).fetchone()
+            print(f"  {score}  {lane:<12} {title[0] if title else idea_id}")
+        if stopped:
+            sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
 def cmd_incubate_brand(args: argparse.Namespace) -> None:
     """One brand end to end: concept on the Claude plan, logos and products on ChatGPT."""
     from dbos import DBOS, SetWorkflowID
@@ -962,6 +1020,15 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--direction", help="extra creative direction for this run")
     image_args(s)
     s.set_defaults(func=cmd_make_art)
+
+    s = sub.add_parser("qualify", help="score raw ideas and promote the best to qualified")
+    s.add_argument("--limit", type=int, default=200)
+    s.add_argument("--batch", type=int, default=20)
+    s.add_argument("--share", type=float, default=0.15, help="top share of each lane to promote")
+    s.add_argument("--min-score", type=float, default=3.5)
+    s.add_argument("--timeout", type=float, default=None)
+    s.add_argument("--log-dir", default="slice-logs")
+    s.set_defaults(func=cmd_qualify)
 
     s = sub.add_parser("incubate-brand", help="develop one brand end to end, with images")
     s.add_argument("--direction", help="optional creative direction for the brand")
