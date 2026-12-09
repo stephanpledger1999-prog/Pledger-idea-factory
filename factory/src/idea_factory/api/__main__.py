@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import threading
 import webbrowser
-from pathlib import Path
 
 import psycopg
 import uvicorn
@@ -22,11 +22,10 @@ def main() -> None:
     p = argparse.ArgumentParser(prog="idea-factory-app")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--open", action="store_true", help="open the app in the browser")
-    p.add_argument("--openapi", metavar="FILE", help="write the API schema to FILE and exit")
+    p.add_argument("--openapi", action="store_true", help="print the API schema and exit")
     args = p.parse_args()
     if args.openapi:
-        schema = create_app().openapi()
-        Path(args.openapi).write_text(json.dumps(schema, indent=2, sort_keys=True) + "\n", "utf-8")
+        sys.stdout.write(json.dumps(create_app().openapi(), indent=2, sort_keys=True) + "\n")
         return
     database = os.environ.get("DATABASE_URL")
     if not database:

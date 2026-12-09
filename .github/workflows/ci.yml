@@ -43,7 +43,7 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - name: API schema is up to date (interface types are generated from it)
-        run: uv run python -m idea_factory.api --openapi /tmp/openapi.json && diff -u openapi.json /tmp/openapi.json
+        run: uv run --frozen --no-sync python -m idea_factory.api --openapi > /tmp/openapi.json && diff -u openapi.json /tmp/openapi.json
       # Never runs `live` tests (paid providers). Integration tests use the service database above.
       - run: uv run pytest -m "not live" --cov --cov-report=term-missing
 
@@ -61,7 +61,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: interface/package-lock.json
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Generated API types match factory/openapi.json
         run: npm run api-types && git diff --exit-code src/lib/schema.d.ts
       - run: npm run typecheck

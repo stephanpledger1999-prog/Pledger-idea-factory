@@ -54,7 +54,7 @@ if ($needBuild) {
     Write-Host "Building the interface (first run or after an update; takes about a minute)..."
     Push-Location $Interface
     try {
-        npm ci --no-audit --no-fund
+        npm ci --no-audit --no-fund --ignore-scripts
         if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
         $env:NEXT_TELEMETRY_DISABLED = "1"
         npm run build
