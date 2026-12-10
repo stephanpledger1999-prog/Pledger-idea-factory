@@ -91,7 +91,7 @@ def list_topics(
     return m.ArtTopicList(niche=niche, niches=niches, topics=topics)
 
 
-@router.post("/topics/{topic_id}/status")
+@router.post("/topics/{topic_id}/status", responses={404: {"description": "No such topic"}})
 def set_topic_status(topic_id: UUID, body: m.ArtTopicStatusRequest, ctx: DB) -> m.ArtTopic:
     """Retire a topic (make-art never picks it again) or bring it back."""
     actor = ctx.actor(body.actor)

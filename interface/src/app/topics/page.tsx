@@ -21,7 +21,17 @@ const IP_LABEL: Record<string, string> = {
 };
 const pretty = (s: string) => s.replaceAll("_", " ");
 
-function TopicRow({ t, onChanged }: { t: ArtTopic; onChanged: (t: ArtTopic) => void }) {
+function ipTone(basis: string): "warn" | "ok" | "plain" {
+  if (basis === "fan_art") return "warn";
+  return basis === "original" ? "ok" : "plain";
+}
+
+/** Lower-case words joined by underscores, at most 40 characters (the API's niche pattern). */
+function nicheKey(text: string) {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join("_").slice(0, 40);
+}
+
+function TopicRow({ t, onChanged }: Readonly<{ t: ArtTopic; onChanged: (t: ArtTopic) => void }>) {
   const { operator } = useOperator();
   const act = useAction();
   const [open, setOpen] = useState(false);
@@ -41,7 +51,7 @@ function TopicRow({ t, onChanged }: { t: ArtTopic; onChanged: (t: ArtTopic) => v
             )}
             <span className="font-medium">{t.name}</span>
             <Badge>{pretty(t.category)}</Badge>
-            <Badge tone={t.ip_basis === "fan_art" ? "warn" : t.ip_basis === "original" ? "ok" : "plain"}>{IP_LABEL[t.ip_basis] ?? pretty(t.ip_basis)}</Badge>
+            <Badge tone={ipTone(t.ip_basis)}>{IP_LABEL[t.ip_basis] ?? pretty(t.ip_basis)}</Badge>
           </div>
           {t.franchise && (
             <div className="mt-0.5 text-xs text-warn">
@@ -104,8 +114,10 @@ export default function TopicsPage() {
   const [mode, setMode] = useState("");
   const artModes = (modes.data ?? []).filter((m) => m.kind === "artwork");
   const chosen = artModes.find((m) => m.name === (mode || artModes.find((x) => x.enabled)?.name));
-  const nicheFor = (newNiche.trim() || niche).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  const nicheFor = nicheKey(newNiche.trim() || niche);
   const ready = (list.data?.topics ?? []).filter((t) => t.next_rank != null).length;
+  const readyText = ready === 0 ? "No topics for this route yet: find some first." : `${ready} ready for this route.`;
+  const emptyText = status === "retired" ? "No retired topics." : `No topics for ${pretty(niche)} yet. Find some above.`;
   const update = (t: ArtTopic) => {
     if (!list.data) return;
     // A topic changed status: reload so ranks follow, keeping the row in place meanwhile.
@@ -132,7 +144,7 @@ export default function TopicsPage() {
               <input value={newNiche} onChange={(e) => setNewNiche(e.target.value)} maxLength={40} placeholder={`Niche (default: ${pretty(niche)})`} className={`${input} w-56`} aria-label="Niche" />
               <label className="flex items-center gap-1 text-xs text-mute">
                 <input type="number" min={1} max={30} value={findCount} onChange={(e) => setFindCount(Math.max(1, Math.min(30, Number(e.target.value) || 12)))} className={`${input} w-16`} aria-label="How many topics" />
-                topics (max 30)
+                <span>topics (max 30)</span>
               </label>
             </div>
             <input value={findDirection} onChange={(e) => setFindDirection(e.target.value)} maxLength={500} placeholder="Focus (optional), e.g. anime training arcs" className={`${input} w-full`} />
@@ -141,7 +153,7 @@ export default function TopicsPage() {
         <Card title="Make art from these topics">
           <JobForm
             submitLabel={`Make ${artCount} piece${artCount === 1 ? "" : "s"}`}
-            disabled={!chosen || !chosen.enabled || ready === 0}
+            disabled={!chosen?.enabled || ready === 0}
             body={() => (chosen ? { kind: "make_art", mode: chosen.name, count: artCount, niche, route } : null)}
             note={
               <>
@@ -164,12 +176,12 @@ export default function TopicsPage() {
               </select>
               <label className="flex items-center gap-1 text-xs text-mute">
                 <input type="number" min={1} max={12} value={artCount} onChange={(e) => setArtCount(Math.max(1, Math.min(12, Number(e.target.value) || 4)))} className={`${input} w-16`} aria-label="How many pieces" />
-                pieces (max 12)
+                <span>pieces (max 12)</span>
               </label>
             </div>
             <p className="text-xs text-mute">
               {chosen && !chosen.enabled ? "This mode is switched off; switch it on under Settings. " : ""}
-              {ready === 0 ? "No topics for this route yet: find some first." : `${ready} topic${ready === 1 ? "" : "s"} ready for this route.`}
+              {readyText}
             </p>
           </JobForm>
         </Card>
@@ -200,11 +212,9 @@ export default function TopicsPage() {
         )}
       </div>
       <ErrorBox error={list.error} />
-      {!list.data ? (
-        <Loading />
-      ) : list.data.topics.length === 0 ? (
-        <Empty>{status === "retired" ? "No retired topics." : `No topics for ${pretty(niche)} yet. Find some above.`}</Empty>
-      ) : (
+      {!list.data && <Loading />}
+      {list.data?.topics.length === 0 && <Empty>{emptyText}</Empty>}
+      {list.data && list.data.topics.length > 0 && (
         <ul className="space-y-2">
           {list.data.topics.map((t) => (
             <TopicRow key={t.id} t={t} onChanged={update} />

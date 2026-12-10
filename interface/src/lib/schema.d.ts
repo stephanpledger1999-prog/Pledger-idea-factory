@@ -4337,6 +4337,13 @@ export interface operations {
                     "application/json": components["schemas"]["ArtTopic"];
                 };
             };
+            /** @description No such topic */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {

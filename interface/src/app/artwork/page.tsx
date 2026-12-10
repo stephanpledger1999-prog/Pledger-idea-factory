@@ -169,7 +169,7 @@ function versionName(v: ArtworkVersion) {
 }
 
 /** Colour versions of one master: how each looks on a black and a white garment. */
-function Versions({ d, onDone }: { d: ArtworkDetail; onDone: () => void }) {
+function Versions({ d, onDone }: Readonly<{ d: ArtworkDetail; onDone: () => void }>) {
   const [kinds, setKinds] = useState<VersionKind[]>(d.versions.length ? [] : DEFAULT_VERSIONS);
   const [redraw, setRedraw] = useState<RedrawTarget[]>([]);
   const [edges, setEdges] = useState<"dither" | "threshold" | "soft">("dither");
@@ -223,7 +223,7 @@ function Versions({ d, onDone }: { d: ArtworkDetail; onDone: () => void }) {
               ))}
             </div>
             <label className="flex items-center gap-1 text-xs text-mute">
-              Partial ink:
+              <span>Partial ink:</span>
               <select value={edges} onChange={(e) => setEdges(e.target.value as typeof edges)} className={input} aria-label="Partial ink">
                 {Object.entries(EDGE_LABEL).map(([k, label]) => (
                   <option key={k} value={k}>

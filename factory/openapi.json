@@ -7510,6 +7510,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "No such topic"
+          },
           "422": {
             "content": {
               "application/json": {
