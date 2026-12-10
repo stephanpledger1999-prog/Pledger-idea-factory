@@ -565,7 +565,11 @@ def split_equipment(tax: Taxonomy, eff: Effective) -> None:
         return
     for slug in list(eff.included):
         a = tax.by_slug.get(slug)
-        if a is not None and (a.id == root.id or root.id in tax.ancestors(a.id)):
+        if a is not None and (
+            a.id == root.id
+            or (a.kind in ("equipment_category", "equipment_type")
+                and root.id in tax.ancestors(a.id))
+        ):  # fmt: skip
             eff.equipment_included[slug] = eff.included.pop(slug)
 
 

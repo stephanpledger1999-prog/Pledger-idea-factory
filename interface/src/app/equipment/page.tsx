@@ -69,7 +69,9 @@ function actionConfig(kind: "model" | "type" | "category", ref: string, what: st
       return { output_types: ["business_opportunities"], quantity: 6, equipment: { ...base, strategy: "future", picks: [pick] } };
     case "combine": {
       const others = owned.filter((h) => h.capability_class === "current").map((h) => (h.model_id ? { kind: "model" as const, ref: h.model_id, state: "include" as const } : { kind: "type" as const, ref: h.type, state: "include" as const }));
-      return { output_types: ["product_concepts"], quantity: 6, equipment: { ...base, strategy: "combined", picks: [pick, ...others.filter((o) => o.ref !== ref)] } };
+      // One pick per machine or type, even with several holdings of the same one.
+      const picks = [pick, ...others].filter((p, i, all) => all.findIndex((q) => q.kind === p.kind && q.ref === p.ref) === i);
+      return { output_types: ["product_concepts"], quantity: 6, equipment: { ...base, strategy: "combined", picks } };
     }
     default:
       return { output_types: ["ideas"], quantity: 12, exploration: "experimental", equipment: { ...base, strategy: "individual", picks: [pick] } };

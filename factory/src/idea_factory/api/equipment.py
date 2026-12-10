@@ -821,15 +821,27 @@ class RecheckIn(Acting):
     strategy: str = "unrestricted"
 
 
-def _current_context(ctx: Any, reg: eq.Registry | None = None) -> eq.EquipmentContext:
-    """The context a stored plan is checked in again: no selection, current rules."""
-    return eq.resolve_selection(
-        reg or _registry(ctx), strategy="unrestricted", strict=False, picks=[], ownership=[],
-        supporting_processes=[], plan_manufacturing=True, excluded_areas={},
-        included_areas={},
-        stored_rules=eq.stored_equipment_rules(ctx.conn, ctx.business_id, project_id=None,
-                                               mode_names=[], brand_id=None),
-    )  # fmt: skip
+def _current_context(ctx: Ctx, run_id: UUID | None) -> tuple[eq.Registry, eq.EquipmentContext]:
+    """The registry and context a stored plan is checked in again: no equipment selection,
+    but every persistent rule that applies now (global area exclusions, and the brand,
+    project and mode rules of the run that made it)."""
+    from pydantic import ValidationError
+
+    from idea_factory.generation import runs
+
+    cfg = runs.GenerationConfig()
+    if run_id is not None:
+        row = ctx.conn.execute(
+            "SELECT config FROM generation_run WHERE id = %s", (run_id,)
+        ).fetchone()
+        if row is not None:
+            try:
+                cfg = runs.GenerationConfig.model_validate(row[0])
+            except ValidationError:
+                cfg = runs.GenerationConfig()
+    cfg = cfg.model_copy(update={"equipment": eg.EquipmentSelection(strategy="unrestricted")})
+    tax, _rules, eff = runs.resolve_config(ctx.conn, ctx.business_id, cfg)
+    return runs.equipment_context(ctx.conn, ctx.business_id, tax, eff, cfg)
 
 
 @router.post("/plans/{plan_id}/recheck")
@@ -838,15 +850,16 @@ def recheck(plan_id: UUID, body: RecheckIn, ctx: DB) -> dict[str, Any]:
     a specification verified). Stores a new version; the old one stays."""
     actor = ctx.actor(body.actor)
     row = ctx.conn.execute(
-        "SELECT idea_id, plan, strategy FROM manufacturing_plan WHERE id = %s AND business_id = %s",
+        """SELECT idea_id, plan, strategy, run_id FROM manufacturing_plan
+           WHERE id = %s AND business_id = %s""",
         (plan_id, ctx.business_id),
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such plan")
-    reg = _registry(ctx)
-    check = eq.check_plan(reg, _current_context(ctx, reg), row[1])
+    reg, ectx = _current_context(ctx, row[3])
+    check = eq.check_plan(reg, ectx, row[1])
     eq.store_plan(ctx.conn, ctx.business_id, reg, idea_id=row[0], plan=row[1], check=check,
-                  strategy=row[2], run_id=None, by=actor)  # fmt: skip
+                  strategy=row[2], run_id=row[3], by=actor)  # fmt: skip
     return idea_plans(row[0], ctx)
 
 
@@ -870,15 +883,15 @@ def authorize(plan_id: UUID, body: AuthorizeIn, ctx: DB) -> dict[str, Any]:
         # A past check isn't enough: machines may have left My Equipment or a material
         # rule may have changed since. Check again against the registry as it is now.
         plan = ctx.conn.execute(
-            "SELECT plan, strategy FROM manufacturing_plan WHERE id = %s", (plan_id,)
+            "SELECT plan, strategy, run_id FROM manufacturing_plan WHERE id = %s", (plan_id,)
         ).fetchone()
         assert plan is not None  # noqa: S101 - read in the same request
-        check = eq.check_plan(_registry(ctx), _current_context(ctx), plan[0])
+        reg, ectx = _current_context(ctx, plan[2])
+        check = eq.check_plan(reg, ectx, plan[0])
         status = check["status"]
         if status != "compatible_verified":
-            eq.store_plan(ctx.conn, ctx.business_id, _registry(ctx), idea_id=row[0],
-                          plan=plan[0], check=check, strategy=plan[1], run_id=None,
-                          by=actor)  # fmt: skip
+            eq.store_plan(ctx.conn, ctx.business_id, reg, idea_id=row[0], plan=plan[0],
+                          check=check, strategy=plan[1], run_id=plan[2], by=actor)  # fmt: skip
     if status != "compatible_verified":
         raise HTTPException(
             409, f"this plan is {status.replace('_', ' ')}; only a plan checked compatible "

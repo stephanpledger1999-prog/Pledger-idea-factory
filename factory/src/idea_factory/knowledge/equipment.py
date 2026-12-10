@@ -239,7 +239,11 @@ class Registry:
         root = self.root_id()
         if a is None or root is None:
             return False
-        return a.id == root or root in self.tax.ancestors(a.id)
+        # Process areas that sit under an equipment category (laser engraving, screen
+        # printing, embroidery) stay creative areas.
+        return a.id == root or (
+            a.kind in ("equipment_category", "equipment_type") and root in self.tax.ancestors(a.id)
+        )
 
     def types_under(self, slug: str) -> list[str]:
         """Equipment types at or under an equipment area."""
@@ -1051,6 +1055,14 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                     "incompatible",
                     f"no registered {tname} supports {reg.processes[pslug]['name']}",
                 )
+        if mid and pslug and not reg.models[mid].processes:
+            add(
+                "unconfirmed_process",
+                "unverified",
+                f"{reg.models[mid].name} has no recorded processes, so "
+                f"{reg.processes[pslug]['name']} is unconfirmed",
+                equipment=mid,
+            )
         if mid and pslug:
             m = reg.models[mid]
             if m.processes and pslug not in m.processes:

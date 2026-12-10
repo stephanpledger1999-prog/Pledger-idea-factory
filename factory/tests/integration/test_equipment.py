@@ -681,3 +681,8 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         )
         assert resin["status"] == "incompatible"
         assert any(f["kind"] == "unsupported_process" for f in resin["findings"])
+        # A machine with no recorded processes can't confirm any process
+        reg.models[p2s].processes = []
+        bare = eq.check_plan(reg, free, _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"]))
+        assert any(f["kind"] == "unconfirmed_process" for f in bare["findings"])
+        assert bare["status"] != "compatible_verified"

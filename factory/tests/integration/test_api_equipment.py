@@ -230,3 +230,52 @@ def test_recheck_authorize_and_readiness_use_the_registry_as_it_is_now(
     assert r.status_code == 200, r.text
     items = [x for x in r.json()["readiness"] if x["process"] == "laser_engraving"]
     assert [x["level"] for x in items] == ["adapted"]
+
+
+def test_process_areas_stay_creative_and_rechecks_keep_global_exclusions(
+    client: TestClient,  # noqa: F811
+    db_url: str,
+) -> None:
+    from psycopg.types.json import Jsonb
+
+    # Focusing a run on a process area (laser engraving) is still a creative focus
+    cfg = {"output_types": ["ideas"], "quantity": 2,
+           "areas": [{"area": "laser_engraving", "state": "include"}]}  # fmt: skip
+    body = client.post("/api/generation/preview", json={"config": cfg}, headers=H).json()
+    assert body["blocked"] is False, body
+    # A global exclusion of laser equipment holds on a recheck
+    p2s = _model(_overview(client), "P2S")
+    idea_id = client.get("/api/ideas").json()["items"][0]["id"]
+    plan = {
+        "primary_equipment": [{"ref": f"model:{p2s['id']}", "name": p2s["name"],
+                               "requirement": "required"}],
+        "supporting_equipment": [], "processes": ["laser_engraving"],
+        "sequence": [{"order": 1, "process": "laser_engraving",
+                      "equipment": f"model:{p2s['id']}", "materials": ["Hardwood"]}],
+        "materials": ["Hardwood"],
+    }  # fmt: skip
+    with psycopg.connect(db_url, autocommit=True) as c:
+        biz = c.execute("SELECT business_id FROM idea WHERE id = %s", (idea_id,)).fetchone()
+        assert biz is not None
+        c.execute("SELECT set_config('app.person', 'Stephan', false)")
+        c.execute(
+            """INSERT INTO area_rule (business_id, scope, effect, area_id, strength, created_by,
+                   created_by_kind, updated_by)
+               VALUES (%s, 'global', 'exclude',
+                       (SELECT id FROM creative_area WHERE slug = 'laser_processing'),
+                       'strict', 'Stephan', 'person', 'Stephan')""",
+            (biz[0],),
+        )
+        row = c.execute(
+            """INSERT INTO manufacturing_plan (business_id, idea_id, version, strategy, plan,
+                   checks, status, created_by)
+               VALUES (%s, %s, 1, 'individual', %s, '{"findings": [], "uses": []}',
+                       'compatible_unverified', 'test') RETURNING id""",
+            (biz[0], idea_id, Jsonb(plan)),
+        ).fetchone()
+        assert row is not None
+    r = client.post(f"/api/equipment/plans/{row[0]}/recheck", json={"actor": "Stephan"},
+                    headers=H)  # fmt: skip
+    assert r.status_code == 200, r.text
+    latest = max(r.json()["plans"], key=lambda p: p["version"])
+    assert latest["status"] == "outside_selection", latest
