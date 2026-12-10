@@ -794,6 +794,9 @@ def run_mockups(
             """SELECT o.idea_id FROM generation_output o
                WHERE o.run_id = %s AND o.output_type = 'mockup_ideas'
                  AND o.state <> 'quarantined'
+                 -- only this slice's own unfinished ideas (its area and direction)
+                 AND o.slice_no IS NOT DISTINCT FROM
+                     (SELECT current_slice FROM generation_run WHERE id = o.run_id)
                  AND NOT EXISTS (SELECT 1 FROM generation_output m
                                  WHERE m.run_id = o.run_id
                                    AND m.output_type = 'product_mockups'
@@ -888,8 +891,8 @@ def _visual(cfg: GenerationConfig, rt: Runtime, strict: bool) -> bool:
 
 def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     row = rt.conn.execute(
-        """SELECT config, project_id, action, status, business_id, origin FROM generation_run
-           WHERE id = %s""",
+        """SELECT config, project_id, action, status, business_id, origin, calls_used
+           FROM generation_run WHERE id = %s""",
         (run_id,),
     ).fetchone()
     if row is None:
@@ -898,7 +901,9 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
         return {"status": row[3], "detail": "run is not waiting to start"}
     cfg = GenerationConfig.model_validate(row[0])
     st = RunState(run_id, cfg, row[1], row[2], origin=str(row[5]))
-    rt.calls_used = 0  # each run has its own call limit, even when one process runs several
+    # Each run has its own call limit, even when one process runs several; a resumed run
+    # keeps what it already spent.
+    rt.calls_used = int(row[6] or 0)
     if cfg.brand_id is not None:
         st.brand_id = cfg.brand_id
         ws = rt.conn.execute(
@@ -1042,7 +1047,8 @@ def _execute(rt: Runtime, st: RunState) -> None:
             continue
         # Outputs linked while this slice runs record it, so a restart resumes per slice.
         rt.conn.execute(
-            "UPDATE generation_run SET current_slice = %s WHERE id = %s", (sl.no, st.run_id)
+            "UPDATE generation_run SET current_slice = %s, calls_used = %s WHERE id = %s",
+            (sl.no, rt.calls_used, st.run_id),
         )
         if st.brand_id is not None and st.action == "develop_brand":
             cfg = cfg.model_copy(update={"add_to_brand": True})
@@ -1213,7 +1219,7 @@ def _finish(rt: Runtime, st: RunState, status: str) -> None:
     st.summary["status"] = status
     st.summary["external_calls_estimate"] = rt.calls_used
     rt.conn.execute(
-        """UPDATE generation_run SET status = %s, summary = %s, finished_at = now()
-           WHERE id = %s""",
-        (status, Jsonb(json.loads(json.dumps(st.summary, default=str))), st.run_id),
+        """UPDATE generation_run SET status = %s, summary = %s, finished_at = now(),
+               calls_used = %s WHERE id = %s""",
+        (status, Jsonb(json.loads(json.dumps(st.summary, default=str))), rt.calls_used, st.run_id),
     )

@@ -124,3 +124,20 @@ def test_autonomous_regeneration_stays_within_the_projects_weekly_allowance() ->
     assert _project_week_room(SimpleNamespace(conn=One((6, 4))), st) == 2  # type: ignore[arg-type]
     st.origin = "manual"
     assert _project_week_room(SimpleNamespace(conn=One((6, 6))), st) is None  # type: ignore[arg-type]
+
+
+def test_a_keyword_excluded_strictly_anywhere_stays_strict() -> None:
+    from types import SimpleNamespace
+
+    from idea_factory.generation.constraints import rule_strength
+
+    eff = SimpleNamespace(
+        strength=lambda _r: None,
+        keywords=[
+            {"keyword": "bird", "strength": "soft"},
+            {"keyword": "Bird", "strength": "strict"},
+        ],
+    )
+    assert rule_strength(eff, "bird") == "strict"  # type: ignore[arg-type]
+    eff.keywords = eff.keywords[:1]
+    assert rule_strength(eff, "bird") == "soft"  # type: ignore[arg-type]

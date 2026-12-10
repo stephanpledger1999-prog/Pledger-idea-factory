@@ -838,6 +838,14 @@ def test_restarted_runs_only_make_what_is_missing(db_url: str, fake_cli: Path) -
         ).fetchone()  # type: ignore[misc]
         assert status == "done"
         assert summary["resumed"] == {"ideas": 3}
+        # The resumed run keeps the calls it already spent (none more were needed).
+        assert (
+            c.execute("SELECT calls_used FROM generation_run WHERE id = %s", (run_id,)).fetchone()[
+                0
+            ]
+            == summary["external_calls_estimate"]
+            > 0
+        )  # type: ignore[index]
         # Each output records the slice that made it, so restarts resume per slice.
         assert c.execute(
             "SELECT DISTINCT slice_no FROM generation_output WHERE run_id = %s", (run_id,)

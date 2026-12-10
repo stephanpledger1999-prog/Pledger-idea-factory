@@ -530,10 +530,11 @@ def rule_strength(eff: Effective, rule: str) -> str | None:
     s = eff.strength(rule)
     if s is not None:
         return s
-    for k in eff.keywords:
-        if k["keyword"].lower() == rule.lower():
-            return k["strength"]
-    return None
+    # The same keyword may be excluded in several scopes: any strict one makes it strict.
+    found = [k["strength"] for k in eff.keywords if k["keyword"].lower() == rule.lower()]
+    if not found:
+        return None
+    return "strict" if "strict" in found else found[0]
 
 
 def record_violation(

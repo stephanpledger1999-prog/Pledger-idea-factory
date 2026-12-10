@@ -247,6 +247,7 @@ CREATE TABLE generation_run (
                                                                  'autonomous')),
     job_id      text,
     current_slice smallint,              -- slice being made now; outputs record it
+    calls_used  integer NOT NULL DEFAULT 0,  -- external calls so far, across resumes
     created_at  timestamptz NOT NULL DEFAULT now(),
     started_at  timestamptz,
     finished_at timestamptz
