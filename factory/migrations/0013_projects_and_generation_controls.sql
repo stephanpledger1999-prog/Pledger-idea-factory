@@ -326,6 +326,9 @@ CREATE INDEX exclusion_violation_run_idx ON exclusion_violation (run_id);
 -- person releases them. (Brands use lifecycle_stage = 'quarantined' the same way.)
 ALTER TABLE character ADD COLUMN status text NOT NULL DEFAULT 'active'
     CHECK (status IN ('active', 'quarantined'));
+ALTER TABLE universe DROP CONSTRAINT universe_status_check;
+ALTER TABLE universe ADD CONSTRAINT universe_status_check
+    CHECK (status IN ('exploring', 'developing', 'established', 'dormant', 'quarantined'));
 
 -- Quarantine: kept (never deleted) but out of the library until a person releases it.
 ALTER TABLE artwork DROP CONSTRAINT artwork_status_check;

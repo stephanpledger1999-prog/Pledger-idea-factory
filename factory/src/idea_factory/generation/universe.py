@@ -110,10 +110,12 @@ def character_sheet_prompt(universe: dict[str, Any], c: dict[str, Any]) -> str:
 def universe_bible(conn: psycopg.Connection, universe_id: UUID) -> dict[str, Any]:
     """The universe and its cast, as later art prompts need them."""
     row = conn.execute(
-        "SELECT name, logline, spec FROM universe WHERE id = %s", (universe_id,)
+        "SELECT name, logline, spec, status FROM universe WHERE id = %s", (universe_id,)
     ).fetchone()
     if row is None:
         raise ValueError(f"no universe {universe_id}")
+    if row[3] == "quarantined":
+        raise ValueError(f"universe {universe_id} is held by an exclusion; release it first")
     cast = [
         {"id": str(r[0]), "name": r[1], "spec": r[2], "reference_asset_id": r[3]}
         for r in conn.execute(

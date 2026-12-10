@@ -888,7 +888,15 @@ def test_universe_runs_apply_exclusions(db_url: str, fake_cli: Path) -> None:  #
             """SELECT o.state, u.status FROM generation_output o JOIN universe u
                ON u.id = o.universe_id WHERE o.run_id = %s""",
             (run_id,),
-        ).fetchall() == [("quarantined", "dormant")]
+        ).fetchall() == [("quarantined", "quarantined")]
+        (uid,) = c.execute(
+            "SELECT universe_id FROM generation_output WHERE run_id = %s", (run_id,)
+        ).fetchone()  # type: ignore[misc]
+        # Held out of later generation until a person releases it.
+        from idea_factory.generation.universe import universe_bible
+
+        with pytest.raises(ValueError, match="held by an exclusion"):
+            universe_bible(c, uid)
     assert not record.exists() or json.loads(record.read_text()) == []
 
 
@@ -961,3 +969,24 @@ def test_restarted_collection_runs_finish_the_same_collection(
             "AND output_type = 'collections'",
             (run_id,),
         ).fetchone() == (2,)
+
+
+def test_run_due_honours_each_projects_own_schedule(db_url: str, fake_cli: Path) -> None:  # noqa: F811
+    from idea_factory.cli_creative import _project_due
+
+    _ready(db_url, fake_cli, art=0)
+
+    with psycopg.connect(db_url, autocommit=True) as c:
+        from idea_factory.knowledge import projects as pj
+
+        business = c.execute("SELECT id FROM business LIMIT 1").fetchone()[0]  # type: ignore[index]
+        pid = pj.create_project(c, business, name="Weekly sea", by="test")
+        assert _project_due(c, pid, "weekly")
+        c.execute(
+            """INSERT INTO generation_run (business_id, project_id, config, requested_by, origin,
+                   created_at)
+               VALUES (%s, %s, '{}', 'test', 'autonomous', now() - interval '2 days')""",
+            (business, pid),
+        )
+        assert not _project_due(c, pid, "weekly")
+        assert _project_due(c, pid, "daily")

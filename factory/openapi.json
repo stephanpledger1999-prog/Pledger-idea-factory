@@ -6382,7 +6382,8 @@
               "idea",
               "asset",
               "brand",
-              "character"
+              "character",
+              "universe"
             ],
             "title": "Kind",
             "type": "string"
@@ -6521,7 +6522,8 @@
               "idea",
               "asset",
               "brand",
-              "character"
+              "character",
+              "universe"
             ],
             "title": "Kind",
             "type": "string"

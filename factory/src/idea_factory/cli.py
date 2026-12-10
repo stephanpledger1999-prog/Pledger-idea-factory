@@ -978,7 +978,8 @@ def cmd_universes(args: argparse.Namespace) -> None:
                           (SELECT count(*) FROM character c WHERE c.universe_id = u.id
                              AND c.status = 'active'),
                           (SELECT count(*) FROM artwork w WHERE w.universe_id = u.id)
-                   FROM universe u WHERE u.business_id = %s ORDER BY u.created_at""",
+                   FROM universe u WHERE u.business_id = %s AND u.status <> 'quarantined'
+                   ORDER BY u.created_at""",
                 (_business(conn),),
             ):
                 print(f"{r[0]}  {r[1]} [{r[2]}] {r[4]} characters, {r[5]} artworks\n    {r[3]}")

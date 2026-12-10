@@ -140,8 +140,20 @@ def gather_references(rt: Runtime, st: RunState) -> dict[str, Any]:
             str(r.member_id) for r in refs if r.kind != "note" and project is not None
         ][:40],
         "parent_artwork_id": next((str(r.item_id) for r in refs if r.kind == "artwork"), None),
-        "universe_id": next((str(r.item_id) for r in refs if r.kind == "universe"), None),
+        "universe_id": next(
+            (
+                str(r.item_id)
+                for r in refs
+                if r.kind == "universe" and not _held_universe(rt.conn, r.item_id)
+            ),
+            None,
+        ),
     }
+
+
+def _held_universe(conn: psycopg.Connection, universe_id: UUID | None) -> bool:
+    row = conn.execute("SELECT status FROM universe WHERE id = %s", (universe_id,)).fetchone()
+    return bool(row and row[0] == "quarantined")
 
 
 def _item_refs(conn: psycopg.Connection, kind: str, item: UUID) -> list[pj.Reference]:
@@ -714,9 +726,10 @@ def _one_universe(
     made = []
     held = str(result.get("status", ""))
     if result.get("universe_id") and (held == "excluded" or held.startswith("evaluation_")):
-        # The world broke an exclusion or could not be checked: kept, but dormant and held.
+        # The world broke an exclusion or could not be checked: kept, but held out of the
+        # library and of later generation until a person releases it.
         uid = UUID(result["universe_id"])
-        rt.conn.execute("UPDATE universe SET status = 'dormant' WHERE id = %s", (uid,))
+        rt.conn.execute("UPDATE universe SET status = 'quarantined' WHERE id = %s", (uid,))
         sc.link_output(
             rt.conn,
             st.run_id,

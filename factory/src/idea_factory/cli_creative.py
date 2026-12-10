@@ -260,9 +260,22 @@ def cmd_suggest_exclusions(args: argparse.Namespace) -> None:
         print(f"{suggest_exclusions(conn, base._business(conn))} new suggestion(s)")
 
 
-def _autonomy_runs(conn: Any, business: UUID, by: str) -> list[UUID]:
+def _project_due(conn: Any, project_id: UUID, schedule: str | None) -> bool:
+    """A project's own schedule (daily, or weekly when unset): due once that long has passed
+    since its last autonomous run, however often the scheduler calls `run-due`."""
+    every = "1 day" if schedule == "daily" else "7 days"
+    row = conn.execute(
+        """SELECT 1 FROM generation_run WHERE project_id = %s AND origin = 'autonomous'
+             AND created_at > now() - %s::interval LIMIT 1""",
+        (project_id, every),
+    ).fetchone()
+    return row is None
+
+
+def _autonomy_runs(conn: Any, business: UUID, by: str, *, due_only: bool = False) -> list[UUID]:
     """Record one complementary run per project with autonomous generation switched on,
-    within its weekly limit. Gaps come from the project's profile."""
+    within its weekly limit. Gaps come from the project's profile. `due_only` (run-due)
+    also honours each project's daily/weekly schedule."""
     from idea_factory.generation.runs import action_config, create_run
 
     out: list[UUID] = []
@@ -283,6 +296,9 @@ def _autonomy_runs(conn: Any, business: UUID, by: str) -> list[UUID]:
         room = max(0, weekly - int(made[0] if made else 0))
         if room <= 0:
             print(f"{name}: weekly limit reached")
+            continue
+        if due_only and not _project_due(conn, pid, autonomy.get("schedule")):
+            print(f"{name}: not due yet ({autonomy.get('schedule') or 'weekly'})")
             continue
         outputs = autonomy.get("outputs") or ["artwork"]
         cfg = action_config(
@@ -393,7 +409,7 @@ def cmd_run_due(args: argparse.Namespace) -> None:
         print(f"preset {name}: run {prep.run_id} {prep.status}")
         if prep.status == "queued":
             ids.append(prep.run_id)
-    ids += _autonomy_runs(conn, business, args.by)
+    ids += _autonomy_runs(conn, business, args.by, due_only=True)
     conn.close()
     _run_many(args, ids)
 

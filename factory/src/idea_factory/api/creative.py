@@ -160,6 +160,7 @@ SELECT u.id, u.name, u.logline, u.status,
        u.created_at, u.spec
 FROM universe u
 WHERE u.business_id = %s AND (%s::uuid IS NULL OR u.id = %s::uuid)
+  AND u.status <> 'quarantined'  -- held by an exclusion: see Quarantine
 ORDER BY u.created_at DESC
 """
 
@@ -227,6 +228,8 @@ def set_universe_status(
     ).fetchone()
     if old is None:
         raise HTTPException(404, "no such universe")
+    if old[0] == "quarantined":
+        raise HTTPException(409, "this universe is held by an exclusion; release it first")
     if old[0] != body.status:
         ctx.conn.execute(
             "UPDATE universe SET status = %s WHERE id = %s", (body.status, universe_id)

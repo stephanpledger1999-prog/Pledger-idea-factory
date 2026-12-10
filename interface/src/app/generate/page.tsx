@@ -31,7 +31,7 @@ function RunView({ id }: { id: string }) {
         )}
       </div>
       <ErrorBox error={act.error} />
-      {r.status === "queued" && (
+      {["queued", "partial", "stopped"].includes(r.status) && (
         <Button
           small
           tone="gold"
@@ -43,7 +43,7 @@ function RunView({ id }: { id: string }) {
             })
           }
         >
-          Start this run
+          {r.status === "queued" ? "Start this run" : "Resume (makes only what is missing)"}
         </Button>
       )}
       {r.conflict_list.length > 0 && (
@@ -79,7 +79,7 @@ function RunView({ id }: { id: string }) {
         {r.outputs.map((o) => (
           <Link
             key={o.id}
-            href={o.kind === "artwork" ? `/artwork?id=${o.id}` : o.kind === "idea" ? `/ideas/view?id=${o.id}` : o.kind === "brand" ? `/brands?id=${o.id}` : `/universes`}
+            href={o.kind === "artwork" ? `/artwork?id=${o.id}` : o.kind === "idea" ? `/ideas/view?id=${o.id}` : o.kind === "brand" ? `/brands?id=${o.id}` : o.kind === "asset" ? `/studio?asset=${o.id}` : `/universes?id=${o.id}`}
             className={cx("rounded border p-1 text-[11px] hover:border-gold/60", o.state === "quarantined" ? "border-bad/60" : "border-line")}
           >
             {o.thumbnail_asset_id && <img src={assetUrl(o.thumbnail_asset_id)} alt="" className="art-surface aspect-square w-full object-cover" loading="lazy" />}

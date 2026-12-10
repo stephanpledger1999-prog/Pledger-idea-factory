@@ -722,6 +722,10 @@ def start_run(body: mc.StartRun, ctx: DB) -> mc.StartedRun:
     return mc.StartedRun(run=run_detail(ctx, prep.run_id), job=job, message=message)
 
 
+# Partial and stopped runs resume: they make only what is still missing.
+RESUMABLE = ("queued", "partial", "stopped")
+
+
 @router.post("/generation/runs/{run_id}/start")
 def start_recorded_run(run_id: UUID, body: mc.Acting, ctx: DB) -> mc.StartedRun:
     actor = ctx.actor(body.actor)
@@ -731,8 +735,10 @@ def start_recorded_run(run_id: UUID, body: mc.Acting, ctx: DB) -> mc.StartedRun:
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such run")
-    if row[0] != "queued":
-        raise HTTPException(409, f"the run is {row[0]}; only a queued run can be started")
+    if row[0] not in RESUMABLE:
+        raise HTTPException(
+            409, f"the run is {row[0]}; only a queued, partial or stopped run can be started"
+        )
     job, message = _start_job(ctx, run_id, int(row[1].get("quantity", 1)), actor)
     ctx.audit(actor, "run.start", str(run_id), {"started": job is not None})
     return mc.StartedRun(run=run_detail(ctx, run_id), job=job, message=message)
@@ -780,6 +786,14 @@ def quarantine(ctx: DB) -> list[mc.Quarantined]:
                ORDER BY b.created_at DESC LIMIT 200""",
         ),
         (
+            "universe",
+            """SELECT u.id, u.name, NULL::uuid,
+                      (SELECT o.run_id FROM generation_output o WHERE o.universe_id = u.id
+                       LIMIT 1), u.created_at
+               FROM universe u WHERE u.business_id = %s AND u.status = 'quarantined'
+               ORDER BY u.created_at DESC LIMIT 200""",
+        ),
+        (
             "character",
             """SELECT k.id, k.name, k.reference_asset_id,
                       (SELECT o.run_id FROM generation_output o
@@ -789,7 +803,7 @@ def quarantine(ctx: DB) -> list[mc.Quarantined]:
         ),
     ):
         for r in ctx.conn.execute(sql, (ctx.business_id,)).fetchall():
-            if kind in ("brand", "character"):
+            if kind in ("brand", "character", "universe"):
                 # Concepts and characters are screened by name within their run.
                 violations = _violations(ctx, "run_id = %s AND subject = %s", [r[3], r[1]])
             else:
@@ -832,6 +846,12 @@ def release(body: mc.Release, ctx: DB) -> list[mc.Quarantined]:
             "AND lifecycle_stage = 'quarantined' RETURNING id",
             (body.id, ctx.business_id),
         ).fetchone()
+    elif body.kind == "universe":
+        row = ctx.conn.execute(
+            "UPDATE universe SET status = 'exploring' WHERE id = %s AND business_id = %s "
+            "AND status = 'quarantined' RETURNING id",
+            (body.id, ctx.business_id),
+        ).fetchone()
     elif body.kind == "character":
         row = ctx.conn.execute(
             "UPDATE character SET status = 'active' WHERE id = %s AND business_id = %s "
@@ -851,6 +871,7 @@ def release(body: mc.Release, ctx: DB) -> list[mc.Quarantined]:
         "idea": "idea_id",
         "asset": "asset_id",
         "brand": "brand_id",
+        "universe": "universe_id",
     }.get(body.kind)
     if col:
         ctx.conn.execute(

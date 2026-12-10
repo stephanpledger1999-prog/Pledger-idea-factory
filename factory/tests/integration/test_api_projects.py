@@ -367,6 +367,7 @@ class _FakeJobs:
 def test_runs_are_recorded_then_started_as_jobs(
     client: TestClient,  # noqa: F811
     arts: list[UUID],
+    db_url: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from idea_factory.api import generation
@@ -394,6 +395,17 @@ def test_runs_are_recorded_then_started_as_jobs(
     assert (
         client.get("/api/generation/runs", params={"project": p["id"]}).json()[0]["id"] == run["id"]
     )
+    # An interrupted (partial) run can be resumed from the app; a finished one cannot.
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute("UPDATE generation_run SET status = 'partial' WHERE id = %s", (run["id"],))
+    fake.argv = []
+    r = client.post(f"/api/generation/runs/{run['id']}/start", headers=H, json=ME)
+    assert r.status_code == 200, r.text
+    assert fake.argv[:3] == ["create", "--run", run["id"]]
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute("UPDATE generation_run SET status = 'done' WHERE id = %s", (run["id"],))
+    r = client.post(f"/api/generation/runs/{run['id']}/start", headers=H, json=ME)
+    assert r.status_code == 409
     # A blocked run is recorded with its conflict and never started.
     client.post("/api/rules", headers=H, json={**ME, "scope": "global", "area": "horror"})
     fake.argv = []
