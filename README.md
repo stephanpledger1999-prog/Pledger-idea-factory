@@ -18,8 +18,10 @@ with `DATABASE_URL` and `FACTORY_ENV` set.
 
 **On your phone (free, private):** install Tailscale on the PC and the phone, signed in to the same
 account, then run `scripts\windows\Enable-PhoneAccess.ps1` once and restart the app. It prints a
-private `https://<pc>.<tailnet>.ts.net/` address that only your own Tailscale devices can open
-(`-Off` turns it off). The app still listens on 127.0.0.1 only; never use `tailscale funnel` for it.
+private `https://<pc>.<tailnet>.ts.net/` address that only devices in your tailnet can open (`-Off`
+turns it off). The app has no sign-in yet, so every device in that tailnet gets full use of it: keep
+the tailnet to your own devices, or restrict it with Tailscale access rules. The app still listens on
+127.0.0.1 only; never use `tailscale funnel` for it.
 
 ## Where to start
 
