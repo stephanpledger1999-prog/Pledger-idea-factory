@@ -751,3 +751,47 @@ def test_brand_runs_apply_exclusions_and_make_every_brand_asked(
         )  # type: ignore[index]
     calls = json.loads(record.read_text()) if record.exists() else []
     assert not [c for c in calls if "signature artwork" in c["stdin"]]
+
+
+def test_e8_permitted_child_is_not_blocked_by_its_parents_words(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    from idea_factory.generation import constraints as cs
+    from idea_factory.knowledge import taxonomy as taxo
+
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        biz = c.execute("SELECT value FROM setting WHERE key = 'slice.business_id'").fetchone()
+        assert biz is not None
+        taxo.ensure_seed(c, UUID(biz[0]))
+        taxo.add_area(c, UUID(biz[0]), name="Botanical Nature", parent="nature", by="Stephan")
+        tax = taxo.load(c, UUID(biz[0]))
+    eff = cs.resolve(
+        tax,
+        [
+            cs.Rule("global", "exclude", area="nature"),
+            cs.Rule("global", "include", area="botanical_nature", exception=True),
+        ],
+    )
+    assert eff.exceptions
+    assert cs.keyword_hits(tax, eff, "Botanical Nature illustration of ferns") == []
+    assert cs.keyword_hits(tax, eff, "A nature walk at dawn")
+    prompt = cs.build_eval_prompt(tax, eff, [{"ref": 0, "title": "x", "text": "x"}])
+    assert "Botanical Nature (botanical_nature) is permitted" in prompt
+    assert "is permitted" in cs.visual_check_prompt(tax, eff)
+
+
+def test_universe_runs_apply_exclusions(db_url: str, fake_cli: Path) -> None:  # noqa: F811
+    _ready(db_url, fake_cli, art=0)
+    _global_exclude(db_url, keyword="glows")
+    record = _codex(fake_cli, "ok")
+    _create(db_url, fake_cli, {"output_types": ["universes"], "quantity": 1})
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, *_ = _last_run(c)
+        assert c.execute(
+            """SELECT o.state, u.status FROM generation_output o JOIN universe u
+               ON u.id = o.universe_id WHERE o.run_id = %s""",
+            (run_id,),
+        ).fetchall() == [("quarantined", "dormant")]
+    assert not record.exists() or json.loads(record.read_text()) == []

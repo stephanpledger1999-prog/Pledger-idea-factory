@@ -214,9 +214,20 @@ def _pattern(term: str) -> re.Pattern[str]:
 def keyword_hits(tax: Taxonomy, eff: Effective, text: str) -> list[dict[str, str]]:
     """Excluded areas or keywords whose name, slug or synonym appears in `text`."""
     hits: list[dict[str, str]] = []
+    # A permitted child (an exception) named in the text: its excluded ancestor's words are
+    # expected there, so the ancestor match is left to the semantic check, which is told
+    # about the exception.
+    excepted = [tax.by_slug[e["area"]] for e in eff.exceptions if e["area"] in tax.by_slug]
+    named = [
+        a
+        for a in excepted
+        if any(len(t) >= 3 and _pattern(t).search(text) for t in tax.terms(a.id))
+    ]
     for slug, sources in eff.excluded.items():
         area = tax.by_slug.get(slug)
         if area is None:
+            continue
+        if any(a.id in tax.descendants(area.id) for a in named):
             continue
         for term in tax.terms(area.id):
             if len(term) >= 3 and _pattern(term).search(text):
@@ -334,6 +345,7 @@ def build_eval_prompt(
         "EXCLUSION CHECK.",
         "Exclusion rules (rule id: meaning [strength]):",
         *(rules or ["- none"]),
+        *exception_lines(tax, eff),
         "For each item, list every rule it breaks in violations, with the rule id exactly "
         "as above. severity 'core' when the excluded area is central to the item, "
         "'incidental' when it is a minor detail. Include themes that belong to an excluded "
@@ -411,6 +423,20 @@ def evaluate_outputs(req_fields: dict[str, Any]) -> dict[str, Any]:
 # Visual layer (image backend looks at the image) ----------------------------------------
 
 
+def exception_lines(tax: Taxonomy, eff: Effective) -> list[str]:
+    """Permitted children of excluded areas: work in them is not a violation."""
+    out = []
+    for e in eff.exceptions:
+        area, parent = tax.by_slug.get(e["area"]), tax.by_slug.get(e["lifts"])
+        if area is None or parent is None:
+            continue
+        out.append(
+            f"- Exception: {area.name} ({area.slug}) is permitted even though {parent.name} "
+            f"is excluded; work that belongs to {area.name} does not break {parent.slug}."
+        )
+    return out
+
+
 def visual_check_prompt(tax: Taxonomy, eff: Effective) -> str:
     rules = []
     for root in eff.excluded_roots():
@@ -422,10 +448,14 @@ def visual_check_prompt(tax: Taxonomy, eff: Effective) -> str:
             )
     for k in eff.keywords:
         rules.append(f"{k['keyword']}: {k['keyword']}")
+    allowed = " ".join(line.lstrip("- ") for line in exception_lines(tax, eff))
     return (
         "VISUAL EXCLUSION CHECK. Look at the attached image only; do not create or edit any "
-        "image, do not run commands. Excluded areas (id: meaning): " + "; ".join(rules) + ". "
-        "Does the image visibly belong to any of them? Answer with one JSON object and "
+        "image, do not run commands. Excluded areas (id: meaning): "
+        + "; ".join(rules)
+        + ". "
+        + (allowed + " " if allowed else "")
+        + "Does the image visibly belong to any of them? Answer with one JSON object and "
         'nothing else: {"violations": [{"rule": "<id>", "severity": "core|incidental", '
         '"reason": "<what you see>"}], "description": "<one sentence of what the image '
         'shows>"}. Use an empty list when nothing is excluded.'

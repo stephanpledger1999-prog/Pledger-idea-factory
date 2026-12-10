@@ -39,7 +39,14 @@ export function ProfileCard({
   const p = (profile?.profile ?? {}) as Record<string, unknown>;
   const save = () =>
     act.run(async () => {
-      const body = { actor: operator, profile: draft };
+      // List fields are edited as plain text and only split into items when saved, so
+      // commas and spaces can be typed normally.
+      const profileOut: Record<string, unknown> = { ...draft };
+      for (const k of LIST_FIELDS) {
+        const v = draft[k];
+        if (typeof v === "string") profileOut[k] = v.split(",").map((s) => s.trim()).filter(Boolean);
+      }
+      const body = { actor: operator, profile: profileOut };
       await send("PUT", kind === "project" ? `/projects/${id}/profile` : `/profiles/${kind}/${id}`, body);
       setEditing(false);
       onChanged();
@@ -80,7 +87,9 @@ export function ProfileCard({
                 small
                 disabled={!operator}
                 onClick={() => {
-                  setDraft({ ...p });
+                  const next: Record<string, unknown> = { ...p };
+                  for (const k of LIST_FIELDS) next[k] = Array.isArray(p[k]) ? (p[k] as unknown[]).map(String).join(", ") : "";
+                  setDraft(next);
                   setEditing(true);
                 }}
               >
@@ -99,8 +108,8 @@ export function ProfileCard({
                 <label key={k} className="block text-mute">
                   {label(k)} (comma separated)
                   <input
-                    value={Array.isArray(draft[k]) ? (draft[k] as unknown[]).map(String).join(", ") : ""}
-                    onChange={(e) => setDraft({ ...draft, [k]: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+                    value={String(draft[k] ?? "")}
+                    onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
                     className={`${input} mt-0.5 w-full`}
                   />
                 </label>

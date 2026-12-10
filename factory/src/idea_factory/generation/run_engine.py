@@ -169,11 +169,14 @@ def _estimate(sl: Slice, cfg: GenerationConfig, visual: bool, executor: str) -> 
     if executor == "brand":
         return sl.count * brand_calls(visual)
     if executor == "universe":
-        return sl.count * UNIVERSE_CALLS
+        return sl.count * universe_calls(visual)
     return 2
 
 
-UNIVERSE_CALLS = 5
+def universe_calls(visual: bool) -> int:
+    """Most calls one universe can make: concept, exclusion check, three character sheets
+    and (with image checks) a look at each."""
+    return 2 + 3 + (3 if visual else 0)
 
 
 def brand_calls(visual: bool) -> int:
@@ -626,24 +629,29 @@ def brand_workspace(rt: Runtime, st: RunState, brand_id: UUID, result: dict[str,
 
 
 def run_universe(
-    rt: Runtime, st: RunState, count: int, direction: str, refs: dict[str, Any]
+    rt: Runtime, st: RunState, count: int, direction: str, refs: dict[str, Any], visual: bool
 ) -> dict[str, Any]:
     made: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
     status = "done"
     for _ in range(count):
-        if rt.calls_used + UNIVERSE_CALLS > st.cfg.max_external_calls:
+        if rt.calls_used + universe_calls(visual) > st.cfg.max_external_calls:
             status = "call_limit"
             break
-        res = _one_universe(rt, st, direction, refs)
+        res = _one_universe(rt, st, direction, refs, visual)
         made += res["made"]
+        excluded += res["excluded"]
         status = res["status"]
+        if status == "excluded":
+            status = "done"
+            continue
         if status not in ("done", "partial"):
             break
-    return {"made": made, "excluded": [], "status": status}
+    return {"made": made, "excluded": excluded, "status": status}
 
 
 def _one_universe(
-    rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]
+    rt: Runtime, st: RunState, direction: str, refs: dict[str, Any], visual: bool
 ) -> dict[str, Any]:
     from idea_factory.generation.universe import universe_creation
 
@@ -677,10 +685,34 @@ def _one_universe(
         "direction": (extra + "\n" + direction).strip(),
         "existing": existing,
         "created_by": f"run {st.run_id}",
+        "run_id": str(st.run_id),
+        "screen": {
+            "visual": visual,
+            "eval_backend": rt.reasoning.backend,
+            "eval_model": rt.reasoning.model,
+        },
     }
     result = _start(universe_creation, req, wf)
-    rt.calls_used += UNIVERSE_CALLS
+    rt.calls_used += int(result.get("calls", universe_calls(visual)))
     made = []
+    held = str(result.get("status", ""))
+    if result.get("universe_id") and (held == "excluded" or held.startswith("evaluation_")):
+        # The world broke an exclusion or could not be checked: kept, but dormant and held.
+        uid = UUID(result["universe_id"])
+        rt.conn.execute("UPDATE universe SET status = 'dormant' WHERE id = %s", (uid,))
+        sc.link_output(
+            rt.conn,
+            st.run_id,
+            kind="universe",
+            item_id=uid,
+            output_type="universes",
+            novelty="new_concept",
+            areas=[],
+            blocked=True,
+            source_ids=refs["source_ids"],
+            categorize=False,
+        )
+        return {"made": [], "excluded": [{"universe_id": str(uid), "why": held}], "status": held}
     if result.get("universe_id"):
         uid = UUID(result["universe_id"])
         sc.link_output(
@@ -768,6 +800,7 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
         return {"status": row[3], "detail": "run is not waiting to start"}
     cfg = GenerationConfig.model_validate(row[0])
     st = RunState(run_id, cfg, row[1], row[2])
+    rt.calls_used = 0  # each run has its own call limit, even when one process runs several
     if cfg.brand_id is not None:
         st.brand_id = cfg.brand_id
         ws = rt.conn.execute(
@@ -893,8 +926,17 @@ def _execute(rt: Runtime, st: RunState) -> None:
                 and rt.calls_used < cfg.max_external_calls
             ):
                 tries += 1
+                # Quarantined pieces still count against the mode's caps: ask again.
+                room = allowance(rt.conn, rt.env, mode, rt.business, sl.count - len(res["made"]))
+                if room.allowed <= 0:
+                    entry["regeneration_stopped"] = room.reason
+                    break
                 again = Slice(
-                    sl.output_type, sl.count - len(res["made"]), sl.areas, sl.combine, sl.discovery
+                    sl.output_type,
+                    min(sl.count - len(res["made"]), room.allowed),
+                    sl.areas,
+                    sl.combine,
+                    sl.discovery,
                 )
                 stronger = direction + (
                     "\nPrevious attempts broke the exclusions ("
@@ -934,8 +976,8 @@ def _execute(rt: Runtime, st: RunState) -> None:
             )
             deficit = sl.count - len(res["made"])
         else:
-            res = run_universe(rt, st, sl.count, direction, refs)
-            entry.update(made=len(res["made"]), status=res["status"])
+            res = run_universe(rt, st, sl.count, direction, refs, visual)
+            entry.update(made=len(res["made"]), excluded=len(res["excluded"]), status=res["status"])
             deficit = sl.count - len(res["made"])
         if deficit > 0 and entry.get("excluded"):
             shortfalls.append(

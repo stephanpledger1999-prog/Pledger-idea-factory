@@ -97,10 +97,13 @@ def apply_verdicts(
                 }
             )
         if v is not None:
+            lifted = {e["lifts"] for e in eff.exceptions if e["area"] in v.areas}
             for viol in v.violations:
                 strength = cs.rule_strength(eff, viol.rule)
                 if strength is None:
                     continue  # the model named a rule that is not active: ignore
+                if viol.rule in lifted:
+                    continue  # filed in a permitted child of the excluded area
                 findings.append(
                     {
                         "stage": "semantic",
