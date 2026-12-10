@@ -142,6 +142,42 @@ def test_detail_keeps_artistic_and_commercial_apart(
     assert client.get(f"/api/artwork/{UUID(int=1)}").status_code == 404
 
 
+def test_detail_links_art_made_in_a_run_from_a_source(
+    client: TestClient,  # noqa: F811
+    art: dict[str, UUID],
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
+    biz = setup_db
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        before = conn.execute("SELECT * FROM artwork WHERE id = %s", (art["fox"],)).fetchone()
+        brand_art = _artwork(conn, biz, "Fox emblem")
+        for novelty in ("new_concept", "collection_piece"):  # two runs, one link
+            run = conn.execute(
+                """INSERT INTO generation_run (business_id, action, config, status, requested_by)
+                   VALUES (%s, 'develop_brand', %s, 'done', 'Stephan') RETURNING id""",
+                (biz, Jsonb({"source": {"kind": "artwork", "id": str(art["fox"])}})),
+            ).fetchone()
+            assert run is not None
+            conn.execute(
+                """INSERT INTO generation_output (run_id, business_id, output_type, artwork_id,
+                       novelty, source_ids) VALUES (%s, %s, 'artwork', %s, %s, %s)""",
+                (run[0], biz, brand_art, novelty, Jsonb([str(art["fox"]), str(UUID(int=7))])),
+            )
+    made = client.get(f"/api/artwork/{brand_art}").json()
+    assert made["related"] == [
+        {"id": str(art["fox"]), "title": "Fox at dusk", "relation": "made from"}
+    ]
+    source = client.get(f"/api/artwork/{art['fox']}").json()
+    assert [(r["title"], r["relation"]) for r in source["related"]] == [
+        ("Fox at dawn", "variation"),
+        ("Fox emblem", "made in a run from it"),
+    ]
+    with psycopg.connect(db_url) as conn:
+        after = conn.execute("SELECT * FROM artwork WHERE id = %s", (art["fox"],)).fetchone()
+    assert after == before
+
+
 def test_status_and_feedback_never_touch_clearance(
     client: TestClient,  # noqa: F811
     art: dict[str, UUID],
