@@ -118,7 +118,14 @@ function IdeaDetailView({ id }: { id: string | null }) {
               ))}
             </div>
           </Card>
-          <Card title="Related ideas">
+          <Card
+            title="Related ideas"
+            right={
+              <Link href={`/graph?focus=${d.id}`} className="text-xs text-gold hover:text-gold-hi">
+                See in the graph
+              </Link>
+            }
+          >
             {d.related.length === 0 ? (
               <p className="text-sm text-mute">No close relatives found yet.</p>
             ) : (
