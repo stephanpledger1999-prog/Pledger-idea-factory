@@ -15,6 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from idea_factory.api import models as m
+from idea_factory.api import notifications as nf
 from idea_factory.api.context import Ctx, open_ctx
 
 DB = Annotated[Ctx, Depends(open_ctx)]
@@ -79,9 +80,22 @@ def list_artwork(
     ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 60,
     offset: Annotated[int, Query(ge=0)] = 0,
+    viewer: Annotated[str, Query(description="whose new/read state to use")] = "",
+    show: Annotated[nf.Show, Query(description="all, new, recent, updated or viewed")] = "all",
+    notification: Annotated[int | None, Query(description="only this batch")] = None,
 ) -> m.ArtworkPage:
+    who = nf.viewer(ctx, viewer) if (viewer or ctx.signed_in or show != "all") else ""
     where: list[str] = []
     params: list[object] = []
+    if notification is not None:
+        where.append("a.id = ANY(%s)")
+        params.append(nf.notification_member_ids(ctx, notification, "artwork"))
+        # A batch shows everything in it, colour versions included.
+        versions = True
+    if show != "all":
+        clause, extra = nf.item_filter(ctx, who, "artwork", "a.id", show)
+        where.append(clause.replace("{created}", "a.created_at"))
+        params += extra
     if q.strip():
         like = f"%{q.strip()}%"
         where.append(
@@ -131,7 +145,11 @@ def list_artwork(
         [*params, limit, offset],
     ).fetchall()
     total = int(total_row[0]) if total_row else 0
-    return m.ArtworkPage(total=total, items=[_summary(r) for r in rows])
+    items = [_summary(r) for r in rows]
+    fresh = nf.new_ids(ctx, who, "artwork", [i.id for i in items])
+    for item in items:
+        item.is_new = item.id in fresh
+    return m.ArtworkPage(total=total, items=items)
 
 
 def _counts(ctx: Ctx, column: str) -> list[m.FacetCount]:

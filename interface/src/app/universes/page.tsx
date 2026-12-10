@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BatchBanner, FollowButton, NewBadge, ReadButtons } from "@/components/Notify";
+import { useBatchIds, useNotify, useUnread } from "@/lib/notify";
 import { assetUrl, get, send, type UniverseDetail, type UniverseSummary } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input, when } from "@/components/ui";
@@ -16,10 +18,17 @@ function str(v: unknown): string {
   return "";
 }
 
-function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
+function Detail({ id, onChanged, opened }: { id: string; onChanged: () => void; opened: boolean }) {
   const u = useData(() => get<UniverseDetail>(`/universes/${id}`), [id]);
   const { operator } = useOperator();
+  const { mark } = useNotify();
   const act = useAction();
+  // Opening a universe shows its whole cast, so the universe and its characters become read.
+  const loaded = opened && u.data?.id === id ? u.data : null;
+  useEffect(() => {
+    if (!loaded || !operator) return;
+    void mark([{ type: "universe", id }, ...loaded.characters.map((c) => ({ type: "character", id: c.id }))]).catch(() => {});
+  }, [loaded?.id, operator]);
   const [direction, setDirection] = useState("");
   const [count, setCount] = useState(4);
   const d = u.data;
@@ -126,9 +135,19 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
 }
 
 function Universes() {
-  const param = useSearchParams().get("id");
-  const list = useData(() => get<UniverseSummary[]>("/universes"), []);
+  const params = useSearchParams();
+  const param = params.get("id");
+  const batch = params.get("notification");
+  const router = useRouter();
+  const batchIds = useBatchIds(batch);
+  const { summary } = useNotify();
+  const unread = useUnread("universes");
+  const list = useData(() => get<UniverseSummary[]>("/universes"), [summary?.counters.universes]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (param) setOpened(true);
+  }, [param]);
   const [direction, setDirection] = useState("");
   const [characters, setCharacters] = useState(3);
   useEffect(() => {
@@ -166,16 +185,23 @@ function Universes() {
         </JobForm>
       </Card>
       <ErrorBox error={list.error} />
+      {batch && <BatchBanner id={batch} onClear={() => router.push("/universes")} />}
+      <div className="mb-3 flex justify-end">
+        <ReadButtons items={[]} section="universes" />
+      </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
         <div>
           {list.data && list.data.length === 0 ? (
             <Empty>No universes yet. Create one above.</Empty>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {list.data?.map((u) => (
+              {(list.data?.some((u) => batchIds?.has(u.id)) ? list.data.filter((u) => batchIds?.has(u.id)) : list.data)?.map((u) => (
                 <button
                   key={u.id}
-                  onClick={() => setSelected(u.id)}
+                  onClick={() => {
+                    setOpened(true);
+                    setSelected(u.id);
+                  }}
                   className={cx("flex gap-3 rounded-md border p-2 text-left transition", selected === u.id ? "border-gold" : "border-line hover:border-gold/60")}
                 >
                   {u.cover_asset_id ? (
@@ -184,7 +210,15 @@ function Universes() {
                     <div className="h-20 w-20 shrink-0 rounded bg-coal" />
                   )}
                   <div className="min-w-0">
-                    <div className="truncate font-semibold">{u.name}</div>
+                    <div className="flex items-center gap-1.5 truncate font-semibold">
+                      <NewBadge show={unread.has(`universe:${u.id}`)} />
+                      <span className="truncate">{u.name}</span>
+                      {(summary?.universes[u.id] ?? 0) > (unread.has(`universe:${u.id}`) ? 1 : 0) && (
+                        <span className="text-[11px] font-normal text-gold">
+                          {(summary?.universes[u.id] ?? 0) - (unread.has(`universe:${u.id}`) ? 1 : 0)} new
+                        </span>
+                      )}
+                    </div>
                     <div className="line-clamp-2 text-xs text-mute">{u.logline}</div>
                     <div className="mt-1 flex items-center gap-1">
                       <Badge tone={u.status === "established" ? "gold" : "plain"}>{u.status}</Badge>
@@ -198,7 +232,14 @@ function Universes() {
             </div>
           )}
         </div>
-        <div>{selected ? <Detail key={selected} id={selected} onChanged={() => void list.reload()} /> : <Empty>Select a universe.</Empty>}</div>
+        <div className="space-y-2">
+          {selected && (
+            <div className="flex justify-end">
+              <FollowButton type="universe" id={selected} label="this universe" />
+            </div>
+          )}
+          {selected ? <Detail key={selected} id={selected} opened={opened} onChanged={() => void list.reload()} /> : <Empty>Select a universe.</Empty>}
+        </div>
       </div>
     </div>
   );

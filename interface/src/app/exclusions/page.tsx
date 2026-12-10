@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadButtons } from "@/components/Notify";
 import Link from "next/link";
 import { useState } from "react";
 import { assetUrl, get, send, type BrandSummary, type CreativeMode, type Quarantined, type Suggestion, type TaxonomyView } from "@/lib/api";
@@ -154,9 +155,12 @@ export default function ExclusionsPage() {
         title="Exclusions"
         intro="What the factory must never explore, at any level. Global exclusions apply to everything and can't be overridden by a project, preset, mode or brand. Excluding never deletes existing work."
         actions={
+          <span className="flex flex-wrap items-center gap-2">
+            <ReadButtons items={[]} section="exclusions" />
           <Link href="/generate" className="text-sm text-gold hover:underline">
             Generation Control Center
           </Link>
+          </span>
         }
       />
       <div className="grid gap-4 xl:grid-cols-[1fr_440px]">

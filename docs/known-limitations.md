@@ -47,6 +47,8 @@ Last updated: 2026-12-09.
 - Brand name and slogan screening is preliminary (existing names in the factory plus the model's knowledge); no trademark registry or web search. Never legal clearance.
 - Preset and project schedules are stored and authorized, but nothing runs them until a scheduler calls `run-due`.
 - The rule guard (`app.person`) protects against the factory's own code lifting a person's exclusion; it is not a security boundary against someone with database access.
+- Notification summaries (daily, weekly) are shown in the app on demand; nothing is emailed. Desktop notifications and sounds work only while the app is open in a browser tab.
+- HawkScan (DAST) could not run on the notifications work: no StackHawk API key is configured.
 
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.

@@ -187,6 +187,9 @@ export function IdeaCard({ idea, extra }: { idea: IdeaSummary; extra?: ReactNode
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={laneTone(idea.lane)}>{LANE_LABEL[idea.lane] ?? idea.lane}</Badge>
           <Badge>{LAYER_LABEL[idea.layer] ?? idea.layer}</Badge>
+          {idea.is_new && (
+            <span className="rounded-sm bg-gold px-1 py-px text-[9px] font-bold uppercase tracking-wider text-ink">New</span>
+          )}
           {idea.score != null && <span className="ml-auto text-[11px] text-mute">match {idea.score.toFixed(3)}</span>}
         </div>
         <h3 className="font-medium leading-snug text-text group-hover:text-gold-hi">{idea.title}</h3>

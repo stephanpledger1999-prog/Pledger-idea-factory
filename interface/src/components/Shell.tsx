@@ -1,22 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { get, send, SIGNED_OUT_EVENT, type Activity, type AuthStatus, type Status } from "@/lib/api";
 import { SignInScreen } from "./SignIn";
 import { ActivityContext, ActivityDot } from "./Activity";
 import { OperatorContext } from "@/lib/hooks";
+import { NotifyProvider, useNotify } from "@/lib/notify";
+import { Bell, NavCount, Toasts } from "./Notify";
 import { cx } from "./ui";
 
 const NAV: { href: string; label: string; group: string }[] = [
   { href: "/", label: "Command Center", group: "Factory" },
+  { href: "/notifications", label: "Notification Center", group: "Factory" },
   { href: "/ideas", label: "Idea Library", group: "Factory" },
   { href: "/themes", label: "Categories", group: "Factory" },
   { href: "/graph", label: "Idea Graph", group: "Factory" },
   { href: "/review", label: "Review Queue", group: "Factory" },
   { href: "/generate", label: "Generation Control Center", group: "Factory" },
   { href: "/projects", label: "Creative Projects", group: "Factory" },
+  { href: "/projects?kind=collection", label: "Collections", group: "Factory" },
   { href: "/artwork", label: "Artwork Library", group: "Factory" },
   { href: "/topics", label: "Art Topics", group: "Factory" },
   { href: "/studio", label: "Creative Studio", group: "Factory" },
@@ -28,6 +32,36 @@ const NAV: { href: string; label: string; group: string }[] = [
   { href: "/logs", label: "Activity Log", group: "Operations" },
   { href: "/settings", label: "Settings", group: "Operations" },
 ];
+
+/** Sidebar entry -> the sections whose new items its counter shows (see migration 0015).
+ *  New sections plug in here (the Equipment registry uses "equipment"). */
+const SECTION_COUNTERS: Record<string, string[]> = {
+  "/ideas": ["ideas"],
+  "/themes": ["themes"],
+  "/generate": ["areas"],
+  "/review": ["review"],
+  "/projects": ["projects"],
+  "/projects?kind=collection": ["collections"],
+  "/artwork": ["artwork", "artwork_versions"],
+  "/topics": ["topics"],
+  "/studio": ["studio"],
+  "/brands": ["brands"],
+  "/universes": ["universes"],
+  "/exclusions": ["exclusions"],
+  "/equipment": ["equipment"],
+  "/execution": ["execution"],
+  "/budgets": ["budgets"],
+};
+const ALERT_SECTIONS = new Set(["/execution", "/budgets"]);
+
+function SectionCount({ href }: { href: string }) {
+  const { summary } = useNotify();
+  if (href === "/notifications") return <NavCount n={summary?.unread_notifications} />;
+  const keys = SECTION_COUNTERS[href];
+  if (!keys || !summary) return null;
+  const n = keys.reduce((sum, k) => sum + (summary.counters[k] ?? 0), 0);
+  return <NavCount n={n} tone={ALERT_SECTIONS.has(href) ? "bad" : "gold"} />;
+}
 
 const MODE_STYLE: Record<string, string> = {
   running: "border-ok/50 text-ok",
@@ -128,7 +162,6 @@ export default function Shell({ children }: { children: ReactNode }) {
     localStorage.setItem("factory.operator", name);
     setOperatorState(name);
   };
-  const groups = [...new Set(NAV.map((n) => n.group))];
   const signOut = () =>
     void send<AuthStatus>("POST", "/auth/logout", {})
       .then(setAuth)
@@ -139,6 +172,7 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   return (
     <OperatorContext.Provider value={{ operator: acting, setOperator, operators, setOperators, auth, setAuth }}>
+      <NotifyProvider enabled={!locked}>
       <ActivityContext.Provider value={feed}>
       <div className="flex min-h-screen">
         {menuOpen && (
@@ -164,33 +198,9 @@ export default function Shell({ children }: { children: ReactNode }) {
             <ActivityDot {...feed} />
           </div>
           <div className="gold-rule mx-4 opacity-50" />
-          <nav className="flex-1 overflow-y-auto px-3 py-4">
-            {groups.map((g) => (
-              <div key={g} className="mb-4">
-                <div className="px-2 pb-1 text-[10px] uppercase tracking-[0.2em] text-mute/70">{g}</div>
-                {NAV.filter((n) => n.group === g).map((n) => {
-                  const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
-                  return (
-                    <Link
-                      key={n.href}
-                      href={n.href}
-                      className={cx(
-                        "block rounded-md px-2 py-1.5 text-sm transition",
-                        active ? "bg-gold/10 text-gold-hi" : "text-text/80 hover:bg-panel hover:text-gold",
-                      )}
-                    >
-                      {n.label}
-                      {n.href === "/review" && status && status.review_waiting > 0 && (
-                        <span className="ml-2 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-ink">
-                          {status.review_waiting}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
+          <Suspense fallback={<NavList path={path} status={status} kindParam={null} />}>
+            <NavWithParams path={path} status={status} />
+          </Suspense>
           <div className="border-t border-line p-4 text-xs">
             {signedIn ? (
               <div className="flex items-center justify-between gap-2">
@@ -238,6 +248,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               ☰ Menu
             </button>
             <div className="gold-text text-sm font-bold tracking-[0.2em]">PLEDGER</div>
+            <Bell />
             <Link href="/review" className="text-sm text-text/80">
               Review
               {status && status.review_waiting > 0 && (
@@ -250,6 +261,9 @@ export default function Shell({ children }: { children: ReactNode }) {
             <div className="mt-2">
               <ActivityDot {...feed} compact />
             </div>
+          </div>
+          <div className="mb-3 hidden items-center justify-end gap-3 md:flex">
+            <Bell />
           </div>
           {offline && (
             <div className="mb-4 rounded-md border border-bad/50 bg-bad/10 px-3 py-2 text-sm text-bad">
@@ -270,7 +284,57 @@ export default function Shell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      <Toasts />
       </ActivityContext.Provider>
+      </NotifyProvider>
     </OperatorContext.Provider>
+  );
+}
+
+const GROUPS = [...new Set(NAV.map((n) => n.group))];
+
+function NavWithParams({ path, status }: { path: string; status: Status | null }) {
+  return <NavList path={path} status={status} kindParam={useSearchParams().get("kind")} />;
+}
+
+function NavList({ path, status, kindParam }: { path: string; status: Status | null; kindParam: string | null }) {
+  return (
+          <nav className="flex-1 overflow-y-auto px-3 py-4">
+            {GROUPS.map((g) => (
+              <div key={g} className="mb-4">
+                <div className="px-2 pb-1 text-[10px] uppercase tracking-[0.2em] text-mute/70">{g}</div>
+                {NAV.filter((n) => n.group === g).map((n) => {
+                  const [base = "", query = ""] = n.href.split("?");
+                  const active =
+                    n.href === "/"
+                      ? path === "/"
+                      : query
+                        ? path.startsWith(base) && kindParam === new URLSearchParams(query).get("kind")
+                        : path.startsWith(n.href) && !(base === "/projects" && kindParam === "collection");
+                  return (
+                    <Link
+                      key={n.href}
+                      href={n.href}
+                      className={cx(
+                        "block rounded-md px-2 py-1.5 text-sm transition",
+                        active ? "bg-gold/10 text-gold-hi" : "text-text/80 hover:bg-panel hover:text-gold",
+                      )}
+                    >
+                      {n.label}
+                      <SectionCount href={n.href} />
+                      {n.href === "/review" && status && status.review_waiting > 0 && (
+                        <span
+                          className="ml-1.5 rounded-full border border-gold/50 px-1.5 text-[10px] text-gold"
+                          title="Ideas waiting for a decision"
+                        >
+                          {status.review_waiting} waiting
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionNotifications } from "@/components/Notify";
 import { useState } from "react";
 import { get, send, type Execution, type S } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
@@ -106,6 +107,7 @@ export default function ExecutionPage() {
         title="AI Execution and Providers"
         intro="Which AI does each job, how hard it thinks, and whether it may run right now. The factory never switches to a paid API on its own."
       />
+      <SectionNotifications section="execution" />
       <ErrorBox error={act.error} />
 
       <Card title="Backends">

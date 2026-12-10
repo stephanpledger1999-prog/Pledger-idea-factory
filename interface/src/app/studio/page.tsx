@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BatchBanner, NewBadge, ReadButtons } from "@/components/Notify";
+import { useBatchIds, useMarkOpened, useNotify, useUnread } from "@/lib/notify";
 import { assetUrl, get, send, type AssetDetail, type AssetSummary } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, NotBuilt, PageHeader, cx, fullTime, input, when } from "@/components/ui";
@@ -20,6 +22,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const act = useAction();
   const [note, setNote] = useState("");
   const [instruction, setInstruction] = useState("");
+  useMarkOpened("asset", a.data?.id === id ? id : null);
   const d = a.data;
   // Never show or act on a previously selected asset while the new one loads.
   if (!d || d.id !== id) return a.error ? <ErrorBox error={a.error} /> : <Loading />;
@@ -106,13 +109,19 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
 }
 
 function Studio() {
-  const param = useSearchParams().get("asset");
+  const params = useSearchParams();
+  const param = params.get("asset");
+  const batch = params.get("notification");
+  const router = useRouter();
+  const batchIds = useBatchIds(batch);
+  const unread = useUnread("studio");
+  const { summary } = useNotify();
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     if (param) setSelected(param);
   }, [param]);
-  const list = useData(() => get<AssetSummary[]>("/assets", { status: filter }), [filter]);
+  const list = useData(() => get<AssetSummary[]>("/assets", { status: filter }), [filter, summary?.counters.studio]);
 
   return (
     <div>
@@ -142,21 +151,26 @@ function Studio() {
         />
       </div>
       <ErrorBox error={list.error} />
+      {batch && <BatchBanner id={batch} onClear={() => router.push("/studio")} />}
+      <div className="mb-2 flex justify-end">
+        <ReadButtons items={[]} section="studio" />
+      </div>
       <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
         <div>
           {list.data && list.data.length === 0 ? (
             <Empty>No visuals yet. Start “Make visuals” on the Command Center.</Empty>
           ) : (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
-              {list.data?.map((a) => (
+              {list.data?.filter((a) => !batchIds || batchIds.has(a.id)).map((a) => (
                 <button
                   key={a.id}
                   onClick={() => setSelected(a.id)}
                   className={cx(
-                    "overflow-hidden rounded-md border text-left transition",
+                    "relative overflow-hidden rounded-md border text-left transition",
                     selected === a.id ? "border-gold" : "border-line hover:border-gold/60",
                   )}
                 >
+                  <NewBadge show={unread.has(`asset:${a.id}`)} className="absolute right-1 top-1" />
                   <img src={assetUrl(a.id)} alt={a.brief} loading="lazy" className="aspect-square w-full object-cover" />
                   <div className="p-2">
                     <div className="truncate text-xs">{a.idea_title ?? a.kind}</div>

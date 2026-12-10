@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { get, send, type ArtTopic, type ArtTopicList, type CreativeMode } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input, when } from "@/components/ui";
 import { JobForm } from "@/components/Jobs";
+import { NewBadge, ReadButtons } from "@/components/Notify";
+import { useNotify, useUnread } from "@/lib/notify";
 
 type Route = "original" | "fan_art" | "any";
 const ROUTE_LABEL: Record<Route, string> = {
@@ -34,10 +36,16 @@ function nicheKey(text: string) {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join("_").slice(0, 40);
 }
 
-function TopicRow({ t, onChanged }: Readonly<{ t: ArtTopic; onChanged: (t: ArtTopic) => void }>) {
+function TopicRow({ t, onChanged, isNew }: Readonly<{ t: ArtTopic; onChanged: (t: ArtTopic) => void; isNew: boolean }>) {
   const { operator } = useOperator();
+  const { mark } = useNotify();
   const act = useAction();
   const [open, setOpen] = useState(false);
+  const toggle = () => {
+    // Opening a topic's details is reading it.
+    if (!open && isNew && operator) void mark([{ type: "topic", id: t.id }]).catch(() => {});
+    setOpen(!open);
+  };
   const flip = () =>
     act.run(async () => {
       onChanged(await send<ArtTopic>("POST", `/topics/${t.id}/status`, { actor: operator, status: t.status === "active" ? "retired" : "active" }));
@@ -45,8 +53,9 @@ function TopicRow({ t, onChanged }: Readonly<{ t: ArtTopic; onChanged: (t: ArtTo
   return (
     <li className={cx("rounded-md border p-3", t.status === "retired" ? "border-line/50 opacity-70" : "border-line")} data-testid="art-topic">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <button type="button" onClick={() => setOpen(!open)} className="text-left">
+        <button type="button" onClick={toggle} className="text-left">
           <div className="flex flex-wrap items-center gap-2">
+            <NewBadge show={isNew} />
             {t.next_rank != null && (
               <span className="rounded bg-gold/15 px-1.5 text-xs text-gold" title="Place in the order the next art run takes topics">
                 #{t.next_rank}
@@ -106,9 +115,20 @@ function TopicRow({ t, onChanged }: Readonly<{ t: ArtTopic; onChanged: (t: ArtTo
 
 export default function TopicsPage() {
   const [niche, setNiche] = useState("gym_apparel");
+  // Opened from a notification: show the niche the new topics belong to.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("niche");
+    if (wanted) setNiche(wanted);
+  }, []);
   const [status, setStatus] = useState<"active" | "retired" | "all">("active");
   const [route, setRoute] = useState<Route>("original");
-  const list = useData(() => get<ArtTopicList>("/topics", { niche, status, route: status === "retired" ? undefined : route }), [niche, status, route]);
+  const unread = useUnread("topics");
+  const { summary } = useNotify();
+  // Reload when topics are discovered elsewhere (another window, a background job).
+  const list = useData(
+    () => get<ArtTopicList>("/topics", { niche, status, route: status === "retired" ? undefined : route }),
+    [niche, status, route, summary?.counters.topics],
+  );
   const modes = useData(() => get<CreativeMode[]>("/modes"), []);
   const [findCount, setFindCount] = useState(12);
   const [findDirection, setFindDirection] = useState("");
@@ -217,12 +237,18 @@ export default function TopicsPage() {
         )}
       </div>
       <ErrorBox error={list.error} />
+      {unread.size > 0 && (
+        <div className="mb-2 flex items-center justify-end gap-2 text-xs text-gold">
+          {unread.size} new topics
+          <ReadButtons items={[]} section="topics" />
+        </div>
+      )}
       {!list.data && <Loading />}
       {list.data?.topics.length === 0 && <Empty>{emptyText}</Empty>}
       {list.data && list.data.topics.length > 0 && (
         <ul className="space-y-2">
           {list.data.topics.map((t) => (
-            <TopicRow key={t.id} t={t} onChanged={update} />
+            <TopicRow key={t.id} t={t} onChanged={update} isNew={unread.has(`topic:${t.id}`)} />
           ))}
         </ul>
       )}

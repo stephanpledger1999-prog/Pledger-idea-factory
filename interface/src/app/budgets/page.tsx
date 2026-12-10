@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionNotifications } from "@/components/Notify";
 import { useState } from "react";
 import { get, send, type Budgets, type S } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
@@ -62,6 +63,7 @@ export default function BudgetsPage() {
         title="Budgets"
         intro="Money limits for paid services. Today the factory runs on your Claude and ChatGPT plans, which are limited by the plans' usage windows, not by money."
       />
+      <SectionNotifications section="budgets" />
       <div className="grid gap-4 md:grid-cols-3">
         <Stat label="Monthly ceiling" value={money(d.ceiling_usd)} hint="A ceiling, not a target. Change it in Settings." />
         <Stat label="Metered spend, 30 days" value={money(metered)} hint="Paid APIs, images, hosting" />

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BatchBanner, FollowButton, NewBadge, ReadButtons } from "@/components/Notify";
+import { useBatchIds, useMarkOpened, useNotify, useUnread } from "@/lib/notify";
 import { assetUrl, get, send, type BrandDetail, type BrandDevelopment, type BrandSummary } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input, when } from "@/components/ui";
@@ -190,10 +192,24 @@ function ConceptView({ c }: { c: Concept }) {
   );
 }
 
-function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const b = useData(() => get<BrandDetail>(`/brands/${id}`), [id]);
+function Detail({ id, onChanged, opened }: { id: string; onChanged: () => void; opened: boolean }) {
+  // Reload when the factory changes (a background development may have finished), and
+  // mark the brand read only once the details shown are at least that fresh.
+  const { summary } = useNotify();
+  const rev = summary?.changed ?? "";
+  const [shownRev, setShownRev] = useState<string | null>(null);
+  const b = useData(
+    () =>
+      get<BrandDetail>(`/brands/${id}`).then((d) => {
+        setShownRev(rev);
+        return d;
+      }),
+    [id, rev],
+  );
   const { operator } = useOperator();
   const act = useAction();
+  // Read only when a person chose this brand, not when the page shows the first one.
+  useMarkOpened("brand", opened && b.data?.id === id && shownRev === rev ? id : null);
   const d = b.data;
   if (!d || d.id !== id) return b.error ? <ErrorBox error={b.error} /> : <Loading />;
   const move = (stage: string) =>
@@ -316,9 +332,19 @@ function Workspace({ id }: { id: string }) {
 }
 
 function Incubator() {
-  const param = useSearchParams().get("id");
-  const brands = useData(() => get<BrandSummary[]>("/brands"), []);
+  const params = useSearchParams();
+  const param = params.get("id");
+  const batch = params.get("notification");
+  const router = useRouter();
+  const batchIds = useBatchIds(batch);
+  const { summary } = useNotify();
+  const unread = useUnread("brands");
+  const brands = useData(() => get<BrandSummary[]>("/brands"), [summary?.counters.brands]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (param) setOpened(true);
+  }, [param]);
   const [direction, setDirection] = useState("");
   useEffect(() => {
     if (param) setSelected(param);
@@ -348,16 +374,23 @@ function Incubator() {
         </JobForm>
       </Card>
       <ErrorBox error={brands.error} />
+      {batch && <BatchBanner id={batch} onClear={() => router.push("/brands")} />}
+      <div className="mb-3 flex justify-end">
+        <ReadButtons items={[]} section="brands" />
+      </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
         <div>
           {brands.data && brands.data.length === 0 ? (
             <Empty>No brands yet. Incubate one above.</Empty>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {brands.data?.map((b) => (
+              {brands.data?.filter((b) => !batchIds || batchIds.has(b.id)).map((b) => (
                 <button
                   key={b.id}
-                  onClick={() => setSelected(b.id)}
+                  onClick={() => {
+                    setOpened(true);
+                    setSelected(b.id);
+                  }}
                   className={cx("flex gap-3 rounded-md border p-2 text-left transition", selected === b.id ? "border-gold" : "border-line hover:border-gold/60")}
                 >
                   {b.cover_asset_id ? (
@@ -366,7 +399,15 @@ function Incubator() {
                     <div className="h-20 w-20 shrink-0 rounded bg-coal" />
                   )}
                   <div className="min-w-0">
-                    <div className="truncate font-semibold">{b.name}</div>
+                    <div className="flex items-center gap-1.5 truncate font-semibold">
+                      <NewBadge show={unread.has(`brand:${b.id}`)} />
+                      <span className="truncate">{b.name}</span>
+                      {(summary?.brands[b.id] ?? 0) > (unread.has(`brand:${b.id}`) ? 1 : 0) && (
+                        <span className="text-[11px] font-normal text-gold" title="New designs and updates for this brand">
+                          {(summary?.brands[b.id] ?? 0) - (unread.has(`brand:${b.id}`) ? 1 : 0)} new
+                        </span>
+                      )}
+                    </div>
                     <div className="truncate text-xs text-mute">{b.tagline ?? b.category ?? ""}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1">
                       <Badge tone={b.stage === "dormant" ? "plain" : "gold"}>{STAGE_LABEL[b.stage] ?? b.stage}</Badge>
@@ -390,7 +431,11 @@ function Incubator() {
         <div className="space-y-4">
           {selected ? (
             <>
-              <Detail key={selected} id={selected} onChanged={() => void brands.reload()} />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <ReadButtons items={[]} section="brands" filter={{ brand_id: selected }} />
+                <FollowButton type="brand" id={selected} label="this brand" />
+              </div>
+              <Detail key={selected} id={selected} opened={opened} onChanged={() => void brands.reload()} />
               <Workspace key={`w-${selected}`} id={selected} />
             </>
           ) : (
