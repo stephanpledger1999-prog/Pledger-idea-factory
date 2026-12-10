@@ -502,7 +502,9 @@ def cmd_authorize_codex(args: argparse.Namespace) -> None:
     print(f"Codex image backend authorized by {args.by}.")
 
 
-def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str) -> Any:
+def _launch_images(
+    args: argparse.Namespace, conn: psycopg.Connection, env: str, *, route: str = VISUAL
+) -> Any:
     from idea_factory.adapters.codex_cli import CodexConfig, CodexRunner
     from idea_factory.adapters.codex_cli.provider import codex_image_provider
     from idea_factory.generation import art, brand, visuals  # noqa: F401 - registers workflows
@@ -520,7 +522,7 @@ def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str)
     runner = CodexRunner(
         CodexConfig(
             binary=binary,
-            timeout_s=_timeout(conn, env, VISUAL, args.timeout),
+            timeout_s=_timeout(conn, env, route, args.timeout),
             log_dir=Path(args.log_dir),
         ),
         gate,
@@ -660,7 +662,7 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     env = current_environment()
     conn = _conn()
     claude_gate = _launch_reasoning(args, conn, env, launch=False, route=ART_BRIEFS)
-    codex_gate = _launch_images(args, conn, env)
+    codex_gate = _launch_images(args, conn, env, route=ART_RENDER)
     business = _business(conn)
     args.count = _mode_room(conn, env, args.mode, business, args.count)
     direction = args.direction or ""
@@ -810,7 +812,7 @@ def cmd_create_universe(args: argparse.Namespace) -> None:
     env = current_environment()
     conn = _conn()
     claude_gate = _launch_reasoning(args, conn, env, launch=False, route=UNIVERSE_CONCEPT)
-    codex_gate = _launch_images(args, conn, env)
+    codex_gate = _launch_images(args, conn, env, route=CHARACTER_RENDER)
     business = _business(conn)
     _mode_room(conn, env, "universe", business, 1)
     try:
@@ -951,7 +953,7 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
     env = current_environment()
     conn = _conn()
     claude_gate = _launch_reasoning(args, conn, env, launch=False, route=BRAND_CONCEPT)
-    codex_gate = _launch_images(args, conn, env)
+    codex_gate = _launch_images(args, conn, env, route=BRAND_RENDER)
     business = _business(conn)
     _mode_room(conn, env, "brand", business, 1)
     try:

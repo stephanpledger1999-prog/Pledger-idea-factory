@@ -154,3 +154,17 @@ def test_adapt_makes_production_files_and_keeps_the_master(db_url: str, fake_cli
     bad = _cli(db_url, fake_cli, "adapt", str(art_id), "--product", "spaceship:hull")
     assert bad.returncode != 0
     assert "unknown product" in bad.stderr
+
+
+def test_art_render_uses_its_own_route_timeout(db_url: str, fake_cli) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    import time
+
+    _ready(db_url, fake_cli)
+    _codex(fake_cli, "slow")  # would take 60 s
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute("UPDATE execution_route SET timeout_s = 2 WHERE workflow = 'art_render'")
+    started = time.monotonic()
+    out = _cli(db_url, fake_cli, "make-art", "--mode", "fine_art", "--count", "1")
+    assert time.monotonic() - started < 40, "the visual_concept timeout was used instead"
+    assert out.returncode != 0
+    assert "not rendered" in out.stdout

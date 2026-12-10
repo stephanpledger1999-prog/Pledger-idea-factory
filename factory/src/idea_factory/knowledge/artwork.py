@@ -31,7 +31,13 @@ THUMB_PX = 384
 def derive_thumbnail(master: Path, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     with Image.open(master) as src:
-        im = src.convert("RGB")
+        # Keep transparency: flattening RGBA to RGB would show hidden colours (a black logo
+        # on transparent black would become an all-black square).
+        im = (
+            src.convert("RGBA")
+            if src.mode in ("RGBA", "LA", "PA") or "transparency" in src.info
+            else src.convert("RGB")
+        )
     im.thumbnail((THUMB_PX, THUMB_PX))
     target = out_dir / f"thumb-{master.stem}.png"
     im.save(target, "PNG", optimize=True)
@@ -41,10 +47,18 @@ def derive_thumbnail(master: Path, out_dir: Path) -> Path:
 def measure_palette(path: Path, colors: int = 6) -> list[dict[str, Any]]:
     """Dominant colors with their share of the image, as hex."""
     with Image.open(path) as im:
-        small = im.convert("RGB").resize((96, 96))
-        quant = small.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
-        pal = quant.getpalette() or []
-        counts: Counter[int] = Counter(quant.getdata())
+        small = im.convert("RGBA").resize((96, 96))
+    # Only visible pixels count: hidden colours of transparent areas are not the palette.
+    visible = [
+        px[:3] for px in small.get_flattened_data() if isinstance(px, tuple) and px[3] >= 128
+    ]
+    if not visible:
+        return []
+    sample = Image.new("RGB", (len(visible), 1))
+    sample.putdata(visible)
+    quant = sample.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
+    pal = quant.getpalette() or []
+    counts: Counter[int] = Counter(quant.tobytes())
     total = sum(counts.values()) or 1
     out = []
     for idx, n in counts.most_common(colors):

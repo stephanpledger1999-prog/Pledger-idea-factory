@@ -157,3 +157,17 @@ def test_separations_ignore_hidden_colours(tmp_path: Path) -> None:
     with Image.open(out) as h:
         visible = {c[:3] for c in h.get_flattened_data() if c[3] == 255}
     assert all(abs(c[1] - 255) > 100 for c in visible)  # no green bled into the subject
+
+
+def test_thumbnail_and_palette_keep_transparency(tmp_path: Path) -> None:
+    from idea_factory.knowledge.artwork import derive_thumbnail, measure_palette
+
+    im = Image.new("RGBA", (400, 400), (0, 0, 0, 0))  # transparent black
+    ImageDraw.Draw(im).rectangle([100, 100, 299, 299], fill=(0, 0, 0, 255))  # black logo
+    path = tmp_path / "logo.png"
+    im.save(path)
+    with Image.open(derive_thumbnail(path, tmp_path / "t")) as t:
+        assert t.mode == "RGBA"
+        assert t.getpixel((2, 2))[3] == 0
+    assert [p["hex"] for p in measure_palette(path)] == ["#000000"]
+    assert measure_palette(path)[0]["share"] == 1.0
