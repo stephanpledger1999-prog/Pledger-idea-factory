@@ -72,6 +72,7 @@ class RunState:
     brand_id: UUID | None = None
     workspace_id: UUID | None = None
     collection_id: UUID | None = None
+    origin: str = "manual"
 
 
 def _key(rt: Runtime, kind: str) -> tuple[str, str]:
@@ -436,6 +437,23 @@ def run_art(
             if result["status"] != "no_artwork":
                 break
     return {"made": made, "excluded": excluded, "status": status}
+
+
+def _project_week_room(rt: Runtime, st: RunState) -> int | None:
+    """For autonomous project runs: what is left of the project's weekly allowance, counted
+    the way `run-due` counts it (every output, quarantined ones too). None otherwise."""
+    if st.origin != "autonomous" or st.project_id is None:
+        return None
+    row = rt.conn.execute(
+        """SELECT coalesce((c.autonomy->>'weekly_limit')::int, 6),
+                  (SELECT count(*) FROM generation_output o
+                     JOIN generation_run r ON r.id = o.run_id
+                   WHERE r.project_id = c.id AND r.origin = 'autonomous'
+                     AND o.created_at > now() - interval '7 days')
+           FROM collection c WHERE c.id = %s""",
+        (st.project_id,),
+    ).fetchone()
+    return max(0, int(row[0]) - int(row[1])) if row else 0
 
 
 def ensure_collection(rt: Runtime, st: RunState) -> UUID:
@@ -870,7 +888,7 @@ def _visual(cfg: GenerationConfig, rt: Runtime, strict: bool) -> bool:
 
 def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     row = rt.conn.execute(
-        """SELECT config, project_id, action, status, business_id FROM generation_run
+        """SELECT config, project_id, action, status, business_id, origin FROM generation_run
            WHERE id = %s""",
         (run_id,),
     ).fetchone()
@@ -879,7 +897,7 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     if row[3] not in ("queued", "partial", "stopped"):
         return {"status": row[3], "detail": "run is not waiting to start"}
     cfg = GenerationConfig.model_validate(row[0])
-    st = RunState(run_id, cfg, row[1], row[2])
+    st = RunState(run_id, cfg, row[1], row[2], origin=str(row[5]))
     rt.calls_used = 0  # each run has its own call limit, even when one process runs several
     if cfg.brand_id is not None:
         st.brand_id = cfg.brand_id
@@ -1075,9 +1093,15 @@ def _execute(rt: Runtime, st: RunState) -> None:
                 if room.allowed <= 0:
                     entry["regeneration_stopped"] = room.reason
                     break
+                weekly = _project_week_room(rt, st)
+                if weekly is not None and weekly <= 0:
+                    # Autonomous expansion: quarantined pieces count against the project's
+                    # authorized weekly allowance too.
+                    entry["regeneration_stopped"] = "the project's weekly allowance is used up"
+                    break
                 again = Slice(
                     sl.output_type,
-                    min(sl.count - len(res["made"]), room.allowed),
+                    min(sl.count - len(res["made"]), room.allowed, weekly or room.allowed),
                     sl.areas,
                     sl.combine,
                     sl.discovery,

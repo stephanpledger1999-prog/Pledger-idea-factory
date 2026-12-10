@@ -104,3 +104,23 @@ def test_failed_renders_count_against_the_call_limit(monkeypatch: pytest.MonkeyP
     }  # fmt: skip
     eng.run_art(rt, st, Slice("artwork", 4), "", "nature", refs, False)  # type: ignore[arg-type]
     assert rt.calls_used == 2 + 4
+
+
+def test_autonomous_regeneration_stays_within_the_projects_weekly_allowance() -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from idea_factory.generation.run_engine import _project_week_room
+
+    class One:
+        def __init__(self, row: tuple[int, int]) -> None:
+            self.row = row
+
+        def execute(self, *_a: object) -> SimpleNamespace:
+            return SimpleNamespace(fetchone=lambda: self.row)
+
+    st = SimpleNamespace(origin="autonomous", project_id=uuid4())
+    assert _project_week_room(SimpleNamespace(conn=One((6, 6))), st) == 0  # type: ignore[arg-type]
+    assert _project_week_room(SimpleNamespace(conn=One((6, 4))), st) == 2  # type: ignore[arg-type]
+    st.origin = "manual"
+    assert _project_week_room(SimpleNamespace(conn=One((6, 6))), st) is None  # type: ignore[arg-type]

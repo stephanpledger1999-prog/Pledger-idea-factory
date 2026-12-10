@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { assetUrl, get, send, type ArtworkPage, type Capabilities, type IdeaPage, type ProjectDetail, type ProjectMember, type ProjectSummary, type Proposal } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { GenerationControl } from "@/components/GenerationControl";
@@ -562,10 +562,10 @@ function Detail({ id }: { id: string }) {
 
 function Projects() {
   const id = useSearchParams().get("id");
-  const [opened, setOpened] = useState<string | null>(null);
-  const current = opened ?? id;
-  useEffect(() => setOpened(null), [id]);
-  if (current) return <Detail key={current} id={current} />;
+  const router = useRouter();
+  // Opening a project (also a newly created one) goes through the URL, so "All projects"
+  // and the browser's back button return to the gallery.
+  if (id) return <Detail key={id} id={id} />;
   return (
     <div>
       <PageHeader
@@ -577,7 +577,7 @@ function Projects() {
           </Link>
         }
       />
-      <Gallery open={(pid) => setOpened(pid)} />
+      <Gallery open={(pid) => router.push(`/projects?id=${pid}`)} />
     </div>
   );
 }
