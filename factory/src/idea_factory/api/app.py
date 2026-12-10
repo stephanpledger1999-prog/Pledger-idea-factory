@@ -8,11 +8,17 @@ can use this computer can use the app. Two protections apply to every request:
 - changes (POST, PUT, DELETE) need the `X-Factory-Client` header and, when the browser
   sends an Origin, an Origin on this machine. Other web sites cannot send that header
   without a CORS preflight, which this app never grants.
+
+Phone access: `FACTORY_ALLOWED_HOSTS` may name extra exact host names (comma separated),
+such as this PC's private Tailscale name. `tailscale serve` then forwards HTTPS from the
+owner's own signed-in devices to 127.0.0.1; the app itself still listens only on
+127.0.0.1. Wildcards are refused so DNS rebinding stays blocked.
 """
 
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -26,6 +32,26 @@ from idea_factory.api.routes import router
 CLIENT_HEADER = "x-factory-client"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+ALLOWED_HOSTS_ENV = "FACTORY_ALLOWED_HOSTS"
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_HOST_NAME = re.compile(rf"^{_LABEL}(?:\.{_LABEL})+$")
+
+
+def allowed_hosts(raw: str | None = None) -> frozenset[str]:
+    """This machine's names plus the exact names in FACTORY_ALLOWED_HOSTS."""
+    value = os.environ.get(ALLOWED_HOSTS_ENV, "") if raw is None else raw
+    extra = set()
+    for item in value.split(","):
+        name = item.strip().lower().rstrip(".")
+        if not name:
+            continue
+        if not _HOST_NAME.match(name):
+            raise ValueError(
+                f"{ALLOWED_HOSTS_ENV}: {item.strip()!r} is not an exact host name "
+                "(no wildcards, ports, schemes or paths)"
+            )
+        extra.add(name)
+    return frozenset(LOCAL_HOSTS | extra)
 
 
 def _host_only(value: str) -> str:
@@ -43,7 +69,8 @@ def default_ui_dir() -> Path:
     return Path(__file__).resolve().parents[4] / "interface" / "out"
 
 
-def create_app(ui_dir: Path | None = None) -> FastAPI:
+def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) -> FastAPI:
+    known = hosts if hosts is not None else allowed_hosts()
     app = FastAPI(
         title="Pledger Idea Factory command center",
         version="0.1.0",
@@ -56,14 +83,14 @@ def create_app(ui_dir: Path | None = None) -> FastAPI:
     async def local_only(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        host = _host_only(request.headers.get("host", ""))
-        if host not in LOCAL_HOSTS:
+        host = _host_only(request.headers.get("host", "")).lower()
+        if host not in known:
             return JSONResponse({"detail": "this app only answers on this computer"}, 403)
         if request.method not in SAFE_METHODS:
             if request.headers.get(CLIENT_HEADER) != "command-center":
                 return JSONResponse({"detail": "missing command center header"}, 403)
             origin = request.headers.get("origin")
-            if origin and _origin_host(origin) not in LOCAL_HOSTS:
+            if origin and _origin_host(origin).lower() not in known:
                 return JSONResponse({"detail": "cross-site request refused"}, 403)
         response = await call_next(request)
         response.headers["X-Frame-Options"] = "DENY"

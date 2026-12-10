@@ -12,7 +12,7 @@ import webbrowser
 import psycopg
 import uvicorn
 
-from idea_factory.api.app import create_app
+from idea_factory.api.app import LOCAL_HOSTS, allowed_hosts, create_app
 from idea_factory.db.migrations import apply_all
 from idea_factory.ops.environment import assert_database_matches, assert_process_safe
 
@@ -37,6 +37,9 @@ def main() -> None:
         print("Applied database migrations: " + ", ".join(applied))
     url = f"http://127.0.0.1:{args.port}/"
     print(f"Idea Factory command center ({env}) at {url}  (Ctrl+C to stop)")
+    extra = sorted(allowed_hosts() - LOCAL_HOSTS)
+    if extra:
+        print("Also answering for: " + ", ".join(f"https://{h}/" for h in extra))
     if args.open:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
     # Bound to this computer only; see app.py for the request checks.

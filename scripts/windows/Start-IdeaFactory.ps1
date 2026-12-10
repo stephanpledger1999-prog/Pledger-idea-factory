@@ -30,6 +30,10 @@ if (-not $env:DATABASE_URL) {
     $env:DATABASE_URL = "postgresql://${user}:$([uri]::EscapeDataString($pw))@127.0.0.1:54329/$name"
 }
 if (-not $env:FACTORY_ENV) { $env:FACTORY_ENV = "development" }
+# Phone access (Enable-PhoneAccess.ps1): this PC's private Tailscale name, if set.
+if (-not $env:FACTORY_ALLOWED_HOSTS) {
+    $env:FACTORY_ALLOWED_HOSTS = [Environment]::GetEnvironmentVariable("FACTORY_ALLOWED_HOSTS", "User")
+}
 if (-not $env:FACTORY_ASSET_ROOT) { $env:FACTORY_ASSET_ROOT = Join-Path $Factory "assets" }
 
 # Start the database container if Docker has it and it is stopped.
