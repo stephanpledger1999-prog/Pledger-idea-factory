@@ -54,6 +54,9 @@ Last updated: 2026-12-09.
 - Equipment research uses the model's knowledge (no web); every field it writes is AI-generated until a person checks it.
 - Artwork made for a process is a concept; automatic file checks (resolution, colours, line weight) per process are not built.
 - Seeded machine specifications and prices are from manufacturer pages read 2026-12-10 and can change.
+- A plan that uses a conditional material rule (for example "needs marking spray") stays "compatible (unverified)" even when the rule is verified: confirming a condition for one specific plan is not built yet, so such plans can't be authorized for production.
+- Equipment recorded by type (not model) is only as capable as the registered machines of that type; a type with no registered machine leaves its processes unconfirmed.
+- Production authorization re-checks the plan against the registry at the moment of authorizing; the database guard itself only sees the stored status.
 
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.

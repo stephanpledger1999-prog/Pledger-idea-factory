@@ -50,11 +50,14 @@ def cmd_research_equipment(args: argparse.Namespace) -> None:
     from idea_factory.cli_creative import _runtime
     from idea_factory.generation import equipment_gen as eg
     from idea_factory.knowledge import equipment as eq
+    from idea_factory.knowledge import taxonomy as taxo
 
     env = current_environment()
     conn = base._conn()
     rt = _runtime(args, conn, env, False, model=args.model, effort=args.effort)
     try:
+        # A fresh database may not have the taxonomy yet; research files proposals under it.
+        taxo.ensure_seed(conn, rt.business)
         if args.id:
             row = conn.execute(
                 "SELECT id, query FROM equipment_research WHERE id = %s AND business_id = %s",

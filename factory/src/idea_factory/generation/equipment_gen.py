@@ -284,6 +284,14 @@ def plan_prompt(
     if units:
         lines.append("Selected equipment (use the key as ref when you use it):")
         lines += [f"- {eq.unit_profile(reg, u)}" for u in units]
+    for r in ctx.restrictions:
+        # Brand, project, mode or global restrictions bind every plan, strict or not.
+        lines.append(f"Equipment restriction ({r['scope']}): only this equipment may be "
+                     "required (use the key as ref):")  # fmt: skip
+        lines += [f"- {reg.tax.by_slug[t].name} (equipment type; key type:{t})"
+                  for t in r["types"][:40] if t in reg.tax.by_slug]  # fmt: skip
+        lines += [f"- {reg.models[m].name} (machine; key model:{m})"
+                  for m in r["models"][:20] if m in reg.models]  # fmt: skip
     if ctx.supporting_processes:
         lines.append("Authorized supporting processes: " + ", ".join(ctx.supporting_processes))
     if ctx.excluded_types or ctx.excluded_models:

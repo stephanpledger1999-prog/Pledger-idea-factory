@@ -194,7 +194,9 @@ def test_recheck_authorize_and_readiness_use_the_registry_as_it_is_now(
         "supporting_equipment": [],
         "processes": ["laser_engraving"],
         "sequence": [{"order": 1, "process": "laser_engraving",
-                      "equipment": f"model:{p2s['id']}", "materials": ["Hardwood"]}],
+                      "equipment": f"model:{p2s['id']}", "materials": ["Hardwood"]},
+                     {"order": 2, "process": "embroidery", "equipment": "Ricoma EM-1010",
+                      "materials": ["Cotton"]}],
         "materials": ["Hardwood"],
     }  # fmt: skip
     with psycopg.connect(db_url, autocommit=True) as c:

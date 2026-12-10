@@ -309,7 +309,7 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
             )  # fmt: skip
             statuses[check["status"]] = statuses.get(check["status"], 0) + 1
             kinds = {f["kind"] for f in check["findings"]}
-            breaks = "excluded_equipment" in kinds or (
+            breaks = bool(kinds & {"excluded_equipment", "outside_restriction"}) or (
                 ctx.strict
                 and (
                     check["status"] in ("outside_selection", "incompatible", "unsafe")
@@ -321,7 +321,8 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
                     f["message"]
                     for f in check["findings"]
                     if f["level"] in ("outside_selection", "incompatible", "unsafe")
-                    or f["kind"] in ("unknown_equipment", "excluded_equipment")
+                    or f["kind"]
+                    in ("unknown_equipment", "excluded_equipment", "outside_restriction")
                 )
                 _hold_idea(rt, st, it["idea_id"], it["title"], why[:600] or check["status"])
                 held.append(str(it["idea_id"]))

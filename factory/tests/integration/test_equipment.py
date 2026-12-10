@@ -621,7 +621,7 @@ def test_steps_and_owned_only_type_picks_cannot_widen_the_selection(
         assert any(
             f["kind"] == "outside_selection" and "EM-1010" in f["message"] for f in got["findings"]
         )
-        assert any(u["role"] == "step" for u in got["uses"])
+        assert any(u["from_step"] and u["role"] == "supporting" for u in got["uses"])
         # Owned-only: a category pick narrows to the machines actually held
         _own(c, biz, f1)
         reg = eq.load(c, biz)
@@ -634,3 +634,50 @@ def test_steps_and_owned_only_type_picks_cannot_widen_the_selection(
         assert [u.model_id for u in cur.units] == [f1]
         unowned = eq.check_plan(reg, cur, _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"]))
         assert unowned["status"] == "outside_selection"
+
+
+def test_restrictions_types_and_conditions_bind_every_plan(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        biz = _business(c)
+        p2s = _model(c, "P2S")
+        _own(c, biz, p2s)
+        # A person verifies a conditional rule (plywood glue varies by brand)
+        c.execute("SELECT set_config('app.person', 'Stephan', false)")
+        c.execute(
+            """UPDATE material_rule SET evidence = 'verified', verified_by = 'Stephan',
+                   verified_at = now()
+               WHERE business_id = %s AND process_slug = 'laser_cutting'
+                 AND material_slug = 'plywood'""",
+            (biz,),
+        )
+        c.execute("SELECT set_config('app.person', '', false)")
+        reg = eq.load(c, biz)
+        brand_only_p2s = [{"effect": "include", "scope": "brand", "model_id": p2s,
+                           "manufacturer": None}]  # fmt: skip
+        ctx = eq.resolve_selection(
+            reg, strategy="unrestricted", strict=False, picks=[], ownership=[],
+            supporting_processes=[], plan_manufacturing=True, excluded_areas={},
+            included_areas={}, stored_rules=brand_only_p2s,
+        )  # fmt: skip
+        # Conditional rules never make a plan verified, even when the rule is verified
+        ply = eq.check_plan(reg, ctx, _plan(f"model:{p2s}", ["laser_cutting"], ["Plywood"]))
+        assert ply["status"] == "compatible_unverified", ply["findings"]
+        # A brand restriction binds a non-strict run too
+        other = eq.check_plan(reg, ctx, _plan("Ricoma EM-1010", ["embroidery"], ["Cotton"]))
+        assert any(f["kind"] == "outside_restriction" for f in other["findings"])
+        assert other["status"] in ("outside_selection", "incompatible")
+        # Equipment named by type can't take on a process its machines don't do
+        free = eq.resolve_selection(
+            reg, strategy="unrestricted", strict=False, picks=[], ownership=[],
+            supporting_processes=[], plan_manufacturing=True, excluded_areas={},
+            included_areas={}, stored_rules=[],
+        )  # fmt: skip
+        resin = eq.check_plan(
+            reg, free, _plan("type:fdm_printer", ["resin_printing"], ["Photopolymer resin"])
+        )
+        assert resin["status"] == "incompatible"
+        assert any(f["kind"] == "unsupported_process" for f in resin["findings"])

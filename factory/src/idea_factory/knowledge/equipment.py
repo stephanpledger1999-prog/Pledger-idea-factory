@@ -259,12 +259,19 @@ class Registry:
         return None
 
     def type_processes(self, type_slug: str) -> list[str]:
-        cat = self.category_of(type_slug)
-        out = [s for s, p in self.processes.items() if p["category_slug"] == cat]
+        """Processes a type can perform: what its registered machines support, or (with no
+        machine registered yet) every process of its category, which is only a guess."""
+        out: list[str] = []
         for m in self.models.values():
             if m.type_slug == type_slug:
                 out += [p for p in m.processes if p not in out]
-        return out
+        if out:
+            return out
+        cat = self.category_of(type_slug)
+        return [s for s, p in self.processes.items() if p["category_slug"] == cat]
+
+    def type_processes_known(self, type_slug: str) -> bool:
+        return any(m.type_slug == type_slug and m.processes for m in self.models.values())
 
     def ownership(self, model_id: str | None = None, type_slug: str | None = None) -> str:
         """Best capability class held for a model (or any model of a type): 'registry' when
@@ -938,7 +945,9 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
         ref = str(st.get("equipment") or "").strip()
         if ref and ident(ref) not in listed:
             listed.add(ident(ref))
-            needs.append(({"ref": ref, "name": ref, "requirement": "required"}, "step"))
+            # Stored as supporting equipment (the link roles are primary/supporting).
+            needs.append(({"ref": ref, "name": ref, "requirement": "required",
+                           "from_step": True}, "supporting"))  # fmt: skip
     for e, role in needs:
         ref = str(e.get("ref") or e.get("name") or "")
         req = e.get("requirement", "required")
@@ -946,7 +955,8 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
         if mid is None and tslug is None:
             mid, tslug = reg.equipment(str(e.get("name", "")))
         use = {"ref": ref, "name": e.get("name", ref), "role": role, "requirement": req,
-               "model_id": mid, "type_slug": tslug}  # fmt: skip
+               "model_id": mid, "type_slug": tslug,
+               "from_step": bool(e.get("from_step"))}  # fmt: skip
         uses.append(use)
         label = e.get("name") or ref
         if mid is None and tslug is None:
@@ -964,6 +974,17 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                 equipment=ref,
             )
             continue
+        for r in ctx.restrictions:
+            # Brand, project, mode and global restrictions bind every run, strict or not.
+            t = tslug or (reg.models[mid].type_slug if mid else None)
+            if not ((mid and mid in r["models"]) or reg.covers(t, set(r["types"]))):
+                add(
+                    "outside_restriction",
+                    "outside_selection",
+                    f"{label} is outside the {r['scope']}'s equipment restriction",
+                    equipment=ref,
+                )
+                break
         if selection_on:
             ok = (mid and mid in allowed_models) or reg.covers(tslug, allowed_types)
             if not ok:
@@ -1013,6 +1034,22 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                     "outside_selection",
                     "outside_selection",
                     f"step '{st.get('process')}' needs equipment that is not selected",
+                )
+        if pslug and tslug and not mid:
+            # Equipment named by type: check the process against what machines of that type
+            # are registered to do; with none registered the capability is unconfirmed.
+            tname = reg.tax.by_slug[tslug].name if tslug in reg.tax.by_slug else tslug
+            if not reg.type_processes_known(tslug):
+                add(
+                    "unconfirmed_process",
+                    "unverified",
+                    f"no registered {tname} confirms it can do {reg.processes[pslug]['name']}",
+                )
+            elif pslug not in reg.type_processes(tslug):
+                add(
+                    "unsupported_process",
+                    "incompatible",
+                    f"no registered {tname} supports {reg.processes[pslug]['name']}",
                 )
         if mid and pslug:
             m = reg.models[mid]
@@ -1122,9 +1159,11 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             f.get("evidence") == "verified" for f in findings if f["kind"] == "material_rule"
         )
         all_held = all(u.get("owned") for u in uses if u["requirement"] == "required")
+        # A conditional rule ("needs marking spray", "ventilate") is never confirmed for a
+        # specific plan by the registry, so such a plan stays unverified.
         status = (
             "compatible_verified"
-            if all_held and verified_rules and "unverified" not in levels
+            if all_held and verified_rules and not levels & {"unverified", "conditional"}
             else "compatible_unverified"
         )
     for u in uses:
