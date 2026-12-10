@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { get, send, type IdeaPage, type Job, type Metrics, type Status } from "@/lib/api";
+import { get, send, type Activity, type IdeaPage, type Job, type Metrics, type Status } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import {
   Badge,
@@ -19,6 +19,7 @@ import {
   input,
   when,
 } from "@/components/ui";
+import { ActivityCard } from "@/components/Activity";
 
 function pct(x: number) {
   return `${Math.round(x * 100)}%`;
@@ -30,6 +31,7 @@ export default function CommandCenter() {
   const metrics = useData(() => get<Metrics>("/metrics", { hours: 24 * 7 }), [], 60000);
   const recent = useData(() => get<IdeaPage>("/ideas", { limit: 6 }), [], 30000);
   const jobs = useData(() => get<Job[]>("/jobs"), [], 4000);
+  const activity = useData(() => get<Activity>("/activity"), [], 5000);
   const act = useAction();
   const [count, setCount] = useState(30);
 
@@ -55,6 +57,7 @@ export default function CommandCenter() {
         intro="What the factory is doing, what needs you, and the controls to start, pause or stop it."
       />
       <ErrorBox error={act.error} />
+      <ActivityCard activity={activity.data} error={activity.error} />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Factory controls" className="lg:col-span-2">

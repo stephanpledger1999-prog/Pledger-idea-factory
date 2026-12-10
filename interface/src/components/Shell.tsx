@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { get, type Status } from "@/lib/api";
+import { get, type Activity, type Status } from "@/lib/api";
+import { ActivityDot } from "./Activity";
 import { OperatorContext } from "@/lib/hooks";
 import { cx } from "./ui";
 
@@ -35,6 +36,9 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activity, setActivity] = useState<Activity | null>(null);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [activityAt, setActivityAt] = useState<string | null>(null);
 
   useEffect(() => setMenuOpen(false), [path]);
 
@@ -55,6 +59,25 @@ export default function Shell({ children }: { children: ReactNode }) {
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
   }, [path]);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      get<Activity>("/activity")
+        .then((a) => {
+          if (!alive) return;
+          setActivity(a);
+          setActivityError(null);
+          setActivityAt(new Date().toISOString());
+        })
+        .catch((e: Error) => alive && setActivityError(e.message));
+    void load();
+    const t = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
 
   const setOperator = (name: string) => {
     localStorage.setItem("factory.operator", name);
@@ -83,6 +106,9 @@ export default function Shell({ children }: { children: ReactNode }) {
           <div className="px-5 pb-4 pt-6">
             <div className="gold-text text-lg font-bold tracking-[0.2em]">PLEDGER</div>
             <div className="text-[11px] uppercase tracking-[0.3em] text-mute">Idea Factory</div>
+          </div>
+          <div className="px-5 pb-4">
+            <ActivityDot activity={activity} error={activityError} checkedAt={activityAt} />
           </div>
           <div className="gold-rule mx-4 opacity-50" />
           <nav className="flex-1 overflow-y-auto px-3 py-4">
@@ -153,6 +179,9 @@ export default function Shell({ children }: { children: ReactNode }) {
                 </span>
               )}
             </Link>
+          </div>
+          <div className="-mt-2 mb-4 md:hidden">
+            <ActivityDot activity={activity} error={activityError} checkedAt={activityAt} compact />
           </div>
           {offline && (
             <div className="mb-4 rounded-md border border-bad/50 bg-bad/10 px-3 py-2 text-sm text-bad">

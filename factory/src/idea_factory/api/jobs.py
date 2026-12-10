@@ -24,6 +24,7 @@ from typing import Literal
 
 import psutil
 import psycopg
+from psycopg import sql
 
 from idea_factory.api.models import Job
 from idea_factory.ops.ledger import InvalidState, mark_uncertain, release
@@ -36,6 +37,16 @@ class JobError(RuntimeError):
     pass
 
 
+# Operations reserved or in flight (see active_operations); `o` is external_operation.
+ACTIVE_SQL = sql.SQL("""(
+     (o.state = 'reserved' AND o.created_at > now() - interval '30 minutes')
+     OR (o.state = 'armed' AND o.created_at > now() - GREATEST(
+           interval '30 minutes',
+           interval '10 minutes' + make_interval(secs => coalesce(
+             (SELECT max(timeout_s) FROM execution_route r
+              WHERE r.environment = o.environment), 0)))))""")
+
+
 def active_operations(conn: psycopg.Connection, environment: str) -> int:
     """External calls reserved or in flight, from any process.
 
@@ -46,13 +57,9 @@ def active_operations(conn: psycopg.Connection, environment: str) -> int:
     hand with a longer --timeout than any route is the remaining blind spot.
     """
     row = conn.execute(
-        """SELECT count(*) FROM external_operation o WHERE o.environment = %s AND (
-             (o.state = 'reserved' AND o.created_at > now() - interval '30 minutes')
-             OR (o.state = 'armed' AND o.created_at > now() - GREATEST(
-                   interval '30 minutes',
-                   interval '10 minutes' + make_interval(secs => coalesce(
-                     (SELECT max(timeout_s) FROM execution_route r
-                      WHERE r.environment = o.environment), 0)))))""",
+        sql.SQL("SELECT count(*) FROM external_operation o WHERE o.environment = %s AND {}").format(
+            ACTIVE_SQL
+        ),
         (environment,),
     ).fetchone()
     return int(row[0]) if row else 0

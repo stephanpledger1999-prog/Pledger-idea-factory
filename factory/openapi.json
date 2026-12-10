@@ -16,6 +16,151 @@
         "title": "Acting",
         "type": "object"
       },
+      "Activity": {
+        "description": "What the factory is doing right now, from the operation ledger and this app's jobs.\n\nstate: working = an AI call is reserved or in flight; between_steps = an app job's\nprocess is alive, or an AI call finished in the last 2 minutes, but nothing is in flight\nthis instant; idle = neither.",
+        "properties": {
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityCall"
+            },
+            "title": "Calls",
+            "type": "array"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "last_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastCall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_made_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Made At"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/Gate"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "made_last_10m": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Made Last 10M",
+            "type": "object"
+          },
+          "mode": {
+            "enum": [
+              "running",
+              "paused",
+              "stopped",
+              "emergency"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "between_steps",
+              "idle"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "short",
+          "headline",
+          "mode",
+          "calls",
+          "jobs",
+          "last_call",
+          "made_last_10m",
+          "last_made_at",
+          "limits",
+          "checked_at"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
+      "ActivityCall": {
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "reserved",
+              "armed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "workflow": {
+            "title": "Workflow",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow",
+          "backend",
+          "state",
+          "started_at",
+          "seconds",
+          "source"
+        ],
+        "title": "ActivityCall",
+        "type": "object"
+      },
       "ArtworkAdaptation": {
         "properties": {
           "asset_id": {
@@ -2481,6 +2626,40 @@
         "title": "JobRequest",
         "type": "object"
       },
+      "LastCall": {
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "seconds_ago": {
+            "title": "Seconds Ago",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "workflow": {
+            "title": "Workflow",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow",
+          "backend",
+          "state",
+          "finished_at",
+          "seconds_ago"
+        ],
+        "title": "LastCall",
+        "type": "object"
+      },
       "LayerEvent": {
         "properties": {
           "actor": {
@@ -3652,6 +3831,25 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/activity": {
+      "get": {
+        "description": "Live, evidence-based answer to \"is the factory working right now?\".\n\nCounts AI calls from every process (app jobs and command lines started elsewhere),\nbecause each call is recorded in the operation ledger before it is made.",
+        "operationId": "activity_api_activity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Activity"
+      }
+    },
     "/api/artwork": {
       "get": {
         "operationId": "list_artwork_api_artwork_get",

@@ -479,6 +479,44 @@ class Job(BaseModel):
     log_tail: list[str]
 
 
+class ActivityCall(BaseModel):
+    workflow: str
+    backend: str
+    state: Literal["reserved", "armed"]
+    started_at: datetime
+    seconds: int
+    source: str  # "app job <id>" or "command line"
+
+
+class LastCall(BaseModel):
+    workflow: str
+    backend: str
+    state: str
+    finished_at: datetime
+    seconds_ago: int
+
+
+class Activity(BaseModel):
+    """What the factory is doing right now, from the operation ledger and this app's jobs.
+
+    state: working = an AI call is reserved or in flight; between_steps = an app job's
+    process is alive, or an AI call finished in the last 2 minutes, but nothing is in flight
+    this instant; idle = neither.
+    """
+
+    state: Literal["working", "between_steps", "idle"]
+    short: str  # a few words for the always-visible indicator
+    headline: str
+    mode: Mode
+    calls: list[ActivityCall]
+    jobs: list[Job]
+    last_call: LastCall | None
+    made_last_10m: dict[str, int]
+    last_made_at: datetime | None
+    limits: list[Gate]
+    checked_at: datetime
+
+
 # ---- artwork library ------------------------------------------------------------------
 
 

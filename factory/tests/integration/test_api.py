@@ -752,3 +752,44 @@ def test_review_card_shows_latest_development_packet(
     assert dev["unit_cost_label"] == "estimate"
     assert dev["capabilities"][0]["capability_class"] == "planned"
     assert dev["capabilities_label"] == "no equipment assumed owned"
+
+
+def test_activity_reports_calls_from_any_process(client: TestClient, db_url: str) -> None:
+    import dataclasses
+
+    from idea_factory.ops.ledger import arm, reserve
+    from tests.integration.helpers import make_budget, spec
+
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("UPDATE idea SET created_at = now() - interval '1 hour'")
+        a = client.get("/api/activity").json()
+        assert a["state"] == "idle"
+        assert a["calls"] == []
+        assert a["made_last_10m"]["ideas"] == 0
+
+        b = make_budget(conn, "1.00")
+        s = dataclasses.replace(spec([b], "0.10"), workflow="art_render")
+        by_hand = reserve(conn, s)
+        assert arm(conn, by_hand.operation_id)
+        job = dataclasses.replace(
+            spec([b], "0.10"), idempotency_key="job-abc123def456-k#1", workflow="raw_discovery"
+        )
+        reserve(conn, job)
+        a = client.get("/api/activity").json()
+        assert a["state"] == "working"
+        assert {(c["workflow"], c["state"], c["source"]) for c in a["calls"]} == {
+            ("art_render", "armed", "command line"),
+            ("raw_discovery", "reserved", "app job abc123def456"),
+        }
+        assert "rendering artwork" in a["headline"]
+        assert "generating ideas" in a["headline"]
+
+        conn.execute("UPDATE external_operation SET state = 'cancelled', finished_at = now()")
+        a = client.get("/api/activity").json()
+        assert a["state"] == "between_steps"
+        assert a["last_call"]["seconds_ago"] <= 5
+
+        conn.execute("UPDATE external_operation SET finished_at = now() - interval '10 minutes'")
+        a = client.get("/api/activity").json()
+        assert a["state"] == "idle"
+        assert "10 min ago" in a["headline"]
