@@ -31,6 +31,7 @@ from idea_factory.api import auth
 from idea_factory.api.artwork import router as artwork_router
 from idea_factory.api.auth import router as auth_router
 from idea_factory.api.creative import router as creative_router
+from idea_factory.api.graph import router as graph_router
 from idea_factory.api.routes import router
 
 CLIENT_HEADER = "x-factory-client"
@@ -123,6 +124,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
     app.include_router(auth_router)
     app.include_router(artwork_router)
     app.include_router(creative_router)
+    app.include_router(graph_router)
 
     ui = ui_dir if ui_dir is not None else Path(os.environ.get("FACTORY_UI_DIR", default_ui_dir()))
     if (ui / "index.html").is_file():

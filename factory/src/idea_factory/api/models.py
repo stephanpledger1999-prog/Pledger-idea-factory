@@ -816,3 +816,33 @@ class RemovePassphraseRequest(BaseModel):
 
 class ActorOnly(BaseModel):
     actor: str
+
+
+# --- Idea relationship graph ---------------------------------------------------------------
+
+
+class GraphNode(BaseModel):
+    id: UUID
+    title: str
+    lane: str
+    layer: str
+    theme_id: UUID | None
+    theme: str | None
+    signature: str | None
+    archetype: str | None
+    degree: int
+
+
+class GraphEdge(BaseModel):
+    source: UUID
+    target: UUID
+    kind: str
+    score: float | None
+
+
+class IdeaGraph(BaseModel):
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    ideas_total: int
+    links_total: int
+    focus: UUID | None

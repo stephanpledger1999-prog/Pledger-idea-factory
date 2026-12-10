@@ -469,6 +469,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Idea Graph */
+        get: operations["idea_graph_api_graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ideas": {
         parameters: {
             query?: never;
@@ -1805,6 +1822,47 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** GraphEdge */
+        GraphEdge: {
+            /** Kind */
+            kind: string;
+            /** Score */
+            score: number | null;
+            /**
+             * Source
+             * Format: uuid
+             */
+            source: string;
+            /**
+             * Target
+             * Format: uuid
+             */
+            target: string;
+        };
+        /** GraphNode */
+        GraphNode: {
+            /** Archetype */
+            archetype: string | null;
+            /** Degree */
+            degree: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lane */
+            lane: string;
+            /** Layer */
+            layer: string;
+            /** Signature */
+            signature: string | null;
+            /** Theme */
+            theme: string | null;
+            /** Theme Id */
+            theme_id: string | null;
+            /** Title */
+            title: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1860,6 +1918,19 @@ export interface components {
             title: string;
             /** Version */
             version: number;
+        };
+        /** IdeaGraph */
+        IdeaGraph: {
+            /** Edges */
+            edges: components["schemas"]["GraphEdge"][];
+            /** Focus */
+            focus: string | null;
+            /** Ideas Total */
+            ideas_total: number;
+            /** Links Total */
+            links_total: number;
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
         };
         /** IdeaPage */
         IdeaPage: {
@@ -3305,6 +3376,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Execution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    idea_graph_api_graph_get: {
+        parameters: {
+            query?: {
+                theme?: string | null;
+                layer?: ("raw" | "qualified" | "developed" | "human_review" | "production") | null;
+                focus?: string | null;
+                structure?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaGraph"];
                 };
             };
             /** @description Validation Error */
