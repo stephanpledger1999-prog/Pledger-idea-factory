@@ -159,9 +159,9 @@ def _controls_ok(rt: Runtime) -> bool:
 
 def _estimate(sl: Slice, cfg: GenerationConfig, visual: bool, executor: str) -> int:
     if executor == "ideas":
-        return 2 * -(-sl.count // 10)
+        return 3 * -(-sl.count // 10)  # two parse attempts at most, then the check
     if executor == "mockups":
-        return 2 * -(-sl.count // 10) + sl.count * (2 if visual else 1)
+        return 3 * -(-sl.count // 10) + sl.count * (2 if visual else 1)
     if executor in ("art", "collection"):
         # Briefs + their exclusion check for every batch of up to four, then each render
         # (and its image check).
@@ -200,6 +200,13 @@ def run_ideas(
     status = "done"
     while remaining > 0:
         count = min(10, remaining)
+        room = st.cfg.max_external_calls - rt.calls_used
+        # Up to two parse attempts, then the exclusion check: never start a batch that could
+        # pass the run's call limit; with room for only one attempt, allow only one.
+        if room < 2:
+            status = "call_limit"
+            break
+        attempts = 2 if room >= 3 else 1
         remaining -= count
         strat = DEFAULT_ROTATION[n % len(DEFAULT_ROTATION)] if strategy == "rotate" else strategy
         n += 1
@@ -223,6 +230,7 @@ def run_ideas(
             "embedder": "hashing-v1-512",
             "strategy": strat,
             "overused_structures": overused(rt.conn, rt.business),
+            "max_parse_attempts": attempts,
         }
         result = _start(raw_discovery, req, wf)
         rt.calls_used += len(result.get("attempts", []))
@@ -521,6 +529,7 @@ def run_brand(
                 "eval_backend": rt.reasoning.backend,
                 "eval_model": rt.reasoning.model,
             },
+            "inherited_ip": refs["inherited_ip"],
         }
         result = _start(brand_incubation, req, wf)
         rt.calls_used += int(result.get("calls", brand_calls(visual)))
@@ -546,7 +555,13 @@ def run_brand(
                 status = held
                 break
             continue
-        if result.get("brand_id"):
+        if result.get("brand_id") and result.get("status") not in ("done", "partial"):
+            # A concept without usable images is not a finished visual brand: not counted,
+            # so a restart tries again. The concept itself stays on record.
+            st.summary.setdefault("unfinished_brands", []).append(
+                {"brand_id": result["brand_id"], "name": result.get("name"), "why": held}
+            )
+        elif result.get("brand_id"):
             bid = UUID(result["brand_id"])
             names.append(result.get("name", ""))
             sc.link_output(
@@ -806,7 +821,7 @@ def run_mockups(
                     )
                     rt.calls_used += 1
                     held = sc.apply_asset_check(
-                        rt.conn, st.run_id, f"mockup for idea {idea_id}", check
+                        rt.conn, st.run_id, f"mockup for idea {idea_id}", check, UUID(asset_id)
                     )
             sc.link_output(
                 rt.conn,

@@ -377,7 +377,7 @@ class StartedRun(BaseModel):
 
 
 class Quarantined(BaseModel):
-    kind: Literal["artwork", "idea"]
+    kind: Literal["artwork", "idea", "asset"]
     id: UUID
     title: str
     thumbnail_asset_id: UUID | None
@@ -387,7 +387,7 @@ class Quarantined(BaseModel):
 
 
 class Release(Acting):
-    kind: Literal["artwork", "idea"]
+    kind: Literal["artwork", "idea", "asset"]
     id: UUID
     reason: str = Field(min_length=3, max_length=500)
 

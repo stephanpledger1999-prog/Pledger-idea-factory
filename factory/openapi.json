@@ -6368,7 +6368,8 @@
           "kind": {
             "enum": [
               "artwork",
-              "idea"
+              "idea",
+              "asset"
             ],
             "title": "Kind",
             "type": "string"
@@ -6504,7 +6505,8 @@
           "kind": {
             "enum": [
               "artwork",
-              "idea"
+              "idea",
+              "asset"
             ],
             "title": "Kind",
             "type": "string"

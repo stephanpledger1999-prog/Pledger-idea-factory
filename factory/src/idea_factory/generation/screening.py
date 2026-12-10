@@ -217,6 +217,7 @@ def link_output(
             conn,
             artwork_id=item_id if kind == "artwork" else None,
             idea_id=item_id if kind == "idea" else None,
+            asset_id=item_id if kind == "asset" else None,
         )
     if categorize and kind in ("artwork", "idea"):
         for slug in areas:
@@ -241,16 +242,32 @@ def link_output(
                 state="member" if intake == "auto" else "pending",
                 run_id=run_id,
             )
-        if extra_project is not None:  # a collection this run made: pieces go straight in
-            add_members(
-                conn,
-                business,
-                extra_project,
-                [(kind, item_id)],
-                by=f"run {run_id}",
-                state="member",
-                run_id=run_id,
-            )
+        if extra_project is not None and extra_project != project:
+            # A collection this run made (auto intake) or a brand's workspace: its own intake
+            # decides, unless the run's assignment setting overrides it.
+            row = conn.execute(
+                "SELECT intake FROM collection WHERE id = %s", (extra_project,)
+            ).fetchone()
+            extra_intake = row[0] if row else None
+            if assignment in ("auto", "review"):
+                extra_intake = assignment
+            if assignment != "none" and extra_intake is not None:
+                add_members(
+                    conn,
+                    business,
+                    extra_project,
+                    [(kind, item_id)],
+                    by=f"run {run_id}",
+                    state="member" if extra_intake == "auto" else "pending",
+                    run_id=run_id,
+                )
+                if extra_intake == "review" and state == "accepted":
+                    state = "pending_review"
+                    conn.execute(
+                        f"""UPDATE generation_output SET state = 'pending_review'
+                            WHERE run_id = %s AND {col} = %s""",  # noqa: S608
+                        (run_id, item_id),
+                    )
     return state
 
 
@@ -319,7 +336,11 @@ def asset_check_inputs(
 
 
 def apply_asset_check(
-    conn: psycopg.Connection, run_id: UUID, subject: str, check: dict[str, Any]
+    conn: psycopg.Connection,
+    run_id: UUID,
+    subject: str,
+    check: dict[str, Any],
+    asset_id: UUID | None = None,
 ) -> bool:
     """Record what the image check of an asset (character sheet, mockup) found. Returns
     whether it must be held. A check that could not run holds it when a strict rule is
@@ -358,5 +379,8 @@ def apply_asset_check(
             severity=severity,
             detail=str(v.get("reason", ""))[:500],
             action="quarantined" if stop else "allowed",
+            asset_id=asset_id,
         )
+    if blocked and asset_id is not None:
+        cs.quarantine(conn, asset_id=asset_id)
     return blocked

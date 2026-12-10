@@ -223,6 +223,8 @@ class BrandRequest:
     created_by: str = "brand_concept"
     # Exclusion screening for runs (ADR 0020): visual (bool), eval_backend, eval_model.
     screen: dict[str, Any] = field(default_factory=dict)
+    # IP the references carry when there is no single source (a multi-selection).
+    inherited_ip: dict[str, Any] | None = None
 
 
 @DBOS.step()
@@ -311,7 +313,7 @@ def record_brand_art_step(
     images = result.get("images") or []
     if not images:
         return None
-    inherited = (req.source or {}).get("inherited_ip")
+    inherited = (req.source or {}).get("inherited_ip") or req.inherited_ip
     art = ArtworkInput(
         business_id=UUID(req.business_id),
         title=visual["name"],

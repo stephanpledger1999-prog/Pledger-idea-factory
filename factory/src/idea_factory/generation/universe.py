@@ -351,7 +351,7 @@ def _sheet_blocked(
             "image_path": vin["path"],
         }
     )
-    return bool(apply_sheet_check_step(req.run_id, character_id, name, check))
+    return bool(apply_sheet_check_step(req.run_id, character_id, name, check, asset_id))
 
 
 @DBOS.step()
@@ -364,14 +364,20 @@ def sheet_check_inputs_step(run_id: str, asset_id: str, asset_root: str) -> dict
 
 @DBOS.step()
 def apply_sheet_check_step(
-    run_id: str, character_id: str, name: str, check: dict[str, Any]
+    run_id: str, character_id: str, name: str, check: dict[str, Any], asset_id: str | None = None
 ) -> bool:
     """A sheet that shows an excluded area (or could not be checked) is unlinked from its
     character: the file stays in the asset store, it just stops being the reference."""
     from idea_factory.generation.screening import apply_asset_check
 
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
-        blocked = apply_asset_check(conn, UUID(run_id), f"character sheet: {name}", check)
+        blocked = apply_asset_check(
+            conn,
+            UUID(run_id),
+            f"character sheet: {name}",
+            check,
+            UUID(asset_id) if asset_id else None,
+        )
         if blocked:
             conn.execute(
                 "UPDATE character SET reference_asset_id = NULL WHERE id = %s",

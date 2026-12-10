@@ -305,6 +305,7 @@ CREATE TABLE exclusion_violation (
     run_id      uuid REFERENCES generation_run(id),
     artwork_id  uuid REFERENCES artwork(id),
     idea_id     uuid,
+    asset_id    uuid REFERENCES asset(id),  -- a mockup or character sheet that was checked
     subject     text NOT NULL,          -- title of the brief, idea or artwork checked
     rule        jsonb NOT NULL,         -- scope, area or keyword, strength
     stage       text NOT NULL CHECK (stage IN ('pre_generation', 'keyword', 'semantic',
@@ -322,6 +323,9 @@ CREATE INDEX exclusion_violation_run_idx ON exclusion_violation (run_id);
 ALTER TABLE artwork DROP CONSTRAINT artwork_status_check;
 ALTER TABLE artwork ADD CONSTRAINT artwork_status_check CHECK (status IN
     ('draft', 'shortlisted', 'favorite', 'archived', 'rejected', 'quarantined'));
+ALTER TABLE asset DROP CONSTRAINT asset_status_check;
+ALTER TABLE asset ADD CONSTRAINT asset_status_check CHECK (status IN
+    ('draft', 'shortlisted', 'rejected', 'approved', 'quarantined'));
 ALTER TABLE idea DROP CONSTRAINT idea_status_check;
 ALTER TABLE idea ADD CONSTRAINT idea_status_check CHECK (status IN
     ('active', 'duplicate', 'archived', 'quarantined'));

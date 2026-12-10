@@ -549,16 +549,18 @@ def record_violation(
     action: str,
     artwork_id: UUID | None = None,
     idea_id: UUID | None = None,
+    asset_id: UUID | None = None,
 ) -> None:
     conn.execute(
-        """INSERT INTO exclusion_violation (business_id, run_id, artwork_id, idea_id, subject,
-               rule, stage, severity, detail, action)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        """INSERT INTO exclusion_violation (business_id, run_id, artwork_id, idea_id, asset_id,
+               subject, rule, stage, severity, detail, action)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (
             business,
             run_id,
             artwork_id,
             idea_id,
+            asset_id,
             subject[:300],
             Jsonb(rule),
             stage,
@@ -570,9 +572,15 @@ def record_violation(
 
 
 def quarantine(
-    conn: psycopg.Connection, *, artwork_id: UUID | None = None, idea_id: UUID | None = None
+    conn: psycopg.Connection,
+    *,
+    artwork_id: UUID | None = None,
+    idea_id: UUID | None = None,
+    asset_id: UUID | None = None,
 ) -> None:
     """Keep the output, out of the library, until a person releases it. Nothing is deleted."""
+    if asset_id is not None:
+        conn.execute("UPDATE asset SET status = 'quarantined' WHERE id = %s", (asset_id,))
     if artwork_id is not None:
         conn.execute("UPDATE artwork SET status = 'quarantined' WHERE id = %s", (artwork_id,))
     if idea_id is not None:

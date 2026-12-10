@@ -638,7 +638,10 @@ def test_brand_development_from_pr_or_die_trying(db_url: str, fake_cli: Path) ->
             (ws,),
         ).fetchone()
         assert col == (brand_id,)
-    # "Generate for this brand" (no project): the workspace's signature art is a reference.
+    # "Generate for this brand" (no project): the workspace's signature art is a reference,
+    # and the workspace's review intake holds the new piece for review.
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute("UPDATE collection SET intake = 'review' WHERE id = %s", (ws,))
     record = _codex(fake_cli, "ok")
     out = _create(
         db_url,
@@ -650,8 +653,14 @@ def test_brand_development_from_pr_or_die_trying(db_url: str, fake_cli: Path) ->
     renders = [c for c in json.loads(record.read_text()) if "-i" in c["argv"]]
     assert renders
     with psycopg.connect(db_url, autocommit=True) as c:
-        _run, _status, _, _, summary = _last_run(c)
+        run2, _status, _, _, summary = _last_run(c)
         assert str(art) in summary["refs"]["source_ids"]
+        assert c.execute(
+            """SELECT m.state, o.state FROM collection_member m JOIN generation_output o
+               ON o.artwork_id = m.artwork_id AND o.run_id = m.source_run_id
+               WHERE m.collection_id = %s AND m.source_run_id = %s""",
+            (ws, run2),
+        ).fetchall() == [("pending", "pending_review")]
     # 9: continue generating from the brand workspace
     path.write_text(
         json.dumps(
@@ -832,7 +841,20 @@ def test_mockups_get_the_image_check(db_url: str, fake_cli: Path) -> None:  # no
             (run_id,),
         ).fetchall() == [("quarantined",)], summary
         assert c.execute(
-            "SELECT count(*) FROM exclusion_violation WHERE run_id = %s AND stage = 'visual'",
+            "SELECT count(*) FROM exclusion_violation WHERE run_id = %s AND stage = 'visual' "
+            "AND asset_id IS NOT NULL",
+            (run_id,),
+        ).fetchone() == (1,)
+        # Held out of the library (Creative Studio, the idea's images) until released.
+        assert c.execute(
+            """SELECT a.status FROM asset a JOIN generation_output o ON o.asset_id = a.id
+               WHERE o.run_id = %s""",
+            (run_id,),
+        ).fetchall() == [("quarantined",)]
+        # The ideas behind mockups are their own output type.
+        assert c.execute(
+            "SELECT count(*) FROM generation_output WHERE run_id = %s "
+            "AND output_type = 'mockup_ideas'",
             (run_id,),
         ).fetchone() == (1,)
 

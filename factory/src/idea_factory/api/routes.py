@@ -81,7 +81,8 @@ def _themes_for(ctx: Ctx, ids: list[UUID]) -> dict[UUID, list[m.ThemeRef]]:
 
 
 IDEA_COLUMNS = """i.id, v.title, v.summary, i.lane::text, i.layer::text, i.status, i.created_at,
-    (SELECT a.id FROM asset a WHERE a.idea_id = i.id AND a.status <> 'rejected'
+    (SELECT a.id FROM asset a WHERE a.idea_id = i.id
+     AND a.status NOT IN ('rejected', 'quarantined')
      ORDER BY (a.status = 'approved') DESC, a.created_at DESC LIMIT 1)"""
 IDEA_FROM = """FROM idea i JOIN idea_version v
     ON v.idea_id = i.id AND v.version = i.current_version"""
@@ -292,7 +293,7 @@ def _asset_summaries(ctx: Ctx, where: str, params: list[object]) -> list[m.Asset
                       a.height, a.brief, a.provider, a.model, a.created_at
                FROM asset a LEFT JOIN idea i ON i.id = a.idea_id
                LEFT JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
-               WHERE a.business_id = %s AND {where}
+               WHERE a.business_id = %s AND a.status <> 'quarantined' AND {where}
                ORDER BY a.created_at DESC""",  # noqa: S608
             [ctx.business_id, *params],
         )
@@ -759,6 +760,11 @@ def asset_file(asset_id: UUID, ctx: DB) -> FileResponse:
 @router.post("/assets/{asset_id}/status")
 def set_asset_status(asset_id: UUID, body: m.AssetStatusRequest, ctx: DB) -> m.AssetDetail:
     actor = ctx.actor(body.actor)
+    held = ctx.conn.execute(
+        "SELECT status = 'quarantined' FROM asset WHERE id = %s", (asset_id,)
+    ).fetchone()
+    if held and held[0]:
+        raise HTTPException(409, "quarantined: release it on the Exclusions page first")
     row = ctx.conn.execute(
         "UPDATE asset SET status = %s WHERE id = %s RETURNING id", (body.status, asset_id)
     ).fetchone()

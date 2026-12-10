@@ -3943,7 +3943,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "artwork" | "idea";
+            kind: "artwork" | "idea" | "asset";
             /** Run Id */
             run_id: string | null;
             /** Thumbnail Asset Id */
@@ -3992,7 +3992,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "artwork" | "idea";
+            kind: "artwork" | "idea" | "asset";
             /** Reason */
             reason: string;
         };

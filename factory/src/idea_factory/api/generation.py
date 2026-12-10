@@ -740,9 +740,17 @@ def quarantine(ctx: DB) -> list[mc.Quarantined]:
                WHERE i.business_id = %s AND i.status = 'quarantined'
                ORDER BY i.created_at DESC LIMIT 200""",
         ),
+        (
+            "asset",
+            """SELECT a.id, coalesce(a.brief, a.kind), a.id,
+                      (SELECT o.run_id FROM generation_output o WHERE o.asset_id = a.id
+                       LIMIT 1), a.created_at
+               FROM asset a WHERE a.business_id = %s AND a.status = 'quarantined'
+               ORDER BY a.created_at DESC LIMIT 200""",
+        ),
     ):
         for r in ctx.conn.execute(sql, (ctx.business_id,)).fetchall():
-            col = "artwork_id" if kind == "artwork" else "idea_id"
+            col = {"artwork": "artwork_id", "idea": "idea_id", "asset": "asset_id"}[kind]
             out.append(
                 mc.Quarantined(
                     kind=kind,  # type: ignore[arg-type]
@@ -768,6 +776,12 @@ def release(body: mc.Release, ctx: DB) -> list[mc.Quarantined]:
             "AND status = 'quarantined' RETURNING id",
             (body.id, ctx.business_id),
         ).fetchone()
+    elif body.kind == "asset":
+        row = ctx.conn.execute(
+            "UPDATE asset SET status = 'draft' WHERE id = %s AND business_id = %s "
+            "AND status = 'quarantined' RETURNING id",
+            (body.id, ctx.business_id),
+        ).fetchone()
     else:
         row = ctx.conn.execute(
             "UPDATE idea SET status = 'active' WHERE id = %s AND business_id = %s "
@@ -776,7 +790,7 @@ def release(body: mc.Release, ctx: DB) -> list[mc.Quarantined]:
         ).fetchone()
     if row is None:
         raise HTTPException(404, "nothing quarantined with that id")
-    col = "artwork_id" if body.kind == "artwork" else "idea_id"
+    col = {"artwork": "artwork_id", "idea": "idea_id", "asset": "asset_id"}[body.kind]
     ctx.conn.execute(
         f"UPDATE generation_output SET state = 'accepted' WHERE {col} = %s",  # noqa: S608
         (body.id,),
