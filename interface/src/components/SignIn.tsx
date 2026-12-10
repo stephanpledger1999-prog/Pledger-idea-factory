@@ -44,7 +44,6 @@ export function SignInScreen({ auth, onSignedIn }: { auth: AuthStatus; onSignedI
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
             className={`${input} w-full`}
-            autoFocus
           />
         </label>
         <ErrorBox error={act.error} />

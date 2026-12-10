@@ -53,10 +53,11 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   // Sign-in: ask once, and again whenever the app answers 401 (the session ended).
   useEffect(() => {
-    const check = () =>
-      get<AuthStatus>("/auth/status")
+    const check = () => {
+      void get<AuthStatus>("/auth/status")
         .then(setAuth)
         .catch(() => {});
+    };
     check();
     window.addEventListener(SIGNED_OUT_EVENT, check);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, check);
