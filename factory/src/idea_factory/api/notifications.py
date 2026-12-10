@@ -607,7 +607,7 @@ def summary(ctx: Ctx, operator: str) -> Summary:
     for section in NOTIFICATION_SECTIONS:
         counters[section] = sum(1 for r in unread if r["section"] == section)
     latest = ctx.conn.execute(
-        """SELECT coalesce(max(id), 0), coalesce(max(updated_at)::text, '')
+        """SELECT coalesce(max(id), 0), max(updated_at)
            FROM notification WHERE environment = %s""",
         (ctx.env,),
     ).fetchone()
@@ -619,7 +619,7 @@ def summary(ctx: Ctx, operator: str) -> Summary:
         counters=counters,
         unread_notifications=len(unread),
         latest_id=int(latest[0]) if latest else 0,
-        changed=str(latest[1]) if latest else "",
+        changed=latest[1].isoformat() if latest and latest[1] else "",
         alerts=alerts,
         projects=dict(projects),
         brands=dict(brands),
@@ -708,10 +708,14 @@ def get_batch(ctx: DB, notification_id: int, operator: str = "") -> Batch:
     if not rows:
         raise HTTPException(404, "no such notification (it may be muted or past retention)")
     note = _notification(rows[0])
+    note_universe = rows[0]["universe_id"]
     items = ctx.conn.execute(
         f"""SELECT i.entity_type, i.entity_id, notify_entity_title(i.entity_type, i.entity_id),
                    (SELECT e.title FROM content_event e WHERE e.entity_type = i.entity_type
-                      AND e.entity_id = i.entity_id ORDER BY e.id DESC LIMIT 1)
+                      AND e.entity_id = i.entity_id ORDER BY e.id DESC LIMIT 1),
+                   (SELECT e.universe_id FROM content_event e WHERE e.entity_type = i.entity_type
+                      AND e.entity_id = i.entity_id AND e.universe_id IS NOT NULL
+                    ORDER BY e.id DESC LIMIT 1)
             FROM notification_item i
             WHERE i.notification_id = %(id)s AND NOT {_ITEM_MUTED}
             ORDER BY i.added_at DESC LIMIT 500""",
@@ -728,7 +732,7 @@ def get_batch(ctx: DB, notification_id: int, operator: str = "") -> Batch:
                 id=r[1],
                 title=r[2] or r[3] or r[0],
                 new=r[1] in fresh.get(r[0], set()),
-                link=item_link(r[0], r[1]),
+                link=item_link(r[0], r[1], r[4] or note_universe),
             )
             for r in items
         ],

@@ -456,6 +456,27 @@ def test_retention_keeps_unread_notifications(
     assert not left[0]["read"]
 
 
+# Codex review: characters in a batch link to their own universe.
+def test_character_batch_links_to_universe(
+    client: TestClient,  # noqa: F811
+    conn: psycopg.Connection,
+    setup_db: UUID,  # noqa: F811
+) -> None:
+    world = uuid.uuid4()
+    for name in ("Ava", "Bo"):
+        conn.execute(
+            "SELECT notify_content(%s, 'character_created', 'character', %s, %s,"
+            " NULL, NULL, NULL, %s)",
+            (setup_db, uuid.uuid4(), name, world),
+        )
+    group = next(n for n in notes(client, "Dani") if n["kind"] == "character_created")
+    assert group["link"] == f"/universes?id={world}"
+    batch = client.get(
+        f"/api/notifications/{group['id']}/items", params={"operator": "Dani"}
+    ).json()
+    assert {i["link"] for i in batch["items"]} == {f"/universes?id={world}"}
+
+
 # N-14: operational errors and subscription limits stand apart from creative updates.
 def test_operational_alerts_are_distinct(
     client: TestClient,  # noqa: F811

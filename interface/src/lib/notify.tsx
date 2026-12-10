@@ -62,6 +62,7 @@ export function NotifyProvider({ children, enabled }: { children: ReactNode; ena
   const [toasts, setToasts] = useState<Notification[]>([]);
   // Alerts already shown in this window, so a reconnect doesn't repeat them.
   const shown = useRef<Set<number> | null>(null);
+  const since = useRef(0);
   const prefsRef = useRef<Preferences | null>(null);
   prefsRef.current = prefs;
 
@@ -69,11 +70,14 @@ export function NotifyProvider({ children, enabled }: { children: ReactNode; ena
     setSummary(s);
     const p = prefsRef.current;
     if (shown.current === null) {
-      // First answer: what is already there is not "arriving now".
+      // First answer: what is already there is not "arriving now". Older alerts that
+      // move into the top five later (as others are read) are not new either, so only
+      // alerts updated after this moment can pop up.
       shown.current = new Set(s.alerts.map((a) => a.id));
+      since.current = Date.parse(s.changed) || 0;
       return;
     }
-    const fresh = s.alerts.filter((a) => !shown.current!.has(a.id));
+    const fresh = s.alerts.filter((a) => !shown.current!.has(a.id) && Date.parse(a.updated_at) > since.current);
     fresh.forEach((a) => shown.current!.add(a.id));
     // "Pop-ups for important alerts" off: they stay in the bell and the center only.
     if (!fresh.length || (p && !p.critical_alerts)) return;

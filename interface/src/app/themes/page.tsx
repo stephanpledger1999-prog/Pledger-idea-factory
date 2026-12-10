@@ -9,14 +9,15 @@ import { FollowButton, NewBadge, ReadButtons } from "@/components/Notify";
 import { useNotify, useUnread } from "@/lib/notify";
 
 export default function Categories() {
-  const t = useData(() => get<Themes>("/themes"));
+  const { summary } = useNotify();
+  // Reload when categories are discovered, so new ones appear without a refresh.
+  const t = useData(() => get<Themes>("/themes"), [summary?.counters.themes]);
   const { operator } = useOperator();
   const act = useAction();
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
   const unread = useUnread("themes");
-  const { summary } = useNotify();
 
   const d = t.data;
   if (!d) return t.error ? <ErrorBox error={t.error} /> : <Loading />;

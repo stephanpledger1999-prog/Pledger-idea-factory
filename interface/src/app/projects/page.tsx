@@ -163,7 +163,10 @@ function Gallery({ open }: { open: (id: string) => void }) {
   const router = useRouter();
   const [kind, setKind] = useState(kindParam);
   useEffect(() => setKind(kindParam), [kindParam]);
-  const unread = useUnread(kindParam === "collection" ? "collections" : "projects");
+  // New badges for the kinds on screen: collections, projects, or both for "All kinds".
+  const unreadProjects = useUnread("projects");
+  const unreadCollections = useUnread("collections");
+  const unread = kind === "collection" ? unreadCollections : kind === "" ? new Set([...unreadProjects, ...unreadCollections]) : unreadProjects;
   const { summary } = useNotify();
   const [status, setStatus] = useState("active");
   // Reload when something new arrives, so new projects show up without a refresh.
