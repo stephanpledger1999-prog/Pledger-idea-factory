@@ -885,13 +885,15 @@ def resolve_selection(
             continue
         final.append(u)
     ctx.units = final
-    if strategy in NEEDS_UNITS and not final:
+    if (strategy in NEEDS_UNITS or ctx.strict) and not final:
         why = {
             "current": "no equipment is in My Equipment as owned and verified by a person",
             "planned": "no equipment is in My Equipment as a planned purchase",
             "outsourced": "no outsourced or partner capability is in My Equipment",
         }.get(strategy, "no equipment is left to work with after the exclusions and "
-                        "restrictions")  # fmt: skip
+                        "restrictions" if strategy in NEEDS_UNITS
+                        else "strict compatibility needs at least one selected piece of "
+                        "equipment")  # fmt: skip
         ctx.conflicts.append(
             {"kind": "equipment_unsatisfiable",
              "message": f"{STRATEGY_LABELS[strategy]}: {why}; nothing would be generated"}
@@ -982,8 +984,13 @@ def _dims(v: Any) -> dict[str, float]:
         if named:
             return {f"{k}_mm": float(n) for k, n in named.items()}
         nums = re.findall(r"\d+(?:\.\d+)?", v)
-        if 2 <= len(nums) <= 3 and re.search(r"\d\s*[x\u00d7*]\s*\d", v.lower()):
-            return {f"{k}_mm": float(n) for k, n in zip("xyz", nums, strict=False)}
+        factor = _unit_factor(v.lower())
+        if (
+            factor is not None
+            and 2 <= len(nums) <= 3
+            and re.search(r"\d\s*(?:mm|cm|in|\"|m)?\s*[x\u00d7*]\s*\d", v.lower())
+        ):
+            return {f"{k}_mm": float(n) * factor for k, n in zip("xyz", nums, strict=False)}
         return {}
     if not isinstance(v, dict):
         return {}
@@ -995,6 +1002,27 @@ def _dims(v: Any) -> dict[str, float]:
         except (TypeError, ValueError):
             pass
     return out
+
+
+def _unit_factor(t: str) -> float | None:
+    """Millimetres per unit named in a dimension text; no unit means millimetres. Units
+    that are mixed or not recognised give None, so the size stays unknown."""
+    found = set()
+    for unit, pat in (
+        (1.0, r"\d\s*(?:mm|millimet(?:er|re)s?)\b"),
+        (10.0, r"\d\s*(?:cm|centimet(?:er|re)s?)\b"),
+        (25.4, r"\d\s*(?:in|inch|inches)\b|\d\s*\""),
+        (304.8, r"\d\s*(?:ft|feet|foot)\b|\d\s*'"),
+        (1000.0, r"\d\s*(?:m|met(?:er|re)s?)\b"),
+    ):
+        if re.search(pat, t):
+            found.add(unit)
+    if len(found) > 1:
+        return None
+    if found:
+        return found.pop()
+    # A unit word that isn't recognised (yards, px, ...) leaves the size unknown.
+    return None if re.search(r"\d\s*[a-z]{2,}", t.replace("x", " ")) else 1.0
 
 
 def _too_large(m: Model, size: dict[str, float]) -> bool:
@@ -1013,7 +1041,8 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
     uses: list[dict[str, Any]] = []
     allowed_types = ctx.allowed_types()
     allowed_models = ctx.allowed_models()
-    selection_on = ctx.strict and bool(ctx.units)
+    # Strict with nothing selected fails closed: no equipment is inside the selection.
+    selection_on = ctx.strict
 
     def add(kind: str, level: str, msg: str, **kw: Any) -> None:
         findings.append({"kind": kind, "level": level, "message": msg, **kw})

@@ -1103,6 +1103,34 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     return st.summary
 
 
+def _check_unchecked(rt: Runtime, st: RunState, slices: list[Slice]) -> None:
+    """A run stopped while its manufacturing plans were being drafted has kept ideas that
+    were never checked. Before a restart counts them as made, check them (a strict run
+    holds what fails), so a resumed run never skips the equipment checks."""
+    for sl in slices:
+        if not _plans_on(st, sl.output_type):
+            continue
+        ids = [
+            str(r[0])
+            for r in rt.conn.execute(
+                """SELECT o.idea_id FROM generation_output o
+                   WHERE o.run_id = %s AND o.output_type = %s AND o.idea_id IS NOT NULL
+                     AND o.slice_no IS NOT DISTINCT FROM %s
+                     AND o.state IN ('accepted', 'pending_review')
+                     AND NOT EXISTS (SELECT 1 FROM manufacturing_plan p
+                                     WHERE p.run_id = o.run_id AND p.idea_id = o.idea_id)
+                   ORDER BY o.created_at""",
+                (st.run_id, sl.output_type, sl.no),
+            )
+        ]
+        if ids:
+            out = plan_ideas(rt, st, ids, sl)
+            st.summary.setdefault("rechecked_on_resume", 0)
+            st.summary["rechecked_on_resume"] += len(ids)
+            if out["status"] != "done":
+                return
+
+
 def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
     """A restarted run (partial or stopped) only makes what is still missing: what each
     slice already made and kept counts against that slice, and a brand it made is reused.
@@ -1181,7 +1209,9 @@ def _execute(rt: Runtime, st: RunState) -> None:
     ]
     st.summary["visual_check"] = visual
     slices = eg.split_slices(expand_for_action(plan(cfg, eff), cfg, st.action), st.equipment)
-    slices = _remaining(rt, st, [replace(s, no=i) for i, s in enumerate(slices)])
+    slices = [replace(s, no=i) for i, s in enumerate(slices)]
+    _check_unchecked(rt, st, slices)
+    slices = _remaining(rt, st, slices)
     shortfalls: list[str] = []
     for n, sl in enumerate(slices):
         executor, mode, how = EXECUTORS[sl.output_type]

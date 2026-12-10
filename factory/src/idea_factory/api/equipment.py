@@ -545,7 +545,11 @@ def add_rule(body: NewEquipmentRule, ctx: DB) -> list[dict[str, Any]]:
     ctx.conn.execute(
         """INSERT INTO equipment_rule (business_id, scope, scope_ref, effect, model_id,
                manufacturer, note, created_by, created_by_kind, updated_by)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'person', %s)""",
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'person', %s)
+           ON CONFLICT (business_id, scope, scope_ref,
+                        coalesce(model_id::text, lower(manufacturer)))
+           DO UPDATE SET effect = EXCLUDED.effect, note = EXCLUDED.note, state = 'active',
+                         updated_by = EXCLUDED.updated_by, updated_at = now()""",
         (ctx.business_id, body.scope, body.scope_ref, body.effect, body.model_id,
          body.manufacturer.strip() if body.manufacturer else None, body.note, actor, actor),
     )  # fmt: skip

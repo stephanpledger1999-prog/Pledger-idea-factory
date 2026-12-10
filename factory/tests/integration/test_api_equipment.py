@@ -112,6 +112,14 @@ def test_rules_presets_compatibility_and_research_record(
     )
     assert r.status_code == 200, r.text
     assert r.json()[0]["model_name"].startswith("xTool")
+    # Changing a rule's effect updates it instead of failing on the unique rule
+    r = client.post(
+        "/api/equipment/rules",
+        json={"actor": "Stephan", "scope": "global", "effect": "include", "model_id": f1["id"]},
+        headers=H,
+    )
+    assert r.status_code == 200, r.text
+    assert [x["effect"] for x in r.json() if x["model_id"] == f1["id"]] == ["include"]
     r = client.post(
         "/api/equipment/rules",
         json={"actor": "Stephan", "scope": "global", "effect": "exclude"},

@@ -786,3 +786,17 @@ def test_restrictions_types_and_conditions_bind_every_plan(
             included_areas={}, stored_rules=[],
         )  # fmt: skip
         assert lifted.excluded_types == ["fiber_laser"]
+        # Explicit units are converted; unknown units leave the size unknown
+        assert eq._dims("24 x 12 inches") == {"x_mm": 24 * 25.4, "y_mm": 12 * 25.4}
+        assert eq._dims("60 x 30 cm") == {"x_mm": 600.0, "y_mm": 300.0}
+        assert eq._dims("10 x 5 yards") == {}
+        # Strict with nothing selected fails closed
+        empty = eq.resolve_selection(
+            reg, strategy="unrestricted", strict=True, picks=[], ownership=[],
+            supporting_processes=[], plan_manufacturing=True, excluded_areas={},
+            included_areas={}, stored_rules=[],
+        )  # fmt: skip
+        assert any(x["kind"] == "equipment_unsatisfiable" for x in empty.conflicts)
+        anything = eq.check_plan(reg, empty, _plan(f"model:{p2s}", ["laser_engraving"],
+                                                   ["Hardwood"]))  # fmt: skip
+        assert anything["status"] == "outside_selection"
