@@ -735,3 +735,6 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         reg.models[p2s].processes = ["laser_engraving"]
         cut = _plan("type:co2_laser", ["laser_cutting"], ["Hardwood"])
         assert next(u for u in eq.check_plan(reg, free, cut)["uses"])["owned"] is False
+        huge = _plan("type:co2_laser", ["laser_engraving"], ["Hardwood"],
+                     object_size_mm={"x_mm": 2000, "y_mm": 1000})  # fmt: skip
+        assert next(u for u in eq.check_plan(reg, free, huge)["uses"])["owned"] is False

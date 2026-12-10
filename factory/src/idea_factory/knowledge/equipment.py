@@ -299,6 +299,7 @@ class Registry:
         *,
         excluded_models: set[str] | None = None,
         processes: set[str] | None = None,
+        size: dict[str, float] | None = None,
     ) -> bool:
         """Whether a production-ready holding meets this requirement. Named by type, the
         holding must be a machine that isn't excluded and is recorded as doing every
@@ -313,10 +314,12 @@ class Registry:
                     continue
                 if h.model_id and h.model_id in (excluded_models or set()):
                     continue
-                if processes:
-                    m = self.models.get(h.model_id or "")
-                    if m is None or not processes <= set(m.processes):
-                        continue
+                m = self.models.get(h.model_id or "")
+                if processes and (m is None or not processes <= set(m.processes)):
+                    continue
+                # The same machine must also take the object's size.
+                if size and (m is None or _too_large(m, size)):
+                    continue
             if h.capability_class == "current" and h.verified:
                 return True
             if h.capability_class == "outsourced" and h.supplier_verified:
@@ -1079,7 +1082,11 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             if p
         }
         if reg.production_ready_holding(
-            mid, tslug, excluded_models=set(ctx.excluded_models), processes=asked
+            mid,
+            tslug,
+            excluded_models=set(ctx.excluded_models),
+            processes=asked,
+            size=_dims(plan.get("object_size_mm")),
         ):
             use["owned"] = True
         else:
