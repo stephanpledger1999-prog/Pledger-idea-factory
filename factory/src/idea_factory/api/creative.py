@@ -62,7 +62,7 @@ def _brand(r: tuple[Any, ...]) -> m.BrandSummary:
 @router.get("/brands")
 def list_brands(ctx: DB) -> list[m.BrandSummary]:
     rows = ctx.conn.execute(
-        f"{_BRAND_SELECT} WHERE b.business_id = %s ORDER BY b.created_at DESC",
+        _BRANDS_SQL,
         (ctx.business_id,),
     ).fetchall()
     return [_brand(r) for r in rows]
@@ -71,17 +71,10 @@ def list_brands(ctx: DB) -> list[m.BrandSummary]:
 @router.get("/brands/{brand_id}")
 def get_brand(brand_id: UUID, ctx: DB) -> m.BrandDetail:
     c = ctx.conn
-    row = c.execute(
-        f"{_BRAND_SELECT} WHERE b.id = %s AND b.business_id = %s", (brand_id, ctx.business_id)
-    ).fetchone()
+    row = c.execute(_BRAND_SQL, (brand_id, ctx.business_id)).fetchone()
     if row is None:
         raise HTTPException(404, "no such brand")
-    images = [
-        _summary(r)
-        for r in c.execute(
-            f"{_SUMMARY_SELECT} WHERE a.brand_id = %s ORDER BY a.created_at, a.id", (brand_id,)
-        ).fetchall()
-    ]
+    images = [_summary(r) for r in c.execute(_BRAND_ART_SQL, (brand_id,)).fetchall()]
     collections = [
         m.BrandCollection(id=r[0], name=r[1], concept=r[2], artwork_ids=list(r[3] or []))
         for r in c.execute(
@@ -134,6 +127,15 @@ FROM universe u
 """
 
 
+# Complete, constant queries (no request value is ever placed in SQL text).
+_BRANDS_SQL = _BRAND_SELECT + " WHERE b.business_id = %s ORDER BY b.created_at DESC"
+_BRAND_SQL = _BRAND_SELECT + " WHERE b.id = %s AND b.business_id = %s"
+_BRAND_ART_SQL = _SUMMARY_SELECT + " WHERE a.brand_id = %s ORDER BY a.created_at, a.id"
+_UNIVERSES_SQL = _UNIVERSE_SELECT + " WHERE u.business_id = %s ORDER BY u.created_at DESC"
+_UNIVERSE_SQL = _UNIVERSE_SELECT + " WHERE u.id = %s AND u.business_id = %s"
+_UNIVERSE_ART_SQL = _SUMMARY_SELECT + " WHERE a.universe_id = %s ORDER BY a.created_at DESC, a.id"
+
+
 def _universe(r: tuple[Any, ...]) -> m.UniverseSummary:
     return m.UniverseSummary(
         id=r[0],
@@ -150,7 +152,7 @@ def _universe(r: tuple[Any, ...]) -> m.UniverseSummary:
 @router.get("/universes")
 def list_universes(ctx: DB) -> list[m.UniverseSummary]:
     rows = ctx.conn.execute(
-        f"{_UNIVERSE_SELECT} WHERE u.business_id = %s ORDER BY u.created_at DESC",
+        _UNIVERSES_SQL,
         (ctx.business_id,),
     ).fetchall()
     return [_universe(r) for r in rows]
@@ -160,7 +162,7 @@ def list_universes(ctx: DB) -> list[m.UniverseSummary]:
 def get_universe(universe_id: UUID, ctx: DB) -> m.UniverseDetail:
     c = ctx.conn
     row = c.execute(
-        f"{_UNIVERSE_SELECT} WHERE u.id = %s AND u.business_id = %s",
+        _UNIVERSE_SQL,
         (universe_id, ctx.business_id),
     ).fetchone()
     if row is None:
@@ -176,7 +178,7 @@ def get_universe(universe_id: UUID, ctx: DB) -> m.UniverseDetail:
     artworks = [
         _summary(r)
         for r in c.execute(
-            f"{_SUMMARY_SELECT} WHERE a.universe_id = %s ORDER BY a.created_at DESC, a.id",
+            _UNIVERSE_ART_SQL,
             (universe_id,),
         ).fetchall()
     ]
