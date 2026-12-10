@@ -656,7 +656,9 @@ def add_material_rule(body: NewMaterialRule, ctx: DB) -> dict[str, Any]:
         raise HTTPException(422, "name a process or an equipment type")
     if body.process and body.process not in reg.processes:
         raise HTTPException(404, "no such process")
-    if body.type and not (body.type in reg.tax.by_slug and reg.is_equipment(body.type)):
+    if body.type and not (
+        body.type in reg.tax.by_slug and reg.tax.by_slug[body.type].kind == "equipment_type"
+    ):
         raise HTTPException(404, "no such equipment type")
     if body.material not in reg.materials:
         raise HTTPException(404, "no such material")
