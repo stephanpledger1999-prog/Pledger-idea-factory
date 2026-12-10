@@ -1972,8 +1972,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_resume)
 
     from idea_factory.cli_creative import add_commands
+    from idea_factory.cli_equipment import add_commands as add_equipment_commands
 
     add_commands(sub, image_args)
+    add_equipment_commands(sub, image_args)
     return p
 
 

@@ -167,9 +167,8 @@ SEED: list[tuple[str, str, list[_A]]] = [
                 "process",
                 ("unconventional manufacturing", "new process"),
             ),
-            ("laser_engraving", "Laser engraving", "process", ("engraving", "laser cut")),
-            ("screen_printing", "Screen printing", "process", ("screen print",)),
-            ("embroidery", "Embroidery", "process", ("embroidered",)),
+            # Laser engraving, screen printing and embroidery live under the equipment
+            # categories (knowledge/equipment_seed.py, ADR 0021).
         ],
     ),
     (
@@ -286,7 +285,9 @@ def ensure_seed(conn: psycopg.Connection, business: UUID) -> int:
                 (business, parent[0], slug, name, kind, list(syn)),
             )
             made += cur.rowcount
-    return made
+    from idea_factory.knowledge.equipment import ensure_seed as ensure_equipment
+
+    return made + ensure_equipment(conn, business)
 
 
 def load(conn: psycopg.Connection, business: UUID, *, include_retired: bool = False) -> Taxonomy:

@@ -478,6 +478,8 @@ JobKind = Literal[
     "create_run",
     "analyze",
     "expand_projects",
+    "research_equipment",
+    "plan_ideas",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -516,6 +518,11 @@ class JobRequest(Acting):
     subject_id: UUID | None = None
     member_ids: list[UUID] = Field(default_factory=list, max_length=40)
     text_only: bool = False
+    # research_equipment: a request recorded by /api/equipment/research.
+    research_id: UUID | None = None
+    # plan_ideas: these ideas (default: the newest unplanned ones) under this selection.
+    idea_ids: list[UUID] = Field(default_factory=list, max_length=48)
+    equipment_selection: str | None = Field(default=None, max_length=8000)
 
     @field_validator("version_kinds", "redraw")
     @classmethod

@@ -25,6 +25,8 @@ export const JOB_LABEL: Record<JobRequest["kind"], string> = {
   create_run: "Generation run",
   analyze: "Analyze (creative profile)",
   expand_projects: "Expand projects",
+  research_equipment: "Research equipment",
+  plan_ideas: "Plan manufacturing",
 };
 
 export function jobLabel(kind: string) {

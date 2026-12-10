@@ -117,6 +117,75 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("EXCLUSION CHECK.")
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured={"items": out})
+elif scenario.startswith("idea_batch:") and stdin.startswith("MANUFACTURING PLAN."):
+    # Simulated production engineer: picks processes from words in each item and uses the
+    # first selected unit (or a named machine) as primary equipment.
+    import re
+
+    keys = re.findall(r"; key ([a-z]+:[^)]+)\)", stdin)
+    items = re.findall(r"^ref (\d+): (.*)$", stdin, re.M)
+    plans = []
+    for ref, text in items:
+        low = text.lower()
+        primary = keys[0] if keys else "xTool P2S 55W"
+        if "pvc" in low:
+            procs, mats, sup = ["laser_cutting"], ["PVC"], []
+        elif any(w in low for w in ("hoodie", "tee", "shirt", "hat", "apparel")):
+            procs, mats, sup = ["dtf_transfer", "heat_pressing"], ["Cotton"], ["heat press"]
+        elif "patch" in low:
+            procs, mats, sup = ["embroidery"], ["Cotton"], []
+        else:
+            procs, mats, sup = ["laser_engraving"], ["Hardwood"], []
+        if "router" in low:
+            primary = "CNC router"
+            procs = ["cnc_routing"]
+        plan = {
+            "ref": int(ref),
+            "primary_equipment": [{"ref": primary, "name": primary, "requirement": "required"}],
+            "supporting_equipment": [{"ref": x, "name": x, "requirement": "required"} for x in sup],
+            "processes": procs,
+            "sequence": [
+                {
+                    "order": n + 1,
+                    "process": p,
+                    "equipment": primary if n == 0 else sup[0],
+                    "materials": mats,
+                }
+                for n, p in enumerate(procs)
+            ],
+            "materials": mats,
+            "production_time_minutes": 20,
+            "production_cost_usd": 4.5,
+            "manual_labor": "weeding and pressing",
+            "food_contact_processes": procs[:1] if "coaster" in low else [],
+            "children_product": "kids" in low,
+            "verification_needed": ["test on scrap"],
+        }
+        if "giant" in low:
+            plan["object_size_mm"] = {"x_mm": 2000, "y_mm": 1000}
+        plans.append(plan)
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"plans": plans})
+elif scenario.startswith("idea_batch:") and stdin.startswith("EQUIPMENT RESEARCH."):
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(
+        structured={
+            "manufacturer": "Acme",
+            "model": "Puffer 3000",
+            "category": "heat_transfer",
+            "equipment_type": "Puff vinyl press",
+            "summary": "A simulated research answer.",
+            "processes": ["heat_pressing", "not_a_process"],
+            "specs": [
+                {"field": "working_area", "value": "400 x 500 mm", "confidence": "medium"},
+                {"field": "purchase_price", "value": "about $900", "confidence": "low"},
+            ],
+            "documentation_hints": ["manufacturer manual"],
+            "caveats": "unverified",
+        }
+    )
 elif scenario.startswith("idea_batch:") and stdin.startswith("Write the creative profile"):
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)

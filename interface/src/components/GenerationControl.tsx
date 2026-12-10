@@ -6,6 +6,11 @@ import { get, send, type AreaPick, type Capabilities, type GenConfig, type Keywo
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { AreaPicker, PickSummary, type Inherited, type Picks } from "@/components/AreaPicker";
 import { Badge, Button, ErrorBox, cx, input } from "@/components/ui";
+import { EquipmentPreview, EquipmentSelectionEditor } from "@/components/EquipmentSelection";
+
+// Equipment categories and types live in the same taxonomy (so exclusions inherit the same
+// way) but are chosen in the Equipment section, not the creative area tree.
+const EQUIPMENT_KINDS = new Set(["equipment_category", "equipment_type"]);
 
 export const OUTPUT_TYPES: { value: OutputType; label: string; image?: boolean }[] = [
   { value: "ideas", label: "Text ideas" },
@@ -105,7 +110,7 @@ export function GenerationControl({
   const presets = useData(() => get<Preset[]>("/presets"), []);
   const caps = useData(() => get<Capabilities>("/generation/capabilities"), []);
   const act = useAction();
-  const areas = taxonomy.data?.areas ?? [];
+  const areas = (taxonomy.data?.areas ?? []).filter((a) => !EQUIPMENT_KINDS.has(a.kind) && a.slug !== "equipment");
   const picks = picksFrom(cfg);
   const update = (patch: GenConfig) => setCfg((c) => ({ ...c, ...patch }));
   const key = JSON.stringify([cfg, presetId, action]);
@@ -297,6 +302,11 @@ export function GenerationControl({
         </p>
       </div>
 
+      <div className="rounded-md border border-line p-2">
+        <div className="mb-1 text-xs text-gold">Equipment</div>
+        <EquipmentSelectionEditor value={cfg.equipment} onChange={(v) => update({ equipment: v })} compact={compact} />
+      </div>
+
       <button type="button" className="text-xs text-gold hover:underline" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
         {advanced ? "▾ Hide advanced settings" : "▸ Advanced settings"}
       </button>
@@ -402,7 +412,7 @@ export function GenerationControl({
             {preview.conflicts.length > 0 && (
               <ul className="mb-2 space-y-1" data-testid="conflicts">
                 {preview.conflicts.map((c, i) => (
-                  <li key={i} className={cx("rounded border px-2 py-1", c.kind === "unsatisfiable" ? "border-bad/60 text-bad" : "border-warn/60 text-warn")}>
+                  <li key={i} className={cx("rounded border px-2 py-1", c.kind === "unsatisfiable" || c.kind === "equipment_unsatisfiable" ? "border-bad/60 text-bad" : "border-warn/60 text-warn")}>
                     ⚠ {String(c.message ?? c.kind)}
                   </li>
                 ))}
@@ -425,6 +435,7 @@ export function GenerationControl({
                   .join(", ")}
               </div>
             )}
+            <EquipmentPreview eq={preview.equipment} />
             <details className="mt-1">
               <summary className="cursor-pointer text-gold">Direction the model will get</summary>
               <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-[11px]">{preview.direction_preview}</pre>

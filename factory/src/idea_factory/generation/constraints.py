@@ -71,6 +71,9 @@ class Effective:
     exceptions: list[dict[str, str]] = field(default_factory=list)
     conflicts: list[dict[str, str]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # Included equipment areas (ADR 0021): equipment restricts or focuses what is made, it
+    # is not a creative area of its own, so it never gets a slice.
+    equipment_included: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def strength(self, slug: str) -> str | None:
         sources = self.excluded.get(slug)
@@ -99,6 +102,7 @@ class Effective:
             "exceptions": self.exceptions,
             "conflicts": self.conflicts,
             "notes": self.notes,
+            "equipment_included": self.equipment_included,
         }
         if tax is not None:
             out["names"] = {
@@ -355,7 +359,9 @@ def build_eval_prompt(
         area_lines = [
             f"{a.slug} ({tax.path(a.id)})"
             for a in sorted(tax.by_id.values(), key=lambda a: tax.path(a.id))
-            if a.parent_id is not None and a.status == "active"
+            if a.parent_id is not None
+            and a.status == "active"
+            and a.kind not in ("equipment_category", "equipment_type")
         ]
         lines += [
             "Also file each item into 1 to 4 creative areas, using these area ids only:",
