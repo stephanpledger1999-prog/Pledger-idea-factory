@@ -144,6 +144,13 @@ def test_adapt_makes_production_files_and_keeps_the_master(db_url: str, fake_cli
         assert sha_now[0] == master_sha
     listing = _cli(db_url, fake_cli, "adaptations", str(art_id)).stdout
     assert sum(line.startswith("production ") for line in listing.splitlines()) == 4
+    # Mockups count against the adaptation cap too: 4 rows exist, a cap of 5 leaves 1 row,
+    # and a product with --mockup needs 2, so nothing runs (and nothing reaches Codex).
+    cap = ("set-mode", "adaptation", "--daily-limit", "5", "--by", "Stephan")
+    assert _cli(db_url, fake_cli, *cap).returncode == 0
+    capped = _cli(db_url, fake_cli, "adapt", str(art_id), "--product", "poster:full", "--mockup")
+    assert capped.returncode == EXIT_INCOMPLETE
+    assert "each product needs 2" in capped.stdout
     bad = _cli(db_url, fake_cli, "adapt", str(art_id), "--product", "spaceship:hull")
     assert bad.returncode != 0
     assert "unknown product" in bad.stderr

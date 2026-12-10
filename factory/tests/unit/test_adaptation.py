@@ -80,3 +80,15 @@ def test_transparent_fit_keeps_soft_edge_colors() -> None:
     im = Image.new("RGBA", (10, 10), (255, 0, 0, 128))
     out, _ = fit(im, 10, 10, transparent=True)
     assert out.getpixel((5, 5)) == (255, 0, 0, 128)  # not darkened by a second alpha pass
+
+
+def test_background_removal_keeps_magenta_and_soft_alpha() -> None:
+    im = Image.new("RGBA", (40, 40), (255, 255, 255, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([10, 10, 29, 29], fill=(255, 0, 255, 255))  # real magenta in the art
+    d.rectangle([14, 14, 25, 25], fill=(0, 0, 255, 100))  # partly transparent paint
+    out, op = remove_background(im)
+    assert op["applied"]
+    assert out.getpixel((0, 0))[3] == 0
+    assert out.getpixel((12, 12)) == (255, 0, 255, 255)
+    assert out.getpixel((20, 20))[3] == 100

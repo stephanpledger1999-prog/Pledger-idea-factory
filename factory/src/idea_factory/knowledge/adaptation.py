@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 DPI = 300
 
@@ -91,24 +91,21 @@ def remove_background(im: Image.Image, tolerance: int = 28) -> tuple[Image.Image
             "applied": False,
             "reason": "background is not plain; left as is",
         }
-    mask = Image.new("L", (w, h), 0)
-    rgb = rgba.convert("RGB")
-    marker = (255, 0, 255)
-    filled = rgb.copy()
+    # Work on a separate mask so no colour in the artwork can be mistaken for a marker:
+    # 255 where a pixel is within tolerance of the background colour, else 0.
+    diff = ImageChops.difference(rgba.convert("RGB"), Image.new("RGB", (w, h), ref[:3]))
+    r, g, b = diff.split()
+    near = ImageChops.lighter(ImageChops.lighter(r, g), b).point(
+        lambda v: 255 if v <= tolerance else 0
+    )
     for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
-        ImageDraw.floodfill(filled, xy, marker, thresh=tolerance)
-    px_f = filled.load()
-    px_m = mask.load()
-    assert px_f is not None  # noqa: S101
-    assert px_m is not None  # noqa: S101
-    cleared = 0
-    for y in range(h):
-        for x in range(w):
-            if px_f[x, y] == marker:
-                cleared += 1
-            else:
-                px_m[x, y] = 255
-    rgba.putalpha(mask)
+        if near.getpixel(xy) == 255:
+            ImageDraw.floodfill(near, xy, 128, thresh=0)  # only background touching an edge
+    background = near.point(lambda v: 255 if v == 128 else 0)
+    cleared = background.histogram()[255]
+    # Keep the artwork's own alpha (soft edges, glows); clear only background pixels.
+    alpha = ImageChops.subtract(rgba.getchannel("A"), background)
+    rgba.putalpha(alpha)
     return rgba, {
         "op": "remove_background",
         "applied": True,

@@ -276,7 +276,12 @@ def _lanes(batches: int) -> list[Lane]:
 
 
 def _launch_reasoning(
-    args: argparse.Namespace, conn: psycopg.Connection, env: str, *, launch: bool = True
+    args: argparse.Namespace,
+    conn: psycopg.Connection,
+    env: str,
+    *,
+    launch: bool = True,
+    route: str = WORKFLOW,
 ) -> Any:
     """Register the Claude Code subscription backend (and launch DBOS). Returns the gate."""
     from idea_factory.adapters.claude_cli import ClaudeCliConfig, ClaudeCliRunner
@@ -303,7 +308,7 @@ def _launch_reasoning(
     runner = ClaudeCliRunner(
         ClaudeCliConfig(
             binary=binary,
-            timeout_s=_timeout(conn, env, WORKFLOW, args.timeout),
+            timeout_s=_timeout(conn, env, route, args.timeout),
             max_concurrency=1,
             log_dir=Path(args.log_dir),
         ),
@@ -449,7 +454,7 @@ def cmd_label(args: argparse.Namespace) -> None:
 
     env = current_environment()
     conn = _conn()
-    gate = _launch_reasoning(args, conn, env)
+    gate = _launch_reasoning(args, conn, env, route=LABELING)
     try:
         n = _label(conn, env, _business(conn), gate, limit=args.limit, batch=args.batch)
         print(f"Labelled {n} ideas.")
@@ -654,7 +659,7 @@ def cmd_make_art(args: argparse.Namespace) -> None:
         sys.exit(f"unknown mode {args.mode!r}; modes: {', '.join(ART_MODES)}")
     env = current_environment()
     conn = _conn()
-    claude_gate = _launch_reasoning(args, conn, env, launch=False)
+    claude_gate = _launch_reasoning(args, conn, env, launch=False, route=ART_BRIEFS)
     codex_gate = _launch_images(args, conn, env)
     business = _business(conn)
     args.count = _mode_room(conn, env, args.mode, business, args.count)
@@ -727,7 +732,7 @@ def cmd_develop(args: argparse.Namespace) -> None:
 
     env = current_environment()
     conn = _conn()
-    gate = _launch_reasoning(args, conn, env)
+    gate = _launch_reasoning(args, conn, env, route=DEVELOP)
     business = _business(conn)
     profile = str(_setting(conn, "slice.business_profile"))
     done = 0
@@ -797,7 +802,7 @@ def cmd_create_universe(args: argparse.Namespace) -> None:
 
     env = current_environment()
     conn = _conn()
-    claude_gate = _launch_reasoning(args, conn, env, launch=False)
+    claude_gate = _launch_reasoning(args, conn, env, launch=False, route=UNIVERSE_CONCEPT)
     codex_gate = _launch_images(args, conn, env)
     business = _business(conn)
     _mode_room(conn, env, "universe", business, 1)
@@ -882,7 +887,7 @@ def cmd_qualify(args: argparse.Namespace) -> None:
 
     env = current_environment()
     conn = _conn()
-    gate = _launch_reasoning(args, conn, env)
+    gate = _launch_reasoning(args, conn, env, route=QUALIFY)
     business = _business(conn)
     stopped = False
     try:
@@ -938,7 +943,7 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
 
     env = current_environment()
     conn = _conn()
-    claude_gate = _launch_reasoning(args, conn, env, launch=False)
+    claude_gate = _launch_reasoning(args, conn, env, launch=False, route=BRAND_CONCEPT)
     codex_gate = _launch_images(args, conn, env)
     business = _business(conn)
     _mode_room(conn, env, "brand", business, 1)
@@ -1072,8 +1077,13 @@ def cmd_adapt(args: argparse.Namespace) -> None:
         if row is None:
             sys.exit("no such artwork")
         business, title, master_id, rel, terms, status = row
-        room = _mode_room(conn, current_environment(), "adaptation", business, len(products))
-        products = products[:room]
+        # Each product makes a production row, plus a mockup row with --mockup.
+        per = 2 if args.mockup else 1
+        room = _mode_room(conn, current_environment(), "adaptation", business, len(products) * per)
+        if room < per:
+            print(f"Not running: the adaptation cap leaves {room} rows; each product needs {per}.")
+            sys.exit(EXIT_INCOMPLETE)
+        products = products[: room // per]
         master = root / rel
         if not master.exists():
             sys.exit(f"master file missing: {master}")

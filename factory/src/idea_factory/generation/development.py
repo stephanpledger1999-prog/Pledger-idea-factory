@@ -89,6 +89,14 @@ def build_prompt(idea: dict[str, Any], profile: str) -> str:
             f"Idea ({idea['lane']} lane, {idea['product_type']}): {idea['title']}\n"
             f"{idea['summary']}\n{idea['description']}",
             f"Reviewer score {idea['overall']}: {idea['rationale']}",
+            *(
+                [
+                    "A person reviewed the previous plan and sent it back with this note. "
+                    f"Revise the plan to answer it: {idea['reviewer_note']}"
+                ]
+                if idea.get("reviewer_note")
+                else []
+            ),
             "Write the development packet. capability_class: 'current' only if the profile "
             "says the capability is verified; otherwise 'planned', 'future_experimental' or "
             "'outsourced' (a partner would make it). unit_cost_estimate lines are estimates "
@@ -99,19 +107,33 @@ def build_prompt(idea: dict[str, Any], profile: str) -> str:
     )
 
 
+_LATEST_PACKET = """SELECT packet, created_at FROM idea_development
+                    WHERE idea_id = i.id ORDER BY version DESC LIMIT 1"""
+# The latest "return" decision made after the latest packet, if any.
+_RETURNED_SINCE_PACKET = """SELECT rd.note FROM review_decision rd
+                    WHERE rd.idea_id = i.id AND rd.decision = 'return'
+                      AND rd.created_at > coalesce(d.created_at, '-infinity')
+                    ORDER BY rd.id DESC LIMIT 1"""
+
+
 def candidates(conn: psycopg.Connection, business_id: UUID, limit: int) -> list[dict[str, Any]]:
-    """Qualified ideas without a packet, best score first."""
+    """Qualified ideas without a packet, and developed ideas a reviewer sent back after their
+    latest packet (they get a new version that answers the reviewer); best score first."""
     rows = conn.execute(
-        """SELECT i.id, i.lane::text, v.title, v.summary, coalesce(v.body->>'description', ''),
+        f"""SELECT i.id, i.lane::text, v.title, v.summary,
+                  coalesce(v.body->>'description', ''),
                   coalesce((SELECT f.value FROM idea_facet f WHERE f.idea_id = i.id
                             AND f.facet = 'product_type' ORDER BY f.value LIMIT 1), 'other'),
-                  s.overall, s.rationale
+                  s.overall, s.rationale, r.note
            FROM idea i JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
            LEFT JOIN LATERAL (SELECT overall, rationale FROM idea_score
                               WHERE idea_id = i.id ORDER BY id DESC LIMIT 1) s ON true
-           WHERE i.business_id = %s AND i.status = 'active' AND i.layer = 'qualified'
-             AND NOT EXISTS (SELECT 1 FROM idea_development d WHERE d.idea_id = i.id)
-           ORDER BY s.overall DESC NULLS LAST, i.created_at LIMIT %s""",
+           LEFT JOIN LATERAL ({_LATEST_PACKET}) d ON true
+           LEFT JOIN LATERAL ({_RETURNED_SINCE_PACKET}) r ON true
+           WHERE i.business_id = %s AND i.status = 'active'
+             AND ((i.layer = 'qualified' AND d.created_at IS NULL)
+                  OR (i.layer = 'developed' AND r.note IS NOT NULL))
+           ORDER BY s.overall DESC NULLS LAST, i.created_at LIMIT %s""",  # noqa: S608
         (business_id, limit),
     ).fetchall()
     return [
@@ -124,6 +146,7 @@ def candidates(conn: psycopg.Connection, business_id: UUID, limit: int) -> list[
             "product_type": r[5],
             "overall": str(r[6]) if r[6] is not None else "none",
             "rationale": r[7] or "",
+            "reviewer_note": r[8] or "",
         }
         for r in rows
     ]
@@ -187,7 +210,9 @@ def store_packet_step(
                 )
         layer = conn.execute("SELECT layer FROM idea WHERE id = %s", (idea_id,)).fetchone()
         if layer is None or layer[0] != Layer.QUALIFIED.value:
-            return {"stored": True, "moved": False}  # a retry, or a person moved it meanwhile
+            # A revised packet for a returned idea (it stays developed), a retry, or a
+            # person moved it meanwhile: the packet is kept, the layer is left alone.
+            return {"stored": True, "moved": False}
         move_layer(
             conn,
             idea_id,
@@ -241,19 +266,32 @@ def review_room(conn: psycopg.Connection, business_id: UUID, capacity: int) -> i
 def send_to_review(
     conn: psycopg.Connection, business_id: UUID, capacity: int, limit: int, actor: str
 ) -> list[dict[str, Any]]:
-    """Move the best developed ideas to human review, within the weekly capacity."""
+    """Move the best developed ideas to human review, within the weekly capacity.
+
+    One transaction under the same advisory lock the command center takes, so the app and
+    this command cannot both take the last slot. Ideas sent back since their latest packet
+    wait for a revised packet instead of going straight back."""
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('review_capacity'))")
+        return _send_locked(conn, business_id, capacity, limit, actor)
+
+
+def _send_locked(
+    conn: psycopg.Connection, business_id: UUID, capacity: int, limit: int, actor: str
+) -> list[dict[str, Any]]:
     room = min(limit, review_room(conn, business_id, capacity))
     if room <= 0:
         return []
     rows = conn.execute(
-        """SELECT i.id, v.title, i.lane::text, s.overall, d.packet
+        f"""SELECT i.id, v.title, i.lane::text, s.overall, d.packet
            FROM idea i JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
-           JOIN LATERAL (SELECT packet FROM idea_development WHERE idea_id = i.id
-                         ORDER BY version DESC LIMIT 1) d ON true
+           JOIN LATERAL ({_LATEST_PACKET}) d ON true
+           LEFT JOIN LATERAL ({_RETURNED_SINCE_PACKET}) r ON true
            LEFT JOIN LATERAL (SELECT overall FROM idea_score WHERE idea_id = i.id
                               ORDER BY id DESC LIMIT 1) s ON true
            WHERE i.business_id = %s AND i.status = 'active' AND i.layer = 'developed'
-           ORDER BY s.overall DESC NULLS LAST, i.created_at LIMIT %s""",
+             AND r.note IS NULL
+           ORDER BY s.overall DESC NULLS LAST, i.created_at LIMIT %s""",  # noqa: S608
         (business_id, room),
     ).fetchall()
     sent = []

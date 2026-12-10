@@ -211,6 +211,35 @@ def test_develop_then_review_within_capacity(db_url: str, fake_cli: Path) -> Non
     assert layers["human_review"] == 1
     assert layers["developed"] == 1
 
+    # The reviewer sends the idea back; it waits for a revised packet instead of returning.
+    from idea_factory.knowledge.ideas import Layer, move_layer
+
+    with psycopg.connect(db_url, autocommit=True) as c:
+        idea_id, biz = c.execute(
+            "SELECT id, business_id FROM idea WHERE layer = 'human_review'"
+        ).fetchone()  # type: ignore[misc]
+        c.execute(
+            """INSERT INTO review_decision (idea_id, business_id, decision, note, actor)
+               VALUES (%s, %s, 'return', 'Price looks too high for the audience', 'Stephan')""",
+            (idea_id, biz),
+        )
+        move_layer(c, idea_id, Layer.DEVELOPED, reason="returned from review", actor="Stephan")
+        c.execute("UPDATE setting SET value = '5' WHERE key = 'review.capacity_per_week'")
+    again = _cli(db_url, fake_cli, "send-to-review", "--out", str(out_dir))
+    assert "Sent 1 " in again.stdout, again.stdout  # only the other developed idea
+    with psycopg.connect(db_url, autocommit=True) as c:
+        layer = c.execute("SELECT layer::text FROM idea WHERE id = %s", (idea_id,)).fetchone()
+        assert layer == ("developed",)
+    revised = _cli(db_url, fake_cli, "develop", "--limit", "5")
+    assert "Developed 1 ideas." in revised.stdout, revised.stdout
+    with psycopg.connect(db_url, autocommit=True) as c:
+        versions = c.execute(
+            "SELECT max(version) FROM idea_development WHERE idea_id = %s", (idea_id,)
+        ).fetchone()
+        assert versions == (2,)
+    last = _cli(db_url, fake_cli, "send-to-review", "--out", str(out_dir))
+    assert "Sent 1 " in last.stdout, last.stdout
+
 
 def test_structural_repeats_do_not_fill_the_scoring_limit(
     db_url: str, fake_cli: Path, monkeypatch: pytest.MonkeyPatch
