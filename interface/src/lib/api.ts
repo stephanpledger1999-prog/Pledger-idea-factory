@@ -21,6 +21,8 @@ export type ArtworkSummary = S["ArtworkSummary"];
 export type ArtworkPage = S["ArtworkPage"];
 export type ArtworkDetail = S["ArtworkDetail"];
 export type ArtworkFacets = S["ArtworkFacets"];
+export type IdeaGraph = S["IdeaGraph"];
+export type GraphNode = S["GraphNode"];
 
 export class ApiError extends Error {
   constructor(
