@@ -193,11 +193,23 @@ function ConceptView({ c }: { c: Concept }) {
 }
 
 function Detail({ id, onChanged, opened }: { id: string; onChanged: () => void; opened: boolean }) {
-  const b = useData(() => get<BrandDetail>(`/brands/${id}`), [id]);
+  // Reload when the factory changes (a background development may have finished), and
+  // mark the brand read only once the details shown are at least that fresh.
+  const { summary } = useNotify();
+  const rev = summary?.changed ?? "";
+  const [shownRev, setShownRev] = useState<string | null>(null);
+  const b = useData(
+    () =>
+      get<BrandDetail>(`/brands/${id}`).then((d) => {
+        setShownRev(rev);
+        return d;
+      }),
+    [id, rev],
+  );
   const { operator } = useOperator();
   const act = useAction();
   // Read only when a person chose this brand, not when the page shows the first one.
-  useMarkOpened("brand", opened && b.data?.id === id ? id : null);
+  useMarkOpened("brand", opened && b.data?.id === id && shownRev === rev ? id : null);
   const d = b.data;
   if (!d || d.id !== id) return b.error ? <ErrorBox error={b.error} /> : <Loading />;
   const move = (stage: string) =>

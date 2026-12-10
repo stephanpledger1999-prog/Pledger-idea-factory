@@ -66,6 +66,7 @@ function List() {
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
 
+  const prefsKey = JSON.stringify(prefs ?? null);
   useEffect(() => {
     if (!operator) return;
     setMore([]);
@@ -75,7 +76,8 @@ function List() {
         setError(null);
       })
       .catch((e: Error) => setError(e.message));
-  }, [operator, view, category, priority, summary?.changed, summary?.unread_notifications]);
+    // Saved preferences change what is visible even when no count changes.
+  }, [operator, view, category, priority, summary?.changed, summary?.unread_notifications, prefsKey]);
 
   const items = [...(page?.items ?? []), ...more];
   const loadMore = () => {

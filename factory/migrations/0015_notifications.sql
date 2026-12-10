@@ -460,8 +460,10 @@ CREATE TRIGGER collection_notify AFTER INSERT ON collection
 
 -- Something added to a project or collection. The event is about the item itself, so
 -- opening that artwork (anywhere) clears it in the library and in the project alike.
+-- Invoker rights: called from the (definer) triggers it reads as the owner; called by the
+-- app role it reads through that role's row-level security, so no title crosses businesses.
 CREATE FUNCTION notify_entity_title(p_type text, p_id uuid) RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public AS $$
     SELECT CASE p_type
         WHEN 'artwork' THEN (SELECT title FROM artwork WHERE id = p_id)
         WHEN 'idea' THEN (SELECT v.title FROM idea i JOIN idea_version v
@@ -766,6 +768,10 @@ CREATE POLICY content_read_own ON content_read FOR ALL TO factory_app
 ALTER TABLE notification ENABLE ROW LEVEL SECURITY;
 CREATE POLICY notification_read_policy ON notification FOR SELECT TO factory_app
     USING (business_id IS NULL OR app_can_read(business_id, 'catalog'));
+-- Items are visible only through a notification the role may see.
+ALTER TABLE notification_item ENABLE ROW LEVEL SECURITY;
+CREATE POLICY notification_item_read ON notification_item FOR SELECT TO factory_app
+    USING (EXISTS (SELECT 1 FROM notification n WHERE n.id = notification_id));
 ALTER TABLE notification_follow ENABLE ROW LEVEL SECURITY;
 CREATE POLICY notification_follow_own ON notification_follow FOR ALL TO factory_app
     USING (business_id = app_current_business())

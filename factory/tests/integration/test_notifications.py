@@ -640,3 +640,33 @@ def test_review_brand_scope_and_business_run_digest(
     kinds = {line["kind"]: line["count"] for line in d["lines"]}
     assert kinds.get("run_done", 0) >= 1
     assert kinds.get("review_waiting", 0) >= 1
+
+
+# Codex round 7: titles and notification items never cross a business boundary.
+def test_entity_titles_respect_business_isolation(
+    db_url: str,
+    conn: psycopg.Connection,
+    setup_db: UUID,  # noqa: F811
+) -> None:
+    art = _artwork(conn, setup_db, "Private fox")
+    conn.execute(
+        "SELECT notify_content(%s, 'artwork_generated', 'artwork', %s, 'Private fox')",
+        (setup_db, art),
+    )
+    with psycopg.connect(db_url) as c:
+        c.execute("SET ROLE factory_app")
+        c.execute("SELECT set_config('app.business_id', %s, true)", (str(uuid.uuid4()),))
+        row = c.execute("SELECT notify_entity_title('artwork', %s)", (art,)).fetchone()
+        assert row is not None
+        assert row[0] is None
+        items = c.execute(
+            "SELECT count(*) FROM notification_item WHERE entity_id = %s", (art,)
+        ).fetchone()
+        assert items is not None
+        assert items[0] == 0
+        c.rollback()
+        c.execute("SET ROLE factory_app")
+        c.execute("SELECT set_config('app.business_id', %s, true)", (str(setup_db),))
+        row = c.execute("SELECT notify_entity_title('artwork', %s)", (art,)).fetchone()
+        assert row is not None
+        assert row[0] == "Private fox"
