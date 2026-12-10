@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Mode = Literal["running", "paused", "stopped", "emergency"]
 
@@ -462,9 +462,43 @@ class Metrics(BaseModel):
 # ---- jobs -----------------------------------------------------------------------------
 
 
+JobKind = Literal[
+    "generate",
+    "visualize",
+    "make_art",
+    "qualify",
+    "develop",
+    "send_to_review",
+    "incubate_brand",
+    "create_universe",
+    "edit_asset",
+    "adapt",
+]
+
+
 class JobRequest(Acting):
-    kind: Literal["generate", "visualize"]
-    count: int = Field(ge=1, le=500)
+    """One factory step run from the app. Only the fields its kind uses are read."""
+
+    kind: JobKind
+    count: int = Field(default=1, ge=1, le=500)
+    mode: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,40}$")
+    direction: str | None = Field(default=None, max_length=500)
+    universe_id: UUID | None = None
+    asset_id: UUID | None = None
+    instruction: str | None = Field(default=None, min_length=3, max_length=1000)
+    artwork_id: UUID | None = None
+    products: list[Annotated[str, Field(pattern=r"^(all|[a-z_]{1,30}:[a-z_]{1,30})$")]] = Field(
+        default_factory=list, max_length=12
+    )
+    mockup: bool = False
+    characters: int = Field(default=3, ge=2, le=5)
+
+    @field_validator("products")
+    @classmethod
+    def _all_alone(cls, v: list[str]) -> list[str]:
+        if "all" in v and len(v) > 1:
+            raise ValueError("'all' cannot be combined with single products")
+        return v
 
 
 class Job(BaseModel):
@@ -639,3 +673,115 @@ class ArtworkStatusRequest(Acting):
 class ArtworkFeedbackRequest(Acting):
     rating: int | None = Field(default=None, ge=1, le=5)
     note: str = Field(default="", max_length=2000)
+
+
+# --- Brand Incubator, universes and creative modes ----------------------------------
+
+# The 15 lifecycle stages of ADR 0014, plus dormant (reachable from any stage before launch).
+BrandStage = Literal[
+    "discovered",
+    "concept",
+    "categorized",
+    "evaluated",
+    "identity",
+    "visual",
+    "collections",
+    "commercial_research",
+    "feasibility",
+    "strategic_development",
+    "human_review",
+    "market_validation",
+    "launch_approval",
+    "active",
+    "expansion",
+    "dormant",
+]
+
+
+class BrandSummary(BaseModel):
+    id: UUID
+    name: str
+    stage: str
+    tagline: str | None
+    category: str | None
+    palette: list[str]
+    concept_version: int | None
+    image_count: int
+    cover_asset_id: UUID | None
+    created_at: datetime
+
+
+class BrandCollection(BaseModel):
+    id: UUID
+    name: str
+    concept: str
+    artwork_ids: list[UUID]
+
+
+class BrandDetail(BrandSummary):
+    concept: dict[str, Any] | None
+    concept_created_at: datetime | None
+    images: list[ArtworkSummary]
+    collections: list[BrandCollection]
+
+
+class BrandStageRequest(Acting):
+    stage: BrandStage
+
+
+class Character(BaseModel):
+    id: UUID
+    name: str
+    spec: dict[str, Any]
+    reference_asset_id: UUID | None
+
+
+class UniverseSummary(BaseModel):
+    id: UUID
+    name: str
+    logline: str
+    status: str
+    character_count: int
+    artwork_count: int
+    cover_asset_id: UUID | None
+    created_at: datetime
+
+
+class UniverseDetail(UniverseSummary):
+    spec: dict[str, Any]
+    characters: list[Character]
+    artworks: list[ArtworkSummary]
+
+
+class UniverseStatusRequest(Acting):
+    status: Literal["exploring", "developing", "established", "dormant"]
+
+
+class CreativeMode(BaseModel):
+    name: str
+    kind: str
+    enabled: bool
+    priority: int
+    daily_limit: int
+    weekly_limit: int
+    schedule: str | None
+    allowance: str
+
+
+class ModeUpdate(Acting):
+    enabled: bool | None = None
+    daily_limit: int | None = Field(default=None, ge=0, le=10_000)
+    weekly_limit: int | None = Field(default=None, ge=0, le=100_000)
+
+
+class ModePreset(Acting):
+    preset: Literal["all", "art-only", "ideas-only", "brands-only"]
+
+
+class ProductSpecOut(BaseModel):
+    key: str
+    kind: str
+    placement: str
+    method: str
+    width_in: float
+    height_in: float

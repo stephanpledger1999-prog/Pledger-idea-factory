@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { assetUrl, get, send, type AssetDetail, type AssetSummary } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, NotBuilt, PageHeader, cx, fullTime, input, when } from "@/components/ui";
+import { JobForm } from "@/components/Jobs";
 
 const STATUSES = ["draft", "shortlisted", "approved", "rejected"] as const;
 
@@ -18,6 +19,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { operator } = useOperator();
   const act = useAction();
   const [note, setNote] = useState("");
+  const [instruction, setInstruction] = useState("");
   const d = a.data;
   // Never show or act on a previously selected asset while the new one loads.
   if (!d || d.id !== id) return a.error ? <ErrorBox error={a.error} /> : <Loading />;
@@ -50,6 +52,28 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
             {s === "draft" ? "Back to draft" : s === "shortlisted" ? "Shortlist" : s === "approved" ? "Approve" : "Reject"}
           </Button>
         ))}
+      </div>
+      <div className="mt-4 text-[11px] uppercase tracking-[0.14em] text-gold">Edit this image</div>
+      <div className="mt-2">
+        <JobForm
+          submitLabel="Make an edited copy"
+          disabled={instruction.trim().length < 3}
+          body={() => ({ kind: "edit_asset", asset_id: d.id, instruction: instruction.trim() })}
+          onFinished={(job) => {
+            if (job.state === "finished") setInstruction("");
+            onChanged();
+          }}
+          note="The original stays; the edit is saved as a new image linked to it."
+        >
+          <textarea
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            maxLength={1000}
+            rows={2}
+            placeholder="What to change, e.g. make the background charcoal and the lettering metallic gold"
+            className={`${input} w-full`}
+          />
+        </JobForm>
       </div>
       <details className="mt-3 text-xs text-mute">
         <summary className="cursor-pointer hover:text-gold">Brief, prompt and terms</summary>
@@ -108,8 +132,8 @@ function Studio() {
       />
       <div className="mb-4">
         <NotBuilt
-          what="briefs and edits from the app, side-by-side comparison, brand style boards, vector and typography tools"
-          when="Phase 3, Creative Studio. New visuals can be started from the Command Center; edits still use the command line"
+          what="side-by-side comparison, brand style boards, vector and typography tools"
+          when="later in Phase 3. Edits run from here; new visuals start on the Command Center"
         />
       </div>
       <ErrorBox error={list.error} />

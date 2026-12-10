@@ -26,7 +26,7 @@ import psutil
 import psycopg
 from psycopg import sql
 
-from idea_factory.api.models import Job
+from idea_factory.api.models import Job, JobRequest
 from idea_factory.ops.ledger import InvalidState, mark_uncertain, release
 
 FACTORY_DIR = Path(__file__).resolve().parents[3]
@@ -217,6 +217,97 @@ def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
     return [p.pid for p in alive]
 
 
+# Per-run caps for image work: each image costs plan limits and minutes of wall time.
+IMAGE_CAP = {"visualize": 10, "make_art": 12}
+TEXT_CAP = {"qualify": 500, "develop": 20, "send_to_review": 20}
+
+
+def cli_prefix() -> list[str]:
+    """How the app starts the command line: this Python, the installed package."""
+    return [sys.executable, "-m", "idea_factory.cli"]
+
+
+def _make_art(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if not req.mode:
+        raise JobError("choose a creative mode")
+    universe = [f"--universe={req.universe_id}"] if req.universe_id else []
+    count = str(min(req.count, IMAGE_CAP["make_art"]))
+    return ["make-art", f"--mode={req.mode}", "--count", count, *direction, *universe, *img]
+
+
+def _edit_asset(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.asset_id is None or not req.instruction:
+        raise JobError("choose an image and say what to change")
+    return ["edit-asset", *img, "--", str(req.asset_id), req.instruction]
+
+
+def _adapt(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.artwork_id is None or not req.products:
+        raise JobError("choose an artwork and at least one product")
+    mockup = ["--mockup"] if req.mockup else []
+    return [
+        "adapt", f"--by={actor}", *mockup, *img, "--product", *req.products,
+        "--", str(req.artwork_id),
+    ]  # fmt: skip
+
+
+_Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
+_BUILDERS: dict[str, _Builder] = {
+    "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
+    "visualize": lambda r, img, d, a: [
+        "visualize",
+        "--ideas",
+        str(min(r.count, IMAGE_CAP["visualize"])),
+        *img,
+    ],
+    "make_art": _make_art,
+    "qualify": lambda r, img, d, a: ["qualify", "--limit", str(min(r.count, TEXT_CAP["qualify"]))],
+    "develop": lambda r, img, d, a: ["develop", "--limit", str(min(r.count, TEXT_CAP["develop"]))],
+    "send_to_review": lambda r, img, d, a: [
+        "send-to-review",
+        "--limit",
+        str(min(r.count, TEXT_CAP["send_to_review"])),
+        f"--by={a}",
+    ],
+    "incubate_brand": lambda r, img, d, a: ["incubate-brand", *d, *img],
+    "create_universe": lambda r, img, d, a: [
+        "create-universe",
+        "--characters",
+        str(r.characters),
+        f"--by={a}",
+        *d,
+        *img,
+    ],
+    "edit_asset": _edit_asset,
+    "adapt": _adapt,
+}
+
+
+SINGLE_STEP = {"incubate_brand", "create_universe", "edit_asset", "adapt"}
+
+
+def effective_count(req: JobRequest) -> int:
+    """How many items the command will actually be asked for (caps applied)."""
+    if req.kind in SINGLE_STEP:
+        return 1
+    cap = IMAGE_CAP.get(req.kind) or TEXT_CAP.get(req.kind) or req.count
+    return min(req.count, cap)
+
+
+def command_args(req: JobRequest, actor: str, assets: Path) -> list[str]:
+    """The CLI argument list for one app job.
+
+    Free text (directions, edit instructions) is passed as `--flag=value` or after `--`,
+    so it can never be read as another option; ids are UUIDs and names are validated by
+    the request model. There is no shell.
+    """
+    build = _BUILDERS.get(req.kind)
+    if build is None:
+        raise JobError(f"unknown job kind {req.kind}")
+    direction = [f"--direction={req.direction}"] if req.direction else []
+    return build(req, ["--assets", str(assets)], direction, actor)
+
+
 class JobRunner:
     def __init__(
         self,
@@ -224,7 +315,7 @@ class JobRunner:
         on_interrupted: Callable[[str, datetime], str] | None = None,
         on_cancel: Callable[[str], str] | None = None,
     ) -> None:
-        self._prefix = command_prefix or [sys.executable, "-m", "idea_factory.cli"]
+        self._prefix = command_prefix or cli_prefix()
         # Called after a job is cancelled or fails, before it is reported as ended.
         self._on_interrupted = on_interrupted
         # Called before the worker is stopped, and again after any interrupted end.
@@ -232,14 +323,8 @@ class JobRunner:
         self._lock = threading.Lock()
         self._runs: dict[str, _Run] = {}
 
-    def _command(self, kind: str, count: int, assets: Path) -> list[str]:
-        if kind == "generate":
-            return [*self._prefix, "generate", "--ideas", str(count)]
-        if kind == "visualize":
-            return [*self._prefix, "visualize", "--ideas", str(count), "--assets", str(assets)]
-        raise JobError(f"unknown job kind {kind}")
-
-    def start(self, kind: str, count: int, actor: str, assets: Path) -> Job:
+    def start(self, kind: str, count: int, actor: str, argv: list[str]) -> Job:
+        """Start one worker. `argv` comes from `command_args`, never from free text."""
         with self._lock:
             if any(r.exit_code is None for r in self._runs.values()):
                 raise JobError("a job is already running; wait for it or cancel it")
@@ -248,7 +333,7 @@ class JobRunner:
             job_id = uuid.uuid4().hex[:12]
             env["FACTORY_JOB_ID"] = job_id
             proc = subprocess.Popen(  # noqa: S603 (fixed argument list, no shell)
-                self._command(kind, count, assets),
+                [*self._prefix, *argv],
                 cwd=FACTORY_DIR,
                 env=env,
                 stdout=subprocess.PIPE,

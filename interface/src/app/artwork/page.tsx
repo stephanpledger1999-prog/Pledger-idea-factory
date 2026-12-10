@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { assetUrl, get, send, type ArtworkDetail, type ArtworkFacets, type ArtworkPage, type ArtworkSummary } from "@/lib/api";
+import { assetUrl, get, send, type ArtworkDetail, type ArtworkFacets, type ArtworkPage, type ArtworkSummary, type ProductSpec } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input, when } from "@/components/ui";
+import { JobForm } from "@/components/Jobs";
 
 const STATUSES = ["draft", "shortlisted", "favorite", "archived", "rejected"] as const;
 const STATUS_LABEL: Record<string, string> = {
@@ -29,7 +30,7 @@ const COMMERCIAL_LABEL: Record<string, string> = {
   blocked: "Blocked",
 };
 
-const pretty = (s: string) => s.replace(/_/g, " ");
+const pretty = (s: string) => s.replaceAll("_", " ");
 
 function statusTone(s: string) {
   return s === "favorite" ? "gold" : s === "rejected" ? "bad" : s === "shortlisted" ? "ok" : "plain";
@@ -100,6 +101,42 @@ function IpPanel({ d }: { d: ArtworkDetail }) {
         </p>
       )}
     </div>
+  );
+}
+
+function ProductFiles({ artworkId, onDone }: { artworkId: string; onDone: () => void }) {
+  const specs = useData(() => get<ProductSpec[]>("/product-specs"), []);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [mockup, setMockup] = useState(false);
+  const toggle = (k: string) => setChosen((c) => (c.includes(k) ? c.filter((x) => x !== k) : c.length < 12 ? [...c, k] : c));
+  return (
+    <details className="mt-4 rounded-md border border-line p-2">
+      <summary className="cursor-pointer text-xs text-gold">Make product files</summary>
+      <div className="mt-2">
+        <JobForm
+          submitLabel={`Make ${chosen.length || ""} product file${chosen.length === 1 ? "" : "s"}`}
+          disabled={chosen.length === 0}
+          body={() => ({ kind: "adapt", artwork_id: artworkId, products: chosen, mockup })}
+          onFinished={(job) => {
+            if (job.state === "finished") setChosen([]);
+            onDone();
+          }}
+          note="Files are cut from the untouched master on this computer. Mockups also use your ChatGPT plan."
+        >
+          <div className="grid grid-cols-2 gap-1 text-xs sm:grid-cols-3">
+            {specs.data?.map((p) => (
+              <label key={p.key} className="flex items-center gap-1" title={`${p.method}, ${p.width_in}×${p.height_in} in`}>
+                <input type="checkbox" checked={chosen.includes(p.key)} onChange={() => toggle(p.key)} />
+                {p.kind.replaceAll("_", " ")} · {p.placement.replaceAll("_", " ")}
+              </label>
+            ))}
+          </div>
+          <label className="flex items-center gap-1 text-xs text-mute">
+            <input type="checkbox" checked={mockup} onChange={(e) => setMockup(e.target.checked)} /> also make mockups (pictures of the product)
+          </label>
+        </JobForm>
+      </div>
+    </details>
   );
 }
 
@@ -221,6 +258,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
           <p className="mt-1 text-[11px] text-mute">Adaptations are separate files; the master above is never changed.</p>
         </div>
       )}
+
+      <ProductFiles artworkId={d.id} onDone={() => void a.reload()} />
 
       {(d.related.length > 0 || d.collections.length > 0) && (
         <div className="mt-4 space-y-1 text-xs text-mute">

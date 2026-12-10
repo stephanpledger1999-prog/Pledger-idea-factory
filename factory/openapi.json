@@ -1439,6 +1439,303 @@
         "title": "BackendEnabled",
         "type": "object"
       },
+      "BrandCollection": {
+        "properties": {
+          "artwork_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Artwork Ids",
+            "type": "array"
+          },
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "concept",
+          "artwork_ids"
+        ],
+        "title": "BrandCollection",
+        "type": "object"
+      },
+      "BrandDetail": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/BrandCollection"
+            },
+            "title": "Collections",
+            "type": "array"
+          },
+          "concept": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
+          },
+          "concept_created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Created At"
+          },
+          "concept_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Version"
+          },
+          "cover_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Asset Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image_count": {
+            "title": "Image Count",
+            "type": "integer"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkSummary"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "palette": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Palette",
+            "type": "array"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "tagline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tagline"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "tagline",
+          "category",
+          "palette",
+          "concept_version",
+          "image_count",
+          "cover_asset_id",
+          "created_at",
+          "concept",
+          "concept_created_at",
+          "images",
+          "collections"
+        ],
+        "title": "BrandDetail",
+        "type": "object"
+      },
+      "BrandStageRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "discovered",
+              "concept",
+              "categorized",
+              "evaluated",
+              "identity",
+              "visual",
+              "collections",
+              "commercial_research",
+              "feasibility",
+              "strategic_development",
+              "human_review",
+              "market_validation",
+              "launch_approval",
+              "active",
+              "expansion",
+              "dormant"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "stage"
+        ],
+        "title": "BrandStageRequest",
+        "type": "object"
+      },
+      "BrandSummary": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "concept_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Version"
+          },
+          "cover_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Asset Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image_count": {
+            "title": "Image Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "palette": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Palette",
+            "type": "array"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "tagline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tagline"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "tagline",
+          "category",
+          "palette",
+          "concept_version",
+          "image_count",
+          "cover_asset_id",
+          "created_at"
+        ],
+        "title": "BrandSummary",
+        "type": "object"
+      },
       "Budget": {
         "properties": {
           "category": {
@@ -1621,6 +1918,44 @@
         "title": "CapabilityNeed",
         "type": "object"
       },
+      "Character": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reference_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Asset Id"
+          },
+          "spec": {
+            "additionalProperties": true,
+            "title": "Spec",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "spec",
+          "reference_asset_id"
+        ],
+        "title": "Character",
+        "type": "object"
+      },
       "Claim": {
         "properties": {
           "confidence": {
@@ -1795,6 +2130,61 @@
           "basis"
         ],
         "title": "CostLine",
+        "type": "object"
+      },
+      "CreativeMode": {
+        "properties": {
+          "allowance": {
+            "title": "Allowance",
+            "type": "string"
+          },
+          "daily_limit": {
+            "title": "Daily Limit",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule"
+          },
+          "weekly_limit": {
+            "title": "Weekly Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "enabled",
+          "priority",
+          "daily_limit",
+          "weekly_limit",
+          "schedule",
+          "allowance"
+        ],
+        "title": "CreativeMode",
         "type": "object"
       },
       "Decision": {
@@ -2596,6 +2986,7 @@
         "type": "object"
       },
       "JobRequest": {
+        "description": "One factory step run from the app. Only the fields its kind uses are read.",
         "properties": {
           "actor": {
             "maxLength": 60,
@@ -2603,25 +2994,127 @@
             "title": "Actor",
             "type": "string"
           },
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "characters": {
+            "default": 3,
+            "maximum": 5.0,
+            "minimum": 2.0,
+            "title": "Characters",
+            "type": "integer"
+          },
           "count": {
+            "default": 1,
             "maximum": 500.0,
             "minimum": 1.0,
             "title": "Count",
             "type": "integer"
           },
+          "direction": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "instruction": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
           "kind": {
             "enum": [
               "generate",
-              "visualize"
+              "visualize",
+              "make_art",
+              "qualify",
+              "develop",
+              "send_to_review",
+              "incubate_brand",
+              "create_universe",
+              "edit_asset",
+              "adapt"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "mockup": {
+            "default": false,
+            "title": "Mockup",
+            "type": "boolean"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "products": {
+            "items": {
+              "pattern": "^(all|[a-z_]{1,30}:[a-z_]{1,30})$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Products",
+            "type": "array"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
           }
         },
         "required": [
           "actor",
-          "kind",
-          "count"
+          "kind"
         ],
         "title": "JobRequest",
         "type": "object"
@@ -2825,6 +3318,84 @@
         "title": "Metrics",
         "type": "object"
       },
+      "ModePreset": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "all",
+              "art-only",
+              "ideas-only",
+              "brands-only"
+            ],
+            "title": "Preset",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "preset"
+        ],
+        "title": "ModePreset",
+        "type": "object"
+      },
+      "ModeUpdate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "daily_limit": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Limit"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "weekly_limit": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Limit"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ModeUpdate",
+        "type": "object"
+      },
       "Operation": {
         "properties": {
           "actual_usd": {
@@ -2933,6 +3504,44 @@
           "count"
         ],
         "title": "OperationCount",
+        "type": "object"
+      },
+      "ProductSpecOut": {
+        "properties": {
+          "height_in": {
+            "title": "Height In",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "placement": {
+            "title": "Placement",
+            "type": "string"
+          },
+          "width_in": {
+            "title": "Width In",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "placement",
+          "method",
+          "width_in",
+          "height_in"
+        ],
+        "title": "ProductSpecOut",
         "type": "object"
       },
       "Reasoned": {
@@ -3783,6 +4392,170 @@
         "title": "Themes",
         "type": "object"
       },
+      "UniverseDetail": {
+        "properties": {
+          "artwork_count": {
+            "title": "Artwork Count",
+            "type": "integer"
+          },
+          "artworks": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkSummary"
+            },
+            "title": "Artworks",
+            "type": "array"
+          },
+          "character_count": {
+            "title": "Character Count",
+            "type": "integer"
+          },
+          "characters": {
+            "items": {
+              "$ref": "#/components/schemas/Character"
+            },
+            "title": "Characters",
+            "type": "array"
+          },
+          "cover_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Asset Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "logline": {
+            "title": "Logline",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "spec": {
+            "additionalProperties": true,
+            "title": "Spec",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "logline",
+          "status",
+          "character_count",
+          "artwork_count",
+          "cover_asset_id",
+          "created_at",
+          "spec",
+          "characters",
+          "artworks"
+        ],
+        "title": "UniverseDetail",
+        "type": "object"
+      },
+      "UniverseStatusRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "exploring",
+              "developing",
+              "established",
+              "dormant"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "UniverseStatusRequest",
+        "type": "object"
+      },
+      "UniverseSummary": {
+        "properties": {
+          "artwork_count": {
+            "title": "Artwork Count",
+            "type": "integer"
+          },
+          "character_count": {
+            "title": "Character Count",
+            "type": "integer"
+          },
+          "cover_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Asset Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "logline": {
+            "title": "Logline",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "logline",
+          "status",
+          "character_count",
+          "artwork_count",
+          "cover_asset_id",
+          "created_at"
+        ],
+        "title": "UniverseSummary",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -4328,6 +5101,119 @@
           }
         },
         "summary": "Set Asset Status"
+      }
+    },
+    "/api/brands": {
+      "get": {
+        "operationId": "list_brands_api_brands_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrandSummary"
+                  },
+                  "title": "Response List Brands Api Brands Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Brands"
+      }
+    },
+    "/api/brands/{brand_id}": {
+      "get": {
+        "operationId": "get_brand_api_brands__brand_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Brand"
+      }
+    },
+    "/api/brands/{brand_id}/stage": {
+      "post": {
+        "description": "Record where a person puts the brand. Moving a brand starts no work, registers\nnothing and publishes nothing.",
+        "operationId": "set_brand_stage_api_brands__brand_id__stage_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandStageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Brand Stage"
       }
     },
     "/api/budgets": {
@@ -5230,6 +6116,146 @@
         "summary": "Metrics"
       }
     },
+    "/api/modes": {
+      "get": {
+        "operationId": "list_modes_api_modes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CreativeMode"
+                  },
+                  "title": "Response List Modes Api Modes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Modes"
+      }
+    },
+    "/api/modes-preset": {
+      "post": {
+        "operationId": "apply_mode_preset_api_modes_preset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModePreset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CreativeMode"
+                  },
+                  "title": "Response Apply Mode Preset Api Modes Preset Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Mode Preset"
+      }
+    },
+    "/api/modes/{name}": {
+      "post": {
+        "operationId": "update_mode_api_modes__name__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CreativeMode"
+                  },
+                  "title": "Response Update Mode Api Modes  Name  Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Mode"
+      }
+    },
+    "/api/product-specs": {
+      "get": {
+        "description": "The products an artwork can be adapted to (production files are made locally).",
+        "operationId": "product_specs_api_product_specs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductSpecOut"
+                  },
+                  "title": "Response Product Specs Api Product Specs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Product Specs"
+      }
+    },
     "/api/review": {
       "get": {
         "operationId": "review_queue_api_review_get",
@@ -5435,6 +6461,118 @@
           }
         },
         "summary": "Rename"
+      }
+    },
+    "/api/universes": {
+      "get": {
+        "operationId": "list_universes_api_universes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UniverseSummary"
+                  },
+                  "title": "Response List Universes Api Universes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Universes"
+      }
+    },
+    "/api/universes/{universe_id}": {
+      "get": {
+        "operationId": "get_universe_api_universes__universe_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Universe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UniverseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Universe"
+      }
+    },
+    "/api/universes/{universe_id}/status": {
+      "post": {
+        "operationId": "set_universe_status_api_universes__universe_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Universe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UniverseStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UniverseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Universe Status"
       }
     }
   }
