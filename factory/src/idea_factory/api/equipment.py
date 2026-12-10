@@ -821,6 +821,17 @@ class RecheckIn(Acting):
     strategy: str = "unrestricted"
 
 
+def _current_context(ctx: Any, reg: eq.Registry | None = None) -> eq.EquipmentContext:
+    """The context a stored plan is checked in again: no selection, current rules."""
+    return eq.resolve_selection(
+        reg or _registry(ctx), strategy="unrestricted", strict=False, picks=[], ownership=[],
+        supporting_processes=[], plan_manufacturing=True, excluded_areas={},
+        included_areas={},
+        stored_rules=eq.stored_equipment_rules(ctx.conn, ctx.business_id, project_id=None,
+                                               mode_names=[], brand_id=None),
+    )  # fmt: skip
+
+
 @router.post("/plans/{plan_id}/recheck")
 def recheck(plan_id: UUID, body: RecheckIn, ctx: DB) -> dict[str, Any]:
     """Check a plan again against the registry as it is now (after a machine was bought or
@@ -833,14 +844,7 @@ def recheck(plan_id: UUID, body: RecheckIn, ctx: DB) -> dict[str, Any]:
     if row is None:
         raise HTTPException(404, "no such plan")
     reg = _registry(ctx)
-    ctx_eq = eq.resolve_selection(
-        reg, strategy="unrestricted", strict=False, picks=[], ownership=[],
-        supporting_processes=[], plan_manufacturing=True, excluded_areas={},
-        included_areas={},
-        stored_rules=eq.stored_equipment_rules(ctx.conn, ctx.business_id, project_id=None,
-                                               mode_names=[], brand_id=None),
-    )  # fmt: skip
-    check = eq.check_plan(reg, ctx_eq, row[1])
+    check = eq.check_plan(reg, _current_context(ctx, reg), row[1])
     eq.store_plan(ctx.conn, ctx.business_id, reg, idea_id=row[0], plan=row[1], check=check,
                   strategy=row[2], run_id=None, by=actor)  # fmt: skip
     return idea_plans(row[0], ctx)
@@ -861,9 +865,23 @@ def authorize(plan_id: UUID, body: AuthorizeIn, ctx: DB) -> dict[str, Any]:
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such plan")
-    if row[1] != "compatible_verified":
+    status = row[1]
+    if status == "compatible_verified":
+        # A past check isn't enough: machines may have left My Equipment or a material
+        # rule may have changed since. Check again against the registry as it is now.
+        plan = ctx.conn.execute(
+            "SELECT plan, strategy FROM manufacturing_plan WHERE id = %s", (plan_id,)
+        ).fetchone()
+        assert plan is not None  # noqa: S101 - read in the same request
+        check = eq.check_plan(_registry(ctx), _current_context(ctx), plan[0])
+        status = check["status"]
+        if status != "compatible_verified":
+            eq.store_plan(ctx.conn, ctx.business_id, _registry(ctx), idea_id=row[0],
+                          plan=plan[0], check=check, strategy=plan[1], run_id=None,
+                          by=actor)  # fmt: skip
+    if status != "compatible_verified":
         raise HTTPException(
-            409, f"this plan is {row[1].replace('_', ' ')}; only a plan checked compatible "
+            409, f"this plan is {status.replace('_', ' ')}; only a plan checked compatible "
             "with verified, owned equipment can be authorized for production",
         )  # fmt: skip
     _person(ctx, actor)
@@ -936,14 +954,20 @@ def set_readiness(body: ReadinessIn, ctx: DB) -> dict[str, Any]:
             422, "manufacturing-ready needs every technical check recorded as passed"
         )
     _person(ctx, actor)
-    ctx.conn.execute(
+    cur = ctx.conn.execute(
         """INSERT INTO artwork_readiness (business_id, artwork_id, process_slug, model_id, level,
                checks, adaptation_id, set_by)
            SELECT business_id, id, %s, %s, %s, %s, %s, %s FROM artwork
-           WHERE id = %s AND business_id = %s""",
+           WHERE id = %s AND business_id = %s
+           ON CONFLICT (artwork_id, process_slug, coalesce(model_id::text, ''))
+           DO UPDATE SET level = EXCLUDED.level, checks = EXCLUDED.checks,
+               adaptation_id = coalesce(EXCLUDED.adaptation_id, artwork_readiness.adaptation_id),
+               set_by = EXCLUDED.set_by, updated_at = now()""",
         (body.process, body.model_id, body.level, Jsonb(body.checks), body.adaptation_id,
          actor, body.artwork_id, ctx.business_id),
     )  # fmt: skip
+    if cur.rowcount == 0:
+        raise HTTPException(404, "no such artwork")
     ctx.audit(actor, "artwork.readiness", str(body.artwork_id),
               {"process": body.process, "level": body.level})  # fmt: skip
     return readiness(body.artwork_id, ctx)

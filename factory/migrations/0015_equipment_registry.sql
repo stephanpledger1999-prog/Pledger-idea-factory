@@ -428,7 +428,8 @@ GRANT SELECT, INSERT, UPDATE ON manufacturing_process, material, material_rule, 
 GRANT SELECT, INSERT ON equipment_spec_change, manufacturing_plan, production_authorization
     TO factory_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON equipment_rule TO factory_app;
-GRANT DELETE ON equipment_preset, equipment_inventory, material_rule TO factory_app;
+GRANT DELETE ON equipment_preset, equipment_inventory, material_rule, equipment_link
+    TO factory_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO factory_app;
 
 DO $$
@@ -458,4 +459,7 @@ CREATE POLICY equipment_preset_delete ON equipment_preset FOR DELETE TO factory_
 CREATE POLICY equipment_inventory_delete ON equipment_inventory FOR DELETE TO factory_app
     USING (business_id = app_current_business());
 CREATE POLICY material_rule_delete ON material_rule FOR DELETE TO factory_app
+    USING (business_id = app_current_business());
+-- A recheck replaces the plan links of an idea.
+CREATE POLICY equipment_link_delete ON equipment_link FOR DELETE TO factory_app
     USING (business_id = app_current_business());

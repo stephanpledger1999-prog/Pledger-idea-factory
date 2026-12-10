@@ -592,3 +592,45 @@ def test_q13_q14_deterministic_checks_name_unknowns_and_never_verify_by_guessing
                        verified_at = now() WHERE id = %s""",
                 (rule[0],),
             )
+
+
+def test_steps_and_owned_only_type_picks_cannot_widen_the_selection(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        biz = _business(c)
+        p2s, f1 = _model(c, "P2S"), _model(c, "F1 Ultra")
+        reg = eq.load(c, biz)
+        ctx = eq.resolve_selection(
+            reg, strategy="strict", strict=True,
+            picks=[{"kind": "model", "ref": p2s, "state": "include"}], ownership=[],
+            supporting_processes=[], plan_manufacturing=True, excluded_areas={},
+            included_areas={}, stored_rules=[],
+        )  # fmt: skip
+        key = ctx.units[0].key
+        # A machine named only in a step gets the same checks as the listed equipment
+        plan = _plan(key, ["laser_engraving"], ["Hardwood"])
+        plan["sequence"].append(
+            {"order": 2, "process": "heat_pressing", "equipment": "Ricoma EM-1010",
+             "materials": ["Cotton"]}
+        )  # fmt: skip
+        got = eq.check_plan(reg, ctx, plan)
+        assert got["status"] in ("outside_selection", "incompatible")
+        assert any(
+            f["kind"] == "outside_selection" and "EM-1010" in f["message"] for f in got["findings"]
+        )
+        assert any(u["role"] == "step" for u in got["uses"])
+        # Owned-only: a category pick narrows to the machines actually held
+        _own(c, biz, f1)
+        reg = eq.load(c, biz)
+        cur = eq.resolve_selection(
+            reg, strategy="current", strict=True,
+            picks=[{"kind": "category", "ref": "laser_processing", "state": "include"}],
+            ownership=[], supporting_processes=[], plan_manufacturing=True,
+            excluded_areas={}, included_areas={}, stored_rules=[],
+        )  # fmt: skip
+        assert [u.model_id for u in cur.units] == [f1]
+        unowned = eq.check_plan(reg, cur, _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"]))
+        assert unowned["status"] == "outside_selection"

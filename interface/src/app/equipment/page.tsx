@@ -161,7 +161,9 @@ function SpecEditor({ detail, fields, onSaved }: { detail: ModelDetail; fields: 
       onSaved(
         await send<ModelDetail>("PUT", `/equipment/models/${detail.id}/specs`, {
           actor: operator,
-          changes: { [field]: { value, evidence, source: source || null } },
+          // Unchanged text keeps the stored structured value (e.g. a working area), so
+          // verifying a specification doesn't turn it into a display string.
+          changes: { [field]: { value: detail.specs[field] && value === specText(detail.specs[field]) ? detail.specs[field]!.value : value, evidence, source: source || null } },
         }),
       );
     });

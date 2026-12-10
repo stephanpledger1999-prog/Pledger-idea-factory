@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.integration.test_api import H, client, setup_db  # noqa: F401 - fixtures
+from tests.integration.test_api_artwork import _artwork
 
 pytestmark = pytest.mark.integration
 
@@ -177,3 +178,53 @@ def test_preview_shows_equipment_and_blocks_owned_only_without_equipment(
     assert body["blocked"] is False
     assert "CO2 laser" in body["direction_preview"]
     assert [u["key"] for u in body["equipment"]["units"]] == ["type:co2_laser"]
+
+
+def test_recheck_authorize_and_readiness_use_the_registry_as_it_is_now(
+    client: TestClient,  # noqa: F811
+    db_url: str,
+) -> None:
+    from psycopg.types.json import Jsonb
+
+    p2s = _model(_overview(client), "P2S")
+    idea_id = client.get("/api/ideas").json()["items"][0]["id"]
+    plan = {
+        "primary_equipment": [{"ref": f"model:{p2s['id']}", "name": p2s["name"],
+                               "requirement": "required"}],
+        "supporting_equipment": [],
+        "processes": ["laser_engraving"],
+        "sequence": [{"order": 1, "process": "laser_engraving",
+                      "equipment": f"model:{p2s['id']}", "materials": ["Hardwood"]}],
+        "materials": ["Hardwood"],
+    }  # fmt: skip
+    with psycopg.connect(db_url, autocommit=True) as c:
+        biz = c.execute("SELECT business_id FROM idea WHERE id = %s", (idea_id,)).fetchone()
+        assert biz is not None
+        # A stale plan that was once checked compatible (P2S was owned then)
+        row = c.execute(
+            """INSERT INTO manufacturing_plan (business_id, idea_id, version, strategy, plan,
+                   checks, status, created_by)
+               VALUES (%s, %s, 1, 'individual', %s, '{"findings": [], "uses": []}',
+                       'compatible_verified', 'test') RETURNING id""",
+            (biz[0], idea_id, Jsonb(plan)),
+        ).fetchone()
+        assert row is not None
+        plan_id = row[0]
+        art = (_artwork(c, biz[0], "Fox at dusk"),)
+    # Authorization checks again: P2S isn't in My Equipment now
+    r = client.post(f"/api/equipment/plans/{plan_id}/authorize", json={"actor": "Stephan"},
+                    headers=H)  # fmt: skip
+    assert r.status_code == 409, r.text
+    # Rechecking (as the app role) replaces the idea's plan links
+    for _ in range(2):
+        r = client.post(f"/api/equipment/plans/{plan_id}/recheck", json={"actor": "Stephan"},
+                        headers=H)  # fmt: skip
+        assert r.status_code == 200, r.text
+    # Readiness moves forward on the same record
+    body = {"actor": "Stephan", "artwork_id": str(art[0]), "process": "laser_engraving",
+            "level": "concept"}  # fmt: skip
+    assert client.post("/api/equipment/readiness", json=body, headers=H).status_code == 200
+    r = client.post("/api/equipment/readiness", json={**body, "level": "adapted"}, headers=H)
+    assert r.status_code == 200, r.text
+    items = [x for x in r.json()["readiness"] if x["process"] == "laser_engraving"]
+    assert [x["level"] for x in items] == ["adapted"]

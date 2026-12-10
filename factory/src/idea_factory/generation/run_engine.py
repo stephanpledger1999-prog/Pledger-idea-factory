@@ -326,6 +326,21 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
                 _hold_idea(rt, st, it["idea_id"], it["title"], why[:600] or check["status"])
                 held.append(str(it["idea_id"]))
         if status != "done":
+            rest = [UUID(i) for i in ids[start + PLAN_BATCH :]]
+            if ctx.strict and rest:
+                # Fail closed for the ideas planning never reached as well.
+                for r in rt.conn.execute(
+                    """SELECT i.id, v.title FROM idea i JOIN idea_version v
+                         ON v.idea_id = i.id AND v.version = i.current_version
+                       WHERE i.id = ANY(%s)""",
+                    (rest,),
+                ).fetchall():
+                    statuses["no_plan"] = statuses.get("no_plan", 0) + 1
+                    _hold_idea(rt, st, r[0], r[1],
+                               "manufacturing planning stopped before this idea was "
+                               "checked, so the strict equipment selection could not be "
+                               "checked")  # fmt: skip
+                    held.append(str(r[0]))
             break
     return {"held": held, "statuses": statuses, "status": status}
 

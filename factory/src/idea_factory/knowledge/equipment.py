@@ -704,12 +704,22 @@ def resolve_selection(
         if units:
             kept = []
             for u in units:
-                if any(
-                    (u.model_id and h.model_id == u.model_id)
-                    or (not u.model_id and h.type_slug in u.types)
+                match = [
+                    h
                     for h in held
-                ):
+                    if (u.model_id and h.model_id == u.model_id)
+                    or (not u.model_id and h.type_slug in u.types)
+                ]
+                if match and u.model_id:
                     kept.append(u)
+                elif match:
+                    # A type or category pick narrows to the machines actually held, so
+                    # models of that type the business doesn't hold stay out.
+                    for h in match:
+                        if h.model_id and h.model_id in reg.models:
+                            kept.append(_model_unit(reg, reg.models[h.model_id]))
+                        elif h.type_slug:
+                            kept.append(_area_unit(reg, h.type_slug))
                 else:
                     ctx.conflicts.append(
                         {
@@ -717,7 +727,7 @@ def resolve_selection(
                             "message": f"{u.name} is not in My Equipment as {cls}",
                         }
                     )
-            units = kept
+            units = list({u.key: u for u in kept}.values())
         else:
             for h in held:
                 if h.model_id and h.model_id in reg.models:
@@ -878,6 +888,17 @@ def unit_profile(reg: Registry, u: Unit) -> str:
 
 
 def _dims(v: Any) -> dict[str, float]:
+    """Millimetre dimensions from {"x_mm": .., "y_mm": ..} or from text a person typed:
+    "600 x 305 mm", "600 x 305 x 100" (or with a multiplication sign) or
+    "x mm: 600; y mm: 305"."""
+    if isinstance(v, str):
+        named = dict(re.findall(r"\b([xyz])[\s_]*mm\s*[:=]\s*(\d+(?:\.\d+)?)", v.lower()))
+        if named:
+            return {f"{k}_mm": float(n) for k, n in named.items()}
+        nums = re.findall(r"\d+(?:\.\d+)?", v)
+        if 2 <= len(nums) <= 3 and re.search(r"\d\s*[x\u00d7*]\s*\d", v.lower()):
+            return {f"{k}_mm": float(n) for k, n in zip("xyz", nums, strict=False)}
+        return {}
     if not isinstance(v, dict):
         return {}
     out = {}
@@ -905,6 +926,19 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
     needs = [(e, "primary") for e in plan.get("primary_equipment", [])] + [
         (e, "supporting") for e in plan.get("supporting_equipment", [])
     ]
+
+    # Equipment named only in a step is still used: it gets the same checks as the listed
+    # equipment, so a step can't slip an unselected or excluded machine past them.
+    def ident(name: str) -> tuple[str | None, str | None] | str:
+        got = reg.equipment(name)
+        return got if got != (None, None) else name.strip().lower()
+
+    listed = {ident(str(n)) for e, _ in needs for n in (e.get("ref"), e.get("name")) if n}
+    for st in plan.get("sequence") or []:
+        ref = str(st.get("equipment") or "").strip()
+        if ref and ident(ref) not in listed:
+            listed.add(ident(ref))
+            needs.append(({"ref": ref, "name": ref, "requirement": "required"}, "step"))
     for e, role in needs:
         ref = str(e.get("ref") or e.get("name") or "")
         req = e.get("requirement", "required")
