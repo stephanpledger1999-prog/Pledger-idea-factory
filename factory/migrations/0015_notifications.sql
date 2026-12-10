@@ -347,7 +347,9 @@ BEGIN
                                (SELECT v.title FROM idea i JOIN idea_version v
                                   ON v.idea_id = i.id AND v.version = i.current_version
                                 WHERE i.id = NEW.idea_id),
-                               'review_waiting:' || NEW.id, NULL, NULL, NULL, NEW.actor);
+                               'review_waiting:' || NEW.id, NULL,
+                               (SELECT i.brand_id FROM idea i WHERE i.id = NEW.idea_id), NULL,
+                               NEW.actor);
     END IF;
     RETURN NULL;
 END $$;
@@ -499,7 +501,9 @@ BEGIN
                            CASE WHEN c.kind = 'collection' THEN 'collection_content'
                                 ELSE 'project_content' END,
                            v_type, v_id, notify_entity_title(v_type, v_id),
-                           'member:' || NEW.collection_id || ':' || v_type || ':' || v_id,
+                           -- One event per membership row: a re-add after removal is a new event,
+                           -- a retried insert of the same row is not.
+                           'member:' || NEW.id,
                            NEW.collection_id, c.brand_id, c.universe_id,
                            CASE WHEN NEW.source_run_id IS NOT NULL THEN 'generation_run'
                                 ELSE 'projects' END);

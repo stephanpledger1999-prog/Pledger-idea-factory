@@ -962,7 +962,10 @@ def get_digest(
         """SELECT n.kind, k.category, k.priority, k.singular, k.plural, k.section,
                   sum(n.item_count)
            FROM notification n JOIN notification_kind k ON k.kind = n.kind
-           WHERE n.environment = %(env)s AND n.business_id IS NULL
+           WHERE n.environment = %(env)s AND (n.business_id IS NULL OR n.business_id = %(b)s)
+             -- Content kinds are counted from content_event above; only run outcomes here.
+             AND NOT EXISTS (SELECT 1 FROM content_event e WHERE e.notification_id = n.id)
+             AND n.actor IS DISTINCT FROM %(op)s
              AND n.updated_at > now() - make_interval(days => %(days)s)
            GROUP BY 1, 2, 3, 4, 5, 6""",
         p,

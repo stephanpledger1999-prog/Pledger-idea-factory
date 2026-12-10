@@ -281,7 +281,7 @@ def test_retries_do_not_duplicate(
     assert members[0]["count"] == 1
     n = conn.execute("SELECT count(*) FROM content_event WHERE entity_id = %s", (art,)).fetchone()
     assert n is not None
-    assert n[0] == 2
+    assert n[0] == 3  # artwork + two membership rows (re-add after removal is new)
 
 
 # N-13: muting a project or category hides its updates for that person only.
@@ -593,3 +593,50 @@ def test_unknown_viewer_is_refused(client: TestClient) -> None:  # noqa: F811
     )
     body = {"actor": "Mallory", "items": [{"type": "idea", "id": str(uuid.uuid4())}]}
     assert client.post("/api/notifications/seen", json=body, headers=H).status_code == 403
+
+
+# Codex round 6: review alerts keep the idea's brand scope; digests count business-scoped
+# run outcomes; a project re-add after removal is a new membership event.
+def test_review_brand_scope_and_business_run_digest(
+    client: TestClient,  # noqa: F811
+    conn: psycopg.Connection,
+    setup_db: UUID,  # noqa: F811
+) -> None:
+    from idea_factory.knowledge.ideas import IdeaContent, Lane, Origin, create_idea
+    from tests.integration.helpers import ENV
+
+    brand = _brand(conn, setup_db, "Review brand")
+    idea = create_idea(
+        conn,
+        business_id=setup_db,
+        environment=ENV,
+        lane=Lane.ESTABLISHED,
+        content=IdeaContent(title="Brand review idea", summary="s", body={}),
+        origin=Origin(created_by="test"),
+    )
+    conn.execute("UPDATE idea SET brand_id = %s WHERE id = %s", (brand, idea))
+    conn.execute(
+        """INSERT INTO idea_layer_event (idea_id, business_id, from_layer, to_layer, reason, actor)
+           VALUES (%s, %s, 'developed', 'human_review', 'test', 'factory')""",
+        (idea, setup_db),
+    )
+    row = conn.execute(
+        "SELECT brand_id FROM content_event WHERE kind = 'review_waiting' AND entity_id = %s",
+        (idea,),
+    ).fetchone()
+    assert row is not None
+    assert row[0] == brand
+
+    run = conn.execute(
+        """INSERT INTO generation_run (business_id, action, config, requested_by)
+           VALUES (%s, 'develop_brand', '{}', 'Stephan') RETURNING id""",
+        (setup_db,),
+    ).fetchone()
+    assert run is not None
+    conn.execute(
+        "UPDATE generation_run SET status = 'done', finished_at = now() WHERE id = %s", (run[0],)
+    )
+    d = client.get("/api/notifications/digest", params={"operator": "Dani"}).json()
+    kinds = {line["kind"]: line["count"] for line in d["lines"]}
+    assert kinds.get("run_done", 0) >= 1
+    assert kinds.get("review_waiting", 0) >= 1

@@ -231,6 +231,8 @@ export function useMarkOpened(type: string, id: string | null | undefined) {
 /** The item ids a notification stands for (to show just that batch), or null. */
 export function useBatchIds(notification: string | null): Set<string> | null {
   const { operator } = useOperator();
+  const { summary } = useNotify();
+  const changed = summary?.changed;
   const [ids, setIds] = useState<Set<string> | null>(null);
   useEffect(() => {
     if (!notification || !operator) {
@@ -240,6 +242,7 @@ export function useBatchIds(notification: string | null): Set<string> | null {
     void get<S["Batch"]>(`/notifications/${notification}/items`, { operator })
       .then((b) => setIds(new Set(b.items.map((i) => i.id))))
       .catch(() => setIds(new Set()));
-  }, [notification, operator]);
+    // Refetch when the factory changes: the batch may have grown since the link was opened.
+  }, [notification, operator, changed]);
   return ids;
 }
