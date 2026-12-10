@@ -68,6 +68,10 @@ def setup_db(db_url: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> UU
 
 @pytest.fixture
 def client(setup_db: UUID, tmp_path: Path) -> Iterator[TestClient]:
+    from idea_factory.api import auth
+
+    auth.CONFIG.clear()  # each test has its own database
+    auth.THROTTLE._fails.clear()
     with TestClient(create_app(ui_dir=tmp_path / "no-ui"), base_url="http://127.0.0.1") as c:
         yield c
 

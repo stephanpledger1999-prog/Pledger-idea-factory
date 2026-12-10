@@ -1588,6 +1588,19 @@ def cmd_resume(args: argparse.Namespace) -> None:
     print("Running.")
 
 
+def cmd_signin_reset(args: argparse.Namespace) -> None:
+    from idea_factory.api.auth import reset
+
+    if not args.all and not args.operator:
+        raise SystemExit("name --operator NAME (repeatable) or --all")
+    with _conn() as conn:
+        removed = reset(conn, current_environment(), None if args.all else args.operator, args.by)
+    if removed:
+        print(f"Removed the app passphrase of: {', '.join(removed)}.")
+    else:
+        print("Nothing to remove.")
+
+
 def main(argv: list[str] | None = None) -> None:
     assert_process_safe()
     args = build_parser().parse_args(argv)
@@ -1609,6 +1622,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="replace the business profile with the default",
     )
     s.set_defaults(func=cmd_setup)
+
+    s = sub.add_parser(
+        "signin-reset", help="remove app sign-in passphrases (if someone is locked out)"
+    )
+    s.add_argument("--operator", action="append", help="whose passphrase to remove")
+    s.add_argument("--all", action="store_true", help="remove every passphrase (sign-in off)")
+    s.add_argument("--by", default="command line")
+    s.set_defaults(func=cmd_signin_reset)
 
     s = sub.add_parser("authorize-subscription", help="record your authorization of the CLI")
     s.add_argument("--by", required=True)

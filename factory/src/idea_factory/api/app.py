@@ -1,8 +1,8 @@
 """The command center web app: JSON API plus the built interface, for one machine.
 
 Run it with `uv run python -m idea_factory.api` (see the README). It listens on
-127.0.0.1 only. There are no user accounts yet (acceptance F-0x, still open): anyone who
-can use this computer can use the app. Two protections apply to every request:
+127.0.0.1 only. Sign-in (see `api/auth.py`) is off until an operator sets a passphrase;
+then every API request needs a signed session. Two more protections apply to every request:
 
 - the Host header must name this machine (stops DNS-rebinding pages from reaching it);
 - changes (POST, PUT, DELETE) need the `X-Factory-Client` header and, when the browser
@@ -25,8 +25,11 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
+from idea_factory.api import auth
 from idea_factory.api.artwork import router as artwork_router
+from idea_factory.api.auth import router as auth_router
 from idea_factory.api.creative import router as creative_router
 from idea_factory.api.graph import router as graph_router
 from idea_factory.api.routes import router
@@ -94,6 +97,18 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
             origin = request.headers.get("origin")
             if origin and _origin_host(origin).lower() not in known:
                 return JSONResponse({"detail": "cross-site request refused"}, 403)
+        request.state.operator = None
+        path = request.url.path
+        if path.startswith("/api/") and path not in auth.OPEN_PATHS:
+            try:
+                cfg = await run_in_threadpool(auth.CONFIG.get)
+            except Exception:  # noqa: BLE001 - fail closed: no data without a sign-in check
+                return JSONResponse({"detail": "cannot check sign-in: database unreachable"}, 503)
+            if cfg.enabled:
+                who = cfg.operator(request.cookies.get(auth.COOKIE))
+                if who is None:
+                    return JSONResponse({"detail": "sign in first"}, 401)
+                request.state.operator = who
         response = await call_next(request)
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -106,6 +121,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
         return response
 
     app.include_router(router)
+    app.include_router(auth_router)
     app.include_router(artwork_router)
     app.include_router(creative_router)
     app.include_router(graph_router)

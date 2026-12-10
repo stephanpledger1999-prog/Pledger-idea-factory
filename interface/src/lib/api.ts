@@ -21,6 +21,7 @@ export type ArtworkSummary = S["ArtworkSummary"];
 export type ArtworkPage = S["ArtworkPage"];
 export type ArtworkDetail = S["ArtworkDetail"];
 export type ArtworkFacets = S["ArtworkFacets"];
+export type AuthStatus = S["AuthStatus"];
 export type IdeaGraph = S["IdeaGraph"];
 export type GraphNode = S["GraphNode"];
 
@@ -33,7 +34,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired when the app answers 401: the session ended, so the sign-in screen shows. */
+export const SIGNED_OUT_EVENT = "factory:signed-out";
+
 async function handle<T>(res: Response): Promise<T> {
+  if (res.status === 401 && typeof window !== "undefined") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   if (!res.ok) {
     let detail = res.statusText;
     try {

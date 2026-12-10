@@ -161,6 +161,19 @@
         "title": "ActivityCall",
         "type": "object"
       },
+      "ActorOnly": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ActorOnly",
+        "type": "object"
+      },
       "ArtworkAdaptation": {
         "properties": {
           "asset_id": {
@@ -1352,6 +1365,47 @@
           "details"
         ],
         "title": "AuditEntry",
+        "type": "object"
+      },
+      "AuthStatus": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator"
+          },
+          "operators": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Operators",
+            "type": "array"
+          },
+          "with_passphrase": {
+            "items": {
+              "type": "string"
+            },
+            "title": "With Passphrase",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "operator",
+          "operators",
+          "with_passphrase"
+        ],
+        "title": "AuthStatus",
         "type": "object"
       },
       "Backend": {
@@ -3361,6 +3415,26 @@
         "title": "LayerEvent",
         "type": "object"
       },
+      "LoginRequest": {
+        "properties": {
+          "operator": {
+            "maxLength": 100,
+            "title": "Operator",
+            "type": "string"
+          },
+          "passphrase": {
+            "maxLength": 200,
+            "title": "Passphrase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operator",
+          "passphrase"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
       "Metrics": {
         "properties": {
           "api_equivalent_usd": {
@@ -3673,6 +3747,42 @@
         "title": "OperationCount",
         "type": "object"
       },
+      "PassphraseRequest": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "operator": {
+            "title": "Operator",
+            "type": "string"
+          },
+          "passphrase": {
+            "maxLength": 200,
+            "title": "Passphrase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "operator",
+          "passphrase"
+        ],
+        "title": "PassphraseRequest",
+        "type": "object"
+      },
       "ProductSpecOut": {
         "properties": {
           "height_in": {
@@ -3776,6 +3886,25 @@
           "score"
         ],
         "title": "Related",
+        "type": "object"
+      },
+      "RemovePassphraseRequest": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "current": {
+            "maxLength": 200,
+            "title": "Current",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "current"
+        ],
+        "title": "RemovePassphraseRequest",
         "type": "object"
       },
       "RenameRequest": {
@@ -5268,6 +5397,197 @@
           }
         },
         "summary": "Set Asset Status"
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "operationId": "login_api_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login"
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "logout_api_auth_logout_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout"
+      }
+    },
+    "/api/auth/passphrase": {
+      "post": {
+        "description": "Set or change an operator's passphrase (and so turn sign-in on).",
+        "operationId": "set_passphrase_api_auth_passphrase_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassphraseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Passphrase"
+      }
+    },
+    "/api/auth/remove": {
+      "post": {
+        "description": "Remove your own passphrase; with none left, sign-in turns off.",
+        "operationId": "remove_passphrase_api_auth_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePassphraseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Passphrase"
+      }
+    },
+    "/api/auth/sign-out-everywhere": {
+      "post": {
+        "description": "End all of your sessions, on every device, including this one.",
+        "operationId": "sign_out_everywhere_api_auth_sign_out_everywhere_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActorOnly"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sign Out Everywhere"
+      }
+    },
+    "/api/auth/status": {
+      "get": {
+        "operationId": "auth_status_api_auth_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Status"
       }
     },
     "/api/brands": {

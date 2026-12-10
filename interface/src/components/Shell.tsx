@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { get, type Activity, type Status } from "@/lib/api";
+import { get, send, SIGNED_OUT_EVENT, type Activity, type AuthStatus, type Status } from "@/lib/api";
+import { SignInScreen } from "./SignIn";
 import { ActivityContext, ActivityDot } from "./Activity";
 import { OperatorContext } from "@/lib/hooks";
 import { cx } from "./ui";
@@ -34,6 +35,7 @@ const MODE_STYLE: Record<string, string> = {
 export default function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [operator, setOperatorState] = useState("");
+  const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [operators, setOperators] = useState<string[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
@@ -50,7 +52,22 @@ export default function Shell({ children }: { children: ReactNode }) {
     setOperatorState(localStorage.getItem("factory.operator") ?? "");
   }, []);
 
+  // Sign-in: ask once, and again whenever the app answers 401 (the session ended).
   useEffect(() => {
+    const check = () => {
+      void get<AuthStatus>("/auth/status")
+        .then(setAuth)
+        .catch(() => {});
+    };
+    check();
+    window.addEventListener(SIGNED_OUT_EVENT, check);
+    return () => window.removeEventListener(SIGNED_OUT_EVENT, check);
+  }, []);
+  const signedIn = auth?.operator ?? null;
+  const locked = !!auth?.enabled && !signedIn;
+
+  useEffect(() => {
+    if (locked) return;
     const load = () =>
       get<Status>("/status")
         .then((s) => {
@@ -62,9 +79,10 @@ export default function Shell({ children }: { children: ReactNode }) {
     void load();
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
-  }, [path]);
+  }, [path, locked]);
 
   useEffect(() => {
+    if (locked) return;
     let alive = true;
     let inflightSince = 0; // ms; 0 = no request in flight
     let newestAccepted = 0; // ms the newest accepted request was sent
@@ -99,7 +117,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [locked]);
   const feed = { activity, error: activityError, checkedAt: activityAt ?? mountedAt };
 
   const setOperator = (name: string) => {
@@ -107,9 +125,16 @@ export default function Shell({ children }: { children: ReactNode }) {
     setOperatorState(name);
   };
   const groups = [...new Set(NAV.map((n) => n.group))];
+  const signOut = () =>
+    void send<AuthStatus>("POST", "/auth/logout", {})
+      .then(setAuth)
+      .catch(() => {});
+
+  if (locked && auth) return <SignInScreen auth={auth} onSignedIn={setAuth} />;
+  const acting = signedIn ?? operator;
 
   return (
-    <OperatorContext.Provider value={{ operator, setOperator, operators, setOperators }}>
+    <OperatorContext.Provider value={{ operator: acting, setOperator, operators, setOperators, auth, setAuth }}>
       <ActivityContext.Provider value={feed}>
       <div className="flex min-h-screen">
         {menuOpen && (
@@ -163,17 +188,30 @@ export default function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="border-t border-line p-4 text-xs">
-            <label className="mb-1 block text-mute">Who is using the app?</label>
-            <select
-              value={operator}
-              onChange={(e) => setOperator(e.target.value)}
-              className="w-full rounded-md border border-line bg-ink px-2 py-1.5 text-sm text-text"
-            >
-              <option value="">Choose…</option>
-              {operators.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
+            {signedIn ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-mute">
+                  Signed in as <span className="text-text">{signedIn}</span>
+                </span>
+                <button type="button" onClick={signOut} className="text-gold hover:text-gold-hi">
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <>
+                <label className="mb-1 block text-mute">Who is using the app?</label>
+                <select
+                  value={operator}
+                  onChange={(e) => setOperator(e.target.value)}
+                  className="w-full rounded-md border border-line bg-ink px-2 py-1.5 text-sm text-text"
+                >
+                  <option value="">Choose…</option>
+                  {operators.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              </>
+            )}
             {status && (
               <div className="mt-3 flex items-center justify-between text-mute">
                 <span className={cx("rounded border px-1.5 py-0.5 text-[11px] uppercase", MODE_STYLE[status.mode])}>
@@ -220,7 +258,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               are made until someone resumes it on the Command Center.
             </div>
           )}
-          {!operator && operators.length > 0 && (
+          {!acting && operators.length > 0 && (
             <div className="mb-4 rounded-md border border-gold/40 bg-gold/5 px-3 py-2 text-sm text-gold">
               Choose who you are at the bottom of the menu. Every change is recorded under that name.
             </div>
