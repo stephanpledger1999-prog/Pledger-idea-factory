@@ -395,6 +395,67 @@ def test_idea_search_keeps_batch_and_show_filters(client: TestClient) -> None:  
     assert none["items"] == []
 
 
+# Codex review: a new revision of an item already in a group makes the group unread again
+# without counting the item twice.
+def test_new_revision_refreshes_its_group(
+    client: TestClient,  # noqa: F811
+    conn: psycopg.Connection,
+    setup_db: UUID,  # noqa: F811
+) -> None:
+    item = uuid.uuid4()
+    for v in (1, 2):
+        conn.execute(
+            "SELECT notify_content(%s, 'idea_developed', 'idea', %s, %s, %s)",
+            (setup_db, item, f"Developed v{v}", f"dev:{item}:{v}"),
+        )
+    group = next(n for n in notes(client, "Dani") if n["kind"] == "idea_developed")
+    assert group["count"] == 1
+    client.post("/api/notifications/read", json={"actor": "Dani", "ids": [group["id"]]}, headers=H)
+    conn.execute(
+        "SELECT notify_content(%s, 'idea_developed', 'idea', %s, 'Developed v3', %s)",
+        (setup_db, item, f"dev:{item}:3"),
+    )
+    again = next(n for n in notes(client, "Dani") if n["kind"] == "idea_developed")
+    assert again["id"] == group["id"]
+    assert again["count"] == 1
+    assert not again["read"]
+    assert again["description"] == "Developed v3"
+
+
+# Codex review: retention removes only notifications everyone has read.
+def test_retention_keeps_unread_notifications(
+    client: TestClient,  # noqa: F811
+    conn: psycopg.Connection,
+    setup_db: UUID,  # noqa: F811
+) -> None:
+    for name in ("Old read", "Old unread"):
+        conn.execute(
+            "SELECT notify_operation(%s, %s, 'job_done', %s, '', %s)",
+            ("development", setup_db, name, name),
+        )
+    ids = {
+        n["description"] or n["title"]: n["id"]
+        for n in notes(client, "Stephan", limit=200)
+        if n["kind"] == "job_done"
+    }
+    read_id = next(v for k, v in ids.items() if "Old read" in k)
+    for who in ("Stephan", "Dani"):
+        client.post("/api/notifications/read", json={"actor": who, "ids": [read_id]}, headers=H)
+    conn.execute(
+        "UPDATE notification SET updated_at = now() - interval '400 days' WHERE kind = 'job_done'"
+    )
+    conn.execute(
+        "UPDATE notification_read SET read_at = now() - interval '399 days'"
+        " WHERE notification_id = %s",
+        (read_id,),
+    )
+    conn.execute("SELECT notification_prune(%s, %s)", (365, ["Stephan", "Dani"]))
+    left = [n for n in notes(client, "Dani", limit=200) if n["kind"] == "job_done"]
+    assert len(left) == 1
+    assert left[0]["id"] != read_id
+    assert not left[0]["read"]
+
+
 # N-14: operational errors and subscription limits stand apart from creative updates.
 def test_operational_alerts_are_distinct(
     client: TestClient,  # noqa: F811

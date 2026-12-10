@@ -505,7 +505,7 @@ function Library() {
   // New badges follow the live counter.
   useEffect(() => {
     if (list.data) void list.reload();
-  }, [summary?.counters.artwork]);
+  }, [summary?.counters.artwork, summary?.counters.artwork_versions]);
   const f = facets.data;
   const opts = (xs: { value: string; count: number }[] | undefined, label: (v: string) => string = pretty) =>
     (xs ?? []).map((x) => ({ value: x.value, label: `${label(x.value)} (${x.count})` }));

@@ -10,8 +10,8 @@ import { JobForm } from "@/components/Jobs";
 import { ProfileCard } from "@/components/Profile";
 import { RuleEditor } from "@/components/Rules";
 import { RunList } from "@/components/Runs";
-import { FollowButton, NavCount, NewBadge, ReadButtons } from "@/components/Notify";
-import { useMarkOpened, useNotify, useUnread } from "@/lib/notify";
+import { BatchBanner, FollowButton, NavCount, NewBadge, ReadButtons } from "@/components/Notify";
+import { useBatchIds, useMarkOpened, useNotify, useUnread } from "@/lib/notify";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input, when } from "@/components/ui";
 
 const ROLES = ["primary", "style", "subject", "character", "composition", "color", "supporting", "excluded"] as const;
@@ -155,7 +155,12 @@ function NewProject({ onMade }: { onMade: (id: string) => void }) {
 
 function Gallery({ open }: { open: (id: string) => void }) {
   const [q, setQ] = useState("");
-  const kindParam = useSearchParams().get("kind") ?? "";
+  const params = useSearchParams();
+  const kindParam = params.get("kind") ?? "";
+  // Opened from a grouped notification: show only the projects it stands for.
+  const batch = params.get("notification");
+  const batchIds = useBatchIds(batch);
+  const router = useRouter();
   const [kind, setKind] = useState(kindParam);
   useEffect(() => setKind(kindParam), [kindParam]);
   const unread = useUnread(kindParam === "collection" ? "collections" : "projects");
@@ -164,7 +169,8 @@ function Gallery({ open }: { open: (id: string) => void }) {
   // Reload when something new arrives, so new projects show up without a refresh.
   const list = useData(() => get<ProjectSummary[]>("/projects", { q, kind, status }), [q, kind, status, summary?.changed]);
   const folders = new Map<string, ProjectSummary[]>();
-  for (const p of list.data ?? []) folders.set(p.folder ?? "", [...(folders.get(p.folder ?? "") ?? []), p]);
+  const shown = batch && batchIds ? (list.data ?? []).filter((p) => batchIds.has(p.id)) : (list.data ?? []);
+  for (const p of shown) folders.set(p.folder ?? "", [...(folders.get(p.folder ?? "") ?? []), p]);
   return (
     <div className="space-y-4">
       <Card title="New project">
@@ -188,11 +194,12 @@ function Gallery({ open }: { open: (id: string) => void }) {
           <option value="all">All</option>
         </select>
       </div>
+      {batch && <BatchBanner id={batch} onClear={() => router.push(kindParam ? `/projects?kind=${kindParam}` : "/projects")} />}
       <ErrorBox error={list.error} />
       {!list.data ? (
         <Loading />
-      ) : list.data.length === 0 ? (
-        <Empty>No projects yet.</Empty>
+      ) : shown.length === 0 ? (
+        <Empty>{batch ? "None of these are in this list (they may be archived or removed)." : "No projects yet."}</Empty>
       ) : (
         [...folders.entries()]
           .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))

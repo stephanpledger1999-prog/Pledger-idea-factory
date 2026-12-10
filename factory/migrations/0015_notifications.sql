@@ -183,6 +183,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
     v_group text;
     v_id bigint;
+    v_new boolean;
 BEGIN
     IF p_dedupe IS NOT NULL THEN
         -- A one-off (a run that failed): never grouped, never repeated.
@@ -221,18 +222,21 @@ BEGIN
                 VALUES (v_id, p_entity_type, p_entity_id);
             END IF;
         ELSE
+            -- A new member counts once; a new event about a member already in the group
+            -- (another revision) still refreshes it, so it is unread and on top again.
+            v_new := true;
             IF p_entity_id IS NOT NULL THEN
                 INSERT INTO notification_item (notification_id, entity_type, entity_id)
                 VALUES (v_id, p_entity_type, p_entity_id) ON CONFLICT DO NOTHING;
+                v_new := FOUND;
             END IF;
-            IF FOUND OR p_entity_id IS NULL THEN
-                UPDATE notification
-                   SET item_count = item_count + 1,
-                       last_title = coalesce(p_title, last_title),
-                       entity_type = NULL, entity_id = NULL,
-                       updated_at = clock_timestamp()
-                 WHERE id = v_id;
-            END IF;
+            UPDATE notification
+               SET item_count = item_count + CASE WHEN v_new THEN 1 ELSE 0 END,
+                   last_title = coalesce(p_title, last_title),
+                   entity_type = CASE WHEN v_new THEN NULL ELSE entity_type END,
+                   entity_id = CASE WHEN v_new THEN NULL ELSE entity_id END,
+                   updated_at = clock_timestamp()
+             WHERE id = v_id;
         END IF;
     END IF;
     IF v_id IS NOT NULL THEN
@@ -713,7 +717,9 @@ CREATE TRIGGER budget_notify AFTER UPDATE OF reserved_usd, settled_usd, overrun_
     FOR EACH ROW EXECUTE FUNCTION trg_notify_budget();
 
 -- Retention: drop notifications and events older than the given number of days.
-CREATE FUNCTION notification_prune(p_days integer) RETURNS integer
+-- Retention: drop notifications older than p_days that every person in p_operators has
+-- read (or made themselves); unread ones stay until someone reads them.
+CREATE FUNCTION notification_prune(p_days integer, p_operators text[]) RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
     n integer;
@@ -721,7 +727,14 @@ BEGIN
     IF p_days < 7 THEN
         RAISE EXCEPTION 'retention must be at least 7 days';
     END IF;
-    DELETE FROM notification WHERE updated_at < now() - make_interval(days => p_days);
+    DELETE FROM notification x
+     WHERE x.updated_at < now() - make_interval(days => p_days)
+       AND NOT EXISTS (
+           SELECT 1 FROM unnest(p_operators) AS op(name)
+            WHERE op.name IS DISTINCT FROM x.actor
+              AND NOT EXISTS (SELECT 1 FROM notification_read r
+                               WHERE r.notification_id = x.id AND r.operator = op.name
+                                 AND r.read_at >= x.updated_at));
     GET DIAGNOSTICS n = ROW_COUNT;
     DELETE FROM content_event WHERE created_at < now() - make_interval(days => p_days);
     RETURN n;
@@ -734,8 +747,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON content_read, notification_read,
     notification_preference, notification_follow TO factory_app;
 REVOKE ALL ON FUNCTION notification_add(environment_name, uuid, text, text, uuid, text, text,
     text, text, uuid, uuid, uuid, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION notification_prune(integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION notification_prune(integer) TO factory_app;
+REVOKE ALL ON FUNCTION notification_prune(integer, text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION notification_prune(integer, text[]) TO factory_app;
 
 ALTER TABLE content_event ENABLE ROW LEVEL SECURITY;
 CREATE POLICY content_event_read ON content_event FOR SELECT TO factory_app

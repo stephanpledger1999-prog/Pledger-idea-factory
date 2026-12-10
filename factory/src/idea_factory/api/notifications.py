@@ -422,7 +422,11 @@ SELECT n.id, n.kind, k.category, k.priority, k.section, k.singular, k.plural, n.
   FROM notification n JOIN notification_kind k ON k.kind = n.kind
  WHERE n.environment = %(env)s AND (n.business_id IS NULL OR n.business_id = %(b)s)
    AND n.actor IS DISTINCT FROM %(op)s
-   AND n.updated_at > now() - make_interval(days => %(ret)s)
+   -- Past retention only while unread: read state never loses an unread alert.
+   AND (n.updated_at > now() - make_interval(days => %(ret)s)
+        OR NOT EXISTS (SELECT 1 FROM notification_read nr0 WHERE nr0.environment = %(env)s
+                       AND nr0.operator = %(op)s AND nr0.notification_id = n.id
+                       AND nr0.read_at >= n.updated_at))
    AND NOT {scope_muted}
    AND ((k.category = ANY(%(cats)s)
          AND array_position(%(prio)s, k.priority) >= array_position(%(prio)s, %(minp)s))
@@ -633,11 +637,12 @@ def prune(ctx: Ctx) -> None:
     if time.monotonic() - _last_prune < 3600:
         return
     _last_prune = time.monotonic()
+    operators = list(ctx.operators())
     days = max(
-        [int(preferences(ctx, op)["retention_days"]) for op in ctx.operators()]
+        [int(preferences(ctx, op)["retention_days"]) for op in operators]
         or [DEFAULT_PREFS["retention_days"]]
     )
-    ctx.conn.execute("SELECT notification_prune(%s)", (days,))
+    ctx.conn.execute("SELECT notification_prune(%s, %s)", (days, operators))
 
 
 def _ping(ctx: Ctx) -> None:
