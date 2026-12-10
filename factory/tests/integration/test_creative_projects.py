@@ -990,3 +990,24 @@ def test_run_due_honours_each_projects_own_schedule(db_url: str, fake_cli: Path)
         )
         assert not _project_due(c, pid, "weekly")
         assert _project_due(c, pid, "daily")
+
+
+def test_soft_keyword_mentions_the_model_calls_incidental_are_allowed(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    _ready(db_url, fake_cli, art=0)
+    _fresh_ideas(fake_cli)
+    soft = {"keyword": "piece", "state": "exclude", "strength": "soft"}
+    out = _create(db_url, fake_cli, {"output_types": ["ideas"], "quantity": 2, "keywords": [soft]})
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, *_ = _last_run(c)
+        assert c.execute(
+            "SELECT DISTINCT state FROM generation_output WHERE run_id = %s", (run_id,)
+        ).fetchall() == [("accepted",)]
+        assert c.execute(
+            "SELECT DISTINCT severity, action FROM exclusion_violation "
+            "WHERE run_id = %s AND stage = 'keyword'",
+            (run_id,),
+        ).fetchall() == [("incidental", "allowed")]

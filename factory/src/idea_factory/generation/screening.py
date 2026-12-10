@@ -73,17 +73,25 @@ def apply_verdicts(
     for it in items:
         ref = it["ref"]
         findings: list[dict[str, Any]] = []
+        v = verdicts.get(ref)
         for h in keyword.get(ref, []):
+            rule = h.get("area") or h.get("keyword")
+            # A strict rule blocks any mention. For a soft rule the model check decides
+            # whether the mention is central; without its verdict it counts as central.
+            central = (
+                h["strength"] != "soft"
+                or v is None
+                or any(x.rule == rule and x.severity == "core" for x in v.violations)
+            )
             findings.append(
                 {
                     "stage": "keyword",
-                    "rule": h.get("area") or h.get("keyword"),
+                    "rule": rule,
                     "strength": h["strength"],
-                    "severity": "core",
+                    "severity": "core" if central else "incidental",
                     "detail": f"mentions “{h['term']}”",
                 }
             )
-        v = verdicts.get(ref)
         areas: list[str] = []
         if v is None and checked:
             # Fail closed: an item the model check skipped was never cleared.

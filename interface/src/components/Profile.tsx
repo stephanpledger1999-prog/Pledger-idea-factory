@@ -39,12 +39,12 @@ export function ProfileCard({
   const p = (profile?.profile ?? {}) as Record<string, unknown>;
   const save = () =>
     act.run(async () => {
-      // List fields are edited as plain text and only split into items when saved, so
-      // commas and spaces can be typed normally.
+      // List fields are edited one item per line and only split when saved, so items may
+      // contain commas ("bold, geometric") and survive an edit-and-save round trip.
       const profileOut: Record<string, unknown> = { ...draft };
       for (const k of LIST_FIELDS) {
         const v = draft[k];
-        if (typeof v === "string") profileOut[k] = v.split(",").map((s) => s.trim()).filter(Boolean);
+        if (typeof v === "string") profileOut[k] = v.split("\n").map((s) => s.trim()).filter(Boolean);
       }
       const body = { actor: operator, profile: profileOut };
       await send("PUT", kind === "project" ? `/projects/${id}/profile` : `/profiles/${kind}/${id}`, body);
@@ -88,7 +88,7 @@ export function ProfileCard({
                 disabled={!operator}
                 onClick={() => {
                   const next: Record<string, unknown> = { ...p };
-                  for (const k of LIST_FIELDS) next[k] = Array.isArray(p[k]) ? (p[k] as unknown[]).map(String).join(", ") : "";
+                  for (const k of LIST_FIELDS) next[k] = Array.isArray(p[k]) ? (p[k] as unknown[]).map(String).join("\n") : "";
                   setDraft(next);
                   setEditing(true);
                 }}
@@ -106,10 +106,11 @@ export function ProfileCard({
               ))}
               {LIST_FIELDS.map((k) => (
                 <label key={k} className="block text-mute">
-                  {label(k)} (comma separated)
-                  <input
+                  {label(k)} (one per line)
+                  <textarea
                     value={String(draft[k] ?? "")}
                     onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
+                    rows={Math.min(6, Math.max(2, String(draft[k] ?? "").split("\n").length))}
                     className={`${input} mt-0.5 w-full`}
                   />
                 </label>

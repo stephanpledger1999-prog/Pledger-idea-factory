@@ -271,13 +271,19 @@ def _detail(ctx: Ctx, project_id: UUID) -> mc.ProjectDetail:
     profile, versions = profile_view(ctx, pj.subject_key("project", project_id))
     related = ctx.conn.execute(
         f"""{_SUMMARY} WHERE c.business_id = %s AND c.id <> %s AND c.status = 'active'
-            AND EXISTS (SELECT 1 FROM collection_member a JOIN collection_member b
+            AND (EXISTS (SELECT 1 FROM collection_member a JOIN collection_member b
                         ON coalesce(a.artwork_id, a.idea_id, a.asset_id, a.brand_id) =
                            coalesce(b.artwork_id, b.idea_id, b.asset_id, b.brand_id)
                         WHERE a.collection_id = %s AND b.collection_id = c.id
                           AND a.note IS NULL AND b.note IS NULL)
+                 -- or a person accepted a proposal relating the two
+                 OR EXISTS (SELECT 1 FROM project_proposal pp
+                            WHERE pp.business_id = c.business_id
+                              AND pp.kind = 'related_projects' AND pp.status = 'accepted'
+                              AND ((pp.collection_id = %s AND pp.related_collection_id = c.id)
+                                OR (pp.related_collection_id = %s AND pp.collection_id = c.id))))
             ORDER BY c.updated_at DESC LIMIT 12""",  # noqa: S608 - fixed text
-        (ctx.business_id, project_id, project_id),
+        (ctx.business_id, project_id, project_id, project_id, project_id),
     ).fetchall()
     children = ctx.conn.execute(
         f"{_SUMMARY} WHERE c.business_id = %s AND c.parent_collection_id = %s "

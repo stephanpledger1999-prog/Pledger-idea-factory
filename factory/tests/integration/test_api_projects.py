@@ -530,3 +530,29 @@ def test_capabilities_are_honest(client: TestClient) -> None:  # noqa: F811
     assert caps["resolution"] == "no"
     assert caps["aspect ratio"] == "partial"
     assert caps["seed / exact repeatability"] == "no"
+
+
+def test_accepted_relationship_proposals_show_both_projects_as_related(
+    client: TestClient,  # noqa: F811
+    arts: list[UUID],
+    db_url: str,
+) -> None:
+    a = _project(client, "Tides", arts[:1])
+    b = _project(client, "Lanterns at dusk", arts[1:2])
+    assert not client.get(f"/api/projects/{a['id']}").json()["related_projects"]
+    with psycopg.connect(db_url, autocommit=True) as c:
+        (pid,) = c.execute(
+            """INSERT INTO project_proposal (business_id, kind, collection_id,
+                   related_collection_id, title, rationale, signature)
+               SELECT business_id, 'related_projects', %s, %s, 'Related', 'Shared tags', 'rel:t'
+               FROM collection WHERE id = %s RETURNING id""",
+            (a["id"], b["id"], a["id"]),
+        ).fetchone()  # type: ignore[misc]
+    r = client.post(f"/api/proposals/{pid}/accept", headers=H, json=ME)
+    assert r.status_code == 200, r.text
+    assert [p["id"] for p in client.get(f"/api/projects/{a['id']}").json()["related_projects"]] == [
+        b["id"]
+    ]
+    assert [p["id"] for p in client.get(f"/api/projects/{b['id']}").json()["related_projects"]] == [
+        a["id"]
+    ]
