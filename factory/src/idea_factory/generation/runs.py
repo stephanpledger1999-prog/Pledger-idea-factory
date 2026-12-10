@@ -266,6 +266,16 @@ def stored_rules(
 def modes_for(cfg: GenerationConfig) -> list[str]:
     """Creative modes (operating-mode rule scopes and caps) a configuration uses."""
     names = {EXECUTORS[t][1] for t in cfg.expanded_types()}
+    if cfg.brand_options is not None:
+        # Developing a brand also makes follow-up art, a collection and product ideas.
+        o = cfg.brand_options
+        for t, n in (
+            ("artwork", o.follow_up_art),
+            ("collections", o.follow_up_collection),
+            ("product_concepts", o.follow_up_ideas),
+        ):
+            if n:
+                names.add(EXECUTORS[t][1])
     if cfg.mode_name:
         names.add(cfg.mode_name)
     return sorted(names)
@@ -431,6 +441,14 @@ def slice_direction(
                 )
         if bits:
             parts.append("Project creative identity — " + "; ".join(bits)[:1500])
+        wants = [
+            f"{key.replace('_', ' ')}: " + ", ".join(map(str, profile[key]))
+            for key in ("gaps", "related_directions")
+            if isinstance(profile.get(key), list) and profile[key]
+        ]
+        if wants:
+            # What the profile says is missing: complementary work fills exactly these.
+            parts.append("What the project still lacks — " + "; ".join(wants)[:800])
     if text_refs:
         parts.append("Project references: " + " | ".join(text_refs)[:1500])
     if reference_conflicts:

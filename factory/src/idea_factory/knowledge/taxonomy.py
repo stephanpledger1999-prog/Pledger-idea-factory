@@ -292,12 +292,23 @@ def ensure_seed(conn: psycopg.Connection, business: UUID) -> int:
 def load(conn: psycopg.Connection, business: UUID, *, include_retired: bool = False) -> Taxonomy:
     rows = conn.execute(
         """SELECT id, parent_id, slug, name, kind, synonyms, origin, status, description
-           FROM creative_area WHERE business_id = %s AND (%s OR status = 'active')""",
-        (business, include_retired),
+           FROM creative_area WHERE business_id = %s""",
+        (business,),
     ).fetchall()
-    return Taxonomy(
-        {r[0]: Area(r[0], r[1], r[2], r[3], r[4], tuple(r[5]), r[6], r[7], r[8]) for r in rows}
-    )
+    areas = {r[0]: Area(r[0], r[1], r[2], r[3], r[4], tuple(r[5]), r[6], r[7], r[8]) for r in rows}
+    if include_retired:
+        return Taxonomy(areas)
+    # A retired area stays in the tree while it still has active areas under it, so their
+    # paths resolve; it is marked retired and never offered for new work.
+    keep: set[UUID] = set()
+    for a in areas.values():
+        if a.status != "active":
+            continue
+        node: UUID | None = a.id
+        while node is not None and node in areas and node not in keep:
+            keep.add(node)
+            node = areas[node].parent_id
+    return Taxonomy({k: v for k, v in areas.items() if k in keep})
 
 
 def add_area(

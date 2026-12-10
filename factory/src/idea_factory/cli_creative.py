@@ -306,7 +306,7 @@ def _autonomy_runs(conn: Any, business: UUID, by: str) -> list[UUID]:
 def _run_many(args: argparse.Namespace, run_ids: list[UUID]) -> None:
     from dbos import DBOS
 
-    from idea_factory.generation.run_engine import execute
+    from idea_factory.generation.run_engine import Target, execute
     from idea_factory.generation.runs import GenerationConfig
 
     if not run_ids:
@@ -324,7 +324,15 @@ def _run_many(args: argparse.Namespace, run_ids: list[UUID]) -> None:
     rt = _runtime(args, conn, env, images)
     incomplete = False
     try:
+        default = rt.reasoning
         for rid in run_ids:
+            cfg = GenerationConfig.model_validate(rows[rid][1])
+            # Each run uses the model and effort its configuration recorded.
+            rt.reasoning = Target(
+                default.backend,
+                cfg.reasoning_model or default.model,
+                cfg.reasoning_effort or default.effort,
+            )
             summary = execute(rt, rid)
             print(f"run {rid}: {summary.get('status')}")
             incomplete = incomplete or summary.get("status") != "done"

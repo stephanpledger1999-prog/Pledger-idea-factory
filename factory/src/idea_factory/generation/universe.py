@@ -356,21 +356,10 @@ def _sheet_blocked(
 
 @DBOS.step()
 def sheet_check_inputs_step(run_id: str, asset_id: str, asset_root: str) -> dict[str, Any]:
-    from idea_factory.generation import constraints as cs
-    from idea_factory.generation.runs import run_constraints
+    from idea_factory.generation.screening import asset_check_inputs
 
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
-        tax, eff = run_constraints(conn, UUID(run_id))
-        row = conn.execute(
-            "SELECT storage_path FROM asset WHERE id = %s", (UUID(asset_id),)
-        ).fetchone()
-    if not (eff.excluded or eff.keywords) or row is None:
-        return {"skip": True}
-    return {
-        "skip": False,
-        "prompt": cs.visual_check_prompt(tax, eff),
-        "path": str(Path(asset_root) / row[0]),
-    }
+        return asset_check_inputs(conn, UUID(run_id), UUID(asset_id), asset_root)
 
 
 @DBOS.step()
@@ -379,43 +368,10 @@ def apply_sheet_check_step(
 ) -> bool:
     """A sheet that shows an excluded area (or could not be checked) is unlinked from its
     character: the file stays in the asset store, it just stops being the reference."""
-    from idea_factory.generation import constraints as cs
-    from idea_factory.generation.art import _strict_rules
-    from idea_factory.generation.runs import run_constraints
+    from idea_factory.generation.screening import apply_asset_check
 
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
-        _, eff = run_constraints(conn, UUID(run_id))
-        business = conn.execute(
-            "SELECT business_id FROM generation_run WHERE id = %s", (UUID(run_id),)
-        ).fetchone()
-        assert business is not None  # noqa: S101
-        if check.get("status") != "succeeded":
-            found = [
-                {"rule": r, "severity": "core", "reason": "image check could not run; held"}
-                for r in _strict_rules(conn, UUID(run_id))
-            ][:1]
-        else:
-            found = list(check.get("violations") or [])
-        blocked = False
-        for v in found:
-            rule = str(v.get("rule", ""))
-            strength = cs.rule_strength(eff, rule)
-            if strength is None:
-                continue
-            severity = "incidental" if v.get("severity") == "incidental" else "core"
-            stop = cs.blocking(strength, severity)
-            blocked = blocked or stop
-            cs.record_violation(
-                conn,
-                business=business[0],
-                run_id=UUID(run_id),
-                subject=f"character sheet: {name}",
-                rule={"rule": rule, "strength": strength},
-                stage="visual",
-                severity=severity,
-                detail=str(v.get("reason", ""))[:500],
-                action="quarantined" if stop else "allowed",
-            )
+        blocked = apply_asset_check(conn, UUID(run_id), f"character sheet: {name}", check)
         if blocked:
             conn.execute(
                 "UPDATE character SET reference_asset_id = NULL WHERE id = %s",

@@ -780,6 +780,61 @@ def test_e8_permitted_child_is_not_blocked_by_its_parents_words(
     prompt = cs.build_eval_prompt(tax, eff, [{"ref": 0, "title": "x", "text": "x"}])
     assert "Botanical Nature (botanical_nature) is permitted" in prompt
     assert "is permitted" in cs.visual_check_prompt(tax, eff)
+    # Retiring a parent that still has active children keeps the tree whole.
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute("UPDATE creative_area SET status = 'retired' WHERE slug = 'nature'")
+        tax = taxo.load(c, UUID(biz[0]))
+    assert tax.path(tax.by_slug["botanical_nature"].id)
+    prompt = cs.build_eval_prompt(tax, cs.resolve(tax, []), [{"ref": 0, "title": "x", "text": "x"}])
+    assert "botanical_nature (" in prompt
+    assert "\nnature (" not in prompt
+
+
+def test_restarted_runs_only_make_what_is_missing(db_url: str, fake_cli: Path) -> None:  # noqa: F811
+    _ready(db_url, fake_cli, art=0)
+    out = _create(db_url, fake_cli, {"output_types": ["ideas"], "quantity": 3})
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, *_ = _last_run(c)
+        before = c.execute(
+            "SELECT count(*) FROM generation_output WHERE run_id = %s", (run_id,)
+        ).fetchone()
+        c.execute("UPDATE generation_run SET status = 'partial' WHERE id = %s", (run_id,))
+    _fresh_ideas(fake_cli)
+    out = _cli(db_url, fake_cli, "create", "--run", str(run_id))
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        assert (
+            c.execute(
+                "SELECT count(*) FROM generation_output WHERE run_id = %s", (run_id,)
+            ).fetchone()
+            == before
+        )
+        status, summary = c.execute(
+            "SELECT status, summary FROM generation_run WHERE id = %s", (run_id,)
+        ).fetchone()  # type: ignore[misc]
+        assert status == "done"
+        assert summary["resumed"] == {"ideas": 3}
+
+
+def test_mockups_get_the_image_check(db_url: str, fake_cli: Path) -> None:  # noqa: F811
+    _ready(db_url, fake_cli, art=0)
+    _create(
+        db_url,
+        fake_cli,
+        {"output_types": ["product_mockups"], "quantity": 1, "visual_check": "on",
+         "keywords": [{"keyword": "nautical"}]},
+    )  # fmt: skip
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, _status, _, _, summary = _last_run(c)
+        assert c.execute(
+            "SELECT state FROM generation_output WHERE run_id = %s AND asset_id IS NOT NULL",
+            (run_id,),
+        ).fetchall() == [("quarantined",)], summary
+        assert c.execute(
+            "SELECT count(*) FROM exclusion_violation WHERE run_id = %s AND stage = 'visual'",
+            (run_id,),
+        ).fetchone() == (1,)
 
 
 def test_universe_runs_apply_exclusions(db_url: str, fake_cli: Path) -> None:  # noqa: F811

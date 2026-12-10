@@ -299,3 +299,64 @@ def apply_visual(
             (artwork_id, run_id),
         )
     return blocked
+
+
+def asset_check_inputs(
+    conn: psycopg.Connection, run_id: UUID, asset_id: UUID, asset_root: str
+) -> dict[str, Any]:
+    """What the image check of a stored asset needs, or skip when no exclusion is active."""
+    from pathlib import Path
+
+    tax, eff = run_constraints(conn, run_id)
+    row = conn.execute("SELECT storage_path FROM asset WHERE id = %s", (asset_id,)).fetchone()
+    if not (eff.excluded or eff.keywords) or row is None:
+        return {"skip": True}
+    return {
+        "skip": False,
+        "prompt": cs.visual_check_prompt(tax, eff),
+        "path": str(Path(asset_root) / row[0]),
+    }
+
+
+def apply_asset_check(
+    conn: psycopg.Connection, run_id: UUID, subject: str, check: dict[str, Any]
+) -> bool:
+    """Record what the image check of an asset (character sheet, mockup) found. Returns
+    whether it must be held. A check that could not run holds it when a strict rule is
+    active: it is never passed unchecked."""
+    _, eff = run_constraints(conn, run_id)
+    business = conn.execute(
+        "SELECT business_id FROM generation_run WHERE id = %s", (run_id,)
+    ).fetchone()
+    assert business is not None  # noqa: S101
+    if check.get("status") != "succeeded":
+        strict = [r["area"] for r in eff.excluded_roots() if r["strength"] == "strict"] + [
+            k["keyword"] for k in eff.keywords if k["strength"] == "strict"
+        ]
+        found = [
+            {"rule": r, "severity": "core", "reason": "image check could not run; held"}
+            for r in strict
+        ][:1]
+    else:
+        found = list(check.get("violations") or [])
+    blocked = False
+    for v in found:
+        rule = str(v.get("rule", ""))
+        strength = cs.rule_strength(eff, rule)
+        if strength is None:
+            continue
+        severity = "incidental" if v.get("severity") == "incidental" else "core"
+        stop = cs.blocking(strength, severity)
+        blocked = blocked or stop
+        cs.record_violation(
+            conn,
+            business=business[0],
+            run_id=run_id,
+            subject=subject[:300],
+            rule={"rule": rule, "strength": strength},
+            stage="visual",
+            severity=severity,
+            detail=str(v.get("reason", ""))[:500],
+            action="quarantined" if stop else "allowed",
+        )
+    return blocked

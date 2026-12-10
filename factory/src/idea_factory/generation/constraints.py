@@ -355,7 +355,7 @@ def build_eval_prompt(
         area_lines = [
             f"{a.slug} ({tax.path(a.id)})"
             for a in sorted(tax.by_id.values(), key=lambda a: tax.path(a.id))
-            if a.parent_id is not None
+            if a.parent_id is not None and a.status == "active"
         ]
         lines += [
             "Also file each item into 1 to 4 creative areas, using these area ids only:",

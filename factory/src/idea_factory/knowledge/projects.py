@@ -209,7 +209,8 @@ def references(
                            WHERE bc.brand_id = b.id ORDER BY version DESC LIMIT 1),
                   ch.name, ch.spec::text, ca.storage_path,
                   u.name, u.logline,
-                  pa.product_kind, pa.placement, paa.storage_path, a.provider
+                  pa.product_kind, pa.placement, paa.storage_path, a.provider,
+                  pw.ip_basis, pw.ip_references, pw.title, pw.id
            FROM collection_member m
            LEFT JOIN artwork w ON w.id = m.artwork_id
            LEFT JOIN asset wa ON wa.id = w.master_asset_id
@@ -222,6 +223,7 @@ def references(
            LEFT JOIN universe u ON u.id = m.universe_id
            LEFT JOIN product_adaptation pa ON pa.id = m.adaptation_id
            LEFT JOIN asset paa ON paa.id = pa.asset_id
+           LEFT JOIN artwork pw ON pw.id = pa.artwork_id
            WHERE m.collection_id = %s AND m.state = 'member'
              AND m.reference_role <> 'excluded'
              AND (%s::uuid[] IS NULL OR m.id = ANY(%s::uuid[]))
@@ -286,8 +288,20 @@ def references(
         elif r[6]:
             out.append(Reference(r[0], "universe", r[6], r[26], r[27] or "", role, strength))
         elif r[7]:
+            # An adaptation carries the IP of the artwork it was made from.
             out.append(
-                Reference(r[0], "adaptation", r[7], f"{r[28]} {r[29]}", "", role, strength, r[30])
+                Reference(
+                    r[0],
+                    "adaptation",
+                    r[7],
+                    f"{r[34] or 'artwork'} on {r[28]} {r[29]}",
+                    "",
+                    role,
+                    strength,
+                    r[30],
+                    r[32],
+                    list(r[33] or []),
+                )
             )
         elif r[8]:
             out.append(Reference(r[0], "note", None, "creative direction", r[8], role, strength))

@@ -161,7 +161,7 @@ def _estimate(sl: Slice, cfg: GenerationConfig, visual: bool, executor: str) -> 
     if executor == "ideas":
         return 2 * -(-sl.count // 10)
     if executor == "mockups":
-        return 2 * -(-sl.count // 10) + sl.count
+        return 2 * -(-sl.count // 10) + sl.count * (2 if visual else 1)
     if executor in ("art", "collection"):
         # Briefs + their exclusion check for every batch of up to four, then each render
         # (and its image check).
@@ -731,12 +731,16 @@ def _one_universe(
     return {"made": made, "excluded": [], "status": result.get("status", "failed")}
 
 
-def run_mockups(rt: Runtime, st: RunState, sl: Slice, direction: str) -> dict[str, Any]:
+def run_mockups(
+    rt: Runtime, st: RunState, sl: Slice, direction: str, visual: bool
+) -> dict[str, Any]:
+    from idea_factory.generation.constraints import visual_check
     from idea_factory.generation.visuals import visual_concept
 
     assert rt.image is not None  # noqa: S101
     ideas = run_ideas(rt, st, sl, direction, "signature_product", "established")
     made = []
+    excluded = int(ideas["excluded"])  # ideas held by the checks, then held mockups
     for idea_id in ideas["made"]:
         key, wf = _key(rt, "run-mockup")
         result = _start(
@@ -757,6 +761,27 @@ def run_mockups(rt: Runtime, st: RunState, sl: Slice, direction: str) -> dict[st
         rt.calls_used += 1
         if result.get("status") == "stored" and result.get("assets"):
             asset_id = str(result["assets"][-1])
+            held = False
+            if visual:
+                vin = sc.asset_check_inputs(rt.conn, st.run_id, UUID(asset_id), str(rt.asset_root))
+                if not vin["skip"]:
+                    ckey, cwf = _key(rt, "run-mockup-look")
+                    check = _start(
+                        visual_check,
+                        {
+                            "environment": rt.env,
+                            "backend": rt.image.backend,
+                            "category": "subscription_usage",
+                            "idempotency_key": ckey,
+                            "prompt": vin["prompt"],
+                            "image_path": vin["path"],
+                        },
+                        cwf,
+                    )
+                    rt.calls_used += 1
+                    held = sc.apply_asset_check(
+                        rt.conn, st.run_id, f"mockup for idea {idea_id}", check
+                    )
             sc.link_output(
                 rt.conn,
                 st.run_id,
@@ -765,18 +790,17 @@ def run_mockups(rt: Runtime, st: RunState, sl: Slice, direction: str) -> dict[st
                 output_type="product_mockups",
                 novelty="new_concept",
                 areas=[],
-                blocked=False,
+                blocked=held,
                 source_ids=[idea_id],
                 categorize=False,
             )
-            made.append({"idea_id": idea_id, "asset_id": asset_id})
+            if held:
+                excluded += 1
+            else:
+                made.append({"idea_id": idea_id, "asset_id": asset_id})
         elif result.get("status") != "stored":
-            return {
-                "made": made,
-                "excluded": ideas["excluded"],
-                "status": str(result.get("status")),
-            }
-    return {"made": made, "excluded": ideas["excluded"], "status": ideas["status"]}
+            return {"made": made, "excluded": excluded, "status": str(result.get("status"))}
+    return {"made": made, "excluded": excluded, "status": ideas["status"]}
 
 
 # The run --------------------------------------------------------------------------------
@@ -820,6 +844,42 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     return st.summary
 
 
+def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
+    """A restarted run (partial or stopped) only makes what is still missing: what it
+    already made and kept counts against its plan, and a brand it made is reused."""
+    done = {
+        str(r[0]): int(r[1])
+        for r in rt.conn.execute(
+            """SELECT output_type, count(*) FROM generation_output WHERE run_id = %s
+                 AND state IN ('accepted', 'pending_review') GROUP BY output_type""",
+            (st.run_id,),
+        )
+    }
+    if not done:
+        return slices
+    st.summary["resumed"] = dict(done)
+    if st.brand_id is None and done.get("brand_identities"):
+        row = rt.conn.execute(
+            """SELECT o.brand_id, c.id FROM generation_output o
+               LEFT JOIN collection c ON c.brand_id = o.brand_id AND c.kind = 'project'
+               WHERE o.run_id = %s AND o.brand_id IS NOT NULL
+                 AND o.state IN ('accepted', 'pending_review')
+               ORDER BY o.created_at LIMIT 1""",
+            (st.run_id,),
+        ).fetchone()
+        if row:
+            st.brand_id = UUID(str(row[0]))
+            st.workspace_id = UUID(str(row[1])) if row[1] else None
+    left: list[Slice] = []
+    for sl in slices:
+        have = done.get(sl.output_type, 0)
+        take = min(have, sl.count)
+        done[sl.output_type] = have - take
+        if sl.count > take:
+            left.append(Slice(sl.output_type, sl.count - take, sl.areas, sl.combine, sl.discovery))
+    return left
+
+
 def _execute(rt: Runtime, st: RunState) -> None:
     cfg = st.cfg
     tax, eff = run_constraints(rt.conn, st.run_id)
@@ -847,6 +907,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
             )
             if s.count
         ]
+    slices = _remaining(rt, st, slices)
     shortfalls: list[str] = []
     for n, sl in enumerate(slices):
         executor, mode, how = EXECUTORS[sl.output_type]
@@ -908,7 +969,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
             entry.update(made=len(res["made"]), excluded=res["excluded"], status=res["status"])
             deficit = sl.count - len(res["made"])
         elif executor == "mockups":
-            res = run_mockups(rt, st, sl, direction)
+            res = run_mockups(rt, st, sl, direction, visual)
             entry.update(made=len(res["made"]), excluded=res["excluded"], status=res["status"])
             deficit = 0
         elif executor in ("art", "collection"):
@@ -997,8 +1058,9 @@ def _execute(rt: Runtime, st: RunState) -> None:
         st.summary["brand_id"] = str(st.brand_id)
     if st.workspace_id:
         st.summary["workspace_id"] = str(st.workspace_id)
-    made = sum(int(s.get("made", 0)) for s in st.summary["slices"])
-    asked = sum(int(s.get("count", 0)) for s in st.summary["slices"])
+    resumed = sum(st.summary.get("resumed", {}).values())
+    made = resumed + sum(int(s.get("made", 0)) for s in st.summary["slices"])
+    asked = resumed + sum(int(s.get("count", 0)) for s in st.summary["slices"])
     if st.stopped:
         status = "stopped" if made == 0 else "partial"
     elif made == 0:
