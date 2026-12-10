@@ -57,7 +57,8 @@ function Score({ label, value, hint }: { label: string; value: number | null | u
 function Reference({ value }: { value: unknown }) {
   if (value && typeof value === "object") {
     const r = value as { work?: string; owner?: string; elements?: unknown };
-    const elements = Array.isArray(r.elements) ? r.elements.join(", ") : "";
+    // make-art stores elements as one sentence; older or hand-made rows may use a list.
+    const elements = Array.isArray(r.elements) ? r.elements.map(String).join(", ") : typeof r.elements === "string" ? r.elements : "";
     return (
       <li>
         <span className="text-text">{r.work ?? "Unnamed work"}</span>
