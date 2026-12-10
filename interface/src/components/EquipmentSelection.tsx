@@ -77,7 +77,7 @@ export function EquipmentSelectionEditor({
     const strategy = sel.strategy === "none" && nextState === "include" ? "individual" : sel.strategy;
     set({ strategy, picks: nextState ? [...rest, { kind, ref, state: nextState }] : rest });
   };
-  const manufacturers = useMemo(() => [...new Set((data.data?.models ?? []).map((m) => m.manufacturer))].sort(), [data.data]);
+  const manufacturers = useMemo(() => [...new Set((data.data?.models ?? []).map((m) => m.manufacturer))].sort((a, b) => a.localeCompare(b)), [data.data]);
   const models = (data.data?.models ?? []).filter((m) => m.status === "active" && (!modelQ || m.name.toLowerCase().includes(modelQ.toLowerCase())));
   const owned = (data.data?.holdings ?? []).filter((h) => h.capability_class === "current" && h.status === "active");
   const ownership = sel.ownership ?? [];
@@ -100,7 +100,7 @@ export function EquipmentSelectionEditor({
     <div className="space-y-2" data-testid="equipment-selection">
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-xs text-mute">
-          Equipment
+          Equipment{" "}
           <select value={sel.strategy ?? "none"} onChange={(e) => set({ strategy: e.target.value as EquipmentSelection["strategy"] })} className={`${input} ml-1`} aria-label="Equipment strategy">
             {d.strategies.map((s) => (
               <option key={s.key} value={s.key}>
@@ -305,7 +305,7 @@ export function EquipmentRestrictions({ scope, scopeRef }: { scope: "brand" | "p
         </select>
         <select value={maker} onChange={(e) => setMaker(e.target.value)} disabled={!!modelId} className={input} aria-label="Manufacturer">
           <option value="">…or a manufacturer</option>
-          {[...new Set(data.data.models.map((m) => m.manufacturer))].sort().map((m) => (
+          {[...new Set(data.data.models.map((m) => m.manufacturer))].sort((a, b) => a.localeCompare(b)).map((m) => (
             <option key={m}>{m}</option>
           ))}
         </select>

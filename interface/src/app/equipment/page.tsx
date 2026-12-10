@@ -792,7 +792,7 @@ function RulesTab({ ov, setOv }: { ov: Overview; setOv: (o: Overview) => void })
       setOv(await get<Overview>("/equipment"));
     });
   const removePreset = (id: string) => act.run(async () => setOv(await send<Overview>("POST", `/equipment/presets/${id}/remove`, { actor: operator })));
-  const makers = [...new Set(ov.models.map((m) => m.manufacturer))].sort();
+  const makers = [...new Set(ov.models.map((m) => m.manufacturer))].sort((a, b) => a.localeCompare(b));
   return (
     <div className="space-y-4">
       <Card title="Machine and manufacturer rules">
