@@ -449,6 +449,11 @@ def test_q11_opportunity_report_and_research_proposals(
         assert {s["evidence"] for s in specs.values()} == {"ai_generated"}
         assert procs == ["heat_pressing"]  # unknown process ids are dropped
         assert (area_origin, kind) == ("discovered", "equipment_type")
+        # The proposal is announced in the Equipment section; seeded machines never are.
+        notes = c.execute(
+            "SELECT entity_id::text FROM notification WHERE kind = 'equipment_discovered'"
+        ).fetchall()
+        assert notes == [(res["model_id"],)]
 
 
 def test_production_needs_verified_compatible_plans_and_ready_art_needs_a_person(

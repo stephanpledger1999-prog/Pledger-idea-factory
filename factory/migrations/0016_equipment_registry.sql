@@ -463,3 +463,22 @@ CREATE POLICY material_rule_delete ON material_rule FOR DELETE TO factory_app
 -- A recheck replaces the plan links of an idea.
 CREATE POLICY equipment_link_delete ON equipment_link FOR DELETE TO factory_app
     USING (business_id = app_current_business());
+
+-- Notifications (ADR 0022): a machine proposed by equipment research is new content in the
+-- Equipment section. Seeded machines and ones a person adds announce nothing.
+INSERT INTO notification_kind VALUES
+    ('equipment_discovered', 'research', 'normal', 'equipment', 'New equipment proposed',
+     '{n} new equipment proposals', true);
+
+CREATE FUNCTION trg_notify_equipment() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+    IF NEW.origin = 'research' THEN
+        PERFORM notify_content(NEW.business_id, 'equipment_discovered', 'equipment', NEW.id,
+                               btrim(NEW.manufacturer || ' ' || NEW.model || ' ' || NEW.variant),
+                               NULL, NULL, NULL, NULL, 'research_equipment');
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER equipment_model_notify AFTER INSERT ON equipment_model
+    FOR EACH ROW EXECUTE FUNCTION trg_notify_equipment();

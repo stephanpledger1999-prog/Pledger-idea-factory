@@ -861,6 +861,11 @@
             "title": "Ip References",
             "type": "array"
           },
+          "is_new": {
+            "default": false,
+            "title": "Is New",
+            "type": "boolean"
+          },
           "master_asset_id": {
             "format": "uuid",
             "title": "Master Asset Id",
@@ -1365,6 +1370,11 @@
           "ip_reference_count": {
             "title": "Ip Reference Count",
             "type": "integer"
+          },
+          "is_new": {
+            "default": false,
+            "title": "Is New",
+            "type": "boolean"
           },
           "master_asset_id": {
             "format": "uuid",
@@ -2105,6 +2115,60 @@
           "enabled"
         ],
         "title": "BackendEnabled",
+        "type": "object"
+      },
+      "Batch": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notification": {
+            "$ref": "#/components/schemas/Notification"
+          }
+        },
+        "required": [
+          "notification",
+          "items"
+        ],
+        "title": "Batch",
+        "type": "object"
+      },
+      "BatchItem": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "new": {
+            "title": "New",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "title",
+          "new",
+          "link"
+        ],
+        "title": "BatchItem",
         "type": "object"
       },
       "BrandCollection": {
@@ -3386,6 +3450,80 @@
         "title": "DevelopmentSummary",
         "type": "object"
       },
+      "Digest": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DigestLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "since",
+          "lines",
+          "total"
+        ],
+        "title": "Digest",
+        "type": "object"
+      },
+      "DigestLine": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "category",
+          "priority",
+          "label",
+          "count",
+          "link"
+        ],
+        "title": "DigestLine",
+        "type": "object"
+      },
       "EditProfile": {
         "properties": {
           "actor": {
@@ -3675,6 +3813,95 @@
           "actor"
         ],
         "title": "FeedbackRequest",
+        "type": "object"
+      },
+      "Follow": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "follow",
+              "mute"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "enum": [
+              "project",
+              "brand",
+              "universe",
+              "theme",
+              "area"
+            ],
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_type",
+          "target_id",
+          "mode"
+        ],
+        "title": "Follow",
+        "type": "object"
+      },
+      "FollowUpdate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "follow",
+              "mute",
+              "none"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "enum": [
+              "project",
+              "brand",
+              "universe",
+              "theme",
+              "area"
+            ],
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "target_type",
+          "target_id",
+          "mode"
+        ],
+        "title": "FollowUpdate",
         "type": "object"
       },
       "Gate": {
@@ -4070,7 +4297,7 @@
           },
           "similar_to": {
             "items": {
-              "$ref": "#/components/schemas/ItemRef"
+              "$ref": "#/components/schemas/idea_factory__generation__runs__ItemRef"
             },
             "maxItems": 12,
             "title": "Similar To",
@@ -4086,7 +4313,7 @@
           "source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ItemRef"
+                "$ref": "#/components/schemas/idea_factory__generation__runs__ItemRef"
               },
               {
                 "type": "null"
@@ -4684,6 +4911,11 @@
             "title": "Id",
             "type": "string"
           },
+          "is_new": {
+            "default": false,
+            "title": "Is New",
+            "type": "boolean"
+          },
           "lane": {
             "title": "Lane",
             "type": "string"
@@ -4765,25 +4997,22 @@
         "title": "ItemIn",
         "type": "object"
       },
-      "ItemRef": {
-        "additionalProperties": false,
+      "ItemRef-Output": {
         "properties": {
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
-          "kind": {
-            "enum": [
-              "artwork",
-              "idea"
-            ],
-            "title": "Kind",
+          "type": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Type",
             "type": "string"
           }
         },
         "required": [
-          "kind",
+          "type",
           "id"
         ],
         "title": "ItemRef",
@@ -6086,6 +6315,140 @@
         "title": "NewRule",
         "type": "object"
       },
+      "Notification": {
+        "properties": {
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "following": {
+            "title": "Following",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "source_workflow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Workflow"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "category",
+          "priority",
+          "section",
+          "title",
+          "description",
+          "count",
+          "created_at",
+          "updated_at",
+          "source_workflow",
+          "link",
+          "read",
+          "following",
+          "project_id",
+          "brand_id"
+        ],
+        "title": "Notification",
+        "type": "object"
+      },
+      "NotificationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "unread"
+        ],
+        "title": "NotificationPage",
+        "type": "object"
+      },
       "Operation": {
         "properties": {
           "actual_usd": {
@@ -6323,6 +6686,94 @@
           "actor"
         ],
         "title": "PlanIdeasIn",
+        "type": "object"
+      },
+      "Preferences": {
+        "properties": {
+          "categories": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Categories",
+            "type": "object"
+          },
+          "critical_alerts": {
+            "title": "Critical Alerts",
+            "type": "boolean"
+          },
+          "daily_summary": {
+            "title": "Daily Summary",
+            "type": "boolean"
+          },
+          "desktop": {
+            "title": "Desktop",
+            "type": "boolean"
+          },
+          "grouping": {
+            "title": "Grouping",
+            "type": "boolean"
+          },
+          "min_priority": {
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "critical"
+            ],
+            "title": "Min Priority",
+            "type": "string"
+          },
+          "realtime": {
+            "title": "Realtime",
+            "type": "boolean"
+          },
+          "retention_days": {
+            "maximum": 365.0,
+            "minimum": 7.0,
+            "title": "Retention Days",
+            "type": "integer"
+          },
+          "sound": {
+            "title": "Sound",
+            "type": "boolean"
+          },
+          "weekly_summary": {
+            "title": "Weekly Summary",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "categories",
+          "min_priority",
+          "realtime",
+          "sound",
+          "desktop",
+          "grouping",
+          "daily_summary",
+          "weekly_summary",
+          "critical_alerts",
+          "retention_days"
+        ],
+        "title": "Preferences",
+        "type": "object"
+      },
+      "PreferencesUpdate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "prefs": {
+            "$ref": "#/components/schemas/Preferences"
+          }
+        },
+        "required": [
+          "actor",
+          "prefs"
+        ],
+        "title": "PreferencesUpdate",
         "type": "object"
       },
       "Preset": {
@@ -7119,6 +7570,44 @@
         "title": "Quarantined",
         "type": "object"
       },
+      "ReadRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "all": {
+            "default": false,
+            "title": "All",
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 2000,
+            "title": "Ids",
+            "type": "array"
+          },
+          "items": {
+            "default": false,
+            "title": "Items",
+            "type": "boolean"
+          },
+          "read": {
+            "default": true,
+            "title": "Read",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ReadRequest",
+        "type": "object"
+      },
       "ReadinessIn": {
         "additionalProperties": false,
         "properties": {
@@ -7447,6 +7936,11 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "is_new": {
+            "default": false,
+            "title": "Is New",
+            "type": "boolean"
           },
           "lane": {
             "title": "Lane",
@@ -8319,6 +8813,94 @@
         "title": "Screening",
         "type": "object"
       },
+      "SectionReadRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "section": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "section"
+        ],
+        "title": "SectionReadRequest",
+        "type": "object"
+      },
+      "SeenRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/idea_factory__api__notifications__ItemRef"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "read": {
+            "default": true,
+            "title": "Read",
+            "type": "boolean"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          }
+        },
+        "required": [
+          "actor",
+          "items"
+        ],
+        "title": "SeenRequest",
+        "type": "object"
+      },
       "SendToReview": {
         "properties": {
           "actor": {
@@ -8879,6 +9461,82 @@
         "title": "Suggestion",
         "type": "object"
       },
+      "Summary": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "brands": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Brands",
+            "type": "object"
+          },
+          "changed": {
+            "title": "Changed",
+            "type": "string"
+          },
+          "counters": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counters",
+            "type": "object"
+          },
+          "latest_id": {
+            "title": "Latest Id",
+            "type": "integer"
+          },
+          "operator": {
+            "title": "Operator",
+            "type": "string"
+          },
+          "projects": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Projects",
+            "type": "object"
+          },
+          "themes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Themes",
+            "type": "object"
+          },
+          "universes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Universes",
+            "type": "object"
+          },
+          "unread_notifications": {
+            "title": "Unread Notifications",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operator",
+          "counters",
+          "unread_notifications",
+          "latest_id",
+          "changed",
+          "alerts",
+          "projects",
+          "brands",
+          "universes",
+          "themes"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
       "TaxonomyView": {
         "properties": {
           "areas": {
@@ -9222,6 +9880,27 @@
           "created_at"
         ],
         "title": "UniverseSummary",
+        "type": "object"
+      },
+      "UnreadItems": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRef-Output"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "items"
+        ],
+        "title": "UnreadItems",
         "type": "object"
       },
       "UpdateMember": {
@@ -9770,6 +10449,51 @@
         ],
         "title": "Violation",
         "type": "object"
+      },
+      "idea_factory__api__notifications__ItemRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "ItemRef",
+        "type": "object"
+      },
+      "idea_factory__generation__runs__ItemRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "artwork",
+              "idea"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ItemRef",
+        "type": "object"
       }
     }
   },
@@ -9970,6 +10694,55 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "whose new/read state to use",
+            "in": "query",
+            "name": "viewer",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "whose new/read state to use",
+              "title": "Viewer",
+              "type": "string"
+            }
+          },
+          {
+            "description": "all, new, recent, updated or viewed",
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "all, new, recent, updated or viewed",
+              "enum": [
+                "all",
+                "new",
+                "recent",
+                "updated",
+                "viewed"
+              ],
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only this batch",
+            "in": "query",
+            "name": "notification",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only this batch",
+              "title": "Notification"
             }
           }
         ],
@@ -12866,6 +13639,55 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "description": "whose new/read state to use",
+            "in": "query",
+            "name": "viewer",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "whose new/read state to use",
+              "title": "Viewer",
+              "type": "string"
+            }
+          },
+          {
+            "description": "all, new, recent, updated or viewed",
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "all, new, recent, updated or viewed",
+              "enum": [
+                "all",
+                "new",
+                "recent",
+                "updated",
+                "viewed"
+              ],
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "description": "only this batch",
+            "in": "query",
+            "name": "notification",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only this batch",
+              "title": "Notification"
+            }
           }
         ],
         "responses": {
@@ -13508,6 +14330,642 @@
           }
         },
         "summary": "Update Mode"
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "operationId": "get_notifications_api_notifications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "pattern": "^(all|unread|following|operational)$",
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Priority",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Notifications"
+      }
+    },
+    "/api/notifications/digest": {
+      "get": {
+        "description": "What the factory did in the last day or week, counted per kind (for this person:\nwithout what they muted or made themselves).",
+        "operationId": "get_digest_api_notifications_digest_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "pattern": "^(day|week)$",
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Digest"
+      }
+    },
+    "/api/notifications/follows": {
+      "get": {
+        "operationId": "get_follows_api_notifications_follows_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Follow"
+                  },
+                  "title": "Response Get Follows Api Notifications Follows Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Follows"
+      },
+      "put": {
+        "operationId": "put_follow_api_notifications_follows_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Follow"
+                  },
+                  "title": "Response Put Follow Api Notifications Follows Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Follow"
+      }
+    },
+    "/api/notifications/preferences": {
+      "get": {
+        "operationId": "get_preferences_api_notifications_preferences_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Preferences"
+      },
+      "put": {
+        "operationId": "put_preferences_api_notifications_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferencesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Preferences"
+      }
+    },
+    "/api/notifications/read": {
+      "post": {
+        "description": "Mark notifications read or unread (some, or all that this person can see).\nWith `items`, the items they stand for are marked too; otherwise each item keeps\nits own state.",
+        "operationId": "post_read_api_notifications_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Read"
+      }
+    },
+    "/api/notifications/section-read": {
+      "post": {
+        "description": "Explicitly mark everything new in a section (or one project / brand) as read.",
+        "operationId": "post_section_read_api_notifications_section_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SectionReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Section Read"
+      }
+    },
+    "/api/notifications/seen": {
+      "post": {
+        "description": "Mark items read (opened) or unread for one person. Only that person's state changes.",
+        "operationId": "post_seen_api_notifications_seen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Seen"
+      }
+    },
+    "/api/notifications/stream": {
+      "get": {
+        "description": "Server-Sent Events: a `summary` event now and whenever something changes.",
+        "operationId": "stream_api_notifications_stream_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream"
+      }
+    },
+    "/api/notifications/summary": {
+      "get": {
+        "operationId": "get_summary_api_notifications_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Summary"
+      }
+    },
+    "/api/notifications/unread": {
+      "get": {
+        "description": "The items new for this person in a section, or in one project or brand.",
+        "operationId": "get_unread_api_notifications_unread_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Section",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          },
+          {
+            "in": "query",
+            "name": "brand",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadItems"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Unread"
+      }
+    },
+    "/api/notifications/{notification_id}/items": {
+      "get": {
+        "operationId": "get_batch_api_notifications__notification_id__items_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operator",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Operator",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Batch"
       }
     },
     "/api/presets": {

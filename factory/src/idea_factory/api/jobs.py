@@ -399,12 +399,15 @@ class JobRunner:
         command_prefix: list[str] | None = None,
         on_interrupted: Callable[[str, datetime], str] | None = None,
         on_cancel: Callable[[str], str] | None = None,
+        on_finished: Callable[[Job], None] | None = None,
     ) -> None:
         self._prefix = command_prefix or cli_prefix()
         # Called after a job is cancelled or fails, before it is reported as ended.
         self._on_interrupted = on_interrupted
         # Called before the worker is stopped, and again after any interrupted end.
         self._on_cancel = on_cancel
+        # Called once a job has ended, with its final state (records a notification).
+        self._on_finished = on_finished
         self._lock = threading.Lock()
         self._runs: dict[str, _Run] = {}
 
@@ -417,6 +420,9 @@ class JobRunner:
             env["PYTHONUNBUFFERED"] = "1"
             job_id = uuid.uuid4().hex[:12]
             env["FACTORY_JOB_ID"] = job_id
+            # Every database session of the job carries its id, so notifications about
+            # what it makes are grouped per job (migration 0015).
+            env["PGOPTIONS"] = f"{env.get('PGOPTIONS', '')} -c app.job_id={job_id}".strip()
             proc = subprocess.Popen(  # noqa: S603 (fixed argument list, no shell)
                 [*self._prefix, *argv],
                 cwd=FACTORY_DIR,
@@ -451,6 +457,11 @@ class JobRunner:
         with self._lock:
             run.exit_code = code
             run.finished_at = datetime.now(UTC)
+        if self._on_finished is not None:
+            try:
+                self._on_finished(run.view())
+            except Exception as exc:  # noqa: BLE001 - a notification never loses the job's end
+                run.log.append(f"[command center] could not record the notification: {exc}")
         run.done.set()
 
     def _cancel_workflows(self, run: _Run) -> None:
@@ -497,4 +508,29 @@ class JobRunner:
         return run.view()
 
 
-JOBS = JobRunner(on_interrupted=_reconcile_with_env, on_cancel=_cancel_with_env)
+def _notify_job_end(job: Job) -> None:
+    """A job that ended becomes a notification (finished, failed or cancelled)."""
+    from idea_factory.ops.environment import current_environment
+
+    url = os.environ.get("DATABASE_URL")
+    if not url or job.state == "running":
+        return
+    kind = {"finished": "job_done", "failed": "job_failed", "cancelled": "job_cancelled"}[job.state]
+    what = job.kind.replace("_", " ")
+    title = f"{what.capitalize()} ({job.count}) started by {job.actor}"
+    detail = {
+        "finished": "Finished. Its results are in the library.",
+        "failed": f"Ended with exit code {job.exit_code}. "
+        + (job.log_tail[-1] if job.log_tail else ""),
+        "cancelled": "Cancelled before it finished.",
+    }[job.state]
+    with psycopg.connect(url, autocommit=True, connect_timeout=5) as conn:
+        conn.execute(
+            "SELECT notify_operation(%s, NULL, %s, %s, %s, %s, 'job', NULL, %s)",
+            (current_environment(), kind, title, detail.strip(), f"job:{job.id}", job.kind),
+        )
+
+
+JOBS = JobRunner(
+    on_interrupted=_reconcile_with_env, on_cancel=_cancel_with_env, on_finished=_notify_job_end
+)

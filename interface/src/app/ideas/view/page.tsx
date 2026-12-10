@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { assetUrl, get, send, type IdeaDetail } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { ConceptPanel } from "@/components/Concept";
+import { useMarkOpened } from "@/lib/notify";
 import {
   Badge,
   Button,
@@ -51,6 +52,8 @@ function IdeaDetailView({ id }: { id: string | null }) {
   const act = useAction();
   const [rating, setRating] = useState(0);
   const [note, setNote] = useState("");
+  // Opening the idea is what makes it "read" (for this person only).
+  useMarkOpened("idea", idea.data ? id : null);
 
   const d = idea.data;
   if (!id) return <ErrorBox error="No idea selected." />;

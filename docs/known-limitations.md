@@ -47,6 +47,8 @@ Last updated: 2026-12-09.
 - Brand name and slogan screening is preliminary (existing names in the factory plus the model's knowledge); no trademark registry or web search. Never legal clearance.
 - Preset and project schedules are stored and authorized, but nothing runs them until a scheduler calls `run-due`.
 - The rule guard (`app.person`) protects against the factory's own code lifting a person's exclusion; it is not a security boundary against someone with database access.
+- Notification summaries (daily, weekly) are shown in the app on demand; nothing is emailed. Desktop notifications and sounds work only while the app is open in a browser tab.
+- HawkScan (DAST) could not run on the notifications work: no StackHawk API key is configured.
 
 ## Equipment registry (ADR 0021)
 - Manufacturing plans are model drafts (time and cost are estimates); compatibility is checked deterministically against the registry, whose rules are mostly AI-generated or sourced, not verified by a person. Nothing reaches "compatible (verified)" until equipment is owned and verified and the rules it uses are verified.

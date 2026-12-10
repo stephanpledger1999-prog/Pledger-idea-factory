@@ -1,9 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { get, type IdeaPage, type Themes } from "@/lib/api";
-import { useData } from "@/lib/hooks";
+import { useData, useOperator } from "@/lib/hooks";
+import { useNotify } from "@/lib/notify";
+import { BatchBanner, ReadButtons, ShowFilter, type Show } from "@/components/Notify";
 import { SelectionBar } from "@/components/Concept";
 import { cx } from "@/components/ui";
 import { Button, Empty, ErrorBox, IdeaCard, LANE_LABEL, LAYER_LABEL, Loading, PageHeader, input } from "@/components/ui";
@@ -29,16 +31,42 @@ function IdeaLibrary() {
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
 
-  const themeParam = useSearchParams().get("theme");
+  const [show, setShow] = useState<Show>("all");
+  const params = useSearchParams();
+  const router = useRouter();
+  const themeParam = params.get("theme");
+  const batch = params.get("notification");
+  const { operator } = useOperator();
+  const { summary, mark } = useNotify();
   useEffect(() => {
     if (themeParam) setTheme(themeParam);
   }, [themeParam]);
+  // Opening a category from its notification (or the Categories page) counts as opening it.
+  useEffect(() => {
+    if (themeParam && operator) void mark([{ type: "theme", id: themeParam }]).catch(() => {});
+  }, [themeParam, operator, mark]);
 
   const themes = useData(() => get<Themes>("/themes"));
   const page = useData(
-    () => get<IdeaPage>("/ideas", { q: query, lane, layer, theme, status, limit: PAGE, offset }),
-    [query, lane, layer, theme, status, offset],
+    () =>
+      get<IdeaPage>("/ideas", {
+        q: query,
+        lane,
+        layer,
+        theme,
+        status,
+        limit: PAGE,
+        offset,
+        viewer: operator || undefined,
+        show: operator ? show : "all",
+        notification: batch ?? undefined,
+      }),
+    [query, lane, layer, theme, status, offset, operator, show, batch],
   );
+  // New badges follow the live counter without reloading the page of ideas.
+  useEffect(() => {
+    if (page.data) void page.reload();
+  }, [summary?.counters.ideas]);
 
   const reset = (fn: () => void) => {
     fn();
@@ -97,7 +125,9 @@ function IdeaLibrary() {
           <option value="duplicate">Duplicates</option>
           <option value="quarantined">Quarantined</option>
         </select>
+        <ShowFilter value={show} onChange={(v) => reset(() => setShow(v))} />
       </form>
+      {batch && <BatchBanner id={batch} onClear={() => router.push("/ideas")} />}
 
       <ErrorBox error={page.error} />
       {page.loading && !page.data ? (
@@ -119,6 +149,7 @@ function IdeaLibrary() {
               >
                 {picking ? "Done selecting" : "Select several"}
               </Button>
+              <ReadButtons items={picked.map((id) => ({ type: "idea", id }))} section="ideas" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {page.data.items.map((i) =>

@@ -89,6 +89,8 @@ class IdeaSummary(BaseModel):
     themes: list[ThemeRef]
     asset_id: UUID | None
     score: float | None = None
+    # New for the person viewing (only when the request names a viewer).
+    is_new: bool = False
 
 
 class IdeaPage(BaseModel):
@@ -610,6 +612,7 @@ class ArtworkSummary(BaseModel):
     commercial_score: float | None
     rating: float | None
     created_at: datetime
+    is_new: bool = False
 
 
 class ArtworkPage(BaseModel):

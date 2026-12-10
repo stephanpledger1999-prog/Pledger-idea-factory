@@ -34,6 +34,7 @@ from idea_factory.api.creative import router as creative_router
 from idea_factory.api.equipment import router as equipment_router
 from idea_factory.api.generation import router as generation_router
 from idea_factory.api.graph import router as graph_router
+from idea_factory.api.notifications import router as notifications_router
 from idea_factory.api.projects import router as projects_router
 from idea_factory.api.routes import router
 from idea_factory.api.topics import router as topics_router
@@ -133,6 +134,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
     app.include_router(projects_router)
     app.include_router(generation_router)
     app.include_router(equipment_router)
+    app.include_router(notifications_router)
 
     ui = ui_dir if ui_dir is not None else Path(os.environ.get("FACTORY_UI_DIR", default_ui_dir()))
     if (ui / "index.html").is_file():

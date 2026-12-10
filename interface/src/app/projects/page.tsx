@@ -11,6 +11,8 @@ import { ProfileCard } from "@/components/Profile";
 import { RuleEditor } from "@/components/Rules";
 import { EquipmentRestrictions } from "@/components/EquipmentSelection";
 import { RunList } from "@/components/Runs";
+import { BatchBanner, FollowButton, NavCount, NewBadge, ReadButtons } from "@/components/Notify";
+import { useBatchIds, useMarkOpened, useNotify, useUnread } from "@/lib/notify";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input, when } from "@/components/ui";
 
 const ROLES = ["primary", "style", "subject", "character", "composition", "color", "supporting", "excluded"] as const;
@@ -34,7 +36,9 @@ function Thumb({ id, alt }: { id: string | null | undefined; alt: string }) {
   );
 }
 
-function ProjectTile({ p }: { p: ProjectSummary }) {
+function ProjectTile({ p, isNew }: { p: ProjectSummary; isNew: boolean }) {
+  const { summary } = useNotify();
+  const fresh = summary?.projects[p.id] ?? 0;
   return (
     <Link href={`/projects?id=${p.id}`} className="overflow-hidden rounded-md border border-line transition hover:border-gold/60" data-testid="project-tile">
       <div className="grid grid-cols-2 gap-px bg-line">
@@ -45,7 +49,15 @@ function ProjectTile({ p }: { p: ProjectSummary }) {
         ))}
       </div>
       <div className="space-y-1 p-2">
-        <div className="truncate text-sm">{p.name}</div>
+        <div className="flex items-center gap-1 truncate text-sm">
+          <NewBadge show={isNew} />
+          <span className="truncate">{p.name}</span>
+          {fresh > 0 && (
+            <span className="ml-auto shrink-0 text-[11px] text-gold" title="New items for you in this project">
+              {fresh} new
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap gap-1 text-[11px] text-mute">
           <Badge>{p.kind}</Badge>
           {p.brand_name && <Badge tone="gold">{p.brand_name}</Badge>}
@@ -144,11 +156,25 @@ function NewProject({ onMade }: { onMade: (id: string) => void }) {
 
 function Gallery({ open }: { open: (id: string) => void }) {
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState("");
+  const params = useSearchParams();
+  const kindParam = params.get("kind") ?? "";
+  // Opened from a grouped notification: show only the projects it stands for.
+  const batch = params.get("notification");
+  const batchIds = useBatchIds(batch);
+  const router = useRouter();
+  const [kind, setKind] = useState(kindParam);
+  useEffect(() => setKind(kindParam), [kindParam]);
+  // New badges for the kinds on screen: collections, projects, or both for "All kinds".
+  const unreadProjects = useUnread("projects");
+  const unreadCollections = useUnread("collections");
+  const unread = kind === "collection" ? unreadCollections : kind === "" ? new Set([...unreadProjects, ...unreadCollections]) : unreadProjects;
+  const { summary } = useNotify();
   const [status, setStatus] = useState("active");
-  const list = useData(() => get<ProjectSummary[]>("/projects", { q, kind, status }), [q, kind, status]);
+  // Reload when something new arrives, so new projects show up without a refresh.
+  const list = useData(() => get<ProjectSummary[]>("/projects", { q, kind, status }), [q, kind, status, summary?.changed]);
   const folders = new Map<string, ProjectSummary[]>();
-  for (const p of list.data ?? []) folders.set(p.folder ?? "", [...(folders.get(p.folder ?? "") ?? []), p]);
+  const shown = batch && batchIds ? (list.data ?? []).filter((p) => batchIds.has(p.id)) : (list.data ?? []);
+  for (const p of shown) folders.set(p.folder ?? "", [...(folders.get(p.folder ?? "") ?? []), p]);
   return (
     <div className="space-y-4">
       <Card title="New project">
@@ -172,11 +198,12 @@ function Gallery({ open }: { open: (id: string) => void }) {
           <option value="all">All</option>
         </select>
       </div>
+      {batch && <BatchBanner id={batch} onClear={() => router.push(kindParam ? `/projects?kind=${kindParam}` : "/projects")} />}
       <ErrorBox error={list.error} />
       {!list.data ? (
         <Loading />
-      ) : list.data.length === 0 ? (
-        <Empty>No projects yet.</Empty>
+      ) : shown.length === 0 ? (
+        <Empty>{batch ? "None of these are in this list (they may be archived or removed)." : "No projects yet."}</Empty>
       ) : (
         [...folders.entries()]
           .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
@@ -185,7 +212,7 @@ function Gallery({ open }: { open: (id: string) => void }) {
               <h2 className="mb-2 text-xs uppercase tracking-[0.14em] text-gold">{folder || "Not in a folder"}</h2>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
                 {ps.map((p) => (
-                  <ProjectTile key={p.id} p={p} />
+                  <ProjectTile key={p.id} p={p} isNew={unread.has(`project:${p.id}`)} />
                 ))}
               </div>
             </section>
@@ -203,7 +230,9 @@ function MemberCard({
   projectId,
   onChange,
   dragging,
+  isNew,
 }: {
+  isNew?: boolean;
   m: ProjectMember;
   selected: boolean;
   toggle: () => void;
@@ -234,6 +263,7 @@ function MemberCard({
           <Thumb id={m.thumbnail_asset_id} alt={m.kind} />
         )}
         <span className={cx("absolute left-1 top-1 rounded border px-1 text-[10px]", selected ? "border-gold bg-gold text-ink" : "border-line bg-ink/80 text-mute")}>{selected ? "✓" : "select"}</span>
+        <NewBadge show={isNew} className="absolute right-1 top-1" />
       </button>
       <div className="space-y-1 p-1.5">
         <div className="truncate" title={m.title}>
@@ -420,13 +450,18 @@ function Settings({ d, onChange }: { d: ProjectDetail; onChange: (d: ProjectDeta
 }
 
 function Detail({ id }: { id: string }) {
-  const proj = useData(() => get<ProjectDetail>(`/projects/${id}`), [id]);
+  const { summary: live } = useNotify();
+  const proj = useData(() => get<ProjectDetail>(`/projects/${id}`), [id, live?.projects[id]]);
   const caps = useData(() => get<Capabilities>("/generation/capabilities"), []);
   const { operator } = useOperator();
   const act = useAction();
   const [selected, setSelected] = useState<string[]>([]);
   const [from, setFrom] = useState<string | null>(null);
   const [action, setAction] = useState<string | null>(null);
+  // Opening a project marks the project itself read; its new items stay new until opened.
+  useMarkOpened("project", id);
+  const fresh = useUnread("projects", { project: id });
+  const freshCount = fresh.size;
   const d = proj.data;
   if (!d || d.id !== id) return proj.error ? <ErrorBox error={proj.error} /> : <Loading />;
   const members = d.members.filter((m) => m.state === "member");
@@ -449,15 +484,21 @@ function Detail({ id }: { id: string }) {
       setSelected([]);
     });
   const actions = Object.entries(caps.data?.actions ?? {});
+  const picked = members.filter((m) => selected.includes(m.id) && m.item_id).map((m) => ({ type: m.kind, id: m.item_id as string }));
   return (
     <div>
       <PageHeader
         title={d.name}
         intro={d.description || "A creative project: references, a creative profile, and generation that builds on them."}
         actions={
-          <Link href="/projects" className="text-sm text-gold hover:underline">
-            All projects
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {freshCount > 0 && <span className="text-sm text-gold">{freshCount} new for you</span>}
+            <ReadButtons items={picked} section="projects" filter={{ project_id: id }} />
+            <FollowButton type="project" id={id} label={d.name} />
+            <Link href="/projects" className="text-sm text-gold hover:underline">
+              All projects
+            </Link>
+          </div>
         }
       />
       <ErrorBox error={act.error} />
@@ -468,7 +509,7 @@ function Detail({ id }: { id: string }) {
               <p className="mb-2 text-xs text-mute">Generated for this project. Accept to make it a member; declined items stay in their library.</p>
               <div className="grid grid-cols-3 gap-2 md:grid-cols-5">
                 {pending.map((m) => (
-                  <MemberCard key={m.id} m={m} selected={false} toggle={() => {}} projectId={id} onChange={proj.setData} dragging={{ from, set: setFrom, drop }} />
+                  <MemberCard key={m.id} m={m} isNew={fresh.has(`${m.kind}:${m.item_id}`)} selected={false} toggle={() => {}} projectId={id} onChange={proj.setData} dragging={{ from, set: setFrom, drop }} />
                 ))}
               </div>
             </Card>
@@ -492,7 +533,7 @@ function Detail({ id }: { id: string }) {
             ) : (
               <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-5" data-testid="project-members">
                 {members.map((m) => (
-                  <MemberCard key={m.id} m={m} selected={selected.includes(m.id)} toggle={() => toggle(m.id)} projectId={id} onChange={proj.setData} dragging={{ from, set: setFrom, drop }} />
+                  <MemberCard key={m.id} m={m} isNew={fresh.has(`${m.kind}:${m.item_id}`)} selected={selected.includes(m.id)} toggle={() => toggle(m.id)} projectId={id} onChange={proj.setData} dragging={{ from, set: setFrom, drop }} />
                 ))}
               </div>
             )}

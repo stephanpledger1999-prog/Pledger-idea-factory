@@ -1414,6 +1414,216 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Notifications */
+        get: operations["get_notifications_api_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Digest
+         * @description What the factory did in the last day or week, counted per kind (for this person:
+         *     without what they muted or made themselves).
+         */
+        get: operations["get_digest_api_notifications_digest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/follows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Follows */
+        get: operations["get_follows_api_notifications_follows_get"];
+        /** Put Follow */
+        put: operations["put_follow_api_notifications_follows_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preferences */
+        get: operations["get_preferences_api_notifications_preferences_get"];
+        /** Put Preferences */
+        put: operations["put_preferences_api_notifications_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Read
+         * @description Mark notifications read or unread (some, or all that this person can see).
+         *     With `items`, the items they stand for are marked too; otherwise each item keeps
+         *     its own state.
+         */
+        post: operations["post_read_api_notifications_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/section-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Section Read
+         * @description Explicitly mark everything new in a section (or one project / brand) as read.
+         */
+        post: operations["post_section_read_api_notifications_section_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Seen
+         * @description Mark items read (opened) or unread for one person. Only that person's state changes.
+         */
+        post: operations["post_seen_api_notifications_seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream
+         * @description Server-Sent Events: a `summary` event now and whenever something changes.
+         */
+        get: operations["stream_api_notifications_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["get_summary_api_notifications_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Unread
+         * @description The items new for this person in a section, or in one project or brand.
+         */
+        get: operations["get_unread_api_notifications_unread_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{notification_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Batch */
+        get: operations["get_batch_api_notifications__notification_id__items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/presets": {
         parameters: {
             query?: never;
@@ -2438,6 +2648,11 @@ export interface components {
             /** Ip References */
             ip_references: unknown[];
             /**
+             * Is New
+             * @default false
+             */
+            is_new: boolean;
+            /**
              * Master Asset Id
              * Format: uuid
              */
@@ -2604,6 +2819,11 @@ export interface components {
             ip_basis: string;
             /** Ip Reference Count */
             ip_reference_count: number;
+            /**
+             * Is New
+             * @default false
+             */
+            is_new: boolean;
             /**
              * Master Asset Id
              * Format: uuid
@@ -2866,6 +3086,28 @@ export interface components {
             actor: string;
             /** Enabled */
             enabled: boolean;
+        };
+        /** Batch */
+        Batch: {
+            /** Items */
+            items: components["schemas"]["BatchItem"][];
+            notification: components["schemas"]["Notification"];
+        };
+        /** BatchItem */
+        BatchItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Link */
+            link: string;
+            /** New */
+            new: boolean;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
         };
         /** BrandCollection */
         BrandCollection: {
@@ -3344,6 +3586,38 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** Digest */
+        Digest: {
+            /** Lines */
+            lines: components["schemas"]["DigestLine"][];
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "week";
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Total */
+            total: number;
+        };
+        /** DigestLine */
+        DigestLine: {
+            /** Category */
+            category: string;
+            /** Count */
+            count: number;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Link */
+            link: string;
+            /** Priority */
+            priority: string;
+        };
         /** EditProfile */
         EditProfile: {
             /** Actor */
@@ -3444,6 +3718,46 @@ export interface components {
             note?: string | null;
             /** Rating */
             rating?: number | null;
+        };
+        /** Follow */
+        Follow: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "follow" | "mute";
+            /** Name */
+            name?: string | null;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /**
+             * Target Type
+             * @enum {string}
+             */
+            target_type: "project" | "brand" | "universe" | "theme" | "area";
+        };
+        /** FollowUpdate */
+        FollowUpdate: {
+            /** Actor */
+            actor: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "follow" | "mute" | "none";
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /**
+             * Target Type
+             * @enum {string}
+             */
+            target_type: "project" | "brand" | "universe" | "theme" | "area";
         };
         /** Gate */
         Gate: {
@@ -3606,13 +3920,13 @@ export interface components {
             /** Reference Member Ids */
             reference_member_ids?: string[];
             /** Similar To */
-            similar_to?: components["schemas"]["ItemRef"][];
+            similar_to?: components["schemas"]["idea_factory__generation__runs__ItemRef"][];
             /**
              * Similarity
              * @default 2
              */
             similarity: number;
-            source?: components["schemas"]["ItemRef"] | null;
+            source?: components["schemas"]["idea_factory__generation__runs__ItemRef"] | null;
             /** Styles */
             styles?: string[];
             /** Subjects */
@@ -3812,6 +4126,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Is New
+             * @default false
+             */
+            is_new: boolean;
             /** Lane */
             lane: string;
             /** Layer */
@@ -3841,17 +4160,14 @@ export interface components {
             kind: "artwork" | "idea" | "asset" | "brand" | "character" | "universe" | "adaptation";
         };
         /** ItemRef */
-        ItemRef: {
+        "ItemRef-Output": {
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "artwork" | "idea";
+            /** Type */
+            type: string;
         };
         /** Job */
         Job: {
@@ -4300,6 +4616,54 @@ export interface components {
              */
             weight: number;
         };
+        /** Notification */
+        Notification: {
+            /** Brand Id */
+            brand_id: string | null;
+            /** Category */
+            category: string;
+            /** Count */
+            count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /** Following */
+            following: boolean;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Link */
+            link: string;
+            /** Priority */
+            priority: string;
+            /** Project Id */
+            project_id: string | null;
+            /** Read */
+            read: boolean;
+            /** Section */
+            section: string;
+            /** Source Workflow */
+            source_workflow: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** NotificationPage */
+        NotificationPage: {
+            /** Items */
+            items: components["schemas"]["Notification"][];
+            /** Unread */
+            unread: number;
+        };
         /** Operation */
         Operation: {
             /** Actual Usd */
@@ -4389,6 +4753,40 @@ export interface components {
             /** Idea Ids */
             idea_ids?: string[];
             selection?: components["schemas"]["EquipmentSelection"] | null;
+        };
+        /** Preferences */
+        Preferences: {
+            /** Categories */
+            categories: {
+                [key: string]: boolean;
+            };
+            /** Critical Alerts */
+            critical_alerts: boolean;
+            /** Daily Summary */
+            daily_summary: boolean;
+            /** Desktop */
+            desktop: boolean;
+            /** Grouping */
+            grouping: boolean;
+            /**
+             * Min Priority
+             * @enum {string}
+             */
+            min_priority: "low" | "normal" | "high" | "critical";
+            /** Realtime */
+            realtime: boolean;
+            /** Retention Days */
+            retention_days: number;
+            /** Sound */
+            sound: boolean;
+            /** Weekly Summary */
+            weekly_summary: boolean;
+        };
+        /** PreferencesUpdate */
+        PreferencesUpdate: {
+            /** Actor */
+            actor: string;
+            prefs: components["schemas"]["Preferences"];
         };
         /** Preset */
         Preset: {
@@ -4674,6 +5072,28 @@ export interface components {
             /** Violations */
             violations: components["schemas"]["Violation"][];
         };
+        /** ReadRequest */
+        ReadRequest: {
+            /** Actor */
+            actor: string;
+            /**
+             * All
+             * @default false
+             */
+            all: boolean;
+            /** Ids */
+            ids?: number[];
+            /**
+             * Items
+             * @default false
+             */
+            items: boolean;
+            /**
+             * Read
+             * @default true
+             */
+            read: boolean;
+        };
         /** ReadinessIn */
         ReadinessIn: {
             /** Actor */
@@ -4799,6 +5219,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Is New
+             * @default false
+             */
+            is_new: boolean;
             /** Lane */
             lane: string;
             /** Layer */
@@ -5080,6 +5505,31 @@ export interface components {
             /** Subject */
             subject: string;
         };
+        /** SectionReadRequest */
+        SectionReadRequest: {
+            /** Actor */
+            actor: string;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Section */
+            section: string;
+        };
+        /** SeenRequest */
+        SeenRequest: {
+            /** Actor */
+            actor: string;
+            /** Items */
+            items: components["schemas"]["idea_factory__api__notifications__ItemRef"][];
+            /**
+             * Read
+             * @default true
+             */
+            read: boolean;
+            /** Section */
+            section?: string | null;
+        };
         /** SendToReview */
         SendToReview: {
             /** Actor */
@@ -5273,6 +5723,39 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** Summary */
+        Summary: {
+            /** Alerts */
+            alerts: components["schemas"]["Notification"][];
+            /** Brands */
+            brands: {
+                [key: string]: number;
+            };
+            /** Changed */
+            changed: string;
+            /** Counters */
+            counters: {
+                [key: string]: number;
+            };
+            /** Latest Id */
+            latest_id: number;
+            /** Operator */
+            operator: string;
+            /** Projects */
+            projects: {
+                [key: string]: number;
+            };
+            /** Themes */
+            themes: {
+                [key: string]: number;
+            };
+            /** Universes */
+            universes: {
+                [key: string]: number;
+            };
+            /** Unread Notifications */
+            unread_notifications: number;
+        };
         /** TaxonomyView */
         TaxonomyView: {
             /** Areas */
@@ -5415,6 +5898,13 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** UnreadItems */
+        UnreadItems: {
+            /** Items */
+            items: components["schemas"]["ItemRef-Output"][];
+            /** Section */
+            section: string;
+        };
         /** UpdateMember */
         UpdateMember: {
             /** Actor */
@@ -5553,6 +6043,29 @@ export interface components {
             /** Subject */
             subject: string;
         };
+        /** ItemRef */
+        idea_factory__api__notifications__ItemRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Type */
+            type: string;
+        };
+        /** ItemRef */
+        idea_factory__generation__runs__ItemRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "artwork" | "idea";
+        };
     };
     responses: never;
     parameters: never;
@@ -5631,6 +6144,12 @@ export interface operations {
                 versions?: boolean;
                 limit?: number;
                 offset?: number;
+                /** @description whose new/read state to use */
+                viewer?: string;
+                /** @description all, new, recent, updated or viewed */
+                show?: "all" | "new" | "recent" | "updated" | "viewed";
+                /** @description only this batch */
+                notification?: number | null;
             };
             header?: never;
             path?: never;
@@ -7716,6 +8235,12 @@ export interface operations {
                 status?: string;
                 limit?: number;
                 offset?: number;
+                /** @description whose new/read state to use */
+                viewer?: string;
+                /** @description all, new, recent, updated or viewed */
+                show?: "all" | "new" | "recent" | "updated" | "viewed";
+                /** @description only this batch */
+                notification?: number | null;
             };
             header?: never;
             path?: never;
@@ -8187,6 +8712,428 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreativeMode"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_notifications_api_notifications_get: {
+        parameters: {
+            query?: {
+                operator?: string;
+                show?: string;
+                category?: string;
+                priority?: string;
+                limit?: number;
+                before?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_digest_api_notifications_digest_get: {
+        parameters: {
+            query?: {
+                operator?: string;
+                period?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Digest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_follows_api_notifications_follows_get: {
+        parameters: {
+            query?: {
+                operator?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Follow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_follow_api_notifications_follows_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Follow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preferences_api_notifications_preferences_get: {
+        parameters: {
+            query?: {
+                operator?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_preferences_api_notifications_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_read_api_notifications_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_section_read_api_notifications_section_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_seen_api_notifications_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_api_notifications_stream_get: {
+        parameters: {
+            query?: {
+                operator?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_notifications_summary_get: {
+        parameters: {
+            query?: {
+                operator?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_unread_api_notifications_unread_get: {
+        parameters: {
+            query?: {
+                section?: string;
+                operator?: string;
+                project?: string | null;
+                brand?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadItems"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_batch_api_notifications__notification_id__items_get: {
+        parameters: {
+            query?: {
+                operator?: string;
+            };
+            header?: never;
+            path: {
+                notification_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"];
                 };
             };
             /** @description Validation Error */
