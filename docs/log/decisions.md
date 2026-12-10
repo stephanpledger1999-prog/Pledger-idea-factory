@@ -25,3 +25,4 @@ Human decisions (by Stephan or Dani) and pointers to ADRs. Newest first.
 | 2026-12-09 | Stack approved in principle; provider independence across all external services; cloud hosting acceptable with owned backups and migration | Stephan | ADR 0003, ADR 0005 |
 | 2026-12-09 | Lanes 35/30/35; approval is not demand | Stephan | ADR 0009 |
 | 2026-12-09 | Five independently configurable pipeline layers | Stephan | ADR 0008 |
+| 2026-12-10 | Creative Projects, Generation Control Center, hierarchical exclusions (global wins, strict by default), concept expansion and artwork-to-brand development | Stephan | ADR 0020 |

@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { assetUrl, get, send, type BrandDetail, type BrandSummary } from "@/lib/api";
+import { assetUrl, get, send, type BrandDetail, type BrandDevelopment, type BrandSummary } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input, when } from "@/components/ui";
 import { JobForm } from "@/components/Jobs";
+import { GenerationControl } from "@/components/GenerationControl";
+import { RuleEditor } from "@/components/Rules";
+import { RunList } from "@/components/Runs";
 
 /** ADR 0014's 15 lifecycle stages, plus dormant (reachable from any stage before launch). */
 const STAGES: [string, string][] = [
@@ -137,6 +140,40 @@ function ConceptView({ c }: { c: Concept }) {
           </ul>
         </Section>
       )}
+      {(c.philosophy || c.story || c.differentiation || list(c.slogans).length > 0 || list(c.name_alternatives).length > 0) && (
+        <Section title="Story and language">
+          <Field label="Philosophy" value={c.philosophy} />
+          <Field label="Story" value={c.story} />
+          <Field label="Differentiation" value={c.differentiation} />
+          {list(c.slogans).length > 0 && <Field label="Slogans" value={list(c.slogans).map(str).join(" · ")} />}
+          {list(c.name_alternatives).length > 0 && <Field label="Alternative names" value={list(c.name_alternatives).map(str).join(", ")} />}
+        </Section>
+      )}
+      {(c.visual_guidelines || c.signature_artwork) && (
+        <Section title="Visual identity guidelines">
+          <Field label="Guidelines" value={c.visual_guidelines} />
+          <Field label="Signature artwork" value={c.signature_artwork} />
+        </Section>
+      )}
+      {[
+        ["Clothing collection", c.clothing_collection],
+        ["Headwear", c.headwear_designs],
+        ["Packaging", c.packaging_concepts],
+        ["Marketing", c.marketing_concepts],
+        ["Future collections", c.future_collections],
+      ].map(([title, v]) =>
+        list(v).length > 0 ? (
+          <Section key={String(title)} title={String(title)}>
+            <ul className="space-y-1">
+              {list(v).map((x, i) => (
+                <li key={i} className="text-mute">
+                  {typeof x === "object" && x ? Object.values(x as Record<string, unknown>).map(str).filter(Boolean).join(" · ") : str(x)}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null,
+      )}
       {claims.length > 0 && (
         <Section title="Market statements">
           <ul className="space-y-1">
@@ -186,7 +223,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       </div>
       <ErrorBox error={act.error} />
       <p className="mt-2 text-xs text-warn">
-        Working name only: no trademark, domain or company check has been made, and moving the stage starts, registers or publishes nothing.
+        Working name only: at most a preliminary name screening has been made (not legal clearance, no trademark, domain or company search), and moving the stage
+        starts, registers or publishes nothing. Nothing here is cleared for commercial use.
       </p>
       {d.images.length > 0 && (
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -210,6 +248,70 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         Concept v{d.concept_version ?? "-"} · {fullTime(d.concept_created_at ?? d.created_at)}
       </p>
     </Card>
+  );
+}
+
+const RISK_TONE: Record<string, "ok" | "warn" | "bad" | "plain"> = { low: "ok", medium: "warn", high: "bad", unknown: "plain" };
+
+/** The brand's own creative workspace: where it came from, screening, gaps, its rules and
+ * generation that understands its identity. */
+function Workspace({ id }: { id: string }) {
+  const dev = useData(() => get<BrandDevelopment>(`/brands/${id}/development`), [id]);
+  const d = dev.data;
+  if (!d) return dev.error ? <ErrorBox error={dev.error} /> : <Loading />;
+  return (
+    <div className="space-y-4" data-testid="brand-workspace">
+      <Card title="Brand workspace">
+        {d.sources.length > 0 && (
+          <div className="mb-2 text-xs">
+            <span className="text-mute">Developed from: </span>
+            {d.sources.map((s) => (
+              <Link key={s.id} href={s.kind === "artwork" ? `/artwork?id=${s.id}` : s.kind === "idea" ? `/ideas/view?id=${s.id}` : `/projects?id=${s.id}`} className="mr-2 inline-flex items-center gap-1 text-gold hover:underline">
+                {s.thumbnail_asset_id && <img src={assetUrl(s.thumbnail_asset_id)} alt="" className="art-surface h-6 w-6 rounded object-cover" />}
+                {s.title} <span className="text-mute">({s.relation})</span>
+              </Link>
+            ))}
+          </div>
+        )}
+        {d.workspace_project_id && (
+          <Link href={`/projects?id=${d.workspace_project_id}`} className="text-xs text-gold hover:underline">
+            Open the brand&apos;s project (references and everything made for it)
+          </Link>
+        )}
+        {d.gaps.length > 0 && (
+          <ul className="mt-2 list-disc pl-5 text-xs text-warn">
+            {d.gaps.map((g) => (
+              <li key={g}>{g}</li>
+            ))}
+          </ul>
+        )}
+        {d.screening.length > 0 && (
+          <div className="mt-3 text-xs">
+            <div className="text-[11px] uppercase tracking-[0.14em] text-mute">Preliminary name and slogan screening (not legal clearance)</div>
+            <ul className="mt-1 space-y-1">
+              {d.screening.map((s, i) => (
+                <li key={i}>
+                  <Badge tone={RISK_TONE[s.risk] ?? "plain"}>{s.risk} risk</Badge> <span className="text-text">{s.subject}</span> <span className="text-mute">({s.kind.replace("_", " ")})</span>
+                  {s.findings.length > 0 && <span className="text-mute"> · {s.findings.map((f) => (typeof f === "object" && f ? Object.values(f as Record<string, unknown>).map(str).join(": ") : str(f))).join("; ")}</span>}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-[11px] text-mute">
+              {d.screening[0]?.method} Still needed before any launch: {d.screening[0]?.still_needed}
+            </p>
+          </div>
+        )}
+      </Card>
+      <Card title="Generate for this brand">
+        <GenerationControl initial={{ brand_id: id, add_to_brand: true, output_types: ["artwork"], quantity: 3, exploration: "hybrid" }} compact context={<p className="text-xs text-mute">The run knows the brand&apos;s identity and portfolio, applies its rules, and adds what it makes to the brand.</p>} onStarted={() => void dev.reload()} />
+      </Card>
+      <Card title="Brand rules">
+        <RuleEditor scope="brand" scopeRef={id} />
+      </Card>
+      <Card title="Runs for this brand">
+        <RunList runs={d.runs} />
+      </Card>
+    </div>
   );
 }
 
@@ -285,7 +387,16 @@ function Incubator() {
             </div>
           )}
         </div>
-        <div>{selected ? <Detail key={selected} id={selected} onChanged={() => void brands.reload()} /> : <Empty>Select a brand.</Empty>}</div>
+        <div className="space-y-4">
+          {selected ? (
+            <>
+              <Detail key={selected} id={selected} onChanged={() => void brands.reload()} />
+              <Workspace key={`w-${selected}`} id={selected} />
+            </>
+          ) : (
+            <Empty>Select a brand.</Empty>
+          )}
+        </div>
       </div>
     </div>
   );

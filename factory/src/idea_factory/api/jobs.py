@@ -153,7 +153,27 @@ def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
             started_at - timedelta(seconds=5),
             f"interrupted: command center job {job_id} ended mid-call",
         )
-    return f"reconciled interrupted calls: {released} released, {uncertain} marked uncertain"
+        runs = reconcile_runs(conn, job_id)
+    return (
+        f"reconciled interrupted calls: {released} released, {uncertain} marked uncertain; "
+        f"{runs} generation run(s) closed"
+    )
+
+
+def reconcile_runs(conn: psycopg.Connection, job_id: str) -> int:
+    """A generation run whose job ended before the run did: partial when it kept outputs,
+    stopped otherwise, so it can be started again (and then makes only what is missing)."""
+    cur = conn.execute(
+        """UPDATE generation_run r SET
+               status = CASE WHEN EXISTS (SELECT 1 FROM generation_output o
+                                          WHERE o.run_id = r.id AND o.state <> 'quarantined')
+                             THEN 'partial' ELSE 'stopped' END,
+               finished_at = now(),
+               summary = r.summary || '{"interrupted": true}'::jsonb
+           WHERE r.job_id = %s AND r.status = 'running'""",
+        (job_id,),
+    )
+    return cur.rowcount
 
 
 @dataclass
@@ -273,6 +293,23 @@ def _adapt(req: JobRequest, img: list[str], direction: list[str], actor: str) ->
     ]  # fmt: skip
 
 
+def _create_run(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.run_id is None:
+        raise JobError("choose a recorded run")
+    return ["create", "--run", str(req.run_id), f"--by={actor}", *img]
+
+
+def _analyze(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.subject_kind is None or req.subject_id is None:
+        raise JobError("choose what to analyze")
+    members = [f"--member={m}" for m in req.member_ids] if req.subject_kind == "project" else []
+    text_only = ["--text-only"] if req.text_only else []
+    return [
+        "analyze", f"--{req.subject_kind}={req.subject_id}", f"--by={actor}", *members,
+        *text_only, *img,
+    ]  # fmt: skip
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -304,10 +341,16 @@ _BUILDERS: dict[str, _Builder] = {
     "adapt": _adapt,
     "versions": _versions,
     "discover_topics": _discover_topics,
+    "create_run": _create_run,
+    "analyze": _analyze,
+    "expand_projects": lambda r, img, d, a: ["expand-projects", *img],
 }
 
 
-SINGLE_STEP = {"incubate_brand", "create_universe", "edit_asset", "adapt", "versions"}
+SINGLE_STEP = {
+    "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
+    "expand_projects",
+}  # fmt: skip
 
 
 def effective_count(req: JobRequest) -> int:

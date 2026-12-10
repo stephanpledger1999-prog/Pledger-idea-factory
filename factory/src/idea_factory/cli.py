@@ -192,6 +192,61 @@ def _asset_root(conn: psycopg.Connection, explicit: str | None) -> Path:
     return Path(value or "assets").resolve()
 
 
+def _guard_run(
+    conn: psycopg.Connection, business: UUID, output_type: str, count: int, mode: str
+) -> tuple[str | None, bool]:
+    """The person's exclusions (global, mode) apply to the direct commands too (ADR 0020).
+    When any are active, the command runs as a recorded run so its work is screened like a
+    Generation Control Center run. Returns (run id or None, image check on)."""
+    from idea_factory.generation.runs import GenerationConfig, create_run
+
+    active = conn.execute(
+        """SELECT 1 FROM area_rule WHERE business_id = %s AND effect = 'exclude'
+             AND state = 'active' AND scope IN ('global', 'mode') LIMIT 1""",
+        (business,),
+    ).fetchone()
+    if active is None:
+        return None, False
+    cfg = GenerationConfig.model_validate(
+        {"output_types": [output_type], "quantity": max(1, count), "mode_name": mode}
+    )
+    prep = create_run(conn, business, cfg, requested_by="command line", origin="manual")
+    if prep.status == "blocked":
+        print(f"Not running: blocked by exclusions (run {prep.run_id}).")
+        sys.exit(EXIT_INCOMPLETE)
+    conn.execute(
+        "UPDATE generation_run SET status = 'running', started_at = now(), job_id = %s "
+        "WHERE id = %s",
+        (job_prefix().removeprefix("job-").rstrip("-") or None, prep.run_id),
+    )
+    _, eff = _run_constraints(conn, prep.run_id)
+    strict = any(r["strength"] == "strict" for r in eff.excluded_roots()) or any(
+        k["strength"] == "strict" for k in eff.keywords
+    )
+    return str(prep.run_id), strict
+
+
+def _run_constraints(conn: psycopg.Connection, run_id: UUID) -> Any:
+    from idea_factory.generation.runs import run_constraints
+
+    return run_constraints(conn, run_id)
+
+
+def _close_guard_run(conn: psycopg.Connection, run_id: str | None, result: dict[str, Any]) -> None:
+    if run_id is None:
+        return
+    status = "done" if result.get("status") == "done" else "partial"
+    if result.get("status") in ("excluded",) or str(result.get("status", "")).startswith(
+        "evaluation_"
+    ):
+        status = "failed"
+    conn.execute(
+        """UPDATE generation_run SET status = %s, finished_at = now(), summary = %s
+           WHERE id = %s""",
+        (status, Jsonb(json.loads(json.dumps(result, default=str))), UUID(run_id)),
+    )
+
+
 def _mode_room(conn: psycopg.Connection, env: str, name: str, business: UUID, wanted: int) -> int:
     """Apply the creative mode's switch and caps; exit (incomplete) when nothing is allowed."""
     from idea_factory.knowledge.modes import allowance
@@ -746,11 +801,14 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             )
         ]
         key = uuid.uuid4().hex
+        run_id, visual = _guard_run(conn, business, "artwork", args.count, args.mode)
         req = {
             "business_id": str(business),
             "environment": env,
             "mode": args.mode,
             "count": args.count,
+            "run_id": run_id,
+            "run_ctx": {"output_type": "artwork", "visual_check": visual} if run_id else {},
             "reasoning_backend": brief_route.target.backend,
             "reasoning_model": brief_route.target.model,
             "reasoning_effort": brief_route.target.effort,
@@ -766,6 +824,7 @@ def cmd_make_art(args: argparse.Namespace) -> None:
         }
         with SetWorkflowID(f"{job_prefix()}art-{key}"):
             result = DBOS.start_workflow(art_generation, req).get_result()
+        _close_guard_run(conn, run_id, result)
         for a in result.get("artworks", []):
             print(f"made  {a['id']}  {a['title']}")
         for a in result.get("not_rendered", []):
@@ -876,9 +935,12 @@ def cmd_create_universe(args: argparse.Namespace) -> None:
             for r in conn.execute("SELECT name FROM universe WHERE business_id = %s", (business,))
         )
         key = uuid.uuid4().hex
+        run_id, visual = _guard_run(conn, business, "universes", 1, "universe")
         req = {
             "business_id": str(business),
             "environment": env,
+            "run_id": run_id,
+            "screen": {"visual": visual},
             "reasoning_backend": concept.target.backend,
             "reasoning_model": concept.target.model,
             "reasoning_effort": concept.target.effort,
@@ -893,6 +955,12 @@ def cmd_create_universe(args: argparse.Namespace) -> None:
         }
         with SetWorkflowID(f"{job_prefix()}universe-{key}"):
             result = DBOS.start_workflow(universe_creation, req).get_result()
+        if result.get("status") == "excluded" and result.get("universe_id"):
+            conn.execute(
+                "UPDATE universe SET status = 'dormant' WHERE id = %s",
+                (UUID(result["universe_id"]),),
+            )
+        _close_guard_run(conn, run_id, result)
         print(json.dumps(result, indent=1))
         if result["status"] != "done":
             sys.exit(EXIT_INCOMPLETE)
@@ -907,9 +975,11 @@ def cmd_universes(args: argparse.Namespace) -> None:
         if not args.universe_id:
             for r in conn.execute(
                 """SELECT u.id, u.name, u.status, u.logline,
-                          (SELECT count(*) FROM character c WHERE c.universe_id = u.id),
+                          (SELECT count(*) FROM character c WHERE c.universe_id = u.id
+                             AND c.status = 'active'),
                           (SELECT count(*) FROM artwork w WHERE w.universe_id = u.id)
-                   FROM universe u WHERE u.business_id = %s ORDER BY u.created_at""",
+                   FROM universe u WHERE u.business_id = %s AND u.status <> 'quarantined'
+                   ORDER BY u.created_at""",
                 (_business(conn),),
             ):
                 print(f"{r[0]}  {r[1]} [{r[2]}] {r[4]} characters, {r[5]} artworks\n    {r[3]}")
@@ -1199,9 +1269,12 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
             r[0] for r in conn.execute("SELECT name FROM brand WHERE business_id = %s", (business,))
         ]
         key = uuid.uuid4().hex
+        run_id, visual = _guard_run(conn, business, "brand_identities", 1, "brand")
         req = {
             "business_id": str(business),
             "environment": env,
+            "run_id": run_id,
+            "screen": {"visual": visual},
             "reasoning_backend": concept_route.target.backend,
             "reasoning_model": concept_route.target.model,
             "reasoning_effort": concept_route.target.effort,
@@ -1214,6 +1287,7 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
         }
         with SetWorkflowID(f"{job_prefix()}brand-{key}"):
             result = DBOS.start_workflow(brand_incubation, req).get_result()
+        _close_guard_run(conn, run_id, result)
         print(json.dumps(result, indent=1))
         if result["status"] != "done":
             sys.exit(EXIT_INCOMPLETE)
@@ -1230,6 +1304,7 @@ def cmd_brand(args: argparse.Namespace) -> None:
             """SELECT b.id, b.name, b.lifecycle_stage, c.concept, c.version
                FROM brand b JOIN brand_concept c ON c.brand_id = b.id
                WHERE b.business_id = %s AND (%s::uuid IS NULL OR b.id = %s::uuid)
+                 AND b.lifecycle_stage <> 'quarantined'
                ORDER BY b.created_at DESC, c.version DESC LIMIT 1""",
             (_business(conn), args.brand_id, args.brand_id),
         ).fetchone()
@@ -1896,6 +1971,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--reason", default="resume")
     s.set_defaults(func=cmd_resume)
 
+    from idea_factory.cli_creative import add_commands
+
+    add_commands(sub, image_args)
     return p
 
 

@@ -12,7 +12,7 @@ the stored universe records that no trademark or copyright search has been done.
 from __future__ import annotations
 
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -110,15 +110,17 @@ def character_sheet_prompt(universe: dict[str, Any], c: dict[str, Any]) -> str:
 def universe_bible(conn: psycopg.Connection, universe_id: UUID) -> dict[str, Any]:
     """The universe and its cast, as later art prompts need them."""
     row = conn.execute(
-        "SELECT name, logline, spec FROM universe WHERE id = %s", (universe_id,)
+        "SELECT name, logline, spec, status FROM universe WHERE id = %s", (universe_id,)
     ).fetchone()
     if row is None:
         raise ValueError(f"no universe {universe_id}")
+    if row[3] == "quarantined":
+        raise ValueError(f"universe {universe_id} is held by an exclusion; release it first")
     cast = [
         {"id": str(r[0]), "name": r[1], "spec": r[2], "reference_asset_id": r[3]}
         for r in conn.execute(
             """SELECT id, name, spec, reference_asset_id FROM character
-               WHERE universe_id = %s ORDER BY created_at, name""",
+               WHERE universe_id = %s AND status = 'active' ORDER BY created_at, name""",
             (universe_id,),
         )
     ]
@@ -176,6 +178,19 @@ class UniverseRequest:
     reasoning_effort: str | None = None
     existing: tuple[str, ...] = ()
     created_by: str = "universe"
+    # Exclusion screening for runs (ADR 0020): visual (bool), eval_backend, eval_model.
+    run_id: str | None = None
+    screen: dict[str, Any] = field(default_factory=dict)
+
+
+@DBOS.step()
+def hold_characters_step(universe_id: str, names: list[str]) -> None:
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        conn.execute(
+            """UPDATE character SET status = 'quarantined'
+               WHERE universe_id = %s AND lower(name) = ANY(%s)""",
+            (UUID(universe_id), [n.lower() for n in names]),
+        )
 
 
 @DBOS.step()
@@ -272,10 +287,126 @@ def record_sheet_step(
     return str(asset_id)
 
 
+def universe_text(universe: dict[str, Any]) -> str:
+    return " ".join(
+        [
+            universe["name"],
+            universe["logline"],
+            universe["setting"],
+            universe["tone"],
+            "Visual rules: " + "; ".join(universe["visual_rules"]),
+            "Factions: " + "; ".join(universe.get("factions", [])),
+            universe.get("mythology", ""),
+            "Art: " + "; ".join(universe["art_directions"]),
+        ]
+    )
+
+
+def _screen_universe(
+    req: UniverseRequest, universe: dict[str, Any], cast: list[dict[str, Any]]
+) -> dict[str, Any]:
+    from idea_factory.generation.art import brief_keyword_step, brief_verdict_step
+    from idea_factory.generation.constraints import evaluate_outputs
+
+    assert req.run_id is not None  # noqa: S101
+    items = [{"ref": 0, "title": universe["name"], "text": universe_text(universe)}] + [
+        {
+            "ref": n + 1,
+            "title": c["name"],
+            "text": f"{c['name']}, {c['role']}. {c['appearance']} {c['outfit']} {c['story']}",
+        }
+        for n, c in enumerate(cast)
+    ]
+    screen = brief_keyword_step(req.run_id, items)
+    structured = None
+    calls = 0
+    if screen["prompt"]:
+        calls = 1
+        ev = evaluate_outputs(
+            {
+                "environment": req.environment,
+                "backend": req.screen.get("eval_backend", req.reasoning_backend),
+                "model": req.screen.get("eval_model", req.reasoning_model),
+                "effort": None,
+                "category": req.category,
+                "idempotency_key": f"{req.idempotency_key}/screen",
+                "prompt": screen["prompt"],
+            }
+        )
+        if ev.get("status") != "succeeded":
+            return {"status": f"evaluation_{ev.get('status')}", "calls": calls}
+        structured = ev.get("structured")
+    verdicts = brief_verdict_step(req.run_id, items, screen["hits"], structured)
+    whole = verdicts.get("0", {})
+    if whole.get("blocked"):
+        return {"status": "excluded", "findings": whole.get("findings", []), "calls": calls}
+    skip = [n for n in range(len(cast)) if verdicts.get(str(n + 1), {}).get("blocked")]
+    return {"status": "ok", "skip": skip, "calls": calls}
+
+
+def _sheet_blocked(
+    req: UniverseRequest, character_id: str, name: str, asset_id: str, n: int
+) -> bool:
+    from idea_factory.generation.constraints import visual_check
+
+    assert req.run_id is not None  # noqa: S101
+    vin = sheet_check_inputs_step(req.run_id, asset_id, req.asset_root)
+    if vin["skip"]:
+        return False
+    check = visual_check(
+        {
+            "environment": req.environment,
+            "backend": req.image_backend,
+            "category": req.category,
+            "idempotency_key": f"{req.idempotency_key}/look{n}",
+            "prompt": vin["prompt"],
+            "image_path": vin["path"],
+        }
+    )
+    return bool(apply_sheet_check_step(req.run_id, character_id, name, check, asset_id))
+
+
+@DBOS.step()
+def sheet_check_inputs_step(run_id: str, asset_id: str, asset_root: str) -> dict[str, Any]:
+    from idea_factory.generation.screening import asset_check_inputs
+
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        return asset_check_inputs(conn, UUID(run_id), UUID(asset_id), asset_root)
+
+
+@DBOS.step()
+def apply_sheet_check_step(
+    run_id: str, character_id: str, name: str, check: dict[str, Any], asset_id: str | None = None
+) -> bool:
+    """A sheet that shows an excluded area (or could not be checked) is unlinked from its
+    character: the file stays in the asset store, it just stops being the reference."""
+    from idea_factory.generation.screening import apply_asset_check
+
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        blocked = apply_asset_check(
+            conn,
+            UUID(run_id),
+            f"character sheet: {name}",
+            check,
+            UUID(asset_id) if asset_id else None,
+        )
+        if blocked:
+            conn.execute(
+                "UPDATE character SET reference_asset_id = NULL WHERE id = %s",
+                (UUID(character_id),),
+            )
+    return blocked
+
+
 @DBOS.workflow()
 def universe_creation(req_fields: dict[str, Any]) -> dict[str, Any]:
     req = UniverseRequest(**req_fields)
-    summary: dict[str, Any] = {"status": "not_started", "sheets": [], "not_rendered": []}
+    summary: dict[str, Any] = {
+        "status": "not_started",
+        "sheets": [],
+        "not_rendered": [],
+        "calls": 1,
+    }
     outcome = dispatch(
         {
             "environment": req.environment,
@@ -308,6 +439,21 @@ def universe_creation(req_fields: dict[str, Any]) -> dict[str, Any]:
     for c in universe["characters"]:  # the model may repeat a name; the first one counts
         if all(c["name"].lower() != k["name"].lower() for k in cast):
             cast.append(c)
+    if req.run_id:
+        # The run's exclusions apply to the world and to each character before any sheet is
+        # drawn (keyword + model check, as for artwork briefs); fails closed.
+        check = _screen_universe(req, universe, cast)
+        summary["calls"] += check["calls"]
+        if check["status"] != "ok":
+            summary["status"] = check["status"]
+            summary["excluded"] = check.get("findings", [])
+            return summary
+        if check["skip"]:
+            summary["excluded_characters"] = [cast[i]["name"] for i in check["skip"]]
+            # Already stored with the world: held there too, out of the universe and of
+            # later artwork, until a person releases them. Nothing is deleted.
+            hold_characters_step(stored["universe_id"], summary["excluded_characters"])
+            cast = [c for i, c in enumerate(cast) if i not in check["skip"]]
     for n, c in enumerate(cast):
         prompt = character_sheet_prompt(universe, c)
         out = dispatch(
@@ -323,15 +469,22 @@ def universe_creation(req_fields: dict[str, Any]) -> dict[str, Any]:
                 "max_attempts": 1,
             }
         )
+        summary["calls"] += 1
         if out.get("status") == "succeeded":
+            character_id = stored["character_ids"][c["name"]]
             sheet = record_sheet_step(
                 asdict(req),
-                stored["character_ids"][c["name"]],
+                character_id,
                 c["name"],
                 prompt,
                 out["operation_id"],
                 out["result"],
             )
+            if sheet and req.run_id and req.screen.get("visual"):
+                summary["calls"] += 1
+                if _sheet_blocked(req, character_id, c["name"], sheet, n):
+                    summary.setdefault("held_sheets", []).append(c["name"])
+                    continue
             if sheet:
                 summary["sheets"].append({"character": c["name"], "asset_id": sheet})
             continue

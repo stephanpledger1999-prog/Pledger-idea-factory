@@ -4,6 +4,8 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { get, type IdeaPage, type Themes } from "@/lib/api";
 import { useData } from "@/lib/hooks";
+import { SelectionBar } from "@/components/Concept";
+import { cx } from "@/components/ui";
 import { Button, Empty, ErrorBox, IdeaCard, LANE_LABEL, LAYER_LABEL, Loading, PageHeader, input } from "@/components/ui";
 
 const PAGE = 48;
@@ -24,6 +26,8 @@ function IdeaLibrary() {
   const [theme, setTheme] = useState("");
   const [status, setStatus] = useState("active");
   const [offset, setOffset] = useState(0);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
 
   const themeParam = useSearchParams().get("theme");
   useEffect(() => {
@@ -91,6 +95,7 @@ function IdeaLibrary() {
           <option value="active">Active</option>
           <option value="archived">Archived</option>
           <option value="duplicate">Duplicates</option>
+          <option value="quarantined">Quarantined</option>
         </select>
       </form>
 
@@ -102,14 +107,39 @@ function IdeaLibrary() {
       ) : (
         page.data && (
           <>
-            <div className="mb-3 text-xs text-mute">
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-mute">
               {query ? `${page.data.items.length} best matches for “${query}”` : `${page.data.total} ideas`}
+              <Button
+                small
+                tone={picking ? "gold" : "plain"}
+                onClick={() => {
+                  setPicking(!picking);
+                  setPicked([]);
+                }}
+              >
+                {picking ? "Done selecting" : "Select several"}
+              </Button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {page.data.items.map((i) => (
-                <IdeaCard key={i.id} idea={i} />
-              ))}
+              {page.data.items.map((i) =>
+                picking ? (
+                  <button
+                    key={i.id}
+                    type="button"
+                    aria-pressed={picked.includes(i.id)}
+                    onClick={() => setPicked((p) => (p.includes(i.id) ? p.filter((x) => x !== i.id) : [...p, i.id]))}
+                    className={cx("rounded-lg border p-3 text-left text-sm", picked.includes(i.id) ? "border-gold bg-gold/5" : "border-line bg-panel hover:border-gold/60")}
+                  >
+                    <span className="mr-1 text-gold">{picked.includes(i.id) ? "✓" : "○"}</span>
+                    {i.title}
+                    <p className="mt-1 line-clamp-2 text-xs text-mute">{i.summary}</p>
+                  </button>
+                ) : (
+                  <IdeaCard key={i.id} idea={i} />
+                ),
+              )}
             </div>
+            <SelectionBar items={picked.map((id) => ({ kind: "idea" as const, id }))} clear={() => setPicked([])} />
             {!query && page.data.total != null && page.data.total > PAGE && (
               <div className="mt-5 flex items-center justify-center gap-3 text-sm">
                 <Button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>

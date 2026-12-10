@@ -81,7 +81,8 @@ def _themes_for(ctx: Ctx, ids: list[UUID]) -> dict[UUID, list[m.ThemeRef]]:
 
 
 IDEA_COLUMNS = """i.id, v.title, v.summary, i.lane::text, i.layer::text, i.status, i.created_at,
-    (SELECT a.id FROM asset a WHERE a.idea_id = i.id AND a.status <> 'rejected'
+    (SELECT a.id FROM asset a WHERE a.idea_id = i.id
+     AND a.status NOT IN ('rejected', 'quarantined')
      ORDER BY (a.status = 'approved') DESC, a.created_at DESC LIMIT 1)"""
 IDEA_FROM = """FROM idea i JOIN idea_version v
     ON v.idea_id = i.id AND v.version = i.current_version"""
@@ -292,7 +293,7 @@ def _asset_summaries(ctx: Ctx, where: str, params: list[object]) -> list[m.Asset
                       a.height, a.brief, a.provider, a.model, a.created_at
                FROM asset a LEFT JOIN idea i ON i.id = a.idea_id
                LEFT JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
-               WHERE a.business_id = %s AND {where}
+               WHERE a.business_id = %s AND a.status <> 'quarantined' AND {where}
                ORDER BY a.created_at DESC""",  # noqa: S608
             [ctx.business_id, *params],
         )
@@ -759,6 +760,11 @@ def asset_file(asset_id: UUID, ctx: DB) -> FileResponse:
 @router.post("/assets/{asset_id}/status")
 def set_asset_status(asset_id: UUID, body: m.AssetStatusRequest, ctx: DB) -> m.AssetDetail:
     actor = ctx.actor(body.actor)
+    held = ctx.conn.execute(
+        "SELECT status = 'quarantined' FROM asset WHERE id = %s", (asset_id,)
+    ).fetchone()
+    if held and held[0]:
+        raise HTTPException(409, "quarantined: release it on the Exclusions page first")
     row = ctx.conn.execute(
         "UPDATE asset SET status = %s WHERE id = %s RETURNING id", (body.status, asset_id)
     ).fetchone()
@@ -1344,6 +1350,10 @@ _OWNED_TARGET = {
     "universe": "SELECT 1 FROM universe WHERE id = %s AND business_id = %s",
     "image": "SELECT 1 FROM asset WHERE id = %s AND business_id = %s",
     "artwork": "SELECT 1 FROM artwork WHERE id = %s AND business_id = %s",
+    "run": "SELECT 1 FROM generation_run WHERE id = %s AND business_id = %s",
+    "project": "SELECT 1 FROM collection WHERE id = %s AND business_id = %s",
+    "idea": "SELECT 1 FROM idea WHERE id = %s AND business_id = %s",
+    "brand": "SELECT 1 FROM brand WHERE id = %s AND business_id = %s",
 }
 
 
@@ -1373,6 +1383,10 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         targets.append((body.asset_id, "image"))
     if body.kind in ("adapt", "versions"):
         targets.append((body.artwork_id, "artwork"))
+    if body.kind == "create_run":
+        targets.append((body.run_id, "run"))
+    if body.kind == "analyze" and body.subject_kind:
+        targets.append((body.subject_id, body.subject_kind))
     for value, what in targets:
         if value and not c.execute(_OWNED_TARGET[what], (value, ctx.business_id)).fetchone():
             raise HTTPException(404, f"no such {what}")

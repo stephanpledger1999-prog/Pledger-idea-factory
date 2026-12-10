@@ -103,3 +103,8 @@ Newest first. Each entry: date, milestone, what changed, what was verified, what
 - Written: ADRs 0001 to 0013, milestones, testing standards, acceptance register, metrics definitions, dependencies list, known limitations.
 - Verified: nothing functional; no code yet.
 - Next: Stephan's review of these documents and authorizations A-01 and A-02; then M0 tooling and CI, then M1.
+
+## 2026-12-10: Creative Projects, Generation Control Center, exclusions, artwork-to-brand
+- Built (ADR 0020, migration 0013): projects on the existing collections with reference roles and uploads; creative profiles that look at the images; creative-area taxonomy; include/exclude rules at global, project, mode and brand scope with conflicts reported; enforcement before, during and after generation with quarantine; recorded runs with lineage; presets with authorized schedules; concept actions; Develop into a brand with name screening; pages for all of it.
+- Verified: 318 Python tests and 26 browser tests pass against simulated Claude and Codex CLIs. Not yet verified live on Stephan's PC.
+
