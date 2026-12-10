@@ -9,6 +9,7 @@ import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input,
 import { JobForm } from "@/components/Jobs";
 import { GenerationControl } from "@/components/GenerationControl";
 import { RuleEditor } from "@/components/Rules";
+import { EquipmentRestrictions } from "@/components/EquipmentSelection";
 import { RunList } from "@/components/Runs";
 
 /** ADR 0014's 15 lifecycle stages, plus dormant (reachable from any stage before launch). */
@@ -307,6 +308,9 @@ function Workspace({ id }: { id: string }) {
       </Card>
       <Card title="Brand rules">
         <RuleEditor scope="brand" scopeRef={id} />
+      </Card>
+      <Card title="Brand equipment">
+        <EquipmentRestrictions scope="brand" scopeRef={id} />
       </Card>
       <Card title="Runs for this brand">
         <RunList runs={d.runs} />

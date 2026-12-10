@@ -26,3 +26,4 @@ Human decisions (by Stephan or Dani) and pointers to ADRs. Newest first.
 | 2026-12-09 | Lanes 35/30/35; approval is not demand | Stephan | ADR 0009 |
 | 2026-12-09 | Five independently configurable pipeline layers | Stephan | ADR 0008 |
 | 2026-12-10 | Creative Projects, Generation Control Center, hierarchical exclusions (global wins, strict by default), concept expansion and artwork-to-brand development | Stephan | ADR 0020 |
+| 2026-12-10 | Comprehensive equipment registry and equipment-driven generation: expandable taxonomy, machine profiles with evidence and sources, My Equipment (never assumed owned), Equipment Selection with eight strategies, deterministic compatibility checks, opportunity reports; unsafe or incompatible combinations can never be authorized for production | Stephan | ADR 0021 |

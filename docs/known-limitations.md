@@ -48,6 +48,13 @@ Last updated: 2026-12-09.
 - Preset and project schedules are stored and authorized, but nothing runs them until a scheduler calls `run-due`.
 - The rule guard (`app.person`) protects against the factory's own code lifting a person's exclusion; it is not a security boundary against someone with database access.
 
+## Equipment registry (ADR 0021)
+- Manufacturing plans are model drafts (time and cost are estimates); compatibility is checked deterministically against the registry, whose rules are mostly AI-generated or sourced, not verified by a person. Nothing reaches "compatible (verified)" until equipment is owned and verified and the rules it uses are verified.
+- Size checks only use dimensions written in millimetres; others are skipped.
+- Equipment research uses the model's knowledge (no web); every field it writes is AI-generated until a person checks it.
+- Artwork made for a process is a concept; automatic file checks (resolution, colours, line weight) per process are not built.
+- Seeded machine specifications and prices are from manufacturer pages read 2026-12-10 and can change.
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

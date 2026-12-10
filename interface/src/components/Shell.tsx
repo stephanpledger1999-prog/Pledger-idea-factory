@@ -21,6 +21,7 @@ const NAV: { href: string; label: string; group: string }[] = [
   { href: "/topics", label: "Art Topics", group: "Factory" },
   { href: "/studio", label: "Creative Studio", group: "Factory" },
   { href: "/brands", label: "Brand Incubator", group: "Factory" },
+  { href: "/equipment", label: "Equipment", group: "Factory" },
   { href: "/universes", label: "Universes", group: "Factory" },
   { href: "/exclusions", label: "Exclusions", group: "Factory" },
   { href: "/execution", label: "AI Execution", group: "Operations" },

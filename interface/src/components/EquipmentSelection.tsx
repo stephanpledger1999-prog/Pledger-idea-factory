@@ -225,7 +225,7 @@ export function EquipmentSelectionEditor({
       </details>
 
       <div className="flex flex-wrap items-center gap-2">
-        <input value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Equipment preset name" maxLength={80} className={`${input} w-48 py-0.5 text-xs`} aria-label="Equipment preset name" />
+        <input value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Name this equipment selection" maxLength={80} className={`${input} w-48 py-0.5 text-xs`} aria-label="Equipment selection name" />
         <Button small disabled={!operator || act.busy || presetName.trim().length < 2 || !value} onClick={() => void savePreset()}>
           Save equipment preset
         </Button>
@@ -260,6 +260,75 @@ export function EquipmentPreview({ eq }: { eq: Record<string, unknown> | undefin
           {n}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Equipment preferences and restrictions of a brand or project. Including equipment
+ * categories or types in its rules (the Equipment branch of the area tree above) restricts
+ * every run for it to that equipment; excluding them removes it. Machines and manufacturers
+ * are set here. Rules are kept and can be changed at any time.
+ */
+export function EquipmentRestrictions({ scope, scopeRef }: { scope: "brand" | "project"; scopeRef: string }) {
+  const { operator } = useOperator();
+  const data = useData(() => get<Overview>("/equipment"), [scopeRef]);
+  const act = useAction();
+  const [modelId, setModelId] = useState("");
+  const [maker, setMaker] = useState("");
+  if (!data.data) return data.error ? <ErrorBox error={data.error} /> : null;
+  const mine = data.data.rules.filter((r) => r.scope === scope && r.scope_ref === scopeRef);
+  const add = (effect: "include" | "exclude") =>
+    act.run(async () => {
+      await send("POST", "/equipment/rules", { actor: operator, scope, scope_ref: scopeRef, effect, model_id: modelId || null, manufacturer: modelId ? null : maker || null });
+      await data.reload();
+    });
+  const remove = (id: string) =>
+    act.run(async () => {
+      await send("POST", `/equipment/rules/${id}/remove`, { actor: operator });
+      await data.reload();
+    });
+  return (
+    <div className="space-y-2 text-xs" data-testid="equipment-restrictions">
+      <p className="text-mute">
+        Restrict this {scope} to equipment by including categories or types under <span className="text-text">Equipment</span> in its rules (for example DTF printing, heat transfer and embroidery);
+        excluded equipment is never used. Machines and manufacturers:
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <select value={modelId} onChange={(e) => setModelId(e.target.value)} className={input} aria-label="Machine">
+          <option value="">A machine…</option>
+          {data.data.models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+        <select value={maker} onChange={(e) => setMaker(e.target.value)} disabled={!!modelId} className={input} aria-label="Manufacturer">
+          <option value="">…or a manufacturer</option>
+          {[...new Set(data.data.models.map((m) => m.manufacturer))].sort().map((m) => (
+            <option key={m}>{m}</option>
+          ))}
+        </select>
+        <Button small disabled={!operator || act.busy || (!modelId && !maker)} onClick={() => void add("include")}>
+          Only use / prefer
+        </Button>
+        <Button small tone="danger" disabled={!operator || act.busy || (!modelId && !maker)} onClick={() => void add("exclude")}>
+          Never use
+        </Button>
+      </div>
+      <ErrorBox error={act.error} />
+      {mine.length > 0 && (
+        <ul className="space-y-1">
+          {mine.map((r) => (
+            <li key={r.id}>
+              <Badge tone={r.effect === "exclude" ? "bad" : "ok"}>{r.effect === "exclude" ? "never" : "only"}</Badge> {r.model_name ?? r.manufacturer}
+              <Button small tone="ghost" disabled={!operator || act.busy} onClick={() => void remove(r.id)}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

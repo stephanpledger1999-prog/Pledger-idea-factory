@@ -28,6 +28,7 @@ export const PAGES: [path: string, heading: string][] = [
   ["/studio", "Creative Studio"],
   ["/brands", "Brand Incubator"],
   ["/universes", "Universes"],
+  ["/equipment", "Equipment"],
   ["/exclusions", "Exclusions"],
   ["/execution", "AI Execution"],
   ["/budgets", "Budgets"],

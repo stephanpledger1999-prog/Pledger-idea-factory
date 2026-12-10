@@ -26,3 +26,4 @@ An Accepted record is a design commitment, not evidence that it works.
 | [0018](0018-creative-studio-artwork-universes-modes.md) | Creative expansion: structural diversity, artwork, universes, modes, adaptations, later pipeline layers | Accepted; live runs in progress |
 | [0019](0019-art-versions-and-topic-discovery.md) | Art versions for garments and topic discovery for gym apparel art | Accepted; live run pending |
 | [0020](0020-creative-projects-generation-controls.md) | Creative Projects, Generation Control Center, exclusions, artwork-to-brand development | Accepted; live run pending |
+| [0021](0021-equipment-registry-and-equipment-driven-generation.md) | Equipment registry, My Equipment, Equipment Selection, manufacturing plans, deterministic compatibility checks, opportunity reports | Accepted; live run pending |

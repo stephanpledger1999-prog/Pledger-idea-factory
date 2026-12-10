@@ -108,3 +108,7 @@ Newest first. Each entry: date, milestone, what changed, what was verified, what
 - Built (ADR 0020, migration 0013): projects on the existing collections with reference roles and uploads; creative profiles that look at the images; creative-area taxonomy; include/exclude rules at global, project, mode and brand scope with conflicts reported; enforcement before, during and after generation with quarantine; recorded runs with lineage; presets with authorized schedules; concept actions; Develop into a brand with name screening; pages for all of it.
 - Verified: 318 Python tests and 26 browser tests pass against simulated Claude and Codex CLIs. Not yet verified live on Stephan's PC.
 
+
+## 2026-12-10: Equipment registry and equipment-driven generation
+- Built (ADR 0021, migration 0015): equipment taxonomy (26 categories, about 110 types) in the creative-area tree; 10 sourced machine profiles with evidence per specification; 38 processes, 49 materials and 93 material rules; My Equipment (person-only); machine, manufacturer, category and type rules at every scope; Equipment Selection with eight strategies and presets in the Generation Control Center; manufacturing plans checked deterministically; strict holds; artwork readiness levels; production authorization guard; opportunity reports; research proposals; the /equipment dashboard and brand/project equipment cards.
+- Verified against simulated CLIs: equipment end-to-end tests for acceptance criteria 1-14, API tests and browser tests. Not yet verified live on Stephan's PC.

@@ -9,6 +9,7 @@ import { GenerationControl } from "@/components/GenerationControl";
 import { JobForm } from "@/components/Jobs";
 import { ProfileCard } from "@/components/Profile";
 import { RuleEditor } from "@/components/Rules";
+import { EquipmentRestrictions } from "@/components/EquipmentSelection";
 import { RunList } from "@/components/Runs";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input, when } from "@/components/ui";
 
@@ -531,6 +532,9 @@ function Detail({ id }: { id: string }) {
           <Settings d={d} onChange={proj.setData} />
           <Card title="Project exclusions and inclusions">
             <RuleEditor scope="project" scopeRef={id} />
+          </Card>
+          <Card title="Project equipment">
+            <EquipmentRestrictions scope="project" scopeRef={id} />
           </Card>
           {(d.related_projects.length > 0 || d.children.length > 0) && (
             <Card title="Related">
