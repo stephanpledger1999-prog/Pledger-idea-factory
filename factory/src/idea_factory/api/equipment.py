@@ -89,12 +89,13 @@ def overview(ctx: DB) -> dict[str, Any]:
     categories = []
     for cid in reg.tax.children.get(root.id, []):
         cat = reg.tax.by_id[cid]
-        if cat.status != "active":
+        if cat.status != "active" or cat.kind != "equipment_category":
             continue
         types = []
         for tid in reg.tax.children.get(cid, []):
             t = reg.tax.by_id[tid]
-            if t.status != "active":
+            # Process areas filed under a category (laser engraving...) aren't equipment.
+            if t.status != "active" or t.kind != "equipment_type":
                 continue
             types.append({"slug": t.slug, "name": t.name, "origin": t.origin,
                           "processes": reg.type_processes(t.slug),
