@@ -1,4 +1,4 @@
-"""Notifications and new-content tracking (ADR 0021, migration 0015), against a real
+"""Notifications and new-content tracking (ADR 0022, migration 0015), against a real
 database. One test per acceptance criterion where possible (N-01 … N-14)."""
 
 from __future__ import annotations

@@ -1121,7 +1121,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Unread */
+        /**
+         * Get Unread
+         * @description The items new for this person in a section, or in one project or brand.
+         */
         get: operations["get_unread_api_notifications_unread_get"];
         put?: never;
         post?: never;
@@ -4941,6 +4944,8 @@ export interface components {
             brands: {
                 [key: string]: number;
             };
+            /** Changed */
+            changed: string;
             /** Counters */
             counters: {
                 [key: string]: number;
@@ -7359,9 +7364,11 @@ export interface operations {
     };
     get_unread_api_notifications_unread_get: {
         parameters: {
-            query: {
-                section: string;
+            query?: {
+                section?: string;
                 operator?: string;
+                project?: string | null;
+                brand?: string | null;
             };
             header?: never;
             path?: never;

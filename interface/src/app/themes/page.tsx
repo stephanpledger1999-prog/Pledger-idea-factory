@@ -5,6 +5,8 @@ import { useState } from "react";
 import { get, send, type Themes } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, ErrorBox, Loading, NotBuilt, PageHeader, ReasonForm, input, when } from "@/components/ui";
+import { FollowButton, NewBadge, ReadButtons } from "@/components/Notify";
+import { useNotify, useUnread } from "@/lib/notify";
 
 export default function Categories() {
   const t = useData(() => get<Themes>("/themes"));
@@ -13,6 +15,8 @@ export default function Categories() {
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
+  const unread = useUnread("themes");
+  const { summary } = useNotify();
 
   const d = t.data;
   if (!d) return t.error ? <ErrorBox error={t.error} /> : <Loading />;
@@ -27,16 +31,23 @@ export default function Categories() {
       <ErrorBox error={act.error} />
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <div className="mb-3 text-xs text-mute">
-            {d.themes.length} active categories · {d.unsorted} ideas not yet sorted
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-mute">
+            <span>
+              {d.themes.length} active categories · {d.unsorted} ideas not yet sorted
+            </span>
+            <ReadButtons items={[]} section="themes" />
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             {d.themes.map((th) => (
               <Card key={th.id}>
                 <div className="flex items-start justify-between gap-2">
-                  <Link href={`/ideas?theme=${th.id}`} className="font-medium hover:text-gold">
-                    {th.name}
-                  </Link>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <NewBadge show={unread.has(`theme:${th.id}`)} />
+                    <Link href={`/ideas?theme=${th.id}`} className="font-medium hover:text-gold">
+                      {th.name}
+                    </Link>
+                    {(summary?.themes[th.id] ?? 0) > 0 && <span className="text-[11px] text-gold">{summary?.themes[th.id]} new ideas</span>}
+                  </span>
                   <span className="text-lg font-semibold text-gold">{th.ideas}</span>
                 </div>
                 <div className="mt-2 h-1 rounded bg-coal">
@@ -67,7 +78,8 @@ export default function Categories() {
                     </div>
                   </form>
                 ) : (
-                  <div className="mt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <FollowButton type="theme" id={th.id} label={th.name} />
                     <Button
                       small
                       tone="ghost"

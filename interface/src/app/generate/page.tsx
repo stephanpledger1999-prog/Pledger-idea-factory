@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadButtons } from "@/components/Notify";
 import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
@@ -143,6 +144,7 @@ function Generate() {
         intro="Choose what the factory makes and what it explores, or leave everything open and let it explore on its own. Exclusions always apply."
         actions={
           <>
+            <ReadButtons items={[]} section="areas" />
             <Link href="/exclusions" className="text-sm text-gold hover:underline">
               Exclusions and quarantine
             </Link>

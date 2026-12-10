@@ -108,3 +108,7 @@ Newest first. Each entry: date, milestone, what changed, what was verified, what
 - Built (ADR 0020, migration 0013): projects on the existing collections with reference roles and uploads; creative profiles that look at the images; creative-area taxonomy; include/exclude rules at global, project, mode and brand scope with conflicts reported; enforcement before, during and after generation with quarantine; recorded runs with lineage; presets with authorized schedules; concept actions; Develop into a brand with name screening; pages for all of it.
 - Verified: 318 Python tests and 26 browser tests pass against simulated Claude and Codex CLIs. Not yet verified live on Stephan's PC.
 
+
+## 2026-12-10: Real-time notifications and new-content tracking
+- Built (ADR 0022, migration 0015): DB triggers that announce only committed content, grouped and deduplicated notifications, per-person read state for Stephan and Dani, sidebar counters, bell, Notification Center with bulk read, grouping, summaries, preferences and follow/mute, "New" marks and filters on every library, live updates by Server-Sent Events.
+- Verified: 355 Python tests (15 for notifications) and 28 browser tests pass. Not yet verified live on Stephan's PC.

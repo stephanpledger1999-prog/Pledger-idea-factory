@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BatchBanner, NewBadge, ReadButtons, ShowFilter, type Show } from "@/components/Notify";
+import { useMarkOpened, useNotify } from "@/lib/notify";
 import { assetUrl, get, send, type ArtworkDetail, type ArtworkFacets, type ArtworkPage, type ArtworkSummary, type ArtworkVersion, type JobRequest, type ProductSpec } from "@/lib/api";
 
 type VersionKind = NonNullable<JobRequest["version_kinds"]>[number];
@@ -255,6 +257,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const act = useAction();
   const [note, setNote] = useState("");
   const [rating, setRating] = useState<number | null>(null);
+  // Opening an artwork makes it read for the person looking (only them).
+  useMarkOpened("artwork", a.data?.id === id ? id : null);
   const d = a.data;
   // Never show or act on a previously selected artwork while the new one loads.
   if (!d || d.id !== id) return a.error ? <ErrorBox error={a.error} /> : <Loading />;
@@ -453,7 +457,13 @@ function Select({ value, onChange, all, options }: { value: string; onChange: (v
 const PAGE = 60;
 
 function Library() {
-  const param = useSearchParams().get("id");
+  const params = useSearchParams();
+  const param = params.get("id");
+  const batch = params.get("notification");
+  const router = useRouter();
+  const { operator } = useOperator();
+  const { summary } = useNotify();
+  const [show, setShow] = useState<Show>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
@@ -470,7 +480,7 @@ function Library() {
   useEffect(() => {
     if (param) setSelected(param);
   }, [param]);
-  const filters = [query, mode, status, ipBasis, commercial, tag, collection, versions];
+  const filters = [query, mode, status, ipBasis, commercial, tag, collection, versions, show, batch, operator];
   useEffect(() => setOffset(0), filters);
   const facets = useData(() => get<ArtworkFacets>("/artwork-facets"), []);
   const list = useData(
@@ -483,12 +493,19 @@ function Library() {
         commercial_status: commercial,
         tag,
         collection,
-        versions: versions ? "true" : undefined,
+        versions: versions || params.get("versions") ? "true" : undefined,
         limit: PAGE,
         offset,
+        viewer: operator || undefined,
+        show: operator ? show : "all",
+        notification: batch ?? undefined,
       }),
     [...filters, offset],
   );
+  // New badges follow the live counter.
+  useEffect(() => {
+    if (list.data) void list.reload();
+  }, [summary?.counters.artwork]);
   const f = facets.data;
   const opts = (xs: { value: string; count: number }[] | undefined, label: (v: string) => string = pretty) =>
     (xs ?? []).map((x) => ({ value: x.value, label: `${label(x.value)} (${x.count})` }));
@@ -522,7 +539,9 @@ function Library() {
         <label className="flex items-center gap-1 text-xs text-mute" title="Colour versions are shown on their master; tick to list them here too">
           <input type="checkbox" checked={versions} onChange={(e) => setVersions(e.target.checked)} /> show colour versions
         </label>
+        <ShowFilter value={show} onChange={setShow} />
       </form>
+      {batch && <BatchBanner id={batch} onClear={() => router.push("/artwork")} />}
       <ErrorBox error={list.error ?? facets.error} />
       <div className="grid gap-4 xl:grid-cols-[1fr_440px]">
         <div>
@@ -549,6 +568,7 @@ function Library() {
                     Select all on this page
                   </Button>
                 )}
+                <ReadButtons items={picked.map((id) => ({ type: "artwork", id }))} section="artwork" />
               </div>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
                 {list.data.items.map((a) => (
@@ -566,6 +586,7 @@ function Library() {
                         {picked.includes(a.id) ? "✓" : "select"}
                       </span>
                     )}
+                    <NewBadge show={a.is_new} className="absolute right-1 top-1 z-10" />
                     <img src={assetUrl(a.thumbnail_asset_id ?? a.master_asset_id)} alt={a.title} loading="lazy" className="art-surface aspect-square w-full object-cover" />
                     <div className="space-y-1 p-2">
                       <div className="truncate text-xs">{a.title}</div>

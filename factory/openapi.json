@@ -8604,6 +8604,10 @@
             "title": "Brands",
             "type": "object"
           },
+          "changed": {
+            "title": "Changed",
+            "type": "string"
+          },
           "counters": {
             "additionalProperties": {
               "type": "integer"
@@ -8650,6 +8654,7 @@
           "counters",
           "unread_notifications",
           "latest_id",
+          "changed",
           "alerts",
           "projects",
           "brands",
@@ -12697,13 +12702,15 @@
     },
     "/api/notifications/unread": {
       "get": {
+        "description": "The items new for this person in a section, or in one project or brand.",
         "operationId": "get_unread_api_notifications_unread_get",
         "parameters": [
           {
             "in": "query",
             "name": "section",
-            "required": true,
+            "required": false,
             "schema": {
+              "default": "",
               "title": "Section",
               "type": "string"
             }
@@ -12716,6 +12723,40 @@
               "default": "",
               "title": "Operator",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          },
+          {
+            "in": "query",
+            "name": "brand",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand"
             }
           }
         ],

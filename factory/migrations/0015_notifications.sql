@@ -1,4 +1,4 @@
--- 0015: notifications and new-content tracking (ADR 0021).
+-- 0015: notifications and new-content tracking (ADR 0022).
 --
 -- Two separate records, both written by triggers in the same transaction as the content
 -- they describe, so they exist only for work that was actually committed:
@@ -443,7 +443,7 @@ BEGIN
     PERFORM notify_content(NEW.business_id,
                            CASE WHEN NEW.kind = 'collection' THEN 'collection_created'
                                 ELSE 'project_created' END,
-                           'project', NEW.id, NEW.name, NULL, NEW.id, NEW.brand_id,
+                           'project', NEW.id, NEW.name, NULL, NULL, NEW.brand_id,
                            NEW.universe_id, 'projects');
     RETURN NULL;
 END $$;

@@ -1,5 +1,7 @@
 "use client";
 
+import { NewBadge, ReadButtons } from "@/components/Notify";
+import { useNotify, useUnread } from "@/lib/notify";
 import Link from "next/link";
 import { useState } from "react";
 import { assetUrl, get, send, type ReviewItem, type ReviewQueue } from "@/lib/api";
@@ -64,10 +66,15 @@ function Development({ dev }: { dev: NonNullable<ReviewItem["development"]> }) {
 
 function Decide({ item, onDone }: { item: ReviewItem; onDone: (q: ReviewQueue) => void }) {
   const { operator } = useOperator();
+  const { mark } = useNotify();
   const act = useAction();
   const [note, setNote] = useState("");
   const decide = (decision: "approve" | "decline" | "return") =>
-    act.run(async () => onDone(await send<ReviewQueue>("POST", `/ideas/${item.id}/decision`, { actor: operator, decision, note })));
+    act.run(async () => {
+      onDone(await send<ReviewQueue>("POST", `/ideas/${item.id}/decision`, { actor: operator, decision, note }));
+      // Deciding on an idea means it has been read.
+      await mark([{ type: "idea", id: item.id }]).catch(() => {});
+    });
   return (
     <div className="mt-3 border-t border-line/60 pt-3">
       <textarea
@@ -95,7 +102,9 @@ function Decide({ item, onDone }: { item: ReviewItem; onDone: (q: ReviewQueue) =
 }
 
 export default function Review() {
-  const q = useData(() => get<ReviewQueue>("/review"), [], 15000);
+  const { summary } = useNotify();
+  const q = useData(() => get<ReviewQueue>("/review"), [summary?.counters.review], 15000);
+  const unread = useUnread("review");
   const d = q.data;
   if (!d) return q.error ? <ErrorBox error={q.error} /> : <Loading />;
   return (
@@ -116,7 +125,10 @@ export default function Review() {
         <span className="text-xs text-mute">Change the weekly capacity in Settings. It never limits how many ideas the factory discovers.</span>
       </div>
 
-      <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-gold">Waiting ({d.waiting.length})</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-gold">Waiting ({d.waiting.length})</h2>
+        <ReadButtons items={[]} section="review" />
+      </div>
       {d.waiting.length === 0 ? (
         <Empty>
           Nothing waiting. Open an idea in the <Link href="/ideas" className="text-gold hover:underline">Idea Library</Link> and choose
@@ -132,6 +144,7 @@ export default function Review() {
                 )}
                 <div className="min-w-0">
                   <div className="mb-1 flex gap-1.5">
+                    <NewBadge show={unread.has(`idea:${i.id}`)} />
                     <Badge tone={laneTone(i.lane)}>{LANE_LABEL[i.lane]}</Badge>
                     {i.themes.slice(0, 2).map((t) => (
                       <Badge key={t.id}>{t.name}</Badge>

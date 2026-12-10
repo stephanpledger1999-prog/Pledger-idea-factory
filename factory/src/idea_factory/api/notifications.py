@@ -1,4 +1,4 @@
-"""Notifications and new-content tracking (ADR 0021, migration 0015).
+"""Notifications and new-content tracking (ADR 0022, migration 0015).
 
 Two things, kept apart from the activity log:
 
@@ -110,6 +110,8 @@ class Summary(BaseModel):
     counters: dict[str, int]
     unread_notifications: int
     latest_id: int
+    # Changes whenever a notification is added or a grouped one grows (for live reloads).
+    changed: str
     alerts: list[Notification]
     projects: dict[str, int]
     brands: dict[str, int]
@@ -355,8 +357,8 @@ ITEM_LINKS = {
     "universe": "/universes?id={id}",
     "project": "/projects?id={id}",
     "theme": "/ideas?theme={id}",
-    "topic": "/topics?id={id}",
-    "asset": "/studio?id={id}",
+    "topic": "/topics",
+    "asset": "/studio?asset={id}",
     "area": "/generate",
     "proposal": "/projects",
     "exclusion_suggestion": "/exclusions",
@@ -372,7 +374,7 @@ SECTION_LINKS = {
     "studio": "/studio?notification={n}",
     "themes": "/themes",
     "areas": "/generate",
-    "topics": "/topics?notification={n}",
+    "topics": "/topics",
     "projects": "/projects?notification={n}",
     "collections": "/projects?notification={n}",
     "brands": "/brands?notification={n}",
@@ -570,7 +572,9 @@ def summary(ctx: Ctx, operator: str) -> Summary:
     for section in NOTIFICATION_SECTIONS:
         counters[section] = sum(1 for r in unread if r["section"] == section)
     latest = ctx.conn.execute(
-        "SELECT coalesce(max(id), 0) FROM notification WHERE environment = %s", (ctx.env,)
+        """SELECT coalesce(max(id), 0), coalesce(max(updated_at)::text, '')
+           FROM notification WHERE environment = %s""",
+        (ctx.env,),
     ).fetchone()
     alerts = [
         _notification(r) for r in unread if r["priority"] in ("high", "critical") or r["following"]
@@ -580,6 +584,7 @@ def summary(ctx: Ctx, operator: str) -> Summary:
         counters=counters,
         unread_notifications=len(unread),
         latest_id=int(latest[0]) if latest else 0,
+        changed=str(latest[1]) if latest else "",
         alerts=alerts,
         projects=dict(projects),
         brands=dict(brands),
@@ -635,12 +640,24 @@ def get_summary(ctx: DB, operator: str = "") -> Summary:
 
 
 @router.get("/notifications/unread")
-def get_unread(ctx: DB, section: str, operator: str = "") -> UnreadItems:
+def get_unread(
+    ctx: DB,
+    section: str = "",
+    operator: str = "",
+    project: UUID | None = None,
+    brand: UUID | None = None,
+) -> UnreadItems:
+    """The items new for this person in a section, or in one project or brand."""
     op = viewer(ctx, operator)
-    p = _params(ctx, op) | {"s": section}
+    if not section and project is None and brand is None:
+        raise HTTPException(422, "name a section, a project or a brand")
+    p = _params(ctx, op) | {"s": section or None, "pr": project, "br": brand}
     rows = ctx.conn.execute(
         f"""SELECT DISTINCT u.entity_type, u.entity_id FROM ({UNREAD_ITEMS}) u
-            WHERE u.section = %(s)s LIMIT 5000""",
+            WHERE (%(s)s::text IS NULL OR u.section = %(s)s)
+              AND (%(pr)s::uuid IS NULL OR u.project_id = %(pr)s)
+              AND (%(br)s::uuid IS NULL OR u.brand_id = %(br)s)
+            LIMIT 5000""",
         p,
     ).fetchall()
     return UnreadItems(section=section, items=[ItemRef(type=r[0], id=r[1]) for r in rows])
