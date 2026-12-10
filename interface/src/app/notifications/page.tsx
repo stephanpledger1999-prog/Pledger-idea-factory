@@ -18,7 +18,7 @@ const VIEWS = [
 const PRIORITIES = ["low", "normal", "high", "critical"] as const;
 
 /** The items one grouped notification stands for, each with its own new/read state. */
-function GroupItems({ id }: { id: number }) {
+function GroupItems({ id, revision }: { id: number; revision: string }) {
   const { operator } = useOperator();
   const [batch, setBatch] = useState<S["Batch"] | null>(null);
   useEffect(() => {
@@ -26,7 +26,7 @@ function GroupItems({ id }: { id: number }) {
     void get<S["Batch"]>(`/notifications/${id}/items`, { operator })
       .then(setBatch)
       .catch(() => setBatch(null));
-  }, [id, operator]);
+  }, [id, operator, revision]);
   if (!batch) return <p className="px-10 py-2 text-xs text-mute">Loading items…</p>;
   if (!batch.items.length) return <p className="px-10 py-2 text-xs text-mute">No items are listed for this one.</p>;
   return (
@@ -201,7 +201,7 @@ function List() {
                   </button>
                 )}
               </div>
-              {n.count > 1 && (expandAll || open.has(n.id)) && <GroupItems id={n.id} />}
+              {n.count > 1 && (expandAll || open.has(n.id)) && <GroupItems id={n.id} revision={n.updated_at} />}
             </div>
           ))}
         </div>

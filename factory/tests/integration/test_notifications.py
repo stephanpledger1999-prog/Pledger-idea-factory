@@ -477,6 +477,53 @@ def test_character_batch_links_to_universe(
     assert {i["link"] for i in batch["items"]} == {f"/universes?id={world}"}
 
 
+# Codex review: a group keeps every scope apart, its detail follows the latest event, and
+# "all new here" in the Artwork Library covers colour versions; topics open their niche.
+def test_group_scope_detail_sections_and_topic_links(
+    client: TestClient,  # noqa: F811
+    conn: psycopg.Connection,
+    setup_db: UUID,  # noqa: F811
+) -> None:
+    brand = _brand(conn, setup_db, "Shared brand")
+    worlds = [uuid.uuid4(), uuid.uuid4()]
+    for w in worlds:
+        conn.execute(
+            "SELECT notify_content(%s, 'artwork_generated', 'artwork', %s, 'Piece',"
+            " NULL, NULL, %s, %s)",
+            (setup_db, uuid.uuid4(), brand, w),
+        )
+    groups = [n for n in notes(client, "Dani") if n["kind"] == "artwork_generated"]
+    assert len(groups) == 2
+    for detail in ("first error", "second error"):
+        conn.execute(
+            "SELECT notification_add('development', %s, 'ai_call_failed', NULL, NULL, 'Call',"
+            " %s, NULL, NULL, NULL, NULL, NULL, NULL, NULL)",
+            (setup_db, detail),
+        )
+    failed = next(n for n in notes(client, "Dani") if n["kind"] == "ai_call_failed")
+    assert "second error" in failed["description"]
+    assert "first error" not in failed["description"]
+    conn.execute(
+        "SELECT notify_content(%s, 'artwork_version', 'artwork', %s, 'Colourway')",
+        (setup_db, uuid.uuid4()),
+    )
+    assert summary(client, "Dani")["counters"]["artwork_versions"] == 1
+    r = client.post(
+        "/api/notifications/section-read",
+        json={"actor": "Dani", "section": "artwork"},
+        headers=H,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["counters"].get("artwork_versions", 0) == 0
+    conn.execute(
+        """INSERT INTO art_topic (business_id, name, niche, category, spec, ip_basis, resonance)
+           VALUES (%s, 'Kettlebell skull', 'strongman', 'motif', '{}', 'original', 3)""",
+        (setup_db,),
+    )
+    topic = next(n for n in notes(client, "Dani") if n["kind"] == "topic_discovered")
+    assert topic["link"] == "/topics?niche=strongman"
+
+
 # N-14: operational errors and subscription limits stand apart from creative updates.
 def test_operational_alerts_are_distinct(
     client: TestClient,  # noqa: F811

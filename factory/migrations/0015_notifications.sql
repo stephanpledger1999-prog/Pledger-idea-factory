@@ -201,7 +201,8 @@ BEGIN
         END IF;
     ELSE
         v_group := concat_ws('|', p_env::text, p_business::text, p_kind,
-                             coalesce(p_project::text, p_brand::text, p_universe::text, '-'),
+                             coalesce(p_project::text, '-'), coalesce(p_brand::text, '-'),
+                             coalesce(p_universe::text, '-'),
                              coalesce(p_actor, 'factory'), coalesce('job:' || p_job, 'time'));
         PERFORM pg_advisory_xact_lock(hashtextextended(v_group, 0));
         SELECT id INTO v_id FROM notification
@@ -233,6 +234,7 @@ BEGIN
             UPDATE notification
                SET item_count = item_count + CASE WHEN v_new THEN 1 ELSE 0 END,
                    last_title = coalesce(p_title, last_title),
+                   detail = coalesce(p_detail, ''),
                    entity_type = CASE WHEN v_new THEN NULL ELSE entity_type END,
                    entity_id = CASE WHEN v_new THEN NULL ELSE entity_id END,
                    updated_at = clock_timestamp()

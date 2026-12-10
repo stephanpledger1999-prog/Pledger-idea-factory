@@ -398,6 +398,9 @@ SECTION_LINKS = {
 }
 
 
+SECTION_GROUPS = {"artwork": ["artwork", "artwork_versions"]}
+
+
 def item_link(entity_type: str, entity_id: UUID | None, universe: UUID | None = None) -> str:
     if entity_type == "character":
         return f"/universes?id={universe}" if universe else "/universes"
@@ -416,6 +419,9 @@ SELECT n.id, n.kind, k.category, k.priority, k.section, k.singular, k.plural, n.
        (SELECT nr.read_at FROM notification_read nr WHERE nr.environment = %(env)s
           AND nr.operator = %(op)s AND nr.notification_id = n.id) AS read_at,
        (SELECT c.name FROM collection c WHERE c.id = n.project_id) AS project_name,
+       (SELECT t.niche FROM notification_item i JOIN art_topic t ON t.id = i.entity_id
+         WHERE i.notification_id = n.id AND i.entity_type = 'topic'
+         ORDER BY i.added_at DESC LIMIT 1) AS topic_niche,
        {visible} AS visible,
        ({scope_followed} OR EXISTS (SELECT 1 FROM notification_item i
                WHERE i.notification_id = n.id AND {item_followed})) AS following
@@ -488,6 +494,8 @@ def _notification(r: dict[str, Any]) -> Notification:
         description = f"{description}. {r['detail']}" if description else r["detail"]
     if r["kind"] in ("project_content", "collection_content") and r["project_id"]:
         link = f"/projects?id={r['project_id']}"
+    elif r["kind"] == "topic_discovered" and r["topic_niche"]:
+        link = f"/topics?niche={r['topic_niche']}"
     elif r["kind"] == "character_created" and r["universe_id"]:
         link = f"/universes?id={r['universe_id']}"
     elif count == 1 and r["entity_id"] is not None:
@@ -788,17 +796,20 @@ def post_seen(body: SeenRequest, ctx: DB) -> Summary:
 def post_section_read(body: SectionReadRequest, ctx: DB) -> Summary:
     """Explicitly mark everything new in a section (or one project / brand) as read."""
     op = ctx.actor(body.actor)
-    p = _params(ctx, op) | {"s": body.section, "pr": body.project_id, "br": body.brand_id}
+    # The Artwork Library shows colour versions too, so "all new here" covers both.
+    sections = SECTION_GROUPS.get(body.section, [body.section])
+    p = _params(ctx, op) | {"s": sections, "pr": body.project_id, "br": body.brand_id}
     rows = ctx.conn.execute(
         f"""SELECT DISTINCT u.entity_type, u.entity_id FROM ({UNREAD_ITEMS}) u
-            WHERE (%(pr)s::uuid IS NOT NULL OR %(br)s::uuid IS NOT NULL OR u.section = %(s)s)
+            WHERE (%(pr)s::uuid IS NOT NULL OR %(br)s::uuid IS NOT NULL OR u.section = ANY(%(s)s))
               AND (%(pr)s::uuid IS NULL OR u.project_id = %(pr)s)
               AND (%(br)s::uuid IS NULL OR u.brand_id = %(br)s)""",
         p,
     ).fetchall()
     mark_items(ctx, op, [ItemRef(type=r[0], id=r[1]) for r in rows], True, None)
-    if body.section in NOTIFICATION_SECTIONS:
-        _mark_notifications(ctx, op, None, True, section=body.section)
+    for section in sections:
+        if section in NOTIFICATION_SECTIONS:
+            _mark_notifications(ctx, op, None, True, section=section)
     return summary(ctx, op)
 
 

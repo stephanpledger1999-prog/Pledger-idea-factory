@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { get, send, type ArtTopic, type ArtTopicList, type CreativeMode } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input, when } from "@/components/ui";
@@ -115,6 +115,11 @@ function TopicRow({ t, onChanged, isNew }: Readonly<{ t: ArtTopic; onChanged: (t
 
 export default function TopicsPage() {
   const [niche, setNiche] = useState("gym_apparel");
+  // Opened from a notification: show the niche the new topics belong to.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("niche");
+    if (wanted) setNiche(wanted);
+  }, []);
   const [status, setStatus] = useState<"active" | "retired" | "all">("active");
   const [route, setRoute] = useState<Route>("original");
   const unread = useUnread("topics");
