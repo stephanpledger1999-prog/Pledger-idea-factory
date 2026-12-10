@@ -130,7 +130,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   return (
     <Card>
       <a href={assetUrl(d.master_asset_id)} target="_blank" rel="noreferrer" title="Open the master file">
-        <img src={assetUrl(d.master_asset_id)} alt={d.title} className="w-full rounded-md" />
+        <img src={assetUrl(d.master_asset_id)} alt={d.title} className="art-surface w-full rounded-md" />
       </a>
       <h2 className="mt-3 text-lg font-semibold">{d.title}</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -385,7 +385,7 @@ function Library() {
                     onClick={() => setSelected(a.id)}
                     className={cx("overflow-hidden rounded-md border text-left transition", selected === a.id ? "border-gold" : "border-line hover:border-gold/60")}
                   >
-                    <img src={assetUrl(a.thumbnail_asset_id ?? a.master_asset_id)} alt={a.title} loading="lazy" className="aspect-square w-full object-cover" />
+                    <img src={assetUrl(a.thumbnail_asset_id ?? a.master_asset_id)} alt={a.title} loading="lazy" className="art-surface aspect-square w-full object-cover" />
                     <div className="space-y-1 p-2">
                       <div className="truncate text-xs">{a.title}</div>
                       <div className="flex flex-wrap gap-1">

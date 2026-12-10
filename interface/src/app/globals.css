@@ -52,3 +52,10 @@ body {
   outline: 2px solid var(--color-gold);
   outline-offset: 2px;
 }
+
+/* Transparent artwork: light checkerboard so dark marks on transparency stay visible on the dark UI. */
+.art-surface {
+  background-color: #f4f4f4;
+  background-image: conic-gradient(#e2e2e2 25%, transparent 0 50%, #e2e2e2 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
