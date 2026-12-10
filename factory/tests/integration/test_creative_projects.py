@@ -850,3 +850,22 @@ def test_universe_runs_apply_exclusions(db_url: str, fake_cli: Path) -> None:  #
             (run_id,),
         ).fetchall() == [("quarantined", "dormant")]
     assert not record.exists() or json.loads(record.read_text()) == []
+
+
+def test_direct_commands_respect_global_exclusions(db_url: str, fake_cli: Path) -> None:  # noqa: F811
+    _ready(db_url, fake_cli, art=0)
+    _global_exclude(db_url, slug="horror")
+    out = _cli(db_url, fake_cli, "make-art", "--mode", "fine_art", "--count", "1")
+    assert out.returncode == EXIT_INCOMPLETE, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        assert c.execute("SELECT count(*) FROM artwork").fetchone() == (0,)
+        run_id, status, *_ = _last_run(c)
+        assert status in ("failed", "partial")
+        assert (
+            c.execute(
+                "SELECT count(*) FROM exclusion_violation WHERE run_id = %s AND rule->>'rule' = "
+                "'horror'",
+                (run_id,),
+            ).fetchone()[0]
+            >= 1
+        )  # type: ignore[index]

@@ -325,6 +325,11 @@ def _run_many(args: argparse.Namespace, run_ids: list[UUID]) -> None:
     incomplete = False
     try:
         default = rt.reasoning
+        if job := base.job_prefix():
+            conn.execute(
+                "UPDATE generation_run SET job_id = %s WHERE id = ANY(%s)",
+                (job.removeprefix("job-").rstrip("-"), run_ids),
+            )
         for rid in run_ids:
             cfg = GenerationConfig.model_validate(rows[rid][1])
             # Each run uses the model and effort its configuration recorded.

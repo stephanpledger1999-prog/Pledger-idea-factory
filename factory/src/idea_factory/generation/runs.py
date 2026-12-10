@@ -350,6 +350,21 @@ ROLE_ASPECT = {
 }
 
 
+# How closely new work follows its references (the "Similarity to references" control).
+SIMILARITY = {
+    1: "Use the references only as loose inspiration: keep at most their mood; subject, "
+    "composition and style should be clearly your own.",
+    2: "Follow the references loosely: share their spirit and one or two traits (palette or "
+    "subject), but make clearly different pieces.",
+    3: "Follow the references moderately: same identity (palette, line, attitude), new "
+    "subjects and compositions.",
+    4: "Follow the references closely: same style, palette and subject family; vary "
+    "composition and details.",
+    5: "Stay very close to the references: near-variations of them, changing only details, "
+    "never copying any one of them outright.",
+}
+
+
 def slice_direction(
     tax: Taxonomy,
     cfg: GenerationConfig,
@@ -451,6 +466,8 @@ def slice_direction(
             parts.append("What the project still lacks — " + "; ".join(wants)[:800])
     if text_refs:
         parts.append("Project references: " + " | ".join(text_refs)[:1500])
+    if text_refs or profile:
+        parts.append(SIMILARITY[cfg.similarity])
     if reference_conflicts:
         parts.append(
             "The references disagree on: "
@@ -506,9 +523,16 @@ def resolve_config(
     taxo.ensure_seed(conn, business)
     tax = taxo.load(conn, business)
     modes = modes_for(cfg)
+    brand_id = cfg.brand_id
+    if brand_id is None and cfg.project_id is not None:
+        # A brand's workspace project carries the brand's rules, however it is opened.
+        row = conn.execute(
+            "SELECT brand_id FROM collection WHERE id = %s", (cfg.project_id,)
+        ).fetchone()
+        brand_id = row[0] if row and row[0] else None
     while True:
         rules = stored_rules(
-            conn, business, project_id=cfg.project_id, mode_names=modes, brand_id=cfg.brand_id
+            conn, business, project_id=cfg.project_id, mode_names=modes, brand_id=brand_id
         )
         rules += preset_rules or []
         rules += config_rules(cfg, "run")

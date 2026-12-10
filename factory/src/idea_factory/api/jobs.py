@@ -153,7 +153,27 @@ def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
             started_at - timedelta(seconds=5),
             f"interrupted: command center job {job_id} ended mid-call",
         )
-    return f"reconciled interrupted calls: {released} released, {uncertain} marked uncertain"
+        runs = reconcile_runs(conn, job_id)
+    return (
+        f"reconciled interrupted calls: {released} released, {uncertain} marked uncertain; "
+        f"{runs} generation run(s) closed"
+    )
+
+
+def reconcile_runs(conn: psycopg.Connection, job_id: str) -> int:
+    """A generation run whose job ended before the run did: partial when it kept outputs,
+    stopped otherwise, so it can be started again (and then makes only what is missing)."""
+    cur = conn.execute(
+        """UPDATE generation_run r SET
+               status = CASE WHEN EXISTS (SELECT 1 FROM generation_output o
+                                          WHERE o.run_id = r.id AND o.state <> 'quarantined')
+                             THEN 'partial' ELSE 'stopped' END,
+               finished_at = now(),
+               summary = r.summary || '{"interrupted": true}'::jsonb
+           WHERE r.job_id = %s AND r.status = 'running'""",
+        (job_id,),
+    )
+    return cur.rowcount
 
 
 @dataclass

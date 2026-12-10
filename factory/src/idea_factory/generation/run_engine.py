@@ -738,10 +738,36 @@ def run_mockups(
     from idea_factory.generation.visuals import visual_concept
 
     assert rt.image is not None  # noqa: S101
-    ideas = run_ideas(rt, st, sl, direction, "signature_product", "established")
+    # The ideas behind the mockups are recorded as their own output type, so a restarted
+    # run counts only rendered mockups and reuses ideas that have no mockup yet.
+    pending = [
+        str(r[0])
+        for r in rt.conn.execute(
+            """SELECT o.idea_id FROM generation_output o
+               WHERE o.run_id = %s AND o.output_type = 'mockup_ideas'
+                 AND o.state <> 'quarantined'
+                 AND NOT EXISTS (SELECT 1 FROM generation_output m
+                                 WHERE m.run_id = o.run_id
+                                   AND m.output_type = 'product_mockups'
+                                   AND m.source_ids ? o.idea_id::text)
+               ORDER BY o.created_at""",
+            (st.run_id,),
+        )
+    ]
+    need = sl.count - len(pending)
+    ideas: dict[str, Any] = {"made": [], "excluded": 0, "status": "done"}
+    if need > 0:
+        ideas = run_ideas(
+            rt,
+            st,
+            Slice("mockup_ideas", need, sl.areas, sl.combine, sl.discovery),
+            direction,
+            "signature_product",
+            "established",
+        )
     made = []
     excluded = int(ideas["excluded"])  # ideas held by the checks, then held mockups
-    for idea_id in ideas["made"]:
+    for idea_id in (pending + list(ideas["made"]))[: sl.count]:
         key, wf = _key(rt, "run-mockup")
         result = _start(
             visual_concept,
@@ -898,6 +924,13 @@ def _execute(rt: Runtime, st: RunState) -> None:
     slices = plan(cfg, eff)
     if st.action == "develop_brand" and cfg.brand_options:
         o = cfg.brand_options
+        # Competing concepts from one source: the brand slice makes that many.
+        slices = [
+            Slice(s.output_type, o.concepts, s.areas, s.combine, s.discovery)
+            if s.output_type == "brand_identities"
+            else s
+            for s in slices
+        ]
         slices += [
             s
             for s in (
@@ -930,8 +963,6 @@ def _execute(rt: Runtime, st: RunState) -> None:
             entry["status"] = "skipped: no image backend authorized"
             continue
         wanted = sl.count
-        if executor == "brand" and cfg.brand_options is not None and st.action == "develop_brand":
-            wanted = cfg.brand_options.concepts  # competing concepts from one source
         allow = allowance(rt.conn, rt.env, mode, rt.business, wanted)
         if allow.allowed <= 0:
             entry["status"] = f"skipped: {allow.reason}"
