@@ -80,3 +80,54 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  e2e:
+    name: browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: factory
+          POSTGRES_DB: idea_factory_e2e
+          # A throwaway database reachable only from this job: no password to keep.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U factory"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://factory@127.0.0.1:5432/idea_factory_e2e
+      FACTORY_ENV: development
+      FACTORY_ASSET_ROOT: /tmp/e2e-assets
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Dependencies install from the lock file as wheels only (--no-build); the factory
+      # itself runs from its source folder instead of being built and installed.
+      PYTHONPATH: ${{ github.workspace }}/factory/src
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: interface/package-lock.json
+      - run: uv sync --locked --no-build --no-install-project -p 3.12
+        working-directory: factory
+      # A throwaway database with demo ideas. No AI provider is called anywhere in this job.
+      - name: Prepare the test database
+        working-directory: factory
+        run: |
+          uv run --frozen --no-sync python -m idea_factory.cli setup
+          uv run --frozen --no-sync python tests/e2e_seed.py
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+        working-directory: interface
+      - run: npm run e2e:browser
+        working-directory: interface
+      - run: npm run build
+        working-directory: interface
+      - run: npm run e2e
+        working-directory: interface

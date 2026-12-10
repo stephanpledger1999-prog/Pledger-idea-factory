@@ -29,4 +29,6 @@ factory/assets/
 assets/
 interface/out/
 interface/next-env.d.ts
+interface/playwright-report/
+interface/test-results/
 *.tsbuildinfo
