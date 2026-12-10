@@ -638,7 +638,8 @@ def test_long_armed_call_still_counts_as_active(conn: psycopg.Connection) -> Non
     op = reserve(conn, spec([b], "0.10"))
     assert arm(conn, op.operation_id)
     conn.execute(
-        "UPDATE external_operation SET created_at = now() - interval '45 minutes' WHERE id = %s",
+        "UPDATE external_operation SET created_at = now() - interval '45 minutes', "
+        "armed_at = now() - interval '45 minutes' WHERE id = %s",
         (op.operation_id,),
     )
     conn.execute(
@@ -648,10 +649,14 @@ def test_long_armed_call_still_counts_as_active(conn: psycopg.Connection) -> Non
     )
     assert jobs_module.active_operations(conn, ENV) == 1
     conn.execute(
-        "UPDATE external_operation SET created_at = now() - interval '2 hours' WHERE id = %s",
+        "UPDATE external_operation SET created_at = now() - interval '2 hours', "
+        "armed_at = now() - interval '2 hours' WHERE id = %s",
         (op.operation_id,),
     )
     assert jobs_module.active_operations(conn, ENV) == 0
+    # A call that waited long in "reserved" but was armed just now is still in flight.
+    conn.execute("UPDATE external_operation SET armed_at = now() WHERE id = %s", (op.operation_id,))
+    assert jobs_module.active_operations(conn, ENV) == 1
 
 
 def test_asset_root_setting_wins_over_environment(

@@ -39,6 +39,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<Activity | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
   const [activityAt, setActivityAt] = useState<string | null>(null);
+  // Until the first answer arrives, age the dot from page load so a hung request turns red.
+  const [mountedAt] = useState(() => new Date().toISOString());
 
   useEffect(() => setMenuOpen(false), [path]);
 
@@ -94,7 +96,9 @@ export default function Shell({ children }: { children: ReactNode }) {
   const groups = [...new Set(NAV.map((n) => n.group))];
 
   return (
-    <OperatorContext.Provider value={{ operator, setOperator, operators, setOperators }}>
+    <OperatorContext.Provider
+      value={{ operator, setOperator, operators, setOperators }}
+    >
       <div className="flex min-h-screen">
         {menuOpen && (
           <button
@@ -112,34 +116,49 @@ export default function Shell({ children }: { children: ReactNode }) {
           )}
         >
           <div className="px-5 pb-4 pt-6">
-            <div className="gold-text text-lg font-bold tracking-[0.2em]">PLEDGER</div>
-            <div className="text-[11px] uppercase tracking-[0.3em] text-mute">Idea Factory</div>
+            <div className="gold-text text-lg font-bold tracking-[0.2em]">
+              PLEDGER
+            </div>
+            <div className="text-[11px] uppercase tracking-[0.3em] text-mute">
+              Idea Factory
+            </div>
           </div>
           <div className="px-5 pb-4">
-            <ActivityDot activity={activity} error={activityError} checkedAt={activityAt} />
+            <ActivityDot
+              activity={activity}
+              error={activityError}
+              checkedAt={activityAt ?? mountedAt}
+            />
           </div>
           <div className="gold-rule mx-4 opacity-50" />
           <nav className="flex-1 overflow-y-auto px-3 py-4">
             {groups.map((g) => (
               <div key={g} className="mb-4">
-                <div className="px-2 pb-1 text-[10px] uppercase tracking-[0.2em] text-mute/70">{g}</div>
+                <div className="px-2 pb-1 text-[10px] uppercase tracking-[0.2em] text-mute/70">
+                  {g}
+                </div>
                 {NAV.filter((n) => n.group === g).map((n) => {
-                  const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
+                  const active =
+                    n.href === "/" ? path === "/" : path.startsWith(n.href);
                   return (
                     <Link
                       key={n.href}
                       href={n.href}
                       className={cx(
                         "block rounded-md px-2 py-1.5 text-sm transition",
-                        active ? "bg-gold/10 text-gold-hi" : "text-text/80 hover:bg-panel hover:text-gold",
+                        active
+                          ? "bg-gold/10 text-gold-hi"
+                          : "text-text/80 hover:bg-panel hover:text-gold",
                       )}
                     >
                       {n.label}
-                      {n.href === "/review" && status && status.review_waiting > 0 && (
-                        <span className="ml-2 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-ink">
-                          {status.review_waiting}
-                        </span>
-                      )}
+                      {n.href === "/review" &&
+                        status &&
+                        status.review_waiting > 0 && (
+                          <span className="ml-2 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-ink">
+                            {status.review_waiting}
+                          </span>
+                        )}
                     </Link>
                   );
                 })}
@@ -147,7 +166,9 @@ export default function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="border-t border-line p-4 text-xs">
-            <label className="mb-1 block text-mute">Who is using the app?</label>
+            <label className="mb-1 block text-mute">
+              Who is using the app?
+            </label>
             <select
               value={operator}
               onChange={(e) => setOperator(e.target.value)}
@@ -160,7 +181,12 @@ export default function Shell({ children }: { children: ReactNode }) {
             </select>
             {status && (
               <div className="mt-3 flex items-center justify-between text-mute">
-                <span className={cx("rounded border px-1.5 py-0.5 text-[11px] uppercase", MODE_STYLE[status.mode])}>
+                <span
+                  className={cx(
+                    "rounded border px-1.5 py-0.5 text-[11px] uppercase",
+                    MODE_STYLE[status.mode],
+                  )}
+                >
                   {status.mode}
                 </span>
                 <span>{status.environment}</span>
@@ -169,27 +195,36 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <main className="min-w-0 flex-1 px-4 pb-6 md:px-8 md:py-6">
-          <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between border-b border-line bg-coal/95 px-4 py-3 backdrop-blur md:hidden">
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="Open menu"
-              className="rounded-md border border-line px-3 py-1.5 text-sm text-gold"
-            >
-              ☰ Menu
-            </button>
-            <div className="gold-text text-sm font-bold tracking-[0.2em]">PLEDGER</div>
-            <Link href="/review" className="text-sm text-text/80">
-              Review
-              {status && status.review_waiting > 0 && (
-                <span className="ml-1 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-ink">
-                  {status.review_waiting}
-                </span>
-              )}
-            </Link>
-          </div>
-          <div className="-mt-2 mb-4 md:hidden">
-            <ActivityDot activity={activity} error={activityError} checkedAt={activityAt} compact />
+          <div className="sticky top-0 z-20 -mx-4 mb-4 border-b border-line bg-coal/95 px-4 py-3 backdrop-blur md:hidden">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                aria-label="Open menu"
+                className="rounded-md border border-line px-3 py-1.5 text-sm text-gold"
+              >
+                ☰ Menu
+              </button>
+              <div className="gold-text text-sm font-bold tracking-[0.2em]">
+                PLEDGER
+              </div>
+              <Link href="/review" className="text-sm text-text/80">
+                Review
+                {status && status.review_waiting > 0 && (
+                  <span className="ml-1 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-ink">
+                    {status.review_waiting}
+                  </span>
+                )}
+              </Link>
+            </div>
+            <div className="mt-2">
+              <ActivityDot
+                activity={activity}
+                error={activityError}
+                checkedAt={activityAt ?? mountedAt}
+                compact
+              />
+            </div>
           </div>
           {offline && (
             <div className="mb-4 rounded-md border border-bad/50 bg-bad/10 px-3 py-2 text-sm text-bad">
@@ -198,13 +233,15 @@ export default function Shell({ children }: { children: ReactNode }) {
           )}
           {status && status.mode !== "running" && (
             <div className="mb-4 rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-sm text-warn">
-              The factory is <strong>{status.mode}</strong> ({status.mode_reason}, by {status.mode_changed_by}). No new AI calls
-              are made until someone resumes it on the Command Center.
+              The factory is <strong>{status.mode}</strong> (
+              {status.mode_reason}, by {status.mode_changed_by}). No new AI
+              calls are made until someone resumes it on the Command Center.
             </div>
           )}
           {!operator && operators.length > 0 && (
             <div className="mb-4 rounded-md border border-gold/40 bg-gold/5 px-3 py-2 text-sm text-gold">
-              Choose who you are at the bottom of the menu. Every change is recorded under that name.
+              Choose who you are at the bottom of the menu. Every change is
+              recorded under that name.
             </div>
           )}
           {children}

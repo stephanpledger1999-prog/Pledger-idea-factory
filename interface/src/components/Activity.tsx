@@ -38,6 +38,8 @@ export function ActivityDot({
   const age = useSecondsSince(checkedAt);
   // A check older than 30 s means the page lost the factory: never keep showing "working".
   const stale = age !== null && age > 30;
+  // Before the first answer, checkedAt is when the page started asking: show no age line.
+  const answered = activity !== null;
   const state = error || stale ? "offline" : activity?.state ?? "idle";
   const text = error
     ? "No answer from factory"
@@ -62,7 +64,7 @@ export function ActivityDot({
         <span className={cx("block truncate", state === "working" ? "text-ok" : state === "offline" ? "text-bad" : "text-text/80")}>
           {text}
         </span>
-        {!compact && age !== null && !error && <span className="block text-[11px] text-mute">checked {age}s ago</span>}
+        {!compact && answered && age !== null && !error && <span className="block text-[11px] text-mute">checked {age}s ago</span>}
       </span>
     </Link>
   );

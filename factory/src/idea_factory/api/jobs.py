@@ -40,10 +40,12 @@ class JobError(RuntimeError):
 # Operations reserved or in flight (see active_operations); `o` is external_operation.
 ACTIVE_SQL = sql.SQL("""(
      (o.state = 'reserved' AND o.created_at > now() - interval '30 minutes')
-     OR (o.state = 'armed' AND o.created_at > now() - GREATEST(
+     OR (o.state = 'armed' AND coalesce(o.armed_at, o.created_at) > now() - GREATEST(
            interval '30 minutes',
            interval '10 minutes' + make_interval(secs => coalesce(
-             (SELECT max(timeout_s) FROM execution_route r
+             (SELECT r.timeout_s FROM execution_route r
+              WHERE r.environment = o.environment AND r.workflow = o.workflow),
+             (SELECT max(r.timeout_s) FROM execution_route r
               WHERE r.environment = o.environment), 0)))))""")
 
 

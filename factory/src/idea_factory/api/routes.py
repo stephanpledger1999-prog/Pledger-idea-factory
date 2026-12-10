@@ -1194,7 +1194,8 @@ def activity(ctx: DB) -> m.Activity:
     last = c.execute(
         """SELECT workflow, backend, state, finished_at,
                   extract(epoch FROM now() - finished_at)::int
-           FROM external_operation WHERE environment = %s AND finished_at IS NOT NULL
+           FROM external_operation
+           WHERE environment = %s AND finished_at IS NOT NULL AND armed_at IS NOT NULL
            ORDER BY finished_at DESC LIMIT 1""",
         (ctx.env,),
     ).fetchone()
@@ -1211,13 +1212,18 @@ def activity(ctx: DB) -> m.Activity:
     )
     made: dict[str, int] = {}
     last_made: datetime | None = None
-    for name, table in (("ideas", "idea"), ("artworks", "artwork"), ("images", "asset")):
+    only_images = sql.SQL(" AND mime LIKE 'image/%%'")
+    for name, table, extra in (
+        ("ideas", "idea", sql.SQL("")),
+        ("artworks", "artwork", sql.SQL("")),
+        ("images", "asset", only_images),
+    ):
         row = c.execute(
             sql.SQL(
                 """SELECT count(*) FILTER (WHERE created_at > now() - interval '10 minutes'),
                        max(created_at)
-                FROM {} WHERE business_id = %s"""
-            ).format(sql.Identifier(table)),
+                FROM {} WHERE business_id = %s{}"""
+            ).format(sql.Identifier(table), extra),
             (ctx.business_id,),
         ).fetchone()
         made[name] = int(row[0]) if row else 0
@@ -1238,13 +1244,14 @@ def activity(ctx: DB) -> m.Activity:
     if calls:
         state = "working"
         first = calls[0]
+        longest = max(calls, key=lambda x: x.seconds)
         what = ", ".join(sorted({_label(x.workflow) for x in calls}))
         short = f"Working: {_label(first.workflow)}" + (
             f" +{len(calls) - 1}" if len(calls) > 1 else ""
         )
         headline = (
             f"Working: {what} ({len(calls)} AI call{'s' if len(calls) != 1 else ''} in flight, "
-            f"longest {_ago(max(x.seconds for x in calls))}, from {first.source})"
+            f"longest {_ago(longest.seconds)}, from {longest.source})"
         )
     elif jobs:
         state = "between_steps"
