@@ -34,6 +34,9 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [operators, setOperators] = useState<string[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => setMenuOpen(false), [path]);
 
   useEffect(() => {
     setOperatorState(localStorage.getItem("factory.operator") ?? "");
@@ -62,7 +65,21 @@ export default function Shell({ children }: { children: ReactNode }) {
   return (
     <OperatorContext.Provider value={{ operator, setOperator, operators, setOperators }}>
       <div className="flex min-h-screen">
-        <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-line bg-coal">
+        {menuOpen && (
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={() => setMenuOpen(false)}
+            className="fixed inset-0 z-30 bg-ink/70 md:hidden"
+          />
+        )}
+        <aside
+          className={cx(
+            "fixed inset-y-0 left-0 z-40 flex h-dvh w-64 shrink-0 flex-col border-r border-line bg-coal transition-transform",
+            "md:sticky md:top-0 md:h-screen md:w-60 md:translate-x-0",
+            menuOpen ? "translate-x-0" : "-translate-x-full",
+          )}
+        >
           <div className="px-5 pb-4 pt-6">
             <div className="gold-text text-lg font-bold tracking-[0.2em]">PLEDGER</div>
             <div className="text-[11px] uppercase tracking-[0.3em] text-mute">Idea Factory</div>
@@ -117,7 +134,26 @@ export default function Shell({ children }: { children: ReactNode }) {
             )}
           </div>
         </aside>
-        <main className="min-w-0 flex-1 px-8 py-6">
+        <main className="min-w-0 flex-1 px-4 pb-6 md:px-8 md:py-6">
+          <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between border-b border-line bg-coal/95 px-4 py-3 backdrop-blur md:hidden">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open menu"
+              className="rounded-md border border-line px-3 py-1.5 text-sm text-gold"
+            >
+              ☰ Menu
+            </button>
+            <div className="gold-text text-sm font-bold tracking-[0.2em]">PLEDGER</div>
+            <Link href="/review" className="text-sm text-text/80">
+              Review
+              {status && status.review_waiting > 0 && (
+                <span className="ml-1 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-ink">
+                  {status.review_waiting}
+                </span>
+              )}
+            </Link>
+          </div>
           {offline && (
             <div className="mb-4 rounded-md border border-bad/50 bg-bad/10 px-3 py-2 text-sm text-bad">
               The factory is not answering: {offline}
@@ -131,7 +167,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           )}
           {!operator && operators.length > 0 && (
             <div className="mb-4 rounded-md border border-gold/40 bg-gold/5 px-3 py-2 text-sm text-gold">
-              Choose who you are at the bottom left. Every change is recorded under that name.
+              Choose who you are at the bottom of the menu. Every change is recorded under that name.
             </div>
           )}
           {children}
