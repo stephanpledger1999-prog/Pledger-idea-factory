@@ -42,7 +42,7 @@ const SECTION_COUNTERS: Record<string, string[]> = {
   "/review": ["review"],
   "/projects": ["projects"],
   "/projects?kind=collection": ["collections"],
-  "/artwork": ["artwork"],
+  "/artwork": ["artwork", "artwork_versions"],
   "/topics": ["topics"],
   "/studio": ["studio"],
   "/brands": ["brands"],

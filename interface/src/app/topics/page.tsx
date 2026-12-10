@@ -118,7 +118,12 @@ export default function TopicsPage() {
   const [status, setStatus] = useState<"active" | "retired" | "all">("active");
   const [route, setRoute] = useState<Route>("original");
   const unread = useUnread("topics");
-  const list = useData(() => get<ArtTopicList>("/topics", { niche, status, route: status === "retired" ? undefined : route }), [niche, status, route]);
+  const { summary } = useNotify();
+  // Reload when topics are discovered elsewhere (another window, a background job).
+  const list = useData(
+    () => get<ArtTopicList>("/topics", { niche, status, route: status === "retired" ? undefined : route }),
+    [niche, status, route, summary?.counters.topics],
+  );
   const modes = useData(() => get<CreativeMode[]>("/modes"), []);
   const [findCount, setFindCount] = useState(12);
   const [findDirection, setFindDirection] = useState("");
