@@ -824,6 +824,10 @@ def test_restarted_runs_only_make_what_is_missing(db_url: str, fake_cli: Path) -
         ).fetchone()  # type: ignore[misc]
         assert status == "done"
         assert summary["resumed"] == {"ideas": 3}
+        # Each output records the slice that made it, so restarts resume per slice.
+        assert c.execute(
+            "SELECT DISTINCT slice_no FROM generation_output WHERE run_id = %s", (run_id,)
+        ).fetchall() == [(0,)]
 
 
 def test_mockups_get_the_image_check(db_url: str, fake_cli: Path) -> None:  # noqa: F811

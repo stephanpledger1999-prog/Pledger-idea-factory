@@ -305,6 +305,46 @@ def test_presets_keep_exclusions_and_schedules_need_authorization(
     assert "horror" in pv["effective"]["excluded"]
 
 
+def test_presets_keep_the_contextual_action_they_were_saved_from(
+    client: TestClient,  # noqa: F811
+) -> None:
+    """Saved from "Generate related artwork": the preset holds the artwork configuration
+    and the action, and a run from it makes artwork with that action."""
+    r = client.post(
+        "/api/presets", headers=H,
+        json={**ME, "name": "Related art", "config": {"quantity": 2}, "action": "related_artwork"},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    preset = next(p for p in r.json() if p["name"] == "Related art")
+    assert (preset["action"], preset["config"]["output_types"]) == ("related_artwork", ["artwork"])
+    r = client.post(
+        "/api/generation/runs", headers=H,
+        json={**ME, "config": preset["config"], "preset_id": preset["id"], "start": False},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    run = r.json()["run"]
+    assert (run["action"], run["output_types"]) == ("related_artwork", ["artwork"])
+    # Removing a used preset with a long name keeps it within the name limit.
+    long = "x" * 80
+    assert (
+        client.post(
+            "/api/presets", headers=H, json={**ME, "name": long, "config": {"quantity": 1}}
+        ).status_code
+        == 200
+    )
+    lp = next(p for p in client.get("/api/presets").json() if p["name"] == long)
+    r = client.post(
+        "/api/generation/runs", headers=H,
+        json={**ME, "config": lp["config"], "preset_id": lp["id"], "start": False},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    r = client.post(f"/api/presets/{lp['id']}/remove", headers=H, json=ME)
+    assert r.status_code == 200, r.text
+    retired = next(p for p in r.json() if p["id"] == lp["id"])
+    assert len(retired["name"]) <= 80
+    assert "(retired" in retired["name"]
+
+
 class _FakeJobs:
     def __init__(self) -> None:
         self.argv: list[str] = []

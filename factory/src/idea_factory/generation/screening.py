@@ -170,12 +170,12 @@ def link_output(
 ) -> str:
     """Record lineage, categories and project membership of one output. Returns its state."""
     run = conn.execute(
-        """SELECT business_id, project_id, config->>'project_assignment' FROM generation_run
-           WHERE id = %s""",
+        """SELECT business_id, project_id, config->>'project_assignment', current_slice
+           FROM generation_run WHERE id = %s""",
         (run_id,),
     ).fetchone()
     assert run is not None  # noqa: S101
-    business, project, assignment = run
+    business, project, assignment, slice_no = run
     col = {
         "artwork": "artwork_id",
         "idea": "idea_id",
@@ -198,8 +198,8 @@ def link_output(
     )
     conn.execute(
         f"""INSERT INTO generation_output (run_id, business_id, output_type, {col}, novelty,
-                source_member_ids, source_ids, area_slugs, state)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",  # noqa: S608
+                source_member_ids, source_ids, area_slugs, state, slice_no)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",  # noqa: S608
         (
             run_id,
             business,
@@ -210,6 +210,7 @@ def link_output(
             Jsonb(source_ids or []),
             Jsonb(areas),
             state,
+            slice_no,
         ),
     )
     if blocked:

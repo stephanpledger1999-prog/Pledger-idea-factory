@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -411,7 +411,9 @@ def run_art(
         }
         result = _start(art_generation, req, wf)
         batch += 1
-        rt.calls_used += 2 + len(result.get("artworks", [])) * (2 if visual else 1)
+        # Every render attempt is a call, rendered or not; only rendered pieces get checked.
+        rendered = len(result.get("artworks", []))
+        rt.calls_used += 2 + rendered * (2 if visual else 1) + len(result.get("not_rendered", []))
         for a in result.get("artworks", []):
             (excluded if a.get("state") == "quarantined" else made).append(a)
         excluded += [
@@ -886,20 +888,27 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
 
 
 def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
-    """A restarted run (partial or stopped) only makes what is still missing: what it
-    already made and kept counts against its plan, and a brand it made is reused."""
-    done = {
-        str(r[0]): int(r[1])
-        for r in rt.conn.execute(
-            """SELECT output_type, count(*) FROM generation_output WHERE run_id = %s
-                 AND state IN ('accepted', 'pending_review') GROUP BY output_type""",
-            (st.run_id,),
-        )
-    }
-    if not done:
+    """A restarted run (partial or stopped) only makes what is still missing: what each
+    slice already made and kept counts against that slice, and a brand it made is reused.
+    Outputs from before slices were recorded (no slice number) count by output type."""
+    rows = rt.conn.execute(
+        """SELECT slice_no, output_type, count(*) FROM generation_output WHERE run_id = %s
+             AND state IN ('accepted', 'pending_review') GROUP BY slice_no, output_type""",
+        (st.run_id,),
+    ).fetchall()
+    if not rows:
         return slices
-    st.summary["resumed"] = dict(done)
-    if st.brand_id is None and done.get("brand_identities"):
+    by_slice: dict[tuple[int, str], int] = {}
+    loose: dict[str, int] = {}
+    resumed: dict[str, int] = {}
+    for slice_no, output_type, n in rows:
+        resumed[str(output_type)] = resumed.get(str(output_type), 0) + int(n)
+        if slice_no is None:
+            loose[str(output_type)] = loose.get(str(output_type), 0) + int(n)
+        else:
+            by_slice[(int(slice_no), str(output_type))] = int(n)
+    st.summary["resumed"] = resumed
+    if st.brand_id is None and resumed.get("brand_identities"):
         row = rt.conn.execute(
             """SELECT o.brand_id, c.id FROM generation_output o
                LEFT JOIN collection c ON c.brand_id = o.brand_id AND c.kind = 'project'
@@ -913,11 +922,12 @@ def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
             st.workspace_id = UUID(str(row[1])) if row[1] else None
     left: list[Slice] = []
     for sl in slices:
-        have = done.get(sl.output_type, 0)
-        take = min(have, sl.count)
-        done[sl.output_type] = have - take
+        take = min(by_slice.get((sl.no, sl.output_type), 0), sl.count)
+        extra = min(loose.get(sl.output_type, 0), sl.count - take)
+        loose[sl.output_type] = loose.get(sl.output_type, 0) - extra
+        take += extra
         if sl.count > take:
-            left.append(Slice(sl.output_type, sl.count - take, sl.areas, sl.combine, sl.discovery))
+            left.append(replace(sl, count=sl.count - take))
     return left
 
 
@@ -955,7 +965,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
             )
             if s.count
         ]
-    slices = _remaining(rt, st, slices)
+    slices = _remaining(rt, st, [replace(s, no=i) for i, s in enumerate(slices)])
     shortfalls: list[str] = []
     for n, sl in enumerate(slices):
         executor, mode, how = EXECUTORS[sl.output_type]
@@ -982,13 +992,17 @@ def _execute(rt: Runtime, st: RunState) -> None:
         if allow.allowed <= 0:
             entry["status"] = f"skipped: {allow.reason}"
             continue
-        sl = Slice(sl.output_type, min(sl.count, allow.allowed), sl.areas, sl.combine, sl.discovery)
+        sl = replace(sl, count=min(sl.count, allow.allowed))
         est = _estimate(sl, cfg, visual, executor)
         if rt.calls_used + est > cfg.max_external_calls:
             entry["status"] = (
                 f"skipped: would pass the run's limit of {cfg.max_external_calls} external calls"
             )
             continue
+        # Outputs linked while this slice runs record it, so a restart resumes per slice.
+        rt.conn.execute(
+            "UPDATE generation_run SET current_slice = %s WHERE id = %s", (sl.no, st.run_id)
+        )
         if st.brand_id is not None and st.action == "develop_brand":
             cfg = cfg.model_copy(update={"add_to_brand": True})
             st.cfg = cfg

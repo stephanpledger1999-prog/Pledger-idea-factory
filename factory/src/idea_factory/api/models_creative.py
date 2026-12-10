@@ -289,6 +289,7 @@ class Preset(BaseModel):
     name: str
     description: str
     config: dict[str, Any]
+    action: str | None = None
     schedule: str | None
     schedule_enabled: bool
     schedule_authorized_by: str | None
@@ -301,6 +302,9 @@ class SavePreset(Acting):
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
     config: GenerationConfig
+    # The contextual action the form was opened with: the preset stores the effective
+    # configuration and keeps the action, so reusing or scheduling it makes the same thing.
+    action: str | None = Field(default=None, pattern=r"^[a-z_]{2,40}$")
 
 
 class UpdatePreset(Acting):

@@ -288,6 +288,7 @@ class Slice:
     areas: list[str] = field(default_factory=list)  # included area slugs it focuses on
     combine: bool = False
     discovery: bool = False  # hybrid: room for related autonomous discovery
+    no: int = -1  # position in the run's full plan; outputs record it so a restart resumes
 
 
 def _split(total: int, weights: dict[str, float]) -> dict[str, int]:
@@ -568,7 +569,7 @@ def preview(
         "rules": [asdict(r) for r in rules],
         "conflicts": eff.conflicts + blocked,
         "blocked": bool(blocked),
-        "plan": [asdict(s) for s in slices],
+        "plan": [{k: v for k, v in asdict(s).items() if k != "no"} for s in slices],
         "direction_preview": slice_direction(tax, cfg, eff, slices[0]) if slices else "",
     }
 

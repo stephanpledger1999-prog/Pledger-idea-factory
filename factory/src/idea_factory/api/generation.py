@@ -361,7 +361,7 @@ def decide_suggestion(
 def _presets(ctx: Ctx) -> list[mc.Preset]:
     rows = ctx.conn.execute(
         """SELECT id, name, description, config, schedule, schedule_enabled,
-                  schedule_authorized_by, last_scheduled_run_at, updated_by, updated_at
+                  schedule_authorized_by, last_scheduled_run_at, updated_by, updated_at, action
            FROM generation_preset WHERE business_id = %s ORDER BY name""",
         (ctx.business_id,),
     ).fetchall()
@@ -377,6 +377,7 @@ def _presets(ctx: Ctx) -> list[mc.Preset]:
             last_scheduled_run_at=r[7],
             updated_by=r[8],
             updated_at=r[9],
+            action=r[10],
         )
         for r in rows
     ]
@@ -390,13 +391,22 @@ def list_presets(ctx: DB) -> list[mc.Preset]:
 @router.post("/presets")
 def save_preset(body: mc.SavePreset, ctx: DB) -> list[mc.Preset]:
     actor = ctx.actor(body.actor)
-    cfg = body.config.model_dump(mode="json")
+    cfg = _apply_action(body.config, body.action).model_dump(mode="json")
     ctx.conn.execute(
-        """INSERT INTO generation_preset (business_id, name, description, config, created_by,
-               updated_by) VALUES (%s, %s, %s, %s, %s, %s)
+        """INSERT INTO generation_preset (business_id, name, description, config, action,
+               created_by, updated_by) VALUES (%s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (business_id, name) DO UPDATE SET description = EXCLUDED.description,
-               config = EXCLUDED.config, updated_by = EXCLUDED.updated_by, updated_at = now()""",
-        (ctx.business_id, body.name.strip(), body.description, Jsonb(cfg), actor, actor),
+               config = EXCLUDED.config, action = EXCLUDED.action,
+               updated_by = EXCLUDED.updated_by, updated_at = now()""",
+        (
+            ctx.business_id,
+            body.name.strip(),
+            body.description,
+            Jsonb(cfg),
+            body.action,
+            actor,
+            actor,
+        ),
     )
     ctx.audit(actor, "preset.save", body.name, {})
     return _presets(ctx)
@@ -461,7 +471,7 @@ def remove_preset(preset_id: UUID, body: mc.Acting, ctx: DB) -> list[mc.Preset]:
         # Runs keep a link to their preset; keep it, but switch its schedule off.
         ctx.conn.execute(
             """UPDATE generation_preset SET schedule_enabled = false, schedule = NULL,
-                   schedule_authorized_by = NULL, name = left(name, 60) || ' (retired '
+                   schedule_authorized_by = NULL, name = left(name, 53) || ' (retired '
                    || to_char(now(), 'YYYY-MM-DD HH24:MI') || ')', updated_by = %s
                WHERE id = %s AND business_id = %s""",
             (actor, preset_id, ctx.business_id),
@@ -488,6 +498,16 @@ def _preset_cfg(ctx: Ctx, preset_id: UUID | None) -> gr.GenerationConfig | None:
     if row is None:
         raise HTTPException(404, "no such preset")
     return gr.GenerationConfig.model_validate(row[0])
+
+
+def _preset_action(ctx: Ctx, preset_id: UUID | None) -> str | None:
+    if preset_id is None:
+        return None
+    row = ctx.conn.execute(
+        "SELECT action FROM generation_preset WHERE id = %s AND business_id = %s",
+        (preset_id, ctx.business_id),
+    ).fetchone()
+    return str(row[0]) if row and row[0] else None
 
 
 def _apply_action(cfg: gr.GenerationConfig, action: str | None) -> gr.GenerationConfig:
@@ -673,6 +693,9 @@ def start_run(body: mc.StartRun, ctx: DB) -> mc.StartedRun:
     cfg = _apply_action(body.config, body.action)
     _check_config(ctx, cfg)
     preset_cfg = _preset_cfg(ctx, body.preset_id)
+    # A preset saved from a contextual action already holds that action's configuration;
+    # the run keeps the action so it does the same work (e.g. developing a brand).
+    action = body.action or _preset_action(ctx, body.preset_id)
     # The run is committed on its own connection (same role and business) before the job
     # starts, because the job's process reads it.
     with (
@@ -688,9 +711,9 @@ def start_run(body: mc.StartRun, ctx: DB) -> mc.StartedRun:
             requested_by=actor,
             preset_id=body.preset_id,
             preset_cfg=preset_cfg,
-            action=body.action,
+            action=action,
         )
-    ctx.audit(actor, "run.create", str(prep.run_id), {"status": prep.status, "action": body.action})
+    ctx.audit(actor, "run.create", str(prep.run_id), {"status": prep.status, "action": action})
     job, message = None, "Recorded."
     if prep.status == "blocked":
         message = "Blocked: these constraints cannot be satisfied. Nothing was generated."

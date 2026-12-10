@@ -101,15 +101,17 @@ def _record(conn: Any, business: UUID, args: argparse.Namespace) -> UUID:
 
     preset_id = None
     preset_cfg = None
+    preset_action = None
     data: dict[str, Any] = {}
     if args.preset:
         row = conn.execute(
-            "SELECT id, config FROM generation_preset WHERE business_id = %s AND name = %s",
+            """SELECT id, config, action FROM generation_preset
+               WHERE business_id = %s AND name = %s""",
             (business, args.preset),
         ).fetchone()
         if row is None:
             sys.exit(f"no preset {args.preset!r}")
-        preset_id, data = row[0], dict(row[1])
+        preset_id, data, preset_action = row[0], dict(row[1]), row[2]
         preset_cfg = GenerationConfig.model_validate(data)
     if args.config:
         data |= json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -121,7 +123,7 @@ def _record(conn: Any, business: UUID, args: argparse.Namespace) -> UUID:
         requested_by=args.by,
         preset_id=preset_id,
         preset_cfg=preset_cfg,
-        action=args.action,
+        action=args.action or preset_action,
         origin=getattr(args, "origin", "manual"),
     )
     for c in prep.conflicts:
@@ -365,7 +367,7 @@ def cmd_run_due(args: argparse.Namespace) -> None:
     conn = base._conn()
     business = base._business(conn)
     due = conn.execute(
-        """SELECT id, name, config FROM generation_preset WHERE business_id = %s
+        """SELECT id, name, config, action FROM generation_preset WHERE business_id = %s
            AND schedule_enabled AND schedule_authorized_by IS NOT NULL
            AND (last_scheduled_run_at IS NULL OR last_scheduled_run_at <= now() - CASE schedule
                 WHEN 'hourly' THEN interval '1 hour' WHEN 'daily' THEN interval '1 day'
@@ -373,7 +375,7 @@ def cmd_run_due(args: argparse.Namespace) -> None:
         (business,),
     ).fetchall()
     ids: list[UUID] = []
-    for pid, name, config in due:
+    for pid, name, config, action in due:
         cfg = GenerationConfig.model_validate(config)
         prep = create_run(
             conn,
@@ -382,6 +384,7 @@ def cmd_run_due(args: argparse.Namespace) -> None:
             requested_by=f"schedule ({name})",
             preset_id=pid,
             preset_cfg=cfg,
+            action=action,
             origin="schedule",
         )
         conn.execute(

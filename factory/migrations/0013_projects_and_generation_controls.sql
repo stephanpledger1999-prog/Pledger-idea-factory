@@ -216,6 +216,7 @@ CREATE TABLE generation_preset (
     name        text NOT NULL CHECK (length(btrim(name)) BETWEEN 2 AND 80),
     description text NOT NULL DEFAULT '',
     config      jsonb NOT NULL,
+    action      text,           -- contextual action the preset was saved from, if any
     schedule    text CHECK (schedule IS NULL OR schedule IN ('hourly', 'daily', 'weekly')),
     schedule_enabled boolean NOT NULL DEFAULT false,
     schedule_authorized_by text,
@@ -245,6 +246,7 @@ CREATE TABLE generation_run (
     origin      text NOT NULL DEFAULT 'manual' CHECK (origin IN ('manual', 'schedule',
                                                                  'autonomous')),
     job_id      text,
+    current_slice smallint,              -- slice being made now; outputs record it
     created_at  timestamptz NOT NULL DEFAULT now(),
     started_at  timestamptz,
     finished_at timestamptz
@@ -272,6 +274,7 @@ CREATE TABLE generation_output (
     source_member_ids jsonb NOT NULL DEFAULT '[]',
     source_ids  jsonb NOT NULL DEFAULT '[]',   -- artwork/idea ids it was made from
     area_slugs  jsonb NOT NULL DEFAULT '[]',
+    slice_no    smallint,       -- which planned slice of the run made it (for resuming)
     state       text NOT NULL DEFAULT 'accepted'
                 CHECK (state IN ('accepted', 'quarantined', 'pending_review')),
     created_at  timestamptz NOT NULL DEFAULT now(),

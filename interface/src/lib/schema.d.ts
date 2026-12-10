@@ -3690,6 +3690,8 @@ export interface components {
         };
         /** Preset */
         Preset: {
+            /** Action */
+            action?: string | null;
             /** Config */
             config: {
                 [key: string]: unknown;
@@ -4282,6 +4284,8 @@ export interface components {
         };
         /** SavePreset */
         SavePreset: {
+            /** Action */
+            action?: string | null;
             /** Actor */
             actor: string;
             config: components["schemas"]["GenerationConfig"];

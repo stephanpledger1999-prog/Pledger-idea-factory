@@ -161,7 +161,7 @@ export function GenerationControl({
   };
   const savePreset = () =>
     act.run(async () => {
-      await send("POST", "/presets", { actor: operator, name: presetName.trim(), config: cfg });
+      await send("POST", "/presets", { actor: operator, name: presetName.trim(), config: cfg, action: action ?? null });
       await presets.reload();
     });
   const start = () =>
