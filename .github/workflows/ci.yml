@@ -90,16 +90,17 @@ jobs:
         image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: factory
-          POSTGRES_PASSWORD: factory
           POSTGRES_DB: idea_factory_e2e
+          # A throwaway database reachable only from this job: no password to keep.
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U factory"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://factory:factory@127.0.0.1:5432/idea_factory_e2e
+      DATABASE_URL: postgresql://factory@127.0.0.1:5432/idea_factory_e2e
       FACTORY_ENV: development
-      FACTORY_ASSET_ROOT: ${{ runner.temp }}/assets
+      FACTORY_ASSET_ROOT: /tmp/e2e-assets
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v6
@@ -117,21 +118,13 @@ jobs:
       - name: Prepare the test database
         working-directory: factory
         run: |
-          uv run python -m idea_factory.cli setup
-          uv run python tests/e2e_seed.py
+          uv run --frozen --no-sync python -m idea_factory.cli setup
+          uv run --frozen --no-sync python tests/e2e_seed.py
       - run: npm ci --no-audit --no-fund --ignore-scripts
         working-directory: interface
-      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e:browser
         working-directory: interface
       - run: npm run build
         working-directory: interface
-      - run: npx playwright test
+      - run: npm run e2e
         working-directory: interface
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-report
-          path: |
-            interface/playwright-report
-            interface/test-results
-          retention-days: 7
