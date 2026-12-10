@@ -2,6 +2,11 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-10: Art versions and gym topic discovery (ADR 0019)
+- Built: migration 0011 (colorway relation, `art_topic`), local colorway versions with black/white previews, Codex redraw for dark tees, topic discovery with rotation scoring, `make-art --topics` with original route by default, gym apparel art mode.
+- Verified: 251 tests pass against simulated CLIs.
+- Not done: live run on Stephan's PC.
+
 ## 2026-12-09: Creative expansion (ADR 0018)
 - Built on branch `claude/creative-studio`: structure labels and strategies (0008), artwork library with IP tracking, brand incubation, qualification (0009), adaptations, creative modes, universes, development and review packets (0010), shared asset root.
 - Verified: 214 tests pass against simulated Claude Code and Codex CLIs. Live on Stephan's PC: all 576 ideas labelled (500 genuinely distinct, 75 structural repeats); the 10 assets the app had written to its own folder were copied into the shared store.

@@ -98,6 +98,9 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | C-07 | A universe keeps its cast; art showing a character sends that character's reference sheet and links the character | Integration test + live run | Passing (simulated); live consistency not yet judged |
 | C-08 | A brand run produces a concept, 3 logos, 3 product designs and a collection, with market statements labelled | Integration test + live demo | Passing (simulated); live demo pending |
 | C-09 | Ideas move raw → qualified → developed → human review automatically, by lane share, minimum score and weekly review capacity; no step authorizes production | Integration tests | Passing (simulated); live run pending |
+| C-10 | `versions` makes black and white, one-colour, dark-tee, inverted and duotone children of an unchanged master; idempotent; children inherit IP basis and status | Unit and integration tests + live run | Passing (simulated); live run pending |
+| C-11 | AI redraw sends the master to the image backend as an input image, one attempt, through the usage gate | Integration test | Passing (simulated) |
+| C-12 | Topic discovery stores categorized topics, refuses repeats and ownerless fan art; topic-driven art rotates by resonance, recency and use, original route by default | Integration test + live run | Passing (simulated); live run pending |
 
 ## Later phases
 Phase 2 to 6 criteria from the approved architecture review are copied here, with IDs, when each phase is planned in detail after the M2 slice report.

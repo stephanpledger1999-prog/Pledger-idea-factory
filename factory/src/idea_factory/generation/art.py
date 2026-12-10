@@ -62,6 +62,11 @@ ART_MODES: dict[str, str] = {
     "tattoo_graphic": "Tattoo-inspired art, graphic illustration, linework and flash sheets.",
     "apparel_graphic": "Artwork composed for garments and headwear: chest prints, back "
     "pieces, sleeve graphics, hat-front marks, all-over prints.",
+    "gym_apparel": "Gym and training apparel art: bold, high-contrast designs that read from "
+    "across a gym and look powerful on a black shirt: struggle, discipline, power, "
+    "transformation. Big back prints and chest hits; clean edges a screen printer can "
+    "separate; dramatic lighting, strong silhouettes; text only when it is part of the "
+    "design and spelled exactly.",
 }
 
 SYSTEM_PROMPT = (
@@ -97,6 +102,7 @@ class ArtBrief(BaseModel):
     ip_references: list[IpReference] = Field(default_factory=list, max_length=5)
     product_applications: list[str] = Field(default_factory=list, max_length=8)
     characters: list[str] = Field(default_factory=list, max_length=4)
+    topic: str = Field(default="", max_length=80)
     aspect: Literal["square", "portrait", "landscape"]
     render_prompt: str = Field(min_length=40, max_length=2000)
 
@@ -218,6 +224,7 @@ class ArtRequest:
     extra_direction: str = ""
     universe_id: str | None = None
     brand_id: str | None = None
+    require_original: bool = False
 
 
 @DBOS.step()
@@ -271,7 +278,11 @@ def record_art_step(
         ip_basis=b.ip_basis,
         ip_references=[r.model_dump() for r in b.ip_references],
         product_applications=b.product_applications,
-        tags={"category": b.categories, "technique": b.techniques, "theme": [b.mood]},
+        tags={
+            "category": b.categories,
+            "technique": b.techniques,
+            "theme": [b.mood, *([f"topic: {b.topic}"] if b.topic else [])],
+        },
         universe_id=UUID(req.universe_id) if req.universe_id else None,
         brand_id=UUID(req.brand_id) if req.brand_id else None,
         character_ids=[UUID(c) for c in character_ids or []],
@@ -316,7 +327,9 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
     if outcome.get("status") != "succeeded":
         summary["status"] = f"briefs_{outcome.get('status')}"
         return summary
-    parsed = parse_briefs_step(outcome["result"], req.mode, bool(req.universe_id))
+    parsed = parse_briefs_step(
+        outcome["result"], req.mode, bool(req.universe_id) or req.require_original
+    )
     summary["rejected_briefs"] = parsed["rejected"]
     # Never render more than asked: the count is also what mode caps allowed.
     summary["surplus_briefs"] = max(0, len(parsed["briefs"]) - req.count)
