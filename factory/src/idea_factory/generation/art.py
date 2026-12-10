@@ -62,6 +62,13 @@ ART_MODES: dict[str, str] = {
     "tattoo_graphic": "Tattoo-inspired art, graphic illustration, linework and flash sheets.",
     "apparel_graphic": "Artwork composed for garments and headwear: chest prints, back "
     "pieces, sleeve graphics, hat-front marks, all-over prints.",
+    "gym_apparel": "Gym and training apparel art: bold, high-contrast designs that read from "
+    "across a gym and look powerful on a black shirt: struggle, discipline, power, "
+    "transformation. Big back prints and chest hits; clean edges a screen printer can "
+    "separate; dramatic lighting, strong silhouettes; text only when it is part of the "
+    "design and spelled exactly. Portrait or square, never landscape. The art stands on a "
+    "plain solid background with clear space around it (no full-bleed scene, no gradient "
+    "or texture behind it), so it can be cut out cleanly for a shirt.",
 }
 
 SYSTEM_PROMPT = (
@@ -97,6 +104,7 @@ class ArtBrief(BaseModel):
     ip_references: list[IpReference] = Field(default_factory=list, max_length=5)
     product_applications: list[str] = Field(default_factory=list, max_length=8)
     characters: list[str] = Field(default_factory=list, max_length=4)
+    topic: str = Field(default="", max_length=80)
     aspect: Literal["square", "portrait", "landscape"]
     render_prompt: str = Field(min_length=40, max_length=2000)
 
@@ -163,10 +171,16 @@ def build_brief_prompt(
 
 
 def parse_briefs(
-    data: Any, mode: str, require_original: bool = False
+    data: Any,
+    mode: str,
+    require_original: bool = False,
+    topic_routes: dict[str, str] | None = None,
 ) -> tuple[list[ArtBrief], list[dict[str, Any]]]:
+    """Validate briefs. With `topic_routes` (topic name -> original or fan_art), every
+    brief must name one of the run's topics, once, and follow that topic's route."""
     good: list[ArtBrief] = []
     bad: list[dict[str, Any]] = []
+    seen_topics: set[str] = set()
     items = data.get("briefs") if isinstance(data, dict) else None
     if not isinstance(items, list):
         return [], [{"error": "no briefs array"}]
@@ -179,6 +193,18 @@ def parse_briefs(
         if mode == "fan_art" and brief.ip_basis != "fan_art":
             bad.append({"item": i, "error": "fan art mode needs ip_basis fan_art"})
             continue
+        if topic_routes:
+            route = topic_routes.get(brief.topic)
+            if route is None or brief.topic in seen_topics:
+                bad.append({"item": i, "error": f"topic {brief.topic!r} missing or repeated"})
+                continue
+            if route == "fan_art" and (brief.ip_basis != "fan_art" or not brief.ip_references):
+                bad.append({"item": i, "error": "fan-art route needs fan_art with references"})
+                continue
+            if route == "original" and brief.ip_basis != "original":
+                bad.append({"item": i, "error": "original route must be original"})
+                continue
+            seen_topics.add(brief.topic)
         if (
             mode in ("original_anime", "character_design") or require_original
         ) and brief.ip_basis != "original":
@@ -218,13 +244,17 @@ class ArtRequest:
     extra_direction: str = ""
     universe_id: str | None = None
     brand_id: str | None = None
+    topic_routes: dict[str, str] = field(default_factory=dict)  # topic name -> route
 
 
 @DBOS.step()
 def parse_briefs_step(
-    result: dict[str, Any], mode: str, require_original: bool = False
+    result: dict[str, Any],
+    mode: str,
+    require_original: bool = False,
+    topic_routes: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    good, bad = parse_briefs(result.get("structured_output"), mode, require_original)
+    good, bad = parse_briefs(result.get("structured_output"), mode, require_original, topic_routes)
     return {"briefs": [b.model_dump() for b in good], "rejected": bad}
 
 
@@ -271,7 +301,11 @@ def record_art_step(
         ip_basis=b.ip_basis,
         ip_references=[r.model_dump() for r in b.ip_references],
         product_applications=b.product_applications,
-        tags={"category": b.categories, "technique": b.techniques, "theme": [b.mood]},
+        tags={
+            "category": b.categories,
+            "technique": b.techniques,
+            "theme": [b.mood, *([f"topic: {b.topic}"] if b.topic else [])],
+        },
         universe_id=UUID(req.universe_id) if req.universe_id else None,
         brand_id=UUID(req.brand_id) if req.brand_id else None,
         character_ids=[UUID(c) for c in character_ids or []],
@@ -316,7 +350,9 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
     if outcome.get("status") != "succeeded":
         summary["status"] = f"briefs_{outcome.get('status')}"
         return summary
-    parsed = parse_briefs_step(outcome["result"], req.mode, bool(req.universe_id))
+    parsed = parse_briefs_step(
+        outcome["result"], req.mode, bool(req.universe_id), req.topic_routes or None
+    )
     summary["rejected_briefs"] = parsed["rejected"]
     # Never render more than asked: the count is also what mode caps allowed.
     summary["surplus_briefs"] = max(0, len(parsed["briefs"]) - req.count)

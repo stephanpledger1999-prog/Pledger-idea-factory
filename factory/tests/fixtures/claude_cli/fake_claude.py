@@ -160,6 +160,34 @@ elif scenario.startswith("idea_batch:") and "Write the development packet" in st
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured=packet)
+elif scenario.startswith("idea_batch:") and "Propose " in stdin and "Niche:" in stdin:
+
+    def topic(name: str, cat: str, fan: bool, resonance: int, owner: str = "Example Studio"):
+        return {
+            "name": name,
+            "category": cat,
+            "franchise": "Example Saga" if fan else "",
+            "owner": owner if fan else "",
+            "why_it_resonates": "Every lifter knows the point where the body wants to quit.",
+            "visual_motifs": ["chains breaking", "storm light"],
+            "original_phrases": ["Earn the storm"],
+            "ip_basis": "fan_art" if fan else "original",
+            "original_route": "An invented warrior lifting a stone gate in a storm.",
+            "resonance": resonance,
+            "popularity_note": "speculation: training arcs are widely loved",
+        }
+
+    topics = [
+        topic("Gravity Chamber Training", "anime_training_arc", True, 5),
+        topic("The Twelve Labours", "mythology_legend", False, 4),
+        topic("Iron Monk Discipline", "martial_arts_combat", False, 3),
+        topic("Silverback Deadlift", "beast_animal", False, 4),
+        topic("Unnamed Owner Arc", "anime_power_moment", True, 5, owner=""),  # rejected
+        topic("The Twelve Labours", "mythology_legend", False, 4),  # repeat in the batch
+    ]
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"topics": topics})
 elif scenario.startswith("idea_batch:") and "Invent one original creative universe" in stdin:
 
     def person(name: str, role: str) -> dict:
@@ -198,6 +226,12 @@ elif scenario.startswith("idea_batch:") and "Invent one original creative univer
 elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
     fan = "Creative mode: fan_art" in stdin
     in_universe = "original universe" in stdin
+    import re as _re
+
+    run_topics = _re.findall(r"^\d+\. Topic '(.+?)'", stdin, _re.M)
+    fan_topics = {
+        m.group(1) for m in _re.finditer(r"^\d+\. Topic '(.+?)'.*Fan art of ", stdin, _re.M)
+    }
 
     def brief(n: int) -> dict:
         b = {
@@ -220,7 +254,9 @@ elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
         }
         if in_universe and n == 0:
             b["characters"] = ["Mara Venn"]
-        if fan:
+        if n < len(run_topics):
+            b["topic"] = run_topics[n]
+        if fan or b.get("topic") in fan_topics:
             b["ip_basis"] = "fan_art"
             b["ip_references"] = [
                 {"work": "Example Saga", "owner": "Example Studio", "elements": "hero"}

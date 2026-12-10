@@ -118,20 +118,24 @@ def apply_preset(conn: psycopg.Connection, env: str, preset: str, *, by: str) ->
 _COUNTS = {
     "ideas": "SELECT count(*) FROM idea WHERE business_id = %s AND created_at >= %s",
     "artwork": "SELECT count(*) FROM artwork WHERE business_id = %s AND created_at >= %s"
-    " AND mode = %s",
+    " AND mode = %s AND relation_to_parent IS DISTINCT FROM 'colorway'",
     "brand": "SELECT count(*) FROM brand WHERE business_id = %s AND created_at >= %s",
     "universe": "SELECT count(*) FROM universe WHERE business_id = %s AND created_at >= %s",
-    "adaptation": "SELECT count(*) FROM product_adaptation WHERE business_id = %s"
-    " AND created_at >= %s",
+    # Product adaptations plus colour versions of artwork (ADR 0019).
+    "adaptation": "SELECT (SELECT count(*) FROM product_adaptation WHERE business_id = %(b)s"
+    " AND created_at >= %(t)s) + (SELECT count(*) FROM artwork WHERE business_id = %(b)s"
+    " AND created_at >= %(t)s AND relation_to_parent = 'colorway')",
 }
 
 
 def _made_since(conn: psycopg.Connection, mode: Mode, business: UUID, since: str) -> int:
     start = conn.execute(f"SELECT {since}").fetchone()
     assert start is not None  # noqa: S101
-    params: tuple[Any, ...] = (business, start[0])
+    params: tuple[Any, ...] | dict[str, Any] = (business, start[0])
     if mode.kind == "artwork":
-        params += (mode.name,)
+        params = (business, start[0], mode.name)
+    elif mode.kind == "adaptation":
+        params = {"b": business, "t": start[0]}
     row = conn.execute(_COUNTS[mode.kind], params).fetchone()
     return int(row[0]) if row else 0
 

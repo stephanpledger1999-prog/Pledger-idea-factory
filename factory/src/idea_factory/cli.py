@@ -77,9 +77,10 @@ REASONING_WORKFLOWS = (
     QUALIFY,
     UNIVERSE_CONCEPT,
     DEVELOP,
+    "topic_discovery",
 )
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
-IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER, CHARACTER_RENDER)
+IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER, CHARACTER_RENDER, "colorway_render")
 IMAGE_BACKEND = "codex_cli"
 DEFAULT_STYLE = (
     "premium, clean product photography; brand palette black, charcoal and metallic "
@@ -136,6 +137,31 @@ def _timeout(conn: psycopg.Connection, env: str, workflow: str, given: float | N
         (env, workflow),
     ).fetchone()
     return float(row[0]) if row else DEFAULT_TIMEOUT_S
+
+
+def _ensure_route(
+    conn: psycopg.Connection, env: str, workflow: str, backend: str, model: str
+) -> None:
+    """Give a workflow its default route if it has none (a database upgraded by the app,
+    without `setup`). An existing route, perhaps edited in the app, is never changed."""
+    if conn.execute(
+        "SELECT 1 FROM execution_route WHERE environment = %s AND workflow = %s",
+        (env, workflow),
+    ).fetchone():
+        return
+    save_route(
+        conn,
+        env,
+        Route(
+            workflow,
+            backend,
+            model,
+            None,
+            allow_automatic_fallback=False,
+            timeout_s=int(DEFAULT_TIMEOUT_S),
+        ),
+        updated_by="default route",
+    )
 
 
 def _setting(conn: psycopg.Connection, key: str) -> Any:
@@ -304,6 +330,8 @@ def _launch_reasoning(
     binary = shutil.which("claude")
     if not binary:
         sys.exit("Claude Code CLI not found on PATH")
+    if route in REASONING_WORKFLOWS:
+        _ensure_route(conn, env, route, BACKEND, DEFAULT_MODEL)
     gate = PgUsageGate(conn, env, BACKEND)
     runner = ClaudeCliRunner(
         ClaudeCliConfig(
@@ -518,6 +546,8 @@ def _launch_images(
     binary = shutil.which("codex")
     if not binary:
         sys.exit("Codex CLI not found on PATH")
+    if route in IMAGE_WORKFLOWS:
+        _ensure_route(conn, env, route, IMAGE_BACKEND, "gpt-image (Codex built-in)")
     gate = PgUsageGate(conn, env, IMAGE_BACKEND)
     runner = CodexRunner(
         CodexConfig(
@@ -666,6 +696,22 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     business = _business(conn)
     args.count = _mode_room(conn, env, args.mode, business, args.count)
     direction = args.direction or ""
+    picked: list[dict[str, Any]] = []
+    topic_routes: dict[str, str] = {}
+    if args.topics:
+        from idea_factory.generation.topics import art_direction as topic_direction
+        from idea_factory.generation.topics import reserve, topic_route
+
+        # Reserved (marked used) now, so an overlapping run cannot take the same topics.
+        picked = reserve(conn, business, args.topics, args.count, route=args.route)
+        topic_routes = {t["name"]: topic_route(t, args.route) for t in picked}
+        if not picked:
+            print(f"No topics for {args.topics!r} yet; run `discover-topics` first.")
+            sys.exit(EXIT_INCOMPLETE)
+        args.count = len(picked)
+        direction = (topic_direction(picked, args.route) + "\n" + direction).strip()
+        for t in picked:
+            print(f"topic  {t['name']}  [{t['category']}, {t['ip_basis']}, score {t['score']}]")
     if args.universe:
         from idea_factory.generation.universe import art_direction, universe_bible
 
@@ -716,6 +762,7 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             "recent_titles": recent,
             "extra_direction": direction,
             "universe_id": args.universe,
+            "topic_routes": topic_routes,
         }
         with SetWorkflowID(f"{job_prefix()}art-{key}"):
             result = DBOS.start_workflow(art_generation, req).get_result()
@@ -886,6 +933,175 @@ def cmd_universes(args: argparse.Namespace) -> None:
             (UUID(args.universe_id),),
         ):
             print(f"  art: {r[0]}  {root / r[1]}")
+
+
+def cmd_discover_topics(args: argparse.Namespace) -> None:
+    """Find new topics for a niche (e.g. gym_apparel) on the Claude plan."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.topics import discover_topics
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_reasoning(args, conn, env, route="topic_discovery")
+    business = _business(conn)
+    try:
+        decision = resolve(conn, env, "topic_discovery", lambda b: gate.check().allowed)
+        if decision.target is None:
+            print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+            sys.exit(EXIT_INCOMPLETE)
+        known = tuple(
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM art_topic WHERE business_id = %s AND niche = %s",
+                (business, args.niche),
+            )
+        )
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business),
+            "environment": env,
+            "niche": args.niche,
+            "count": args.count,
+            "backend": decision.target.backend,
+            "model": decision.target.model,
+            "effort": decision.target.effort,
+            "category": "subscription_usage",
+            "idempotency_key": job_prefix() + key,
+            "known": known,
+            "direction": args.direction or "",
+        }
+        with SetWorkflowID(f"{job_prefix()}topics-{key}"):
+            result = DBOS.start_workflow(discover_topics, req).get_result()
+        print(json.dumps(result))
+        if result["status"] != "stored":
+            sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_topics(args: argparse.Namespace) -> None:
+    from idea_factory.generation.topics import pick
+
+    with _conn() as conn:
+        for t in pick(conn, _business(conn), args.niche, args.limit):
+            s = t["spec"]
+            src = f" ({s['franchise']}, {s['owner']})" if s.get("franchise") else ""
+            print(
+                f"{t['score']:>5}  {t['name']}{src}  [{t['category']}, {t['ip_basis']}]\n"
+                f"       original route: {s['original_route']}"
+            )
+
+
+def cmd_versions(args: argparse.Namespace) -> None:
+    """Colour versions of an artwork (black and white, dark-tee, one-colour inks ...)."""
+    from idea_factory.knowledge.colorways import (
+        DEFAULT_KINDS,
+        KINDS,
+        make,
+        preview,
+        record_version,
+        safe_name,
+    )
+
+    kinds = list(KINDS) if args.kinds == ["all"] else (args.kinds or list(DEFAULT_KINDS))
+    unknown = [k for k in kinds if k not in KINDS]
+    if unknown:
+        sys.exit(f"unknown version {unknown}; choose from: {', '.join(KINDS)}")
+    art_id = UUID(args.artwork_id)
+    with _conn() as conn:
+        root = _asset_root(conn, args.assets)
+        row = conn.execute(
+            """SELECT w.business_id, a.storage_path, w.title, w.commercial_status
+               FROM artwork w JOIN asset a ON a.id = w.master_asset_id WHERE w.id = %s""",
+            (art_id,),
+        ).fetchone()
+        if row is None:
+            sys.exit("no such artwork")
+        business, rel, title, status = row
+        master = root / rel
+        if not master.exists():
+            sys.exit(f"master file missing: {master}")
+        wanted = len(kinds) + len(args.redraw or [])
+        allowed = _mode_room(conn, current_environment(), "adaptation", business, wanted)
+        if allowed < wanted:
+            sys.exit(
+                f"Not running: the adaptation mode allows {allowed} of the {wanted} versions "
+                "asked for now; ask for fewer kinds or raise the cap."
+            )
+        preview_dir = Path(args.preview_dir).resolve() if args.preview_dir else None
+        for kind in kinds:
+            out, op = make(master, kind, root / "_tmp", tuple(args.colors), args.edges)
+            child = record_version(conn, root, art_id, out, op, created_by=args.by)
+            path = conn.execute(
+                """SELECT a.storage_path FROM artwork w JOIN asset a ON a.id = w.master_asset_id
+                   WHERE w.id = %s""",
+                (child,),
+            ).fetchone()
+            assert path is not None  # noqa: S101
+            line = f"{kind:<16} {child}  {root / path[0]}"
+            if preview_dir is not None:
+                target = (preview_dir / f"{safe_name(title)}-{kind}.png").resolve()
+                if not target.is_relative_to(preview_dir):
+                    sys.exit(f"refusing to write a preview outside {preview_dir}")
+                sheet = preview(root / path[0], target)
+                line += f"\n                 preview: {sheet.resolve()}"
+            out.unlink(missing_ok=True)
+            print(line)
+        conn.commit()
+    print(f"Versions inherit the original's rights status ({status}); none is a clearance.")
+    if args.redraw:
+        _redraw_versions(args, art_id, business)
+
+
+def _redraw_versions(args: argparse.Namespace, art_id: UUID, business: UUID) -> None:
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.colorways import TARGETS, colorway_redraw
+
+    bad = [t for t in args.redraw if t not in TARGETS]
+    if bad:
+        sys.exit(f"unknown redraw target {bad}; choose from: {', '.join(TARGETS)}")
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_images(args, conn, env, route="colorway_render")
+    try:
+        for target in args.redraw:
+            done = conn.execute(
+                """SELECT id FROM artwork WHERE parent_artwork_id = %s
+                     AND relation_to_parent = 'colorway'
+                     AND brief->'colorway'->>'kind' = %s ORDER BY created_at DESC LIMIT 1""",
+                (art_id, f"redraw_{target}"),
+            ).fetchone()
+            if done is not None and not args.again:
+                # A rerun after an unconfirmed success must not pay for a second redraw.
+                print(f"redraw {target:<16} exists  {done[0]}  (use --again for another)")
+                continue
+            decision = resolve(conn, env, "colorway_render", lambda b: gate.check().allowed)
+            if decision.target is None:
+                print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+                sys.exit(EXIT_INCOMPLETE)
+            key = uuid.uuid4().hex
+            req = {
+                "business_id": str(business),
+                "environment": env,
+                "artwork_id": str(art_id),
+                "target": target,
+                "image_backend": decision.target.backend,
+                "category": "subscription_usage",
+                "idempotency_key": job_prefix() + key,
+                "asset_root": args.assets,
+                "created_by": args.by,
+            }
+            with SetWorkflowID(f"{job_prefix()}redraw-{key}"):
+                result = DBOS.start_workflow(colorway_redraw, req).get_result()
+            print(f"redraw {target:<16} {result['status']}  {result.get('artwork_id') or ''}")
+            if result["status"] != "done":
+                sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
 
 
 def cmd_qualify(args: argparse.Namespace) -> None:
@@ -1449,8 +1665,60 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--count", type=int, default=4)
     s.add_argument("--direction", help="extra creative direction for this run")
     s.add_argument("--universe", help="set the pieces in this original universe (id)")
+    s.add_argument("--topics", help="draw one piece per topic from this niche, e.g. gym_apparel")
+    s.add_argument(
+        "--route",
+        choices=["original", "fan_art", "any"],
+        default="original",
+        help="with --topics: original designs (default, sellable after review) or fan art",
+    )
     image_args(s)
     s.set_defaults(func=cmd_make_art)
+
+    s = sub.add_parser("discover-topics", help="find new art topics for a niche")
+    s.add_argument("--niche", default="gym_apparel")
+    s.add_argument("--count", type=int, default=12)
+    s.add_argument("--direction", help="optional focus, e.g. 'anime training arcs'")
+    s.add_argument("--timeout", type=float, default=None)
+    s.add_argument("--log-dir", default="slice-logs")
+    s.set_defaults(func=cmd_discover_topics)
+
+    s = sub.add_parser("topics", help="list a niche's topics in the order they'd be picked")
+    s.add_argument("--niche", default="gym_apparel")
+    s.add_argument("--limit", type=int, default=30)
+    s.set_defaults(func=cmd_topics)
+
+    s = sub.add_parser("versions", help="colour versions of an artwork (bw, dark tee ...)")
+    s.add_argument("artwork_id")
+    s.add_argument(
+        "--kinds",
+        nargs="+",
+        help="bw one_color_white one_color_black dark_tee "
+        "inverted duotone, or all (default: bw, both one-colours, dark_tee)",
+    )
+    s.add_argument("--colors", nargs=2, default=["#2b2b2b", "#c9a24b"], help="duotone inks")
+    s.add_argument(
+        "--edges",
+        choices=["dither", "threshold", "soft"],
+        default="dither",
+        help="partial ink in one-colour and dark-tee versions: fine dots (default), "
+        "solid-or-nothing, or soft (screen only)",
+    )
+    s.add_argument("--preview-dir", help="also write each version on black and white swatches")
+    s.add_argument(
+        "--again",
+        action="store_true",
+        help="redraw even if this target was already redrawn for this artwork",
+    )
+    s.add_argument(
+        "--redraw",
+        nargs="+",
+        help="also have the image model redraw it: dark_tee "
+        "one_color_white one_color_black two_color",
+    )
+    s.add_argument("--by", default="cli")
+    image_args(s)
+    s.set_defaults(func=cmd_versions)
 
     s = sub.add_parser("develop", help="write development packets for qualified ideas")
     s.add_argument("--limit", type=int, default=5)
