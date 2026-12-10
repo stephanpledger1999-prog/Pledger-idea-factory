@@ -51,16 +51,40 @@ def _hex_rgb(h: str) -> tuple[int, int, int]:
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
+def _border(im: Image.Image) -> Image.Image:
+    """The image's outer frame (about 2% of the size), as one strip."""
+    w, h = im.size
+    t = max(1, min(w, h) // 50)
+    strips = [
+        im.crop((0, 0, w, t)),
+        im.crop((0, h - t, w, h)),
+        im.crop((0, 0, t, h)).rotate(90, expand=True),
+        im.crop((w - t, 0, w, h)).rotate(90, expand=True),
+    ]
+    out = Image.new(im.mode, (sum(s.width for s in strips), t))
+    x = 0
+    for s in strips:
+        out.paste(s, (x, 0))
+        x += s.width
+    return out
+
+
 def _background_luminance(rgba: Image.Image) -> int | None:
-    """Luminance of the corners if they agree and are opaque; None for cut-outs."""
-    w, h = rgba.size
-    lum = rgba.convert("L")
-    corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
-    alphas = [rgba.getpixel(c) for c in corners]
-    if any(isinstance(a, tuple) and a[3] < 255 for a in alphas):
+    """Median luminance of the outer frame; None for cut-outs (a transparent frame).
+
+    The median of the whole frame, not four corner pixels: dark masters often have a
+    vignette, grain or lettering near a corner, and a wrong light/dark call turns the
+    background into ink."""
+    frame = _border(rgba)
+    if frame.getchannel("A").getextrema()[0] < 255:  # type: ignore[operator]
         return None
-    values = [int(lum.getpixel(c)) for c in corners]  # type: ignore[arg-type]
-    return round(sum(values) / 4) if max(values) - min(values) <= 40 else None
+    hist = frame.convert("L").histogram()
+    half, seen = sum(hist) / 2, 0
+    for value, count in enumerate(hist):
+        seen += count
+        if seen >= half:
+            return value
+    return 255
 
 
 def ink_mask(rgba: Image.Image) -> tuple[Image.Image, str]:
@@ -117,6 +141,19 @@ def _edges(mask: Image.Image, edges: str) -> Image.Image:
     solid = snapped.point(lambda v: 255 if v == 255 else 0)
     keep = snapped.point(lambda v: 0 if v in (0, 255) else 255)
     return ImageChops.lighter(solid, ImageChops.multiply(dots, keep))
+
+
+def knock_out(path: Path, out_dir: Path) -> tuple[Path, dict[str, Any]]:
+    """A copy of `path` with its background made transparent (for redraws, which come
+    back on a solid background)."""
+    with Image.open(path) as src:
+        rgba = src.convert("RGBA")
+    alpha, removal = _art_alpha(rgba)
+    rgba.putalpha(ImageChops.multiply(alpha, rgba.getchannel("A")))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / f"{path.stem[:16]}-cut-{uuid.uuid4().hex[:12]}.png"
+    rgba.save(target, "PNG", optimize=True)
+    return target, removal
 
 
 def _art_alpha(rgba: Image.Image) -> tuple[Image.Image, dict[str, Any]]:

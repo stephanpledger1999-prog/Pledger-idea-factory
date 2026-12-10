@@ -68,7 +68,7 @@ def master_path_step(req_fields: dict[str, Any]) -> str:
 def record_redraw_step(
     req_fields: dict[str, Any], prompt: str, operation_id: str, result: dict[str, Any]
 ) -> str | None:
-    from idea_factory.knowledge.colorways import record_version
+    from idea_factory.knowledge.colorways import knock_out, record_version
 
     req = RedrawRequest(**req_fields)
     images = result.get("images") or []
@@ -76,19 +76,29 @@ def record_redraw_step(
         return None
     root = Path(req.asset_root)
     stored = StoredFile(**images[-1])
+    # The model paints a solid background; a garment file needs it transparent. The raw
+    # redraw stays in the asset store as the operation's output.
+    cut, removal = knock_out(root / stored.relpath, root / "_tmp")
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         art = record_version(
             conn,
             root,
             UUID(req.artwork_id),
-            root / stored.relpath,
-            {"op": "colorway", "kind": f"redraw_{req.target}", "label": f"redrawn {req.target}"},
+            cut,
+            {
+                "op": "colorway",
+                "kind": f"redraw_{req.target}",
+                "label": f"redrawn {req.target}",
+                "background": removal,
+                "raw_sha256": stored.sha256,
+            },
             created_by=req.created_by,
             provider=req.image_backend,
             prompt=prompt,
             operation_id=UUID(operation_id),
             model=result.get("model"),
         )
+    cut.unlink(missing_ok=True)
     return str(art)
 
 

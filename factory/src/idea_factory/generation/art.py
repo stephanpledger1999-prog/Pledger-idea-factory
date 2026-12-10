@@ -66,7 +66,9 @@ ART_MODES: dict[str, str] = {
     "across a gym and look powerful on a black shirt: struggle, discipline, power, "
     "transformation. Big back prints and chest hits; clean edges a screen printer can "
     "separate; dramatic lighting, strong silhouettes; text only when it is part of the "
-    "design and spelled exactly.",
+    "design and spelled exactly. Portrait or square, never landscape. The art stands on a "
+    "plain solid background with clear space around it (no full-bleed scene, no gradient "
+    "or texture behind it), so it can be cut out cleanly for a shirt.",
 }
 
 SYSTEM_PROMPT = (

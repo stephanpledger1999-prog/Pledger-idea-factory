@@ -151,3 +151,43 @@ def test_safe_name_stays_in_its_folder() -> None:
     assert "/" not in safe_name("../../etc/passwd")
     assert ".." not in safe_name("../../etc/passwd")
     assert safe_name("...") == "artwork"
+
+
+def _dark_master(tmp_path: Path) -> Path:
+    """A light figure on a near-black, grainy background with a light mark in one corner
+    (as live gym art often has: vignette, grain, lettering near the edge)."""
+    im = Image.new("RGB", (300, 300), (14, 14, 14))
+    d = ImageDraw.Draw(im)
+    for i in range(0, 300, 7):  # grain
+        d.point((i, (i * 13) % 300), fill=(40, 40, 40))
+    d.rectangle([0, 0, 30, 30], fill=(230, 230, 230))  # a light corner
+    d.ellipse([90, 90, 210, 210], fill=(235, 230, 220), outline=(250, 250, 250), width=6)
+    d.line([150, 100, 150, 200], fill=(14, 14, 14), width=6)  # dark linework inside
+    p = tmp_path / "dark.png"
+    im.save(p)
+    return p
+
+
+def test_dark_master_background_is_not_ink(tmp_path: Path) -> None:
+    master = _dark_master(tmp_path)
+    for kind in ("one_color_white", "dark_tee", "bw"):
+        out, _ = make(master, kind, tmp_path / kind)
+        with Image.open(out) as v:
+            assert v.getpixel((280, 150))[3] == 0, kind  # dark background: no ink
+            assert v.getpixel((120, 150))[3] == 255, kind  # the light figure is inked
+            opaque = sum(1 for a in v.getchannel("A").get_flattened_data() if a)
+        assert opaque / (300 * 300) < 0.35, kind  # not a box
+
+
+def test_knock_out_removes_a_solid_redraw_background(tmp_path: Path) -> None:
+    from idea_factory.knowledge.colorways import knock_out
+
+    im = Image.new("RGB", (200, 200), (0, 0, 0))
+    ImageDraw.Draw(im).ellipse([50, 50, 150, 150], fill=(255, 255, 255))
+    p = tmp_path / "redraw.png"
+    im.save(p)
+    out, removal = knock_out(p, tmp_path / "cut")
+    with Image.open(out) as v:
+        assert v.getpixel((5, 5))[3] == 0
+        assert v.getpixel((100, 100)) == (255, 255, 255, 255)
+    assert removal["applied"] is True

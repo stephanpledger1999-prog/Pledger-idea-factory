@@ -311,7 +311,10 @@ def art_direction(topics: list[dict[str, Any]], route: str) -> str:
         else:
             how = (
                 f"Original only: {s['original_route']} No protected names, logos, quotes, "
-                "signature moves, routines or costumes, and no real brand or gym names."
+                "signature moves, routines or costumes, and no real brand or gym names. The "
+                "character must not be recognisable as the source's: change the silhouette, "
+                "hairstyle, outfit, pose and signature attack, and say so in the render "
+                "prompt."
             )
         phrases = "; ".join(s.get("original_phrases") or []) or "none"
         lines.append(
