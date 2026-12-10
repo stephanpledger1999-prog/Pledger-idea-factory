@@ -151,3 +151,56 @@ def test_topics_listed_in_pick_order_and_retired(
         )
         assert r.status_code == 404
     assert client.get("/api/topics", params={"niche": "Gym Apparel"}).status_code == 422
+
+
+def test_jobs_refuse_other_business_artwork_and_mismatched_routes(
+    client: TestClient,  # noqa: F811
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        other = conn.execute(
+            """INSERT INTO business (workspace_id, name, kind)
+               SELECT workspace_id, 'Other venture', 'operating' FROM business WHERE id = %s
+               RETURNING id""",
+            (setup_db,),
+        ).fetchone()
+        assert other is not None
+        theirs = _artwork(conn, other[0], "theirs")
+    r = client.post(
+        "/api/jobs",
+        headers=H,
+        json={
+            "actor": "Stephan",
+            "kind": "versions",
+            "artwork_id": str(theirs),
+            "version_kinds": ["bw"],
+        },
+    )
+    assert r.status_code == 404, r.text
+    for mode, route in (("fan_art", "original"), ("original_anime", "fan_art"), ("fan_art", "any")):
+        r = client.post(
+            "/api/jobs",
+            headers=H,
+            json={
+                "actor": "Stephan",
+                "kind": "make_art",
+                "mode": mode,
+                "niche": "gym_apparel",
+                "route": route,
+            },
+        )
+        assert r.status_code == 422, (mode, route, r.text)
+        assert "only makes" in r.json()["detail"]
+
+
+def test_a_niche_with_only_retired_topics_stays_listed(
+    client: TestClient,  # noqa: F811
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        _topic(conn, setup_db, "Dojo", niche="anime_streetwear")
+        conn.execute("UPDATE art_topic SET status = 'retired'")
+    niches = client.get("/api/topics", params={"status": "retired"}).json()["niches"]
+    assert niches == [{"value": "anime_streetwear", "count": 0}]

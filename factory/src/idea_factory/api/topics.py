@@ -83,8 +83,10 @@ def list_topics(
     niches = [
         m.FacetCount(value=r[0], count=int(r[1]))
         for r in ctx.conn.execute(
-            """SELECT niche, count(*) FROM art_topic WHERE business_id = %s
-               AND status = 'active' GROUP BY 1 ORDER BY 2 DESC, 1""",
+            # Every niche, so one whose topics are all retired can still be opened; the
+            # count is of active topics.
+            """SELECT niche, count(*) FILTER (WHERE status = 'active') FROM art_topic
+               WHERE business_id = %s GROUP BY 1 ORDER BY 2 DESC, 1""",
             (ctx.business_id,),
         )
     ]

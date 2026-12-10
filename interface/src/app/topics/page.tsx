@@ -20,6 +20,9 @@ const IP_LABEL: Record<string, string> = {
   reference_inspired: "reference-inspired",
 };
 const pretty = (s: string) => s.replaceAll("_", " ");
+// Art modes that accept only one topic route (the API refuses the others; see routes.ROUTE_FOR_MODE).
+const ROUTE_FOR_MODE: Record<string, Route> = { fan_art: "fan_art", original_anime: "original", character_design: "original" };
+const fitsRoute = (mode: string, route: Route) => (ROUTE_FOR_MODE[mode] ?? route) === route;
 
 function ipTone(basis: string): "warn" | "ok" | "plain" {
   if (basis === "fan_art") return "warn";
@@ -112,7 +115,7 @@ export default function TopicsPage() {
   const [newNiche, setNewNiche] = useState("");
   const [artCount, setArtCount] = useState(4);
   const [mode, setMode] = useState("");
-  const artModes = (modes.data ?? []).filter((m) => m.kind === "artwork");
+  const artModes = (modes.data ?? []).filter((m) => m.kind === "artwork" && fitsRoute(m.name, route));
   const chosen = artModes.find((m) => m.name === (mode || artModes.find((x) => x.enabled)?.name));
   const nicheFor = nicheKey(newNiche.trim() || niche);
   const ready = (list.data?.topics ?? []).filter((t) => t.next_rank != null).length;
@@ -155,6 +158,7 @@ export default function TopicsPage() {
             submitLabel={`Make ${artCount} piece${artCount === 1 ? "" : "s"}`}
             disabled={!chosen?.enabled || ready === 0}
             body={() => (chosen ? { kind: "make_art", mode: chosen.name, count: artCount, niche, route } : null)}
+            onFinished={() => void list.reload()}
             note={
               <>
                 One piece per topic, in the order shown (#1 first); the topics are marked used. Uses your Claude and ChatGPT plans. Results appear in the{" "}

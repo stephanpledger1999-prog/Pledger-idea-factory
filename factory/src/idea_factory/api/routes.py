@@ -1326,6 +1326,13 @@ def start_job(body: m.JobRequest, ctx: DB) -> m.Job:
     return job
 
 
+# Art modes that accept only one topic route (see generation/art.parse_briefs).
+ROUTE_FOR_MODE = {
+    "fan_art": "fan_art",
+    "original_anime": "original",
+    "character_design": "original",
+}
+
 _OWNED_TARGET = {
     "universe": "SELECT 1 FROM universe WHERE id = %s AND business_id = %s",
     "image": "SELECT 1 FROM asset WHERE id = %s AND business_id = %s",
@@ -1345,12 +1352,19 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         ).fetchone()
     ):
         raise HTTPException(422, f"no artwork mode named {body.mode}")
+    if body.kind == "make_art" and body.niche and body.mode:
+        needed = ROUTE_FOR_MODE.get(body.mode)
+        if needed is not None and body.route != needed:
+            # generation/art.parse_briefs would reject every brief after topics were used.
+            raise HTTPException(
+                422, f"the {body.mode} mode only makes {needed.replace('_', ' ')} art from topics"
+            )
     targets: list[tuple[UUID | None, str]] = []
     if body.kind == "make_art":
         targets.append((body.universe_id, "universe"))
     if body.kind == "edit_asset":
         targets.append((body.asset_id, "image"))
-    if body.kind == "adapt":
+    if body.kind in ("adapt", "versions"):
         targets.append((body.artwork_id, "artwork"))
     for value, what in targets:
         if value and not c.execute(_OWNED_TARGET[what], (value, ctx.business_id)).fetchone():
