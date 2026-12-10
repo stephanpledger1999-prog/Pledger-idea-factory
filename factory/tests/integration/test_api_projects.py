@@ -19,6 +19,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from psycopg.types.json import Jsonb
 
 from idea_factory.api.app import create_app
 from idea_factory.api.models import Job
@@ -132,6 +133,7 @@ def test_projects_share_items_without_copies_and_survive_restart(
 def test_project_profile_edits_are_new_versions(
     client: TestClient,  # noqa: F811
     arts: list[UUID],
+    db_url: str,
 ) -> None:
     p = _project(client, "Lamps", arts[:1])
     profile = {
@@ -157,6 +159,26 @@ def test_project_profile_edits_are_new_versions(
     )
     bad = client.put(f"/api/projects/{p['id']}/profile", headers=H, json={**ME, "profile": {}})
     assert bad.status_code == 422
+    # An analyzed profile comes back with what analysis measured: saving it still works and
+    # the measurements are carried over from the stored version, not from the request.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            """INSERT INTO creative_profile (business_id, collection_id, subject_key, version,
+                   profile, source, visual, created_by)
+               SELECT business_id, collection_id, subject_key, 3, profile || %s, 'analysis',
+                   true, 'test'
+               FROM creative_profile WHERE subject_key = %s AND version = 2""",
+            (Jsonb({"measured": {"colors": ["#000000"]}, "visual_analysis": {"seen": True}}),
+             f"project:{p['id']}"),
+        )  # fmt: skip
+    r = client.put(
+        f"/api/projects/{p['id']}/profile",
+        headers=H,
+        json={**ME, "profile": {**profile, "measured": {"colors": ["#ffffff"]},
+                                "visual_analysis": {}}},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert r.json()["profile"]["profile"]["measured"] == {"colors": ["#000000"]}
 
 
 def test_rules_are_a_persons_and_the_factory_cannot_lift_them(
@@ -226,6 +248,22 @@ def test_preview_reports_inherited_exclusions_and_conflicts(
                          "areas": [{"area": "horror", "state": "include"}]}},
     )  # fmt: skip
     assert r.json()["blocked"]
+
+
+def test_area_art_modes_bring_their_mode_rules(client: TestClient) -> None:  # noqa: F811
+    # Including fine art runs artwork in the fine_art mode: that mode's exclusions apply.
+    r = client.post(
+        "/api/rules", headers=H,
+        json={**ME, "scope": "mode", "scope_ref": "fine_art", "area": "horror"},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    r = client.post(
+        "/api/generation/preview", headers=H,
+        json={"config": {"output_types": ["artwork"], "exploration": "focused",
+                         "areas": [{"area": "fine_art", "state": "include"}]}},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert r.json()["effective"]["excluded"]["horror"][0]["scope"] == "mode"
 
 
 def test_presets_keep_exclusions_and_schedules_need_authorization(

@@ -91,15 +91,17 @@ def _start(workflow: Any, req: dict[str, Any], wf_id: str) -> dict[str, Any]:
 def gather_references(rt: Runtime, st: RunState) -> dict[str, Any]:
     cfg = st.cfg
     refs: list[pj.Reference] = []
-    if st.project_id is not None:
-        refs = pj.references(rt.conn, st.project_id, cfg.reference_member_ids or None)
+    # A brand-only run works from the brand's workspace (its signature art, inspirations).
+    project = st.project_id or st.workspace_id
+    if project is not None:
+        refs = pj.references(rt.conn, project, cfg.reference_member_ids or None)
     items = list(cfg.similar_to) + ([cfg.source] if cfg.source else [])
     for it in items:
         refs += _item_refs(rt.conn, it.kind, it.id)
     profile = None
     if cfg.use_project_profile:
-        if st.project_id is not None:
-            p = pj.latest_profile(rt.conn, pj.subject_key("project", st.project_id))
+        if project is not None:
+            p = pj.latest_profile(rt.conn, pj.subject_key("project", project))
             profile = p["profile"] if p else None
         elif cfg.source is not None:
             p = pj.latest_profile(rt.conn, pj.subject_key(cfg.source.kind, cfg.source.id))
@@ -135,7 +137,7 @@ def gather_references(rt: Runtime, st: RunState) -> dict[str, Any]:
         "inherited_ip": pj.inherited_ip(refs),
         "source_ids": [str(r.item_id) for r in refs if r.item_id][:40],
         "source_member_ids": [
-            str(r.member_id) for r in refs if r.kind != "note" and st.project_id is not None
+            str(r.member_id) for r in refs if r.kind != "note" and project is not None
         ][:40],
         "parent_artwork_id": next((str(r.item_id) for r in refs if r.kind == "artwork"), None),
         "universe_id": next((str(r.item_id) for r in refs if r.kind == "universe"), None),
@@ -161,12 +163,23 @@ def _estimate(sl: Slice, cfg: GenerationConfig, visual: bool, executor: str) -> 
     if executor == "mockups":
         return 2 * -(-sl.count // 10) + sl.count
     if executor in ("art", "collection"):
-        return 2 + sl.count * (2 if visual else 1)
+        # Briefs + their exclusion check for every batch of up to four, then each render
+        # (and its image check).
+        return 2 * -(-sl.count // 4) + sl.count * (2 if visual else 1)
     if executor == "brand":
-        return sl.count * 9
+        return sl.count * brand_calls(visual)
     if executor == "universe":
-        return 5
+        return sl.count * UNIVERSE_CALLS
     return 2
+
+
+UNIVERSE_CALLS = 5
+
+
+def brand_calls(visual: bool) -> int:
+    """Most calls one brand concept can make: concept, name screening, exclusion check,
+    six renders and (with image checks) six looks."""
+    return 3 + 6 + (6 if visual else 0)
 
 
 def run_ideas(
@@ -335,6 +348,9 @@ def run_art(
     batch = 0
     while remaining > 0:
         count = min(4, remaining)
+        if rt.calls_used + 2 + count * (2 if visual else 1) > st.cfg.max_external_calls:
+            status = "call_limit"
+            break
         remaining -= count
         key, wf = _key(rt, "run-art")
         recent = [
@@ -426,7 +442,9 @@ def ensure_collection(rt: Runtime, st: RunState) -> UUID:
     return st.collection_id
 
 
-def run_brand(rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]) -> dict[str, Any]:
+def run_brand(
+    rt: Runtime, st: RunState, count: int, direction: str, refs: dict[str, Any], visual: bool
+) -> dict[str, Any]:
     from idea_factory.generation.brand import brand_incubation
 
     assert rt.image is not None  # noqa: S101
@@ -466,9 +484,13 @@ def run_brand(rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]) -
         if refs["image_refs"]:
             source["image_path"] = refs["image_refs"][0]["path"]
     brands: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
     status = "done"
     names: list[str] = []
-    for _ in range(opts.get("concepts", 1)):
+    for _ in range(count):
+        if rt.calls_used + brand_calls(visual) > st.cfg.max_external_calls:
+            status = "call_limit"
+            break
         key, wf = _key(rt, "run-brand")
         existing = [
             r[0]
@@ -491,9 +513,36 @@ def run_brand(rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]) -
             "source": {**source, "variant_of": names} if source else {},
             "run_id": str(st.run_id),
             "created_by": f"run {st.run_id}",
+            "screen": {
+                "visual": visual,
+                "eval_backend": rt.reasoning.backend,
+                "eval_model": rt.reasoning.model,
+            },
         }
         result = _start(brand_incubation, req, wf)
-        rt.calls_used += 8
+        rt.calls_used += int(result.get("calls", brand_calls(visual)))
+        held = str(result.get("status", ""))
+        if result.get("brand_id") and (held == "excluded" or held.startswith("evaluation_")):
+            # The concept broke an exclusion, or could not be checked: kept (nothing is
+            # deleted) but held out of the workspace and the run's results.
+            bid = UUID(result["brand_id"])
+            sc.link_output(
+                rt.conn,
+                st.run_id,
+                kind="brand",
+                item_id=bid,
+                output_type="brand_identities",
+                novelty="new_concept",
+                areas=[],
+                blocked=True,
+                source_ids=refs["source_ids"],
+                categorize=False,
+            )
+            excluded.append({"brand_id": str(bid), "name": result.get("name"), "why": held})
+            if held != "excluded":
+                status = held
+                break
+            continue
         if result.get("brand_id"):
             bid = UUID(result["brand_id"])
             names.append(result.get("name", ""))
@@ -524,7 +573,7 @@ def run_brand(rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]) -
         if result["status"] not in ("done", "partial"):
             status = str(result["status"])
             break
-    return {"made": brands, "excluded": [], "status": status}
+    return {"made": brands, "excluded": excluded, "status": status}
 
 
 def brand_workspace(rt: Runtime, st: RunState, brand_id: UUID, result: dict[str, Any]) -> UUID:
@@ -576,7 +625,26 @@ def brand_workspace(rt: Runtime, st: RunState, brand_id: UUID, result: dict[str,
     return ws
 
 
-def run_universe(rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]) -> dict[str, Any]:
+def run_universe(
+    rt: Runtime, st: RunState, count: int, direction: str, refs: dict[str, Any]
+) -> dict[str, Any]:
+    made: list[dict[str, Any]] = []
+    status = "done"
+    for _ in range(count):
+        if rt.calls_used + UNIVERSE_CALLS > st.cfg.max_external_calls:
+            status = "call_limit"
+            break
+        res = _one_universe(rt, st, direction, refs)
+        made += res["made"]
+        status = res["status"]
+        if status not in ("done", "partial"):
+            break
+    return {"made": made, "excluded": [], "status": status}
+
+
+def _one_universe(
+    rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]
+) -> dict[str, Any]:
     from idea_factory.generation.universe import universe_creation
 
     assert rt.image is not None  # noqa: S101
@@ -611,7 +679,7 @@ def run_universe(rt: Runtime, st: RunState, direction: str, refs: dict[str, Any]
         "created_by": f"run {st.run_id}",
     }
     result = _start(universe_creation, req, wf)
-    rt.calls_used += 4
+    rt.calls_used += UNIVERSE_CALLS
     made = []
     if result.get("universe_id"):
         uid = UUID(result["universe_id"])
@@ -767,7 +835,9 @@ def _execute(rt: Runtime, st: RunState) -> None:
         if executor in IMAGE_NEEDED and rt.image is None:
             entry["status"] = "skipped: no image backend authorized"
             continue
-        wanted = sl.count if executor not in ("brand", "universe") else 1
+        wanted = sl.count
+        if executor == "brand" and cfg.brand_options is not None and st.action == "develop_brand":
+            wanted = cfg.brand_options.concepts  # competing concepts from one source
         allow = allowance(rt.conn, rt.env, mode, rt.business, wanted)
         if allow.allowed <= 0:
             entry["status"] = f"skipped: {allow.reason}"
@@ -855,13 +925,18 @@ def _execute(rt: Runtime, st: RunState) -> None:
             )
             deficit = sl.count - len(res["made"])
         elif executor == "brand":
-            res = run_brand(rt, st, direction, refs)
-            entry.update(made=len(res["made"]), status=res["status"], brands=res["made"])
-            deficit = 0 if res["made"] else 1
+            res = run_brand(rt, st, sl.count, direction, refs, visual)
+            entry.update(
+                made=len(res["made"]),
+                excluded=len(res["excluded"]),
+                status=res["status"],
+                brands=res["made"],
+            )
+            deficit = sl.count - len(res["made"])
         else:
-            res = run_universe(rt, st, direction, refs)
+            res = run_universe(rt, st, sl.count, direction, refs)
             entry.update(made=len(res["made"]), status=res["status"])
-            deficit = 0 if res["made"] else 1
+            deficit = sl.count - len(res["made"])
         if deficit > 0 and entry.get("excluded"):
             shortfalls.append(
                 f"{sl.output_type}: {deficit} of {sl.count} could not be made without "

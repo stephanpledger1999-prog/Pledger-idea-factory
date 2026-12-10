@@ -487,12 +487,27 @@ def resolve_config(
 ) -> tuple[Taxonomy, list[Rule], Effective]:
     taxo.ensure_seed(conn, business)
     tax = taxo.load(conn, business)
-    rules = stored_rules(
-        conn, business, project_id=cfg.project_id, mode_names=modes_for(cfg), brand_id=cfg.brand_id
-    )
-    rules += preset_rules or []
-    rules += config_rules(cfg, "run")
-    return tax, rules, resolve(tax, rules)
+    modes = modes_for(cfg)
+    while True:
+        rules = stored_rules(
+            conn, business, project_id=cfg.project_id, mode_names=modes, brand_id=cfg.brand_id
+        )
+        rules += preset_rules or []
+        rules += config_rules(cfg, "run")
+        eff = resolve(tax, rules)
+        # Focused artwork runs in the art mode of its included area: that mode's rules
+        # apply too. Including an area can add modes but never removes one, so this ends.
+        more = sorted(set(slice_modes(cfg, eff)) - set(modes))
+        if not more:
+            return tax, rules, eff
+        modes = sorted(set(modes) | set(more))
+
+
+def slice_modes(cfg: GenerationConfig, eff: Effective) -> list[str]:
+    """Art modes standalone artwork slices may run in, from the included areas."""
+    if "artwork" not in cfg.expanded_types():
+        return []
+    return [AREA_ART_MODE[a] for a in eff.included if a in AREA_ART_MODE]
 
 
 def preview(
@@ -665,12 +680,18 @@ ACTIONS: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
-def action_config(action: str, base: dict[str, Any]) -> GenerationConfig:
+def action_config(
+    action: str, base: dict[str, Any], *, keep_outputs: bool = False
+) -> GenerationConfig:
+    """`keep_outputs`: the caller's output types stand (an authorized autonomy setting);
+    otherwise the action decides what it makes."""
     if action not in ACTIONS:
         raise ValueError(f"unknown action {action!r}")
     data = dict(base)
     overrides = ACTIONS[action][1]
     for k, v in overrides.items():
+        if k == "output_types" and keep_outputs and data.get(k):
+            continue
         if k == "direction" and data.get("direction"):
             data[k] = f"{v} {data['direction']}"
         elif k not in data or k in ("output_types",) or data.get(k) in (None, "", []):

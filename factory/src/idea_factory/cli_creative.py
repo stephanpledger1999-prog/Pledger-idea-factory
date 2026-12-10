@@ -292,6 +292,7 @@ def _autonomy_runs(conn: Any, business: UUID, by: str) -> list[UUID]:
                 "quantity": min(per_run, room),
                 "originality": 4,
             },
+            keep_outputs=True,
         )
         prep = create_run(
             conn, business, cfg, requested_by=by, action="complementary", origin="autonomous"

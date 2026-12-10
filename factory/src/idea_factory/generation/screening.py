@@ -67,6 +67,8 @@ def apply_verdicts(
                 created = True
     if created:
         tax, eff = run_constraints(conn, run_id)
+    # Exclusions were active, so every item needs its own verdict.
+    checked = bool(eff.excluded or eff.keywords)
     out: dict[int, dict[str, Any]] = {}
     for it in items:
         ref = it["ref"]
@@ -83,6 +85,17 @@ def apply_verdicts(
             )
         v = verdicts.get(ref)
         areas: list[str] = []
+        if v is None and checked:
+            # Fail closed: an item the model check skipped was never cleared.
+            findings.append(
+                {
+                    "stage": "semantic",
+                    "rule": "unchecked",
+                    "strength": "strict",
+                    "severity": "core",
+                    "detail": "the exclusion check returned no verdict for this item; held",
+                }
+            )
         if v is not None:
             for viol in v.violations:
                 strength = cs.rule_strength(eff, viol.rule)

@@ -638,6 +638,20 @@ def test_brand_development_from_pr_or_die_trying(db_url: str, fake_cli: Path) ->
             (ws,),
         ).fetchone()
         assert col == (brand_id,)
+    # "Generate for this brand" (no project): the workspace's signature art is a reference.
+    record = _codex(fake_cli, "ok")
+    out = _create(
+        db_url,
+        fake_cli,
+        {"output_types": ["artwork"], "quantity": 1, "brand_id": str(brand_id),
+         "add_to_brand": True},
+    )  # fmt: skip
+    assert out.returncode == 0, out.stdout + out.stderr
+    renders = [c for c in json.loads(record.read_text()) if "-i" in c["argv"]]
+    assert renders
+    with psycopg.connect(db_url, autocommit=True) as c:
+        _run, _status, _, _, summary = _last_run(c)
+        assert str(art) in summary["refs"]["source_ids"]
     # 9: continue generating from the brand workspace
     path.write_text(
         json.dumps(
@@ -669,3 +683,71 @@ def test_brand_development_from_pr_or_die_trying(db_url: str, fake_cli: Path) ->
             ).fetchone()
             == row_before
         )
+
+
+def test_e5_items_the_check_skips_are_held(db_url: str, fake_cli: Path) -> None:  # noqa: F811
+    _ready(db_url, fake_cli, art=0)
+    (fake_cli.parent / "batch.noverdict").touch()
+    try:
+        out = _create(
+            db_url,
+            fake_cli,
+            {
+                "output_types": ["artwork"],
+                "quantity": 1,
+                "max_regenerations": 0,
+                "areas": [{"area": "horror", "state": "exclude"}],
+            },
+        )
+    finally:
+        (fake_cli.parent / "batch.noverdict").unlink()
+    assert out.returncode == EXIT_INCOMPLETE
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, *_ = _last_run(c)
+        assert c.execute(
+            "SELECT count(*) FROM exclusion_violation WHERE run_id = %s "
+            "AND rule->>'rule' = 'unchecked'",
+            (run_id,),
+        ).fetchone() == (2,)  # the brief asked for and its spare
+        assert c.execute("SELECT count(*) FROM artwork").fetchone() == (0,)
+
+
+def test_brand_runs_apply_exclusions_and_make_every_brand_asked(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    _ready(db_url, fake_cli, art=0)
+    art = _pr_or_die(db_url, fake_cli)
+    # Two brands asked for: two made, each with its own designs.
+    record = _codex(fake_cli, "ok")
+    out = _create(db_url, fake_cli, {"output_types": ["brand_identities"], "quantity": 2})
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, status, *_ = _last_run(c)
+        assert status == "done"
+        assert c.execute(
+            "SELECT count(*) FROM generation_output WHERE run_id = %s AND brand_id IS NOT NULL",
+            (run_id,),
+        ).fetchone() == (2,)
+    assert len(json.loads(record.read_text())) == 12
+    # A strict exclusion the concept breaks: nothing rendered, the brand is held.
+    _global_exclude(db_url, keyword="harbor")
+    record = _codex(fake_cli, "ok")
+    path = fake_cli.parent / "brand-x.json"
+    path.write_text(json.dumps({"source": {"kind": "artwork", "id": str(art)}}))
+    out = _cli(db_url, fake_cli, "create", "--action", "develop_brand", "--config", str(path))
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, *_ = _last_run(c)
+        assert c.execute(
+            "SELECT state FROM generation_output WHERE run_id = %s AND brand_id IS NOT NULL",
+            (run_id,),
+        ).fetchall() == [("quarantined",)]
+        assert (
+            c.execute(
+                "SELECT count(*) FROM exclusion_violation WHERE run_id = %s AND stage = 'keyword'",
+                (run_id,),
+            ).fetchone()[0]
+            >= 1
+        )  # type: ignore[index]
+    calls = json.loads(record.read_text()) if record.exists() else []
+    assert not [c for c in calls if "signature artwork" in c["stdin"]]

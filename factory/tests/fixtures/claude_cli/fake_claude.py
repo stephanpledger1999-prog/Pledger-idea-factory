@@ -112,6 +112,8 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("EXCLUSION CHECK.")
                     }
                 )
         out.append(v)
+    if Path(scenario.split(":", 1)[1]).with_suffix(".noverdict").exists():
+        out = []  # a schema-valid answer that skips every item
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured={"items": out})

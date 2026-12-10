@@ -551,16 +551,24 @@ def reorder(project_id: UUID, body: mc.Reorder, ctx: DB) -> mc.ProjectDetail:
     return _detail(ctx, project_id)
 
 
+ANALYSIS_METADATA = ("measured", "visual_analysis")
+
+
 def save_edited_profile(
     ctx: Ctx, kind: str, item: UUID, profile: dict[str, Any], actor: str
 ) -> None:
     from idea_factory.generation.analysis import Profile as ProfileSchema
 
+    # What analysis measured is not editable: it is carried over from the latest version,
+    # never taken from the request.
+    editable = {k: v for k, v in profile.items() if k not in ANALYSIS_METADATA}
     try:
-        clean = ProfileSchema.model_validate(profile).model_dump()
+        clean = ProfileSchema.model_validate(editable).model_dump()
     except ValueError as exc:
         raise HTTPException(422, f"profile: {exc}") from exc
     latest, _ = profile_view(ctx, pj.subject_key(kind, item))
+    if latest is not None:
+        clean |= {k: latest.profile[k] for k in ANALYSIS_METADATA if k in latest.profile}
     pj.save_profile(
         ctx.conn,
         ctx.business_id,

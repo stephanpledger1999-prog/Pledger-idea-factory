@@ -221,6 +221,8 @@ class BrandRequest:
     source: dict[str, Any] = field(default_factory=dict)
     run_id: str | None = None
     created_by: str = "brand_concept"
+    # Exclusion screening for runs (ADR 0020): visual (bool), eval_backend, eval_model.
+    screen: dict[str, Any] = field(default_factory=dict)
 
 
 @DBOS.step()
@@ -373,7 +375,8 @@ def _palette_words(concept: dict[str, Any]) -> str:
 @DBOS.workflow()
 def brand_incubation(req_fields: dict[str, Any]) -> dict[str, Any]:
     req = BrandRequest(**req_fields)
-    summary: dict[str, Any] = {"status": "not_started", "logos": [], "products": []}
+    # calls: external calls this workflow made, so a run can keep to its call limit.
+    summary: dict[str, Any] = {"status": "not_started", "logos": [], "products": [], "calls": 1}
     outcome = dispatch(
         {
             "environment": req.environment,
@@ -406,11 +409,29 @@ def brand_incubation(req_fields: dict[str, Any]) -> dict[str, Any]:
     brand_id, concept = stored["brand_id"], stored["concept"]
     summary.update(brand_id=brand_id, name=concept["working_name"])
     summary["screening"] = screen_names(req, brand_id, concept)
+    summary["calls"] += 1
     palette = _palette_words(concept)
     jobs = [("logo", v) for v in concept["logo_concepts"]] + [
         ("product", v) for v in concept["product_designs"]
     ]
+    skip: set[int] = set()
+    if req.run_id:
+        # The run's exclusions apply to the brand itself and to every design, before
+        # anything is rendered (the same keyword + model checks as artwork briefs).
+        check = _screen_concept(req, concept, jobs)
+        summary["calls"] += check.get("calls", 0)
+        if check["status"] != "ok":
+            summary["status"] = check["status"]
+            summary["excluded"] = check.get("findings", [])
+            return summary
+        skip = set(check["skip"])
+        if skip:
+            summary["excluded_designs"] = [
+                {"name": jobs[i][1]["name"], "findings": check["by_job"][i]} for i in sorted(skip)
+            ]
     for n, (kind, visual) in enumerate(jobs):
+        if n in skip:
+            continue
         prompt = image_prompt(
             f"{visual['render_prompt']} Brand: {concept['working_name']}. "
             f"Palette: {palette}. Square image."
@@ -443,6 +464,7 @@ def brand_incubation(req_fields: dict[str, Any]) -> dict[str, Any]:
                 "max_attempts": 1,
             }
         )
+        summary["calls"] += 1
         if out.get("status") == "succeeded":
             art_id = record_brand_art_step(
                 asdict(req),
@@ -454,6 +476,14 @@ def brand_incubation(req_fields: dict[str, Any]) -> dict[str, Any]:
                 out["result"],
             )
             if art_id:
+                looked = req.run_id and req.screen.get("visual")
+                if looked:
+                    summary["calls"] += 1
+                if looked and _visual_blocked(req, art_id, visual["name"], n):
+                    summary.setdefault("quarantined", []).append(
+                        {"id": art_id, "name": visual["name"]}
+                    )
+                    continue
                 summary["logos" if kind == "logo" else "products"].append(
                     {"id": art_id, "name": visual["name"]}
                 )
@@ -480,6 +510,90 @@ def brand_incubation(req_fields: dict[str, Any]) -> dict[str, Any]:
         else:
             summary["status"] = "done"
     return summary
+
+
+def concept_text(concept: dict[str, Any]) -> str:
+    parts = [
+        concept["working_name"],
+        concept["tagline"],
+        concept["category"],
+        concept["positioning"],
+        concept["mission"],
+        concept["vision"],
+        concept["audience"],
+        "Values: " + "; ".join(v["name"] for v in concept["values"]),
+        concept.get("story", ""),
+        concept["visual_direction"],
+        "Slogans: " + "; ".join(concept.get("slogans", [])),
+        "Products: " + "; ".join(concept.get("clothing_collection", [])),
+        concept["collection_story"],
+    ]
+    return " ".join(p for p in parts if p)
+
+
+def _screen_concept(
+    req: BrandRequest, concept: dict[str, Any], jobs: list[tuple[str, dict[str, Any]]]
+) -> dict[str, Any]:
+    """Keyword + model exclusion check of the concept (ref 0) and each design (ref n+1).
+    Fails closed: if the model check cannot run, nothing is rendered."""
+    from idea_factory.generation.art import brief_keyword_step, brief_verdict_step
+    from idea_factory.generation.constraints import evaluate_outputs
+
+    assert req.run_id is not None  # noqa: S101
+    items = [{"ref": 0, "title": concept["working_name"], "text": concept_text(concept)}] + [
+        {
+            "ref": n + 1,
+            "title": v["name"],
+            "text": f"{v['name']}. {v['description']} {v['render_prompt']}",
+        }
+        for n, (_kind, v) in enumerate(jobs)
+    ]
+    screen = brief_keyword_step(req.run_id, items)
+    structured = None
+    if screen["prompt"]:
+        ev = evaluate_outputs(
+            {
+                "environment": req.environment,
+                "backend": req.screen.get("eval_backend", req.reasoning_backend),
+                "model": req.screen.get("eval_model", req.reasoning_model),
+                "effort": None,
+                "category": req.category,
+                "idempotency_key": f"{req.idempotency_key}/screen",
+                "prompt": screen["prompt"],
+            }
+        )
+        if ev.get("status") != "succeeded":
+            return {"status": f"evaluation_{ev.get('status')}", "calls": 1}
+        structured = ev.get("structured")
+    verdicts = brief_verdict_step(req.run_id, items, screen["hits"], structured)
+    calls = 1 if screen["prompt"] else 0
+    whole = verdicts.get("0", {})
+    if whole.get("blocked"):
+        return {"status": "excluded", "findings": whole.get("findings", []), "calls": calls}
+    by_job = {n: verdicts.get(str(n + 1), {}).get("findings", []) for n in range(len(jobs))}
+    skip = [n for n in range(len(jobs)) if verdicts.get(str(n + 1), {}).get("blocked")]
+    return {"status": "ok", "skip": skip, "by_job": by_job, "calls": calls}
+
+
+def _visual_blocked(req: BrandRequest, art_id: str, name: str, n: int) -> bool:
+    from idea_factory.generation.art import apply_visual_step, visual_inputs_step
+    from idea_factory.generation.constraints import visual_check
+
+    assert req.run_id is not None  # noqa: S101
+    vin = visual_inputs_step(req.run_id, art_id, req.asset_root)
+    if vin["skip"]:
+        return False
+    check = visual_check(
+        {
+            "environment": req.environment,
+            "backend": req.image_backend,
+            "category": req.category,
+            "idempotency_key": f"{req.idempotency_key}/look{n}",
+            "prompt": vin["prompt"],
+            "image_path": vin["path"],
+        }
+    )
+    return bool(apply_visual_step(req.run_id, art_id, name, check))
 
 
 SCREEN_WORKFLOW = "name_screening"
