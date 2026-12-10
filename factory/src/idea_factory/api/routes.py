@@ -1,0 +1,1114 @@
+"""Command center endpoints (M3). Thin layer over the factory modules; no business rules
+that the workers do not also obey live only here."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
+from psycopg.types.json import Jsonb
+
+from idea_factory.api import models as m
+from idea_factory.api.context import (
+    DEFAULT_CEILING_USD,
+    DEFAULT_REVIEW_CAPACITY,
+    Ctx,
+    open_ctx,
+)
+from idea_factory.api.jobs import JOBS, JobError, active_operations
+from idea_factory.knowledge.embeddings import get_embedder
+from idea_factory.knowledge.ideas import IdeaError, Layer, move_layer, record_feedback
+from idea_factory.knowledge.metrics import compute
+from idea_factory.knowledge.search import SearchFilters, search
+from idea_factory.knowledge.themes import ThemeError, rename_theme, undo_change
+from idea_factory.ops.controls import Mode, current_mode, set_mode
+from idea_factory.ops.usage_gate import PgUsageGate
+
+EMBEDDER = "hashing-v1-512"
+# Backends whose model is chosen by the tool itself (Codex's built-in image generator).
+FIXED_MODEL_BACKENDS = frozenset({"codex_cli"})
+LAYERS = [layer.value for layer in Layer]
+DB = Annotated[Ctx, Depends(open_ctx)]
+
+router = APIRouter(prefix="/api")
+
+
+def asset_root(ctx: Ctx) -> Path:
+    """The one asset folder shared by the app and the command line.
+
+    The `assets.root` setting (an absolute path in the database) wins, so every process
+    reading the same database finds the same files; FACTORY_ASSET_ROOT is the fallback.
+    """
+    import os
+
+    configured = ctx.setting("assets.root")
+    if isinstance(configured, str) and configured.strip():
+        return Path(configured).resolve()
+    return Path(os.environ.get("FACTORY_ASSET_ROOT", "assets")).resolve()
+
+
+def _review_capacity(ctx: Ctx) -> int:
+    value = ctx.setting("review.capacity_per_week", DEFAULT_REVIEW_CAPACITY)
+    return int(value)
+
+
+def _themes_for(ctx: Ctx, ids: list[UUID]) -> dict[UUID, list[m.ThemeRef]]:
+    out: dict[UUID, list[m.ThemeRef]] = defaultdict(list)
+    if not ids:
+        return out
+    for idea_id, theme_id, name in ctx.conn.execute(
+        """SELECT mb.idea_id, t.id, t.name FROM theme_membership mb
+           JOIN theme t ON t.id = mb.theme_id
+           WHERE mb.idea_id = ANY(%s) AND mb.removed_at IS NULL ORDER BY t.name""",
+        (ids,),
+    ):
+        out[idea_id].append(m.ThemeRef(id=theme_id, name=name))
+    return out
+
+
+IDEA_COLUMNS = """i.id, v.title, v.summary, i.lane::text, i.layer::text, i.status, i.created_at,
+    (SELECT a.id FROM asset a WHERE a.idea_id = i.id AND a.status <> 'rejected'
+     ORDER BY (a.status = 'approved') DESC, a.created_at DESC LIMIT 1)"""
+IDEA_FROM = """FROM idea i JOIN idea_version v
+    ON v.idea_id = i.id AND v.version = i.current_version"""
+
+
+def _summaries(ctx: Ctx, rows: list[tuple[Any, ...]]) -> list[m.IdeaSummary]:
+    themes = _themes_for(ctx, [r[0] for r in rows])
+    return [
+        m.IdeaSummary(
+            id=r[0],
+            title=r[1],
+            summary=r[2],
+            lane=r[3],
+            layer=r[4],
+            status=r[5],
+            created_at=r[6],
+            asset_id=r[7],
+            themes=themes.get(r[0], []),
+        )
+        for r in rows
+    ]
+
+
+# ---- status and controls --------------------------------------------------------------
+
+
+@router.get("/status")
+def status(ctx: DB) -> m.Status:
+    c = ctx.conn
+    mode_row = c.execute(
+        "SELECT mode, epoch, changed_by, reason, changed_at FROM control_state "
+        "WHERE environment = %s",
+        (ctx.env,),
+    ).fetchone()
+    if mode_row is None:
+        raise HTTPException(503, "no control row: run the `setup` command")
+    counts: dict[str, int] = dict(
+        c.execute(
+            "SELECT status, count(*) FROM idea WHERE business_id = %s GROUP BY status",
+            (ctx.business_id,),
+        ).fetchall()
+    )
+    by_layer = {layer: 0 for layer in LAYERS}
+    by_layer.update(
+        c.execute(
+            "SELECT layer::text, count(*) FROM idea WHERE business_id = %s AND status = 'active' "
+            "GROUP BY layer",
+            (ctx.business_id,),
+        ).fetchall()
+    )
+    by_lane: dict[str, int] = dict(
+        c.execute(
+            "SELECT lane::text, count(*) FROM idea WHERE business_id = %s AND status = 'active' "
+            "GROUP BY lane",
+            (ctx.business_id,),
+        ).fetchall()
+    )
+
+    def scalar(q: str, *p: object) -> int:
+        row = c.execute(q, p).fetchone()
+        return int(row[0]) if row else 0
+
+    controls = [
+        m.ControlEvent(
+            from_mode=r[0], to_mode=r[1], actor=r[2], reason=r[3], at=r[4], armed=len(r[5])
+        )
+        for r in c.execute(
+            """SELECT from_mode, to_mode, actor, reason, at, armed_at_commit FROM control_event
+               WHERE environment = %s ORDER BY id DESC LIMIT 6""",
+            (ctx.env,),
+        )
+    ]
+    return m.Status(
+        environment=ctx.env,
+        business_id=ctx.business_id,
+        mode=mode_row[0],
+        epoch=mode_row[1],
+        mode_changed_by=mode_row[2],
+        mode_reason=mode_row[3],
+        mode_changed_at=mode_row[4],
+        ideas_total=sum(counts.values()),
+        ideas_active=counts.get("active", 0),
+        ideas_duplicate=counts.get("duplicate", 0),
+        ideas_archived=counts.get("archived", 0),
+        by_layer=by_layer,
+        by_lane=by_lane,
+        themes_active=scalar(
+            "SELECT count(*) FROM theme WHERE business_id = %s AND status = 'active'",
+            ctx.business_id,
+        ),
+        unsorted=scalar(
+            """SELECT count(*) FROM idea i WHERE i.business_id = %s AND i.status = 'active'
+               AND NOT EXISTS (SELECT 1 FROM theme_membership mb
+                               WHERE mb.idea_id = i.id AND mb.removed_at IS NULL)""",
+            ctx.business_id,
+        ),
+        assets=scalar("SELECT count(*) FROM asset WHERE business_id = %s", ctx.business_id),
+        review_waiting=len(_review_rows(ctx, approved=False)),
+        review_capacity=_review_capacity(ctx),
+        review_added_7d=_added_to_review_7d(ctx),
+        gates=_gates(ctx),
+        operations_active=active_operations(c, ctx.env),
+        recent_controls=controls,
+        operators=ctx.operators(),
+    )
+
+
+@router.post("/control")
+def control(body: m.ControlRequest, ctx: DB) -> m.Status:
+    actor = ctx.actor(body.actor)
+    target = {
+        "pause": Mode.PAUSED,
+        "stop": Mode.STOPPED,
+        "emergency": Mode.EMERGENCY,
+        "resume": Mode.RUNNING,
+    }[body.action]
+    set_mode(ctx.conn, ctx.env, target, actor=actor, reason=body.reason)
+    # Pause only holds new work; running jobs finish their current step. Stop and
+    # emergency end running jobs.
+    if target in (Mode.STOPPED, Mode.EMERGENCY):
+        JOBS.cancel_all(f"{body.action} by {actor}")
+    return status(ctx)
+
+
+# ---- ideas ----------------------------------------------------------------------------
+
+
+@router.get("/ideas")
+def list_ideas(
+    ctx: DB,
+    q: str | None = None,
+    lane: str | None = None,
+    layer: str | None = None,
+    theme: UUID | None = None,
+    status: str = "active",
+    limit: Annotated[int, Query(ge=1, le=200)] = 48,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> m.IdeaPage:
+    if q and q.strip():
+        hits = search(
+            ctx.conn,
+            ctx.business_id,
+            q.strip(),
+            get_embedder(EMBEDDER),
+            filters=SearchFilters(
+                layers=[layer] if layer else (),
+                lanes=[lane] if lane else (),
+                theme_id=theme,
+                statuses=[status],
+            ),
+            k=limit,
+        )
+        scores = {h.idea_id: h.score for h in hits}
+        rows = ctx.conn.execute(
+            f"SELECT {IDEA_COLUMNS} {IDEA_FROM} WHERE i.id = ANY(%s)",
+            (list(scores),),
+        ).fetchall()
+        items = _summaries(ctx, rows)
+        for item in items:
+            item.score = scores[item.id]
+        items.sort(key=lambda it: -(it.score or 0))
+        return m.IdeaPage(items=items, total=len(items), query=q)
+
+    where = ["i.business_id = %s", "i.status = %s"]
+    params: list[object] = [ctx.business_id, status]
+    if lane:
+        where.append("i.lane::text = %s")
+        params.append(lane)
+    if layer:
+        where.append("i.layer::text = %s")
+        params.append(layer)
+    if theme:
+        where.append(
+            "EXISTS (SELECT 1 FROM theme_membership mb WHERE mb.idea_id = i.id "
+            "AND mb.theme_id = %s AND mb.removed_at IS NULL)"
+        )
+        params.append(theme)
+    cond = " AND ".join(where)
+    total_row = ctx.conn.execute(f"SELECT count(*) {IDEA_FROM} WHERE {cond}", params).fetchone()
+    rows = ctx.conn.execute(
+        f"SELECT {IDEA_COLUMNS} {IDEA_FROM} WHERE {cond} "
+        "ORDER BY i.created_at DESC, i.id LIMIT %s OFFSET %s",
+        [*params, limit, offset],
+    ).fetchall()
+    return m.IdeaPage(
+        items=_summaries(ctx, rows), total=int(total_row[0]) if total_row else 0, query=None
+    )
+
+
+def _asset_summaries(ctx: Ctx, where: str, params: list[object]) -> list[m.AssetSummary]:
+    return [
+        m.AssetSummary(
+            id=r[0],
+            idea_id=r[1],
+            idea_title=r[2],
+            parent_id=r[3],
+            kind=r[4],
+            status=r[5],
+            width=r[6],
+            height=r[7],
+            brief=r[8],
+            provider=r[9],
+            model=r[10],
+            created_at=r[11],
+        )
+        for r in ctx.conn.execute(
+            f"""SELECT a.id, a.idea_id, v.title, a.parent_id, a.kind, a.status, a.width,
+                      a.height, a.brief, a.provider, a.model, a.created_at
+               FROM asset a LEFT JOIN idea i ON i.id = a.idea_id
+               LEFT JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
+               WHERE a.business_id = %s AND {where}
+               ORDER BY a.created_at DESC""",  # noqa: S608
+            [ctx.business_id, *params],
+        )
+    ]
+
+
+@router.get("/ideas/{idea_id}")
+def get_idea(idea_id: UUID, ctx: DB) -> m.IdeaDetail:
+    c = ctx.conn
+    row = c.execute(
+        """SELECT i.id, v.title, v.summary, v.body, i.lane::text, i.layer::text, i.status,
+                  i.duplicate_of, v.version, v.model, v.prompt_version, i.created_at
+           FROM idea i JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
+           WHERE i.id = %s""",
+        (idea_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such idea")
+    body = row[3] if isinstance(row[3], dict) else {}
+    facets: dict[str, list[str]] = defaultdict(list)
+    for facet, value in c.execute(
+        "SELECT facet, value FROM idea_facet WHERE idea_id = %s ORDER BY facet, value", (idea_id,)
+    ):
+        facets[facet].append(value)
+    claims = [
+        m.Claim(
+            field=r[0],
+            statement=r[1],
+            provenance=r[2],
+            confidence=float(r[3]) if r[3] is not None else None,
+            inputs=r[4],
+            sources=r[5],
+            model=r[6],
+        )
+        for r in c.execute(
+            """SELECT field, statement, provenance::text, confidence, inputs, sources, model
+               FROM claim WHERE idea_id = %s AND version = %s ORDER BY id""",
+            (idea_id, row[8]),
+        )
+    ]
+    related = [
+        m.Related(
+            id=r[0], title=r[1], kind=r[2], direction=r[3], score=float(r[4]) if r[4] else None
+        )
+        for r in c.execute(
+            """SELECT e.target_id, v.title, e.kind, 'out', e.score FROM idea_edge e
+                 JOIN idea i ON i.id = e.target_id
+                 JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
+                 WHERE e.source_id = %s
+               UNION ALL
+               SELECT e.source_id, v.title, e.kind, 'in', e.score FROM idea_edge e
+                 JOIN idea i ON i.id = e.source_id
+                 JOIN idea_version v ON v.idea_id = i.id AND v.version = i.current_version
+                 WHERE e.target_id = %s
+               ORDER BY 5 DESC NULLS LAST LIMIT 30""",
+            (idea_id, idea_id),
+        )
+    ]
+    feedback = [
+        m.Feedback(rating=r[0], note=r[1], actor=r[2], created_at=r[3])
+        for r in c.execute(
+            "SELECT rating, note, actor, created_at FROM idea_feedback WHERE idea_id = %s "
+            "ORDER BY created_at DESC",
+            (idea_id,),
+        )
+    ]
+    history = [
+        m.LayerEvent(from_layer=r[0], to_layer=r[1], reason=r[2], actor=r[3], created_at=r[4])
+        for r in c.execute(
+            """SELECT from_layer::text, to_layer::text, reason, actor, created_at
+               FROM idea_layer_event WHERE idea_id = %s ORDER BY id DESC""",
+            (idea_id,),
+        )
+    ]
+    return m.IdeaDetail(
+        id=row[0],
+        title=row[1],
+        summary=row[2],
+        description=body.get("description"),
+        lane=row[4],
+        layer=row[5],
+        status=row[6],
+        duplicate_of=row[7],
+        version=row[8],
+        model=row[9],
+        prompt_version=row[10],
+        created_at=row[11],
+        themes=_themes_for(ctx, [idea_id]).get(idea_id, []),
+        facets=dict(facets),
+        claims=claims,
+        related=related,
+        assets=_asset_summaries(ctx, "a.idea_id = %s", [idea_id]),
+        feedback=feedback,
+        history=history,
+        decisions=_decisions(ctx, idea_id=idea_id),
+    )
+
+
+@router.post("/ideas/{idea_id}/feedback")
+def add_feedback(idea_id: UUID, body: m.FeedbackRequest, ctx: DB) -> m.IdeaDetail:
+    actor = ctx.actor(body.actor)
+    note = (body.note or "").strip() or None
+    if body.rating is None and note is None:
+        raise HTTPException(422, "give a rating, a note, or both")
+    record_feedback(ctx.conn, idea_id, actor=actor, rating=body.rating, note=note)
+    return get_idea(idea_id, ctx)
+
+
+def _set_status(ctx: Ctx, idea_id: UUID, new: str, actor: str, reason: str) -> None:
+    row = ctx.conn.execute(
+        "SELECT status FROM idea WHERE id = %s FOR UPDATE", (idea_id,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such idea")
+    if row[0] == "duplicate":
+        raise HTTPException(409, "duplicates keep their status; open the original instead")
+    ctx.conn.execute(
+        "UPDATE idea SET status = %s, updated_at = now() WHERE id = %s", (new, idea_id)
+    )
+    record_feedback(ctx.conn, idea_id, actor=actor, note=f"{new.capitalize()}: {reason}")
+    ctx.audit(actor, f"idea.{new}", str(idea_id), {"reason": reason, "from": row[0]})
+
+
+@router.post("/ideas/{idea_id}/archive")
+def archive_idea(idea_id: UUID, body: m.Reasoned, ctx: DB) -> m.IdeaDetail:
+    _set_status(ctx, idea_id, "archived", ctx.actor(body.actor), body.reason)
+    return get_idea(idea_id, ctx)
+
+
+@router.post("/ideas/{idea_id}/restore")
+def restore_idea(idea_id: UUID, body: m.Reasoned, ctx: DB) -> m.IdeaDetail:
+    _set_status(ctx, idea_id, "active", ctx.actor(body.actor), body.reason)
+    return get_idea(idea_id, ctx)
+
+
+# ---- review ---------------------------------------------------------------------------
+
+
+def _decisions(ctx: Ctx, *, idea_id: UUID | None = None, limit: int = 30) -> list[m.Decision]:
+    where, params = ("idea_id = %s", [idea_id]) if idea_id else ("true", [])
+    return [
+        m.Decision(decision=r[0], note=r[1], actor=r[2], created_at=r[3])
+        for r in ctx.conn.execute(
+            f"""SELECT decision, note, actor, created_at FROM review_decision
+                WHERE business_id = %s AND {where} ORDER BY id DESC LIMIT %s""",  # noqa: S608
+            [ctx.business_id, *params, limit],
+        )
+    ]
+
+
+def _added_to_review_7d(ctx: Ctx) -> int:
+    row = ctx.conn.execute(
+        """SELECT count(*) FROM idea_layer_event WHERE business_id = %s
+           AND to_layer = 'human_review' AND created_at > now() - interval '7 days'""",
+        (ctx.business_id,),
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def _review_rows(ctx: Ctx, *, approved: bool) -> list[tuple[Any, ...]]:
+    """Ideas in the review layer: without a decision since they arrived, or approved."""
+    latest = """(SELECT d.decision FROM review_decision d WHERE d.idea_id = i.id
+                 AND d.created_at >= coalesce(ev.created_at, i.created_at)
+                 ORDER BY d.id DESC LIMIT 1)"""
+    cond = f"{latest} = 'approve'" if approved else f"{latest} IS NULL"
+    return ctx.conn.execute(
+        f"""SELECT {IDEA_COLUMNS}, ev.actor, ev.created_at, ev.reason {IDEA_FROM}
+            LEFT JOIN LATERAL (SELECT actor, created_at, reason FROM idea_layer_event e
+                               WHERE e.idea_id = i.id AND e.to_layer = 'human_review'
+                               ORDER BY e.id DESC LIMIT 1) ev ON true
+            WHERE i.business_id = %s AND i.status = 'active' AND i.layer = 'human_review'
+              AND {cond}
+            ORDER BY ev.created_at NULLS FIRST""",  # noqa: S608
+        (ctx.business_id,),
+    ).fetchall()
+
+
+def _review_items(ctx: Ctx, rows: list[tuple[Any, ...]]) -> list[m.ReviewItem]:
+    base = _summaries(ctx, [r[:8] for r in rows])
+    return [
+        m.ReviewItem(**s.model_dump(), sent_by=r[8], sent_at=r[9], sent_reason=r[10])
+        for s, r in zip(base, rows, strict=True)
+    ]
+
+
+@router.get("/review")
+def review_queue(ctx: DB) -> m.ReviewQueue:
+    return m.ReviewQueue(
+        waiting=_review_items(ctx, _review_rows(ctx, approved=False)),
+        approved=_review_items(ctx, _review_rows(ctx, approved=True)),
+        capacity_per_week=_review_capacity(ctx),
+        added_7d=_added_to_review_7d(ctx),
+        recent=_decisions(ctx),
+    )
+
+
+@router.post("/ideas/{idea_id}/send-to-review")
+def send_to_review(idea_id: UUID, body: m.SendToReview, ctx: DB) -> m.IdeaDetail:
+    actor = ctx.actor(body.actor)
+    # Serialize capacity checks so two people cannot both take the last slot.
+    ctx.conn.execute("SELECT pg_advisory_xact_lock(hashtext('review_capacity'))")
+    capacity, added = _review_capacity(ctx), _added_to_review_7d(ctx)
+    if added >= capacity and not body.override_capacity:
+        raise HTTPException(
+            409,
+            f"this week's review capacity is used ({added} of {capacity}); "
+            "raise it in Settings or override for this idea",
+        )
+    row = ctx.conn.execute("SELECT status FROM idea WHERE id = %s", (idea_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such idea")
+    if row[0] != "active":
+        raise HTTPException(409, f"only active ideas can be reviewed (this one is {row[0]})")
+    move_layer(ctx.conn, idea_id, Layer.HUMAN_REVIEW, reason=body.reason, actor=actor)
+    if added >= capacity:
+        ctx.audit(actor, "review.capacity_override", str(idea_id), {"added_7d": added})
+    return get_idea(idea_id, ctx)
+
+
+def _layer_before_review(ctx: Ctx, idea_id: UUID) -> Layer:
+    prev = ctx.conn.execute(
+        """SELECT from_layer::text FROM idea_layer_event WHERE idea_id = %s
+           AND to_layer = 'human_review' ORDER BY id DESC LIMIT 1""",
+        (idea_id,),
+    ).fetchone()
+    return Layer(prev[0]) if prev and prev[0] else Layer.RAW
+
+
+@router.post("/ideas/{idea_id}/decision")
+def decide(idea_id: UUID, body: m.DecisionRequest, ctx: DB) -> m.ReviewQueue:
+    actor = ctx.actor(body.actor)
+    note = body.note.strip()
+    if body.decision != "approve" and not note:
+        raise HTTPException(422, "say why, so the factory can learn from it")
+    row = ctx.conn.execute(
+        "SELECT business_id, layer::text, status FROM idea WHERE id = %s FOR UPDATE", (idea_id,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such idea")
+    if row[1] != "human_review" or row[2] != "active":
+        raise HTTPException(409, "this idea is not waiting for review")
+    # Approval leaves layer and status unchanged, so also refuse a second decision on
+    # the same arrival in review (e.g. a stale tab declining an idea just approved).
+    decided = ctx.conn.execute(
+        """SELECT d.decision FROM review_decision d WHERE d.idea_id = %s
+           AND d.created_at >= coalesce(
+             (SELECT e.created_at FROM idea_layer_event e WHERE e.idea_id = %s
+              AND e.to_layer = 'human_review' ORDER BY e.id DESC LIMIT 1),
+             (SELECT i.created_at FROM idea i WHERE i.id = %s))
+           ORDER BY d.id DESC LIMIT 1""",
+        (idea_id, idea_id, idea_id),
+    ).fetchone()
+    if decided is not None:
+        done = {"approve": "approved", "decline": "declined", "return": "sent back"}[decided[0]]
+        raise HTTPException(409, f"this idea was already {done}; refresh the queue")
+    ctx.conn.execute(
+        """INSERT INTO review_decision (idea_id, business_id, decision, note, actor)
+           VALUES (%s, %s, %s, %s, %s)""",
+        (idea_id, row[0], body.decision, note, actor),
+    )
+    if body.decision == "decline":
+        # Leave the review layer before archiving, so a later restore puts the idea back
+        # where it came from and it can be sent to review again (history is kept).
+        move_layer(
+            ctx.conn,
+            idea_id,
+            _layer_before_review(ctx, idea_id),
+            reason=f"declined in review: {note}",
+            actor=actor,
+        )
+        _set_status(ctx, idea_id, "archived", actor, f"declined in review: {note}")
+    elif body.decision == "return":
+        back = _layer_before_review(ctx, idea_id)
+        move_layer(ctx.conn, idea_id, back, reason=f"returned from review: {note}", actor=actor)
+    ctx.audit(actor, f"review.{body.decision}", str(idea_id), {"note": note})
+    return review_queue(ctx)
+
+
+# ---- themes ---------------------------------------------------------------------------
+
+
+@router.get("/themes")
+def themes(ctx: DB) -> m.Themes:
+    c = ctx.conn
+    rows = [
+        m.Theme(
+            id=r[0], name=r[1], description=r[2], ideas=r[3], aliases=r[4] or [], created_at=r[5]
+        )
+        for r in c.execute(
+            """SELECT t.id, t.name, t.description,
+                      (SELECT count(*) FROM theme_membership mb JOIN idea i ON i.id = mb.idea_id
+                       WHERE mb.theme_id = t.id AND mb.removed_at IS NULL
+                         AND i.status = 'active'),
+                      (SELECT array_agg(alias ORDER BY alias) FROM theme_alias a
+                       WHERE a.theme_id = t.id),
+                      t.created_at
+               FROM theme t WHERE t.business_id = %s AND t.status = 'active'
+               ORDER BY 4 DESC, t.name""",
+            (ctx.business_id,),
+        )
+    ]
+    unsorted = c.execute(
+        """SELECT count(*) FROM idea i WHERE i.business_id = %s AND i.status = 'active'
+           AND NOT EXISTS (SELECT 1 FROM theme_membership mb
+                           WHERE mb.idea_id = i.id AND mb.removed_at IS NULL)""",
+        (ctx.business_id,),
+    ).fetchone()
+    changes = [
+        m.ThemeChange(
+            id=r[0],
+            theme_id=r[1],
+            kind=r[2],
+            name_before=r[3],
+            name_after=r[4],
+            actor=r[5],
+            reason=r[6],
+            created_at=r[7],
+            undone=r[8],
+            undoable=r[2] in ("rename", "merge") and not r[8],
+        )
+        for r in c.execute(
+            """SELECT ch.id, ch.theme_id, ch.kind, ch.before->>'name', ch.after->>'name',
+                      ch.actor, ch.reason, ch.created_at,
+                      EXISTS (SELECT 1 FROM theme_change u WHERE u.undoes = ch.id)
+               FROM theme_change ch WHERE ch.business_id = %s ORDER BY ch.id DESC LIMIT 60""",
+            (ctx.business_id,),
+        )
+    ]
+    return m.Themes(themes=rows, unsorted=int(unsorted[0]) if unsorted else 0, changes=changes)
+
+
+@router.post("/themes/{theme_id}/rename")
+def rename(theme_id: UUID, body: m.RenameRequest, ctx: DB) -> m.Themes:
+    actor = ctx.actor(body.actor)
+    try:
+        rename_theme(ctx.conn, theme_id, body.name, actor=actor, reason=body.reason)
+    except ThemeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return themes(ctx)
+
+
+@router.post("/themes/changes/{change_id}/undo")
+def undo(change_id: int, body: m.Reasoned, ctx: DB) -> m.Themes:
+    actor = ctx.actor(body.actor)
+    try:
+        undo_change(ctx.conn, change_id, actor=actor, reason=body.reason)
+    except ThemeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return themes(ctx)
+
+
+# ---- studio ---------------------------------------------------------------------------
+
+
+@router.get("/assets")
+def list_assets(ctx: DB, status: str | None = None) -> list[m.AssetSummary]:
+    if status:
+        return _asset_summaries(ctx, "a.status = %s", [status])
+    return _asset_summaries(ctx, "true", [])
+
+
+def _asset_detail(ctx: Ctx, asset_id: UUID) -> m.AssetDetail:
+    found = _asset_summaries(ctx, "a.id = %s", [asset_id])
+    if not found:
+        raise HTTPException(404, "no such asset")
+    row = ctx.conn.execute(
+        "SELECT prompt, prompt_version, license_terms, mime, bytes FROM asset WHERE id = %s",
+        (asset_id,),
+    ).fetchone()
+    assert row is not None  # noqa: S101 (found above)
+    notes = [
+        m.AssetNote(actor=r[0], note=r[1], created_at=r[2])
+        for r in ctx.conn.execute(
+            "SELECT actor, note, created_at FROM asset_note WHERE asset_id = %s ORDER BY id DESC",
+            (asset_id,),
+        )
+    ]
+    children = [
+        r[0]
+        for r in ctx.conn.execute(
+            "SELECT id FROM asset WHERE parent_id = %s ORDER BY created_at", (asset_id,)
+        )
+    ]
+    return m.AssetDetail(
+        **found[0].model_dump(),
+        prompt=row[0],
+        prompt_version=row[1],
+        license_terms=row[2],
+        mime=row[3],
+        bytes=row[4],
+        notes=notes,
+        children=children,
+    )
+
+
+@router.get("/assets/{asset_id}")
+def get_asset(asset_id: UUID, ctx: DB) -> m.AssetDetail:
+    return _asset_detail(ctx, asset_id)
+
+
+@router.get("/assets/{asset_id}/file", response_class=FileResponse)
+def asset_file(asset_id: UUID, ctx: DB) -> FileResponse:
+    row = ctx.conn.execute(
+        "SELECT storage_path, mime FROM asset WHERE id = %s", (asset_id,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such asset")
+    root = asset_root(ctx)
+    path = (root / str(row[0])).resolve()
+    if not path.is_relative_to(root):
+        raise HTTPException(400, "asset path is outside the asset store")
+    if not path.is_file():
+        raise HTTPException(404, f"the file is missing from the asset store ({root})")
+    return FileResponse(path, media_type=str(row[1]), headers={"Cache-Control": "max-age=3600"})
+
+
+@router.post("/assets/{asset_id}/status")
+def set_asset_status(asset_id: UUID, body: m.AssetStatusRequest, ctx: DB) -> m.AssetDetail:
+    actor = ctx.actor(body.actor)
+    row = ctx.conn.execute(
+        "UPDATE asset SET status = %s WHERE id = %s RETURNING id", (body.status, asset_id)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such asset")
+    note = body.note.strip()
+    ctx.conn.execute(
+        "INSERT INTO asset_note (asset_id, actor, note) VALUES (%s, %s, %s)",
+        (asset_id, actor, f"Marked {body.status}" + (f": {note}" if note else "")),
+    )
+    ctx.audit(actor, "asset.status", str(asset_id), {"status": body.status, "note": note})
+    return _asset_detail(ctx, asset_id)
+
+
+# ---- AI execution and providers -------------------------------------------------------
+
+
+def _gates(ctx: Ctx) -> list[m.Gate]:
+    return [
+        m.Gate(backend=r[0], state=r[1], until=r[2], reason=r[3], updated_at=r[4])
+        for r in ctx.conn.execute(
+            "SELECT backend, state, until, reason, updated_at FROM usage_gate "
+            "WHERE environment = %s ORDER BY backend",
+            (ctx.env,),
+        )
+    ]
+
+
+@router.get("/execution")
+def execution(ctx: DB) -> m.Execution:
+    c = ctx.conn
+    return m.Execution(
+        backends=[
+            m.Backend(
+                backend=r[0],
+                billing_class=r[1],
+                authorized=r[2],
+                enabled=r[3],
+                authorized_by=r[4],
+                authorized_at=r[5],
+                note=r[6],
+            )
+            for r in c.execute(
+                """SELECT backend, billing_class, authorized, enabled, authorized_by,
+                          authorized_at, note FROM backend_authorization
+                   WHERE environment = %s ORDER BY backend""",
+                (ctx.env,),
+            )
+        ],
+        routes=[
+            m.RouteRow(
+                workflow=r[0],
+                primary_backend=r[1],
+                model=r[2],
+                effort=r[3],
+                allow_automatic_fallback=r[4],
+                max_concurrency=r[5],
+                timeout_s=r[6],
+                updated_by=r[7],
+                updated_at=r[8],
+            )
+            for r in c.execute(
+                """SELECT workflow, primary_backend, model, effort, allow_automatic_fallback,
+                          max_concurrency, timeout_s, updated_by, updated_at
+                   FROM execution_route WHERE environment = %s ORDER BY workflow""",
+                (ctx.env,),
+            )
+        ],
+        gates=_gates(ctx),
+        gate_events=[
+            m.GateEvent(
+                backend=r[0],
+                state=r[1],
+                until=r[2],
+                reason=r[3],
+                window_utilization=r[4],
+                at=r[5],
+            )
+            for r in c.execute(
+                """SELECT backend, state, until, reason, window_utilization, at
+                   FROM usage_gate_event WHERE environment = %s ORDER BY id DESC LIMIT 20""",
+                (ctx.env,),
+            )
+        ],
+        counts_7d=[
+            m.OperationCount(backend=r[0], state=r[1], count=r[2])
+            for r in c.execute(
+                """SELECT backend, state, count(*) FROM external_operation
+                   WHERE environment = %s AND created_at > now() - interval '7 days'
+                   GROUP BY 1, 2 ORDER BY 1, 2""",
+                (ctx.env,),
+            )
+        ],
+        recent=[
+            m.Operation(
+                id=r[0],
+                backend=r[1],
+                workflow=r[2],
+                state=r[3],
+                category=r[4],
+                reservation_usd=r[5],
+                actual_usd=r[6],
+                attempt=r[7],
+                detail=r[8],
+                created_at=r[9],
+                finished_at=r[10],
+            )
+            for r in c.execute(
+                """SELECT id, backend, workflow, state, category, reservation_usd, actual_usd,
+                          attempt, detail, created_at, finished_at FROM external_operation
+                   WHERE environment = %s ORDER BY created_at DESC LIMIT 25""",
+                (ctx.env,),
+            )
+        ],
+    )
+
+
+@router.put("/execution/routes/{workflow}")
+def update_route(workflow: str, body: m.RouteUpdate, ctx: DB) -> m.Execution:
+    """Change model, effort, timeout and concurrency. The backend and the fallback policy
+    are not editable here: moving work to a paid backend needs Stephan's authorization."""
+    actor = ctx.actor(body.actor)
+    current = ctx.conn.execute(
+        """SELECT primary_backend, model, effort, max_concurrency FROM execution_route
+           WHERE environment = %s AND workflow = %s FOR UPDATE""",
+        (ctx.env, workflow),
+    ).fetchone()
+    if current is None:
+        raise HTTPException(404, "no such workflow route")
+    # Only accept settings the runners actually use, so the screen never shows a
+    # configuration that is not what runs.
+    if body.max_concurrency != current[3]:
+        raise HTTPException(
+            422, "parallel calls are not supported yet; runs make one call at a time"
+        )
+    if current[0] in FIXED_MODEL_BACKENDS and (
+        body.model.strip() != current[1] or body.effort != current[2]
+    ):
+        raise HTTPException(
+            422, "this backend uses its built-in image model; model and effort can't be changed"
+        )
+    row = ctx.conn.execute(
+        """UPDATE execution_route SET model = %s, effort = %s, max_concurrency = %s,
+                  timeout_s = %s, updated_by = %s, updated_at = now()
+           WHERE environment = %s AND workflow = %s RETURNING workflow""",
+        (
+            body.model.strip(),
+            body.effort,
+            body.max_concurrency,
+            body.timeout_s,
+            actor,
+            ctx.env,
+            workflow,
+        ),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such workflow route")
+    ctx.audit(actor, "route.update", workflow, body.model_dump(exclude={"actor"}))
+    return execution(ctx)
+
+
+@router.post("/execution/gates/{backend}")
+def gate_action(backend: str, body: m.GateRequest, ctx: DB) -> m.Execution:
+    actor = ctx.actor(body.actor)
+    gate = PgUsageGate(ctx.conn, ctx.env, backend)
+    if body.action == "suspend":
+        gate.suspend_manual(f"{actor}: {body.reason}")
+    else:
+        gate.resume_manual(f"{actor}: {body.reason}")
+    ctx.audit(actor, f"gate.{body.action}", backend, {"reason": body.reason})
+    return execution(ctx)
+
+
+@router.post("/execution/backends/{backend}/enabled")
+def set_backend_enabled(backend: str, body: m.BackendEnabled, ctx: DB) -> m.Execution:
+    actor = ctx.actor(body.actor)
+    row = ctx.conn.execute(
+        "SELECT authorized FROM backend_authorization WHERE environment = %s AND backend = %s",
+        (ctx.env, backend),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such backend")
+    if body.enabled and not row[0]:
+        raise HTTPException(
+            409, "this backend is not authorized; authorization is a separate, named decision"
+        )
+    ctx.conn.execute(
+        "UPDATE backend_authorization SET enabled = %s WHERE environment = %s AND backend = %s",
+        (body.enabled, ctx.env, backend),
+    )
+    ctx.audit(actor, "backend.enabled", backend, {"enabled": body.enabled})
+    return execution(ctx)
+
+
+# ---- budgets --------------------------------------------------------------------------
+
+
+@router.get("/budgets")
+def budgets(ctx: DB) -> m.Budgets:
+    c = ctx.conn
+    settled = {
+        r[0]: r[1]
+        for r in c.execute(
+            """SELECT category, coalesce(sum(actual_usd), 0) FROM external_operation
+               WHERE environment = %s AND created_at > now() - interval '30 days'
+               GROUP BY category""",
+            (ctx.env,),
+        )
+    }
+    uncertain = c.execute(
+        "SELECT count(*) FROM external_operation WHERE environment = %s AND state = 'uncertain'",
+        (ctx.env,),
+    ).fetchone()
+    return m.Budgets(
+        ceiling_usd=Decimal(str(ctx.setting("budget.monthly_ceiling_usd", DEFAULT_CEILING_USD))),
+        categories=[
+            m.SpendingCategory(name=r[0], counts_toward_ceiling=r[1], description=r[2])
+            for r in c.execute(
+                "SELECT name, counts_toward_ceiling, description FROM spending_category "
+                "ORDER BY counts_toward_ceiling, name"
+            )
+        ],
+        budgets=[
+            m.Budget(
+                id=r[0],
+                scope_kind=r[1],
+                scope_key=r[2],
+                category=r[3],
+                period_start=r[4],
+                period_end=r[5],
+                limit_usd=r[6],
+                reserved_usd=r[7],
+                settled_usd=r[8],
+                overrun_usd=r[9],
+            )
+            for r in c.execute(
+                """SELECT id, scope_kind, scope_key, category, period_start, period_end,
+                          limit_usd, reserved_usd, settled_usd, overrun_usd
+                   FROM budget WHERE environment = %s
+                   ORDER BY period_start DESC NULLS LAST, scope_kind, scope_key""",
+                (ctx.env,),
+            )
+        ],
+        settled_30d_by_category=settled,
+        uncertain_operations=int(uncertain[0]) if uncertain else 0,
+    )
+
+
+@router.put("/budgets/{budget_id}")
+def update_budget(budget_id: int, body: m.BudgetUpdate, ctx: DB) -> m.Budgets:
+    actor = ctx.actor(body.actor)
+    row = ctx.conn.execute(
+        "SELECT limit_usd FROM budget WHERE id = %s AND environment = %s FOR UPDATE",
+        (budget_id, ctx.env),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such budget")
+    ctx.conn.execute("UPDATE budget SET limit_usd = %s WHERE id = %s", (body.limit_usd, budget_id))
+    ctx.audit(
+        actor,
+        "budget.limit",
+        str(budget_id),
+        {"from": str(row[0]), "to": str(body.limit_usd), "reason": body.reason},
+    )
+    return budgets(ctx)
+
+
+# ---- settings, logs, metrics ----------------------------------------------------------
+
+
+def _put(ctx: Ctx, key: str, value: Any, actor: str) -> None:
+    ctx.conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (environment, key) DO UPDATE
+           SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
+        (ctx.env, key, Jsonb(value), actor),
+    )
+
+
+@router.get("/settings")
+def get_settings(ctx: DB) -> m.Settings:
+    return m.Settings(
+        operators=ctx.operators(),
+        review_capacity_per_week=_review_capacity(ctx),
+        monthly_ceiling_usd=Decimal(
+            str(ctx.setting("budget.monthly_ceiling_usd", DEFAULT_CEILING_USD))
+        ),
+        business_profile=str(ctx.setting("slice.business_profile", "")),
+        asset_root=str(asset_root(ctx)),
+    )
+
+
+@router.put("/settings")
+def put_settings(body: m.SettingsUpdate, ctx: DB) -> m.Settings:
+    actor = ctx.actor(body.actor)
+    changed: dict[str, Any] = {}
+    if body.operators is not None:
+        ops = list(dict.fromkeys(o.strip() for o in body.operators if o.strip()))
+        if actor not in ops:
+            raise HTTPException(409, "you cannot remove yourself from the operators")
+        _put(ctx, "app.operators", ops, actor)
+        changed["operators"] = ops
+    if body.review_capacity_per_week is not None:
+        _put(ctx, "review.capacity_per_week", body.review_capacity_per_week, actor)
+        changed["review_capacity_per_week"] = body.review_capacity_per_week
+    if body.monthly_ceiling_usd is not None:
+        _put(ctx, "budget.monthly_ceiling_usd", str(body.monthly_ceiling_usd), actor)
+        changed["monthly_ceiling_usd"] = str(body.monthly_ceiling_usd)
+    if body.business_profile is not None:
+        _put(ctx, "slice.business_profile", body.business_profile.strip(), actor)
+        changed["business_profile"] = "updated"
+    if changed:
+        ctx.audit(actor, "settings.update", "settings", changed)
+    return get_settings(ctx)
+
+
+@router.get("/logs")
+def logs(
+    ctx: DB,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    before: int | None = None,
+) -> list[m.AuditEntry]:
+    return [
+        m.AuditEntry(id=r[0], at=r[1], actor=r[2], action=r[3], subject=r[4], details=r[5])
+        for r in ctx.conn.execute(
+            """SELECT id, at, actor, action, subject, details FROM audit_log
+               WHERE environment = %s AND (%s::bigint IS NULL OR id < %s)
+               ORDER BY id DESC LIMIT %s""",
+            (ctx.env, before, before, limit),
+        )
+    ]
+
+
+@router.get("/metrics")
+def metrics(ctx: DB, hours: Annotated[float, Query(gt=0, le=24 * 90)] = 24) -> m.Metrics:
+    end = datetime.now(UTC)
+    s = compute(
+        ctx.conn,
+        ctx.business_id,
+        end - timedelta(hours=hours),
+        end,
+        embedding_model=EMBEDDER,
+        sample=200,
+    )
+    return m.Metrics(
+        hours=hours,
+        generated=s.generated,
+        distinct=s.distinct,
+        exact_duplicates=s.exact_duplicates,
+        near_duplicates=s.near_duplicates,
+        variants=s.variants,
+        distinctness_rate=s.distinctness_rate,
+        duplication_rate=s.duplication_rate,
+        by_lane=s.by_lane,
+        themes_active=s.themes_active,
+        unsorted=s.unsorted,
+        unsorted_share=s.unsorted_share,
+        theme_entropy_bits=s.theme_entropy_bits,
+        facet_grid_coverage=s.facet_grid_coverage,
+        mean_pairwise_distance=s.mean_pairwise_distance,
+        generation_calls=s.generation_calls,
+        generation_failures=s.generation_failures,
+        calls_by_state=s.calls_by_state,
+        metered_usd=s.metered_usd,
+        api_equivalent_usd=s.api_equivalent_usd,
+    )
+
+
+# ---- jobs -----------------------------------------------------------------------------
+
+
+@router.get("/jobs")
+def list_jobs() -> list[m.Job]:
+    return JOBS.list()
+
+
+@router.post("/jobs")
+def start_job(body: m.JobRequest, ctx: DB) -> m.Job:
+    actor = ctx.actor(body.actor)
+    mode, _ = current_mode(ctx.conn, ctx.env)
+    if mode is not Mode.RUNNING:
+        raise HTTPException(409, f"the factory is {mode.value}; resume it first")
+    if active_operations(ctx.conn, ctx.env):
+        raise HTTPException(
+            409,
+            "another run is calling a model right now (perhaps started from the command "
+            "line); wait for it to finish",
+        )
+    try:
+        job = JOBS.start(body.kind, body.count, actor, asset_root(ctx))
+    except JobError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    ctx.audit(actor, f"job.{body.kind}", job.id, {"count": body.count})
+    return job
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel_job(job_id: str, body: m.Acting, ctx: DB) -> m.Job:
+    actor = ctx.actor(body.actor)
+    try:
+        job = JOBS.cancel(job_id, f"cancelled by {actor}")
+    except JobError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    ctx.audit(actor, "job.cancel", job_id, {})
+    return job
+
+
+__all__ = ["IdeaError", "router"]

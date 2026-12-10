@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import uuid
@@ -71,11 +72,43 @@ DEFAULT_PROFILE = (
 )
 
 
+JOB_ID_ENV = "FACTORY_JOB_ID"
+
+
+def job_prefix() -> str:
+    """Prefix for workflow IDs and idempotency keys of a run started by the command center.
+
+    The app sets FACTORY_JOB_ID for the runs it starts, so it can cancel exactly that
+    run's durable workflows and settle exactly its operations, and never another run's.
+    """
+    job = os.environ.get(JOB_ID_ENV, "")
+    if not job:
+        return ""
+    if not re.fullmatch(r"[0-9a-f]{12}", job):
+        sys.exit(f"{JOB_ID_ENV} must be 12 lowercase hex characters")
+    return f"job-{job}-"
+
+
 def _conn() -> psycopg.Connection:
     url = os.environ.get("DATABASE_URL")
     if not url:
         sys.exit("DATABASE_URL is not set")
     return psycopg.connect(url, autocommit=True)
+
+
+DEFAULT_TIMEOUT_S = 600.0
+EXIT_INCOMPLETE = 2  # the run stopped early or produced nothing; see its output
+
+
+def _timeout(conn: psycopg.Connection, env: str, workflow: str, given: float | None) -> float:
+    """--timeout wins; otherwise the route's saved timeout (editable in the app)."""
+    if given is not None:
+        return given
+    row = conn.execute(
+        "SELECT timeout_s FROM execution_route WHERE environment = %s AND workflow = %s",
+        (env, workflow),
+    ).fetchone()
+    return float(row[0]) if row else DEFAULT_TIMEOUT_S
 
 
 def _setting(conn: psycopg.Connection, key: str) -> Any:
@@ -127,13 +160,27 @@ def cmd_setup(args: argparse.Namespace) -> None:
         save_route(
             conn,
             env,
-            Route(WORKFLOW, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
+            Route(
+                WORKFLOW,
+                BACKEND,
+                args.model,
+                args.effort,
+                allow_automatic_fallback=False,
+                timeout_s=int(DEFAULT_TIMEOUT_S),
+            ),
             updated_by="setup",
         )
         save_route(
             conn,
             env,
-            Route(CURATION, BACKEND, args.model, args.effort, allow_automatic_fallback=False),
+            Route(
+                CURATION,
+                BACKEND,
+                args.model,
+                args.effort,
+                allow_automatic_fallback=False,
+                timeout_s=int(DEFAULT_TIMEOUT_S),
+            ),
             updated_by="setup",
         )
         save_route(
@@ -145,6 +192,7 @@ def cmd_setup(args: argparse.Namespace) -> None:
                 "gpt-image (Codex built-in)",
                 None,
                 allow_automatic_fallback=False,
+                timeout_s=int(DEFAULT_TIMEOUT_S),
             ),
             updated_by="setup",
         )
@@ -204,7 +252,10 @@ def cmd_generate(args: argparse.Namespace) -> None:
     gate = PgUsageGate(conn, env, BACKEND)
     runner = ClaudeCliRunner(
         ClaudeCliConfig(
-            binary=binary, timeout_s=args.timeout, max_concurrency=1, log_dir=Path(args.log_dir)
+            binary=binary,
+            timeout_s=_timeout(conn, env, WORKFLOW, args.timeout),
+            max_concurrency=1,
+            log_dir=Path(args.log_dir),
         ),
         gate,
     )
@@ -222,11 +273,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
     profile = str(_setting(conn, "slice.business_profile"))
     batches = -(-args.ideas // args.per_call) if args.ideas > 0 else 0
     stored = 0
+    stopped_early = False
     try:
         for n, lane in enumerate(_lanes(batches), start=1):
             decision = resolve(conn, env, WORKFLOW, lambda b: gate.check().allowed)
             if decision.target is None:
                 print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+                stopped_early = True
                 break
             recent = [
                 r[0]
@@ -249,12 +302,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "category": "subscription_usage",
                 "budget_ids": [],  # subscription usage is not money
                 "estimate_usd": "0",
-                "idempotency_key": uuid.uuid4().hex,
+                "idempotency_key": job_prefix() + uuid.uuid4().hex,
                 "avoid_titles": recent,
                 "existing_themes": active_theme_names(conn, business),
                 "embedder": EMBEDDER,
             }
-            with SetWorkflowID(f"slice-{req['idempotency_key']}"):
+            key = str(req["idempotency_key"]).removeprefix(job_prefix())
+            with SetWorkflowID(f"{job_prefix()}slice-{key}"):
                 result = DBOS.start_workflow(raw_discovery, req).get_result()
             last = result["attempts"][-1] if result["attempts"] else {}
             stored += int(last.get("stored", 0))
@@ -264,8 +318,12 @@ def cmd_generate(args: argparse.Namespace) -> None:
             )
             if result["status"] not in ("stored", "unusable_output"):
                 print("Stopping this run; the work can be resumed later.")
+                stopped_early = True
                 break
         print(f"Stored {stored} ideas this run.")
+        if stopped_early or (batches and not stored):
+            # A non-zero exit lets callers (the command center) show the run did not finish.
+            sys.exit(EXIT_INCOMPLETE)
         if not args.no_curate:
             _curate(conn, env, business, gate, args.target_themes)
     finally:
@@ -290,10 +348,10 @@ def _curate(conn: psycopg.Connection, env: str, business: UUID, gate: Any, targe
         "model": decision.target.model,
         "effort": decision.target.effort,
         "category": "subscription_usage",
-        "idempotency_key": key,
+        "idempotency_key": job_prefix() + key,
         "target_themes": target,
     }
-    with SetWorkflowID(f"curate-{key}"):
+    with SetWorkflowID(f"{job_prefix()}curate-{key}"):
         result = DBOS.start_workflow(curate_themes, req).get_result()
     print(f"Theme curation: {json.dumps(result)}")
 
@@ -330,7 +388,12 @@ def _launch_images(args: argparse.Namespace, conn: psycopg.Connection, env: str)
         sys.exit("Codex CLI not found on PATH")
     gate = PgUsageGate(conn, env, IMAGE_BACKEND)
     runner = CodexRunner(
-        CodexConfig(binary=binary, timeout_s=args.timeout, log_dir=Path(args.log_dir)), gate
+        CodexConfig(
+            binary=binary,
+            timeout_s=_timeout(conn, env, VISUAL, args.timeout),
+            log_dir=Path(args.log_dir),
+        ),
+        gate,
     )
     dispatch.register_provider(IMAGE_BACKEND, codex_image_provider(runner, Path(args.assets)))
     config: DBOSConfig = {
@@ -359,9 +422,9 @@ def _run_visual(conn: psycopg.Connection, env: str, gate: Any, fields: dict[str,
         "environment": env,
         "backend": decision.target.backend,
         "category": "subscription_usage",
-        "idempotency_key": key,
+        "idempotency_key": job_prefix() + key,
     } | fields
-    with SetWorkflowID(f"visual-{key}"):
+    with SetWorkflowID(f"{job_prefix()}visual-{key}"):
         result = DBOS.start_workflow(visual_concept, req).get_result()
     print(json.dumps(result))
     return bool(result.get("status") == "stored")
@@ -401,7 +464,8 @@ def cmd_visualize(args: argparse.Namespace) -> None:
             )
             if not ok:
                 print("Stopping this run; the work can be resumed later.")
-                break
+                print(f"Made visuals for {made} ideas.")
+                sys.exit(EXIT_INCOMPLETE)
             made += 1
         print(f"Made visuals for {made} ideas.")
     finally:
@@ -519,7 +583,9 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("generate", help="generate raw ideas on the subscription backend")
     s.add_argument("--ideas", type=int, default=30)
     s.add_argument("--per-call", type=int, default=10)
-    s.add_argument("--timeout", type=float, default=600)
+    s.add_argument(
+        "--timeout", type=float, default=None, help="seconds; default: the route's timeout"
+    )
     s.add_argument("--log-dir", default="slice-logs")
     s.add_argument("--no-curate", action="store_true", help="skip theme curation afterwards")
     s.add_argument("--target-themes", type=int, default=15)
@@ -531,7 +597,9 @@ def main(argv: list[str] | None = None) -> None:
 
     def image_args(s: argparse.ArgumentParser) -> None:
         s.add_argument("--assets", default="assets", help="folder for the asset store")
-        s.add_argument("--timeout", type=float, default=600)
+        s.add_argument(
+            "--timeout", type=float, default=None, help="seconds; default: the route's timeout"
+        )
         s.add_argument("--log-dir", default="slice-logs")
 
     s = sub.add_parser("visualize", help="make a product visual for ideas without one")

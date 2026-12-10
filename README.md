@@ -2,8 +2,19 @@
 
 The autonomous creative, research, development and innovation system of Pledger Customs.
 
-**Status (2026-12-09): Milestone M0, project setup. No application code exists yet.**
-Nothing in this repository is functional until the acceptance criteria register says so.
+**Status (2026-12-09): M1 safety core and M2 vertical slice built; M3 command center app, first version.**
+What works and what does not is tracked in the [acceptance register](docs/acceptance-register.md) and [known limitations](docs/known-limitations.md).
+
+## Start the command center (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\Start-IdeaFactory.ps1
+powershell -ExecutionPolicy Bypass -File scripts\windows\Install-DesktopShortcut.ps1   # once: desktop shortcut
+```
+
+It opens http://127.0.0.1:8766 (this computer only). The first start builds the interface with Node.js.
+Elsewhere: `cd interface && npm ci && npm run build`, then `cd factory && uv run python -m idea_factory.api --open`
+with `DATABASE_URL` and `FACTORY_ENV` set.
 
 ## Where to start
 
@@ -24,10 +35,10 @@ Nothing in this repository is functional until the acceptance criteria register 
 ## Repository layout
 
 ```
-factory/      Python 3.12 factory engine: API, workflows, gateway, knowledge (not started)
-interface/    Next.js command center (not started; Phase 1 milestone M3)
-infra/dev/    Local development environment scripts (not started)
-scripts/      Developer utilities (not started)
+factory/      Python 3.12 factory engine: API, workflows, gateway, knowledge
+interface/    Next.js command center (static export, served by the factory app)
+infra/dev/    Local development database (PostgreSQL 16 + pgvector)
+scripts/      Developer utilities and the Windows launcher
 docs/         Decisions, plans, standards, registers and logs
 ```
 

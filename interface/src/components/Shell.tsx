@@ -1,0 +1,141 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { get, type Status } from "@/lib/api";
+import { OperatorContext } from "@/lib/hooks";
+import { cx } from "./ui";
+
+const NAV: { href: string; label: string; group: string }[] = [
+  { href: "/", label: "Command Center", group: "Factory" },
+  { href: "/ideas", label: "Idea Library", group: "Factory" },
+  { href: "/themes", label: "Categories", group: "Factory" },
+  { href: "/review", label: "Review Queue", group: "Factory" },
+  { href: "/studio", label: "Creative Studio", group: "Factory" },
+  { href: "/brands", label: "Brand Incubator", group: "Factory" },
+  { href: "/execution", label: "AI Execution", group: "Operations" },
+  { href: "/budgets", label: "Budgets", group: "Operations" },
+  { href: "/logs", label: "Activity Log", group: "Operations" },
+  { href: "/settings", label: "Settings", group: "Operations" },
+];
+
+const MODE_STYLE: Record<string, string> = {
+  running: "border-ok/50 text-ok",
+  paused: "border-warn/60 text-warn",
+  stopped: "border-bad/60 text-bad",
+  emergency: "border-bad bg-bad/20 text-bad",
+};
+
+export default function Shell({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const [operator, setOperatorState] = useState("");
+  const [operators, setOperators] = useState<string[]>([]);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [offline, setOffline] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOperatorState(localStorage.getItem("factory.operator") ?? "");
+  }, []);
+
+  useEffect(() => {
+    const load = () =>
+      get<Status>("/status")
+        .then((s) => {
+          setStatus(s);
+          setOperators(s.operators);
+          setOffline(null);
+        })
+        .catch((e: Error) => setOffline(e.message));
+    void load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, [path]);
+
+  const setOperator = (name: string) => {
+    localStorage.setItem("factory.operator", name);
+    setOperatorState(name);
+  };
+  const groups = [...new Set(NAV.map((n) => n.group))];
+
+  return (
+    <OperatorContext.Provider value={{ operator, setOperator, operators, setOperators }}>
+      <div className="flex min-h-screen">
+        <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-line bg-coal">
+          <div className="px-5 pb-4 pt-6">
+            <div className="gold-text text-lg font-bold tracking-[0.2em]">PLEDGER</div>
+            <div className="text-[11px] uppercase tracking-[0.3em] text-mute">Idea Factory</div>
+          </div>
+          <div className="gold-rule mx-4 opacity-50" />
+          <nav className="flex-1 overflow-y-auto px-3 py-4">
+            {groups.map((g) => (
+              <div key={g} className="mb-4">
+                <div className="px-2 pb-1 text-[10px] uppercase tracking-[0.2em] text-mute/70">{g}</div>
+                {NAV.filter((n) => n.group === g).map((n) => {
+                  const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
+                  return (
+                    <Link
+                      key={n.href}
+                      href={n.href}
+                      className={cx(
+                        "block rounded-md px-2 py-1.5 text-sm transition",
+                        active ? "bg-gold/10 text-gold-hi" : "text-text/80 hover:bg-panel hover:text-gold",
+                      )}
+                    >
+                      {n.label}
+                      {n.href === "/review" && status && status.review_waiting > 0 && (
+                        <span className="ml-2 rounded-full bg-gold px-1.5 text-[10px] font-semibold text-ink">
+                          {status.review_waiting}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+          <div className="border-t border-line p-4 text-xs">
+            <label className="mb-1 block text-mute">Who is using the app?</label>
+            <select
+              value={operator}
+              onChange={(e) => setOperator(e.target.value)}
+              className="w-full rounded-md border border-line bg-ink px-2 py-1.5 text-sm text-text"
+            >
+              <option value="">Choose…</option>
+              {operators.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </select>
+            {status && (
+              <div className="mt-3 flex items-center justify-between text-mute">
+                <span className={cx("rounded border px-1.5 py-0.5 text-[11px] uppercase", MODE_STYLE[status.mode])}>
+                  {status.mode}
+                </span>
+                <span>{status.environment}</span>
+              </div>
+            )}
+          </div>
+        </aside>
+        <main className="min-w-0 flex-1 px-8 py-6">
+          {offline && (
+            <div className="mb-4 rounded-md border border-bad/50 bg-bad/10 px-3 py-2 text-sm text-bad">
+              The factory is not answering: {offline}
+            </div>
+          )}
+          {status && status.mode !== "running" && (
+            <div className="mb-4 rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-sm text-warn">
+              The factory is <strong>{status.mode}</strong> ({status.mode_reason}, by {status.mode_changed_by}). No new AI calls
+              are made until someone resumes it on the Command Center.
+            </div>
+          )}
+          {!operator && operators.length > 0 && (
+            <div className="mb-4 rounded-md border border-gold/40 bg-gold/5 px-3 py-2 text-sm text-gold">
+              Choose who you are at the bottom left. Every change is recorded under that name.
+            </div>
+          )}
+          {children}
+        </main>
+      </div>
+    </OperatorContext.Provider>
+  );
+}

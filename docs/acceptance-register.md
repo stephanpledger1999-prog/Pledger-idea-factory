@@ -37,12 +37,12 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | ID | Criterion | Verification | Status |
 | --- | --- | --- | --- |
 | F-01 | A backup restores onto plain PostgreSQL outside the hosting provider and passes integrity checks; files restore from owned storage | Restore drill | Not started |
-| F-02 | Two named users sign in with two-factor authentication; roles enforced | Interface tests | Not started |
-| F-03 | Every setting change (budgets, lanes, capacities, schedules, priorities) is applied on the next cycle and recorded in the audit log | Integration + interface tests | Not started |
-| F-04 | Status page shows running work, spend by layer today, uncertain spend and items waiting on people | Interface test + review | Not started |
-| F-05 | Pause, stop, resume and emergency stop work from the interface with the semantics of ADR 0006 | Interface + integration tests | Not started |
+| F-02 | Two named users sign in with two-factor authentication; roles enforced | Interface tests | Not started. The M3 app has no accounts yet: it answers on 127.0.0.1 only, every change records a chosen operator name (Stephan, Dani), and changes need a same-machine header and origin (`test_api.py`). Not a substitute for sign-in |
+| F-03 | Every setting change (budgets, lanes, capacities, schedules, priorities) is applied on the next cycle and recorded in the audit log | Integration + interface tests | Partial: budget limits, review capacity, routes (model, effort, timeout, concurrency), gates, backend enable and operators are changed through the app and audited (`test_api.py`). Lanes and schedules are not settable yet; no automated browser test |
+| F-04 | Status page shows running work, spend by layer today, uncertain spend and items waiting on people | Interface test + review | Partial: Command Center shows mode, running job and calls in flight, ideas by layer and lane, review waiting, gates, 7-day creative metrics; Budgets shows 30-day spend by category and uncertain calls. Spend by layer per day is not shown; no automated browser test |
+| F-05 | Pause, stop, resume and emergency stop work from the interface with the semantics of ADR 0006 | Interface + integration tests | Partial: buttons call `set_mode` (same function as the CLI), also end a job started from the app; API tests pass (`test_api.py`). No automated browser test; not yet tried against a live run from the app |
 | F-06 | Secret scanning finds no keys in the repository history | CI check | Not started |
-| F-07 | Full test suite runs in CI on every change | CI configuration | Not started |
+| F-07 | Full test suite runs in CI on every change | CI configuration | Partial: factory lint, types and tests, API schema drift, interface type check and build, secret scan run on every push and pull request. No browser tests yet |
 | F-08 | Equipment becomes `current` only through a human verification record | Integration test | Not started |
 | F-09 | Outsourced production cannot be authorized without a verified, unexpired supplier record | Integration test | Not started |
 
@@ -84,7 +84,7 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | E-10 | Real subscription smoke test: structured and plain calls succeed with `apiKeySource: none`, and usage-window events are reported | `scripts/claude_cli_smoke.py` on Stephan's machine | M1 | Passing 2026-12-09: Windows 11, CLI 2.1.280, Claude Max; structured (sonnet) and plain (haiku) calls succeeded, `apiKeySource: none`, five-hour and weekly windows reported, overage disabled on the account |
 | E-11 | Gate state is shared by all workers and survives restarts (Postgres) | Integration test (`test_routing_and_gate.py`) | M1 | Passing |
 | E-12 | No workflow is ever routed to a paid backend without Stephan's authorization; with no allowed backend, work waits | Integration test of routing | M1 | Passing |
-| E-13 | Spending is reported by category (subscription fixed, subscription usage, metered API, image, infrastructure, development) | Integration test + status page | M3 | Not started |
+| E-13 | Spending is reported by category (subscription fixed, subscription usage, metered API, image, infrastructure, development) | Integration test + status page | M3 | Partial: Budgets page lists the categories and 30-day settled spend per category; subscription usage is shown as call counts and gate state, not money |
 
 ## Later phases
 Phase 2 to 6 criteria from the approved architecture review are copied here, with IDs, when each phase is planned in detail after the M2 slice report.

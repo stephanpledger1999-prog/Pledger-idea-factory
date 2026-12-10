@@ -1,0 +1,321 @@
+"""Runs started from the command center.
+
+A job is the existing command line (`generate` or `visualize`) started as a child process
+on the machine running the app, so it uses the same sign-ins, gates, budgets and stop
+controls as a run started by hand. Only one job runs at a time. Job records live in
+memory: restarting the app forgets finished jobs (their ideas and assets stay in the
+database).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import subprocess
+import sys
+import threading
+import uuid
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Literal
+
+import psutil
+import psycopg
+
+from idea_factory.api.models import Job
+from idea_factory.ops.ledger import InvalidState, mark_uncertain, release
+
+FACTORY_DIR = Path(__file__).resolve().parents[3]
+MAX_LOG_LINES = 200
+
+
+class JobError(RuntimeError):
+    pass
+
+
+def active_operations(conn: psycopg.Connection, environment: str) -> int:
+    """External calls reserved or in flight, from any process.
+
+    A reservation not armed within 30 minutes is stale (the ledger sweeps it). An armed
+    call counts for as long as any route may run (longest route timeout plus 10 minutes,
+    never less than 30 minutes): age alone doesn't prove a long call has ended. Calls of
+    jobs this app interrupts are reconciled at once; a crashed command line started by
+    hand with a longer --timeout than any route is the remaining blind spot.
+    """
+    row = conn.execute(
+        """SELECT count(*) FROM external_operation o WHERE o.environment = %s AND (
+             (o.state = 'reserved' AND o.created_at > now() - interval '30 minutes')
+             OR (o.state = 'armed' AND o.created_at > now() - GREATEST(
+                   interval '30 minutes',
+                   interval '10 minutes' + make_interval(secs => coalesce(
+                     (SELECT max(timeout_s) FROM execution_route r
+                      WHERE r.environment = o.environment), 0)))))""",
+        (environment,),
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def job_key_pattern(job_id: str) -> str:
+    """LIKE pattern for the idempotency keys of one job's operations (see cli.job_prefix)."""
+    if not job_id.isalnum():
+        raise JobError("bad job id")
+    return f"job-{job_id}-%"
+
+
+def reconcile_interrupted(
+    conn: psycopg.Connection, environment: str, job_id: str, since: datetime, detail: str
+) -> tuple[int, int]:
+    """Settle the bookkeeping of a job that was killed or crashed mid-call.
+
+    A reserved operation never reached the provider, so its reservation is released.
+    An armed one may have reached it: it becomes uncertain (still counted, never
+    retried) for a person to reconcile. Only this job's operations are touched (their
+    idempotency keys carry the job id), never those of a run started by hand.
+    Returns (released, uncertain).
+    """
+    rows = conn.execute(
+        """SELECT id, state FROM external_operation WHERE environment = %s
+           AND state IN ('reserved', 'armed') AND created_at >= %s
+           AND idempotency_key LIKE %s ORDER BY created_at""",
+        (environment, since, job_key_pattern(job_id)),
+    ).fetchall()
+    released = uncertain = 0
+    for op_id, state in rows:
+        if state == "reserved":
+            released += int(release(conn, op_id, detail))
+            continue
+        try:
+            mark_uncertain(conn, op_id, detail)
+            uncertain += 1
+        except InvalidState:
+            pass  # settled by the worker after all
+    return released, uncertain
+
+
+def cancel_job_workflows(system_database_url: str, job_id: str) -> int:
+    """Cancel the job's durable workflows (and their children) that haven't finished.
+
+    Without this, the next run's DBOS.launch() would recover them and they could call a
+    provider again after the job was reported cancelled. Returns how many were cancelled.
+    """
+    from dbos import DBOSClient
+
+    prefix = job_key_pattern(job_id).removesuffix("%")
+    client = DBOSClient(system_database_url=_sqlalchemy_url(system_database_url))
+    try:
+        pending = client.list_workflows(
+            workflow_id_prefix=prefix,
+            status=["PENDING", "ENQUEUED"],
+            load_input=False,
+            load_output=False,
+        )
+        for wf in pending:
+            client.cancel_workflow(wf.workflow_id, cancel_children=True)
+        return len(pending)
+    finally:
+        client.destroy()
+
+
+def _sqlalchemy_url(url: str) -> str:
+    return url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+
+def _cancel_with_env(job_id: str) -> str:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        return "DATABASE_URL not set; durable workflows were not cancelled"
+    return f"cancelled {cancel_job_workflows(url, job_id)} unfinished workflow(s)"
+
+
+def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
+    from idea_factory.ops.environment import current_environment
+
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        return "DATABASE_URL not set; interrupted calls were not reconciled"
+    with psycopg.connect(url, autocommit=True, connect_timeout=5) as conn:
+        released, uncertain = reconcile_interrupted(
+            conn,
+            current_environment(),
+            job_id,
+            started_at - timedelta(seconds=5),
+            f"interrupted: command center job {job_id} ended mid-call",
+        )
+    return f"reconciled interrupted calls: {released} released, {uncertain} marked uncertain"
+
+
+@dataclass
+class _Run:
+    id: str
+    kind: str
+    count: int
+    actor: str
+    proc: subprocess.Popen[str]
+    started_at: datetime
+    log: deque[str] = field(default_factory=lambda: deque(maxlen=MAX_LOG_LINES))
+    finished_at: datetime | None = None
+    exit_code: int | None = None
+    cancelled: bool = False
+    done: threading.Event = field(default_factory=threading.Event)
+    killer: threading.Thread | None = None
+
+    def view(self) -> Job:
+        state: Literal["running", "finished", "failed", "cancelled"]
+        if self.exit_code is None:
+            state = "running"
+        elif self.cancelled:
+            state = "cancelled"
+        else:
+            state = "finished" if self.exit_code == 0 else "failed"
+        return Job(
+            id=self.id,
+            kind=self.kind,
+            count=self.count,
+            actor=self.actor,
+            state=state,
+            started_at=self.started_at,
+            finished_at=self.finished_at,
+            exit_code=self.exit_code,
+            log_tail=list(self.log)[-60:],
+        )
+
+
+def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
+    """Stop a worker and every process it started, then reap them.
+
+    The provider runners start Claude Code and Codex in their own process groups, so
+    stopping only the worker would leave them running and using plan limits. The tree is
+    listed before anything is stopped (an orphan can't be found afterwards); children go
+    first, then the worker; whatever ignores the polite request is killed. Returns the
+    pids that were still alive and had to be killed.
+    """
+    try:
+        parent = psutil.Process(pid)
+        procs = [*parent.children(recursive=True), parent]
+    except psutil.NoSuchProcess:
+        return []
+    for p in procs:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            p.terminate()
+    _, alive = psutil.wait_procs(procs, timeout=grace_s)
+    for p in alive:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            p.kill()
+    psutil.wait_procs(alive, timeout=5)
+    return [p.pid for p in alive]
+
+
+class JobRunner:
+    def __init__(
+        self,
+        command_prefix: list[str] | None = None,
+        on_interrupted: Callable[[str, datetime], str] | None = None,
+        on_cancel: Callable[[str], str] | None = None,
+    ) -> None:
+        self._prefix = command_prefix or [sys.executable, "-m", "idea_factory.cli"]
+        # Called after a job is cancelled or fails, before it is reported as ended.
+        self._on_interrupted = on_interrupted
+        # Called before the worker is stopped, and again after any interrupted end.
+        self._on_cancel = on_cancel
+        self._lock = threading.Lock()
+        self._runs: dict[str, _Run] = {}
+
+    def _command(self, kind: str, count: int, assets: Path) -> list[str]:
+        if kind == "generate":
+            return [*self._prefix, "generate", "--ideas", str(count)]
+        if kind == "visualize":
+            return [*self._prefix, "visualize", "--ideas", str(count), "--assets", str(assets)]
+        raise JobError(f"unknown job kind {kind}")
+
+    def start(self, kind: str, count: int, actor: str, assets: Path) -> Job:
+        with self._lock:
+            if any(r.exit_code is None for r in self._runs.values()):
+                raise JobError("a job is already running; wait for it or cancel it")
+            env = dict(os.environ)
+            env["PYTHONUNBUFFERED"] = "1"
+            job_id = uuid.uuid4().hex[:12]
+            env["FACTORY_JOB_ID"] = job_id
+            proc = subprocess.Popen(  # noqa: S603 (fixed argument list, no shell)
+                self._command(kind, count, assets),
+                cwd=FACTORY_DIR,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            run = _Run(job_id, kind, count, actor, proc, datetime.now(UTC))
+            self._runs[run.id] = run
+        threading.Thread(target=self._pump, args=(run,), daemon=True).start()
+        return run.view()
+
+    def _pump(self, run: _Run) -> None:
+        assert run.proc.stdout is not None  # noqa: S101
+        with run.proc.stdout:
+            for line in run.proc.stdout:
+                run.log.append(line.rstrip())
+        code = run.proc.wait()
+        if run.killer is not None:
+            run.killer.join()  # provider processes are gone before the job is ended
+        if run.cancelled or code != 0:
+            self._cancel_workflows(run)
+        if self._on_interrupted is not None and (run.cancelled or code != 0):
+            try:
+                run.log.append(f"[command center] {self._on_interrupted(run.id, run.started_at)}")
+            except Exception as exc:  # noqa: BLE001 - report, never lose the job's end
+                run.log.append(f"[command center] could not reconcile interrupted calls: {exc}")
+        with self._lock:
+            run.exit_code = code
+            run.finished_at = datetime.now(UTC)
+        run.done.set()
+
+    def _cancel_workflows(self, run: _Run) -> None:
+        if self._on_cancel is None:
+            return
+        try:
+            run.log.append(f"[command center] {self._on_cancel(run.id)}")
+        except Exception as exc:  # noqa: BLE001 - report, never lose the job's end
+            run.log.append(f"[command center] could not cancel workflows: {exc}")
+
+    def _stop(self, run: _Run) -> None:
+        # Durable workflows first, so nothing recovers them; then the processes.
+        self._cancel_workflows(run)
+        terminate_tree(run.proc.pid)
+
+    def list(self) -> list[Job]:
+        with self._lock:
+            runs = sorted(self._runs.values(), key=lambda r: r.started_at, reverse=True)
+            return [r.view() for r in runs[:20]]
+
+    def cancel(self, job_id: str, reason: str) -> Job:
+        with self._lock:
+            run = self._runs.get(job_id)
+            if run is None:
+                raise JobError("no such job")
+            if run.exit_code is None and run.killer is None:
+                run.cancelled = True
+                run.log.append(f"[command center] {reason}")
+                # The job is reported ended only after the whole tree is gone (see _pump).
+                run.killer = threading.Thread(target=self._stop, args=(run,), daemon=True)
+                run.killer.start()
+            return run.view()
+
+    def cancel_all(self, reason: str) -> None:
+        with self._lock:
+            ids = [r.id for r in self._runs.values() if r.exit_code is None]
+        for job_id in ids:
+            self.cancel(job_id, reason)
+
+    def wait(self, job_id: str, timeout: float) -> Job:
+        run = self._runs[job_id]
+        if not run.done.wait(timeout):
+            raise JobError("job still running")
+        return run.view()
+
+
+JOBS = JobRunner(on_interrupted=_reconcile_with_env, on_cancel=_cancel_with_env)
