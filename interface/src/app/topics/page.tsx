@@ -116,7 +116,8 @@ export default function TopicsPage() {
   const [artCount, setArtCount] = useState(4);
   const [mode, setMode] = useState("");
   const artModes = (modes.data ?? []).filter((m) => m.kind === "artwork" && fitsRoute(m.name, route));
-  const chosen = artModes.find((m) => m.name === (mode || artModes.find((x) => x.enabled)?.name));
+  // A mode filtered out by a route change falls back to the first enabled mode that fits.
+  const chosen = artModes.find((m) => m.name === mode) ?? artModes.find((m) => m.enabled) ?? artModes[0];
   const nicheFor = nicheKey(newNiche.trim() || niche);
   const ready = (list.data?.topics ?? []).filter((t) => t.next_rank != null).length;
   const readyText = ready === 0 ? "No topics for this route yet: find some first." : `${ready} ready for this route.`;

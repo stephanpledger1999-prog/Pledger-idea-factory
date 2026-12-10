@@ -1299,7 +1299,14 @@ def activity(ctx: DB) -> m.Activity:
     )
 
 
-@router.post("/jobs")
+@router.post(
+    "/jobs",
+    responses={
+        404: {"description": "A target is not this business's"},
+        409: {"description": "A job is already running"},
+        422: {"description": "Unknown mode, or a mode that does not fit the topic route"},
+    },
+)
 def start_job(body: m.JobRequest, ctx: DB) -> m.Job:
     actor = ctx.actor(body.actor)
     mode, _ = current_mode(ctx.conn, ctx.env)

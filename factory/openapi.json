@@ -6887,15 +6887,14 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "A target is not this business's"
+          },
+          "409": {
+            "description": "A job is already running"
+          },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "Unknown mode, or a mode that does not fit the topic route"
           }
         },
         "summary": "Start Job"
