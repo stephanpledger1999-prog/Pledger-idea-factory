@@ -564,7 +564,7 @@ def estimate_calls(plan: list[dict[str, Any]], cfg: gr.GenerationConfig) -> int:
 def preview(body: mc.PreviewRequest, ctx: DB) -> mc.Preview:
     cfg = _apply_action(body.config, body.action)
     _check_config(ctx, cfg)
-    pv = gr.preview(ctx.conn, ctx.business_id, cfg, _preset_cfg(ctx, body.preset_id))
+    pv = gr.preview(ctx.conn, ctx.business_id, cfg, _preset_cfg(ctx, body.preset_id), body.action)
     return mc.Preview(
         effective=pv["effective"],
         conflicts=pv["conflicts"],

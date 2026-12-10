@@ -314,6 +314,8 @@ def record_brand_art_step(
     if not images:
         return None
     inherited = (req.source or {}).get("inherited_ip") or req.inherited_ip
+    src = req.source or {}
+    parent = UUID(str(src["id"])) if src.get("kind") == "artwork" and src.get("id") else None
     art = ArtworkInput(
         business_id=UUID(req.business_id),
         title=visual["name"],
@@ -332,6 +334,9 @@ def record_brand_art_step(
         product_applications=[visual["product_type"]] if visual.get("product_type") else [],
         tags={"category": [f"brand {kind}"]},
         brand_id=UUID(brand_id),
+        # A brand developed from one artwork: its logo and product images derive from it.
+        parent_artwork_id=parent,
+        relation_to_parent="derived" if parent else None,
         created_by=RENDER_WORKFLOW,
         operation_id=UUID(operation_id),
         provider_ref=result.get("thread_id"),

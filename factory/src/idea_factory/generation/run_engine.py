@@ -29,6 +29,7 @@ from idea_factory.generation.runs import (
     EXECUTORS,
     GenerationConfig,
     Slice,
+    expand_for_action,
     plan,
     run_constraints,
     slice_direction,
@@ -395,13 +396,24 @@ def run_art(
             "reference_images": refs["image_refs"],
             "inherited_ip": refs["inherited_ip"],
             "aspect": st.cfg.aspect,
-            "extra_project": str(st.collection_id or st.workspace_id or "") or None,
+            # Only collection slices join the run's collection; other pieces keep their
+            # project or brand workspace destination.
+            "extra_project": str(
+                (st.collection_id if sl.output_type == "collections" else None)
+                or st.workspace_id
+                or ""
+            )
+            or None,
             "eval_backend": rt.reasoning.backend,
             "eval_model": rt.reasoning.model,
         }
         if st.cfg.novelty in ("variation", "combination") and refs["parent_artwork_id"]:
             ctx["parent_artwork_id"] = refs["parent_artwork_id"]
             ctx["relation"] = st.cfg.novelty
+        elif st.cfg.source is not None and st.cfg.source.kind == "artwork":
+            # Developed from one artwork (e.g. into a brand): it is the new piece's parent.
+            ctx["parent_artwork_id"] = str(st.cfg.source.id)
+            ctx["relation"] = "derived"
         req = {
             "business_id": str(rt.business),
             "environment": rt.env,
@@ -998,25 +1010,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
         {k: r[k] for k in ("title", "role", "strength")} for r in refs["image_refs"]
     ]
     st.summary["visual_check"] = visual
-    slices = plan(cfg, eff)
-    if st.action == "develop_brand" and cfg.brand_options:
-        o = cfg.brand_options
-        # Competing concepts from one source: the brand slice makes that many.
-        slices = [
-            Slice(s.output_type, o.concepts, s.areas, s.combine, s.discovery)
-            if s.output_type == "brand_identities"
-            else s
-            for s in slices
-        ]
-        slices += [
-            s
-            for s in (
-                Slice("artwork", o.follow_up_art),
-                Slice("collections", o.follow_up_collection),
-                Slice("product_concepts", o.follow_up_ideas),
-            )
-            if s.count
-        ]
+    slices = expand_for_action(plan(cfg, eff), cfg, st.action)
     slices = _remaining(rt, st, [replace(s, no=i) for i, s in enumerate(slices)])
     shortfalls: list[str] = []
     for n, sl in enumerate(slices):
