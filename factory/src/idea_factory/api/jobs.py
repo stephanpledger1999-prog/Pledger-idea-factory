@@ -43,8 +43,8 @@ ACTIVE_SQL = sql.SQL("""(
      OR (o.state = 'armed' AND coalesce(o.armed_at, o.created_at) > now() - GREATEST(
            interval '30 minutes',
            interval '10 minutes' + make_interval(secs => coalesce(
-             (SELECT r.timeout_s FROM execution_route r
-              WHERE r.environment = o.environment AND r.workflow = o.workflow),
+             -- The longest route: one runner can serve several workflows (cmd_generate
+             -- labels and curates with the discovery runner's timeout).
              (SELECT max(r.timeout_s) FROM execution_route r
               WHERE r.environment = o.environment), 0)))))""")
 

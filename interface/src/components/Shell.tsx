@@ -64,21 +64,31 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    let generation = 0;
+    let inflightSince = 0; // ms; 0 = no request in flight
+    let newestAccepted = 0; // ms the newest accepted request was sent
     const load = () => {
-      // Only the newest request may update the dot, and its age counts from when it was
-      // asked, so a slow reply can never overwrite a newer one or look freshly checked.
-      const mine = ++generation;
-      const askedAt = new Date().toISOString();
+      const sent = Date.now();
+      // Don't overlap polls (a slow factory would otherwise discard every answer), but
+      // don't wait forever on a request that hangs either.
+      if (inflightSince && sent - inflightSince < 30000) return;
+      inflightSince = sent;
+      const settle = () => {
+        if (inflightSince === sent) inflightSince = 0;
+      };
       get<Activity>("/activity")
         .then((a) => {
-          if (!alive || mine !== generation) return;
+          settle();
+          // Never let an older answer replace a newer one. Its age counts from when it
+          // was asked, so a slow reply can't look freshly checked.
+          if (!alive || sent < newestAccepted) return;
+          newestAccepted = sent;
           setActivity(a);
           setActivityError(null);
-          setActivityAt(askedAt);
+          setActivityAt(new Date(sent).toISOString());
         })
         .catch((e: Error) => {
-          if (alive && mine === generation) setActivityError(e.message);
+          settle();
+          if (alive && sent >= newestAccepted) setActivityError(e.message);
         });
     };
     load();
