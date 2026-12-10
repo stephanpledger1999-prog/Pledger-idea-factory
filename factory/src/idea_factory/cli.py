@@ -998,7 +998,7 @@ def cmd_versions(args: argparse.Namespace) -> None:
             sys.exit(f"master file missing: {master}")
         _mode_room(conn, current_environment(), "adaptation", business, len(kinds))
         for kind in kinds:
-            out, op = make(master, kind, root / "_tmp", tuple(args.colors))
+            out, op = make(master, kind, root / "_tmp", tuple(args.colors), args.edges)
             child = record_version(conn, root, art_id, out, op, created_by=args.by)
             path = conn.execute(
                 """SELECT a.storage_path FROM artwork w JOIN asset a ON a.id = w.master_asset_id
@@ -1650,6 +1650,13 @@ def main(argv: list[str] | None = None) -> None:
         "inverted duotone, or all (default: bw, both one-colours, dark_tee)",
     )
     s.add_argument("--colors", nargs=2, default=["#2b2b2b", "#c9a24b"], help="duotone inks")
+    s.add_argument(
+        "--edges",
+        choices=["dither", "threshold", "soft"],
+        default="dither",
+        help="partial ink in one-colour and dark-tee versions: fine dots (default), "
+        "solid-or-nothing, or soft (screen only)",
+    )
     s.add_argument("--preview-dir", help="also write each version on black and white swatches")
     s.add_argument(
         "--redraw",

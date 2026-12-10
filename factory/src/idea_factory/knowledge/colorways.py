@@ -5,14 +5,19 @@ a child of the master with relation `colorway`, so it shows in the library, can 
 adapted to products and cleared on its own. IP basis and references are inherited; a
 version is never more cleared than a fresh artwork (fan art stays exploration only).
 
-Kinds:
-- bw: black and white (greyscale with full contrast), background kept
-- one_color_black: a single black ink on transparent, for light garments
-- one_color_white: a single white ink on transparent, for black and dark garments
-- dark_tee: full colour, background removed, near-black linework lifted to white so it
-  does not vanish into a black shirt
-- inverted: colours inverted
-- duotone: two inks (default charcoal and metallic gold, the house palette)
+Kinds (every one is tee-ready: transparent outside the art):
+- bw: black and white (greyscale with full contrast), background removed
+- one_color_black: a single black ink, for light garments
+- one_color_white: a single white ink, for black and dark garments
+- dark_tee: white ink for the linework and tone (as one_color_white) plus the master's
+  saturated accent colours kept as they are, for black and dark garments
+- inverted: colours inverted, background removed
+- duotone: two inks (default charcoal and metallic gold, the house palette), background
+  removed
+
+Ink edges for the one-colour and dark-tee versions: `dither` (default) turns partial ink
+into a fine dot pattern so the film is a true single ink and tones survive; `threshold`
+snaps to solid or nothing; `soft` keeps the partial alpha for on-screen use.
 """
 
 from __future__ import annotations
@@ -28,13 +33,15 @@ KINDS: dict[str, str] = {
     "bw": "black and white",
     "one_color_black": "one colour, black ink (light garments)",
     "one_color_white": "one colour, white ink (black and dark garments)",
-    "dark_tee": "full colour for dark garments (linework lifted to white)",
+    "dark_tee": "white ink plus accent colours, for black and dark garments",
     "inverted": "inverted colours",
     "duotone": "two inks",
 }
 DEFAULT_KINDS = ("bw", "one_color_white", "one_color_black", "dark_tee")
 DUOTONE = ("#2b2b2b", "#c9a24b")
-DARK_LINE = 60  # luminance below this counts as black linework
+EDGES = ("dither", "threshold", "soft")
+ACCENT_SATURATION = 100  # HSV saturation from which a colour counts as an accent
+ACCENT_VALUE = 60  # and bright enough to read on a dark shirt
 
 
 def _hex_rgb(h: str) -> tuple[int, int, int]:
@@ -72,41 +79,75 @@ def ink_mask(rgba: Image.Image) -> tuple[Image.Image, str]:
     return ImageChops.multiply(ink, rgba.getchannel("A")), basis
 
 
+def _edges(mask: Image.Image, edges: str) -> Image.Image:
+    if edges == "soft":
+        return mask
+    if edges == "threshold":
+        return mask.point(lambda v: 255 if v >= 128 else 0)
+    return mask.convert("1").convert("L")  # Floyd-Steinberg dots: one ink, tone kept
+
+
+def _art_alpha(rgba: Image.Image) -> tuple[Image.Image, dict[str, Any]]:
+    """Alpha that is opaque on the art and transparent on the background."""
+    cut, removal = remove_background(rgba)
+    lowest_alpha = rgba.getchannel("A").getextrema()[0]
+    if removal.get("applied") or (isinstance(lowest_alpha, int) and lowest_alpha < 255):
+        return cut.getchannel("A"), removal
+    # Busy or textured background: fall back to where there is ink at all.
+    mask, _ = ink_mask(rgba)
+    return mask.point(lambda v: 255 if v >= 48 else 0), removal | {
+        "fallback": "alpha from ink contrast; light areas inside the art may drop out"
+    }
+
+
+def _accents(rgba: Image.Image) -> Image.Image:
+    """255 where the master has a saturated, reasonably bright colour."""
+    _h, sat, val = rgba.convert("RGB").convert("HSV").split()
+    s_ok = sat.point(lambda v: 255 if v >= ACCENT_SATURATION else 0)
+    v_ok = val.point(lambda v: 255 if v >= ACCENT_VALUE else 0)
+    return ImageChops.multiply(s_ok, v_ok)
+
+
 def make(
-    master: Path, kind: str, out_dir: Path, colors: tuple[str, str] = DUOTONE
+    master: Path,
+    kind: str,
+    out_dir: Path,
+    colors: tuple[str, str] = DUOTONE,
+    edges: str = "dither",
 ) -> tuple[Path, dict[str, Any]]:
     if kind not in KINDS:
         raise ValueError(f"unknown version {kind!r}; known: {', '.join(KINDS)}")
+    if edges not in EDGES:
+        raise ValueError(f"unknown edges {edges!r}; known: {', '.join(EDGES)}")
     with Image.open(master) as src:
         rgba = src.convert("RGBA")
-    alpha = rgba.getchannel("A")
     op: dict[str, Any] = {"op": "colorway", "kind": kind, "label": KINDS[kind]}
-    if kind == "bw":
-        out = ImageOps.autocontrast(rgba.convert("L"), cutoff=1).convert("RGBA")
-        out.putalpha(alpha)
-    elif kind in ("one_color_black", "one_color_white"):
+    if kind in ("one_color_black", "one_color_white", "dark_tee"):
         mask, basis = ink_mask(rgba)
-        ink = (0, 0, 0, 255) if kind == "one_color_black" else (255, 255, 255, 255)
+        white = kind != "one_color_black"
+        ink = (255, 255, 255, 255) if white else (0, 0, 0, 255)
         out = Image.new("RGBA", rgba.size, ink)
-        out.putalpha(mask)
-        op |= {"ink_from": basis, "note": "soft edges kept; a screen printer may halftone them"}
-    elif kind == "dark_tee":
-        cut, removal = remove_background(rgba)
-        lum = cut.convert("L")
-        dark = lum.point(lambda v: 255 if v < DARK_LINE else 0)
-        light = Image.new("RGBA", cut.size, (240, 240, 240, 255))
-        out = Image.composite(light, cut, dark)
-        out.putalpha(cut.getchannel("A"))
-        op |= {"background": removal, "lifted_below_luminance": DARK_LINE}
-    elif kind == "inverted":
-        out = ImageOps.invert(rgba.convert("RGB")).convert("RGBA")
+        alpha = _edges(mask, edges)
+        op |= {"ink_from": basis, "edges": edges}
+        if kind == "dark_tee":
+            accent = ImageChops.multiply(_accents(rgba), rgba.getchannel("A"))
+            out = Image.composite(rgba, out, accent)
+            alpha = ImageChops.lighter(alpha, accent)
+            op |= {"accents": f"saturation >= {ACCENT_SATURATION}, value >= {ACCENT_VALUE}"}
         out.putalpha(alpha)
-    else:  # duotone
-        dark_c, light_c = (_hex_rgb(c) for c in colors)
-        gray = ImageOps.autocontrast(rgba.convert("L"), cutoff=1)
-        out = ImageOps.colorize(gray, black=dark_c, white=light_c).convert("RGBA")
+    else:
+        alpha, removal = _art_alpha(rgba)
+        op |= {"background": removal}
+        if kind == "bw":
+            out = ImageOps.autocontrast(rgba.convert("L"), cutoff=1).convert("RGBA")
+        elif kind == "inverted":
+            out = ImageOps.invert(rgba.convert("RGB")).convert("RGBA")
+        else:  # duotone
+            dark_c, light_c = (_hex_rgb(c) for c in colors)
+            gray = ImageOps.autocontrast(rgba.convert("L"), cutoff=1)
+            out = ImageOps.colorize(gray, black=dark_c, white=light_c).convert("RGBA")
+            op |= {"inks": list(colors)}
         out.putalpha(alpha)
-        op |= {"inks": list(colors)}
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f"{master.stem[:16]}-{kind}.png"
     out.save(target, "PNG", optimize=True)
