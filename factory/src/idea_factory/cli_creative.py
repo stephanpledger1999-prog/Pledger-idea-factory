@@ -28,7 +28,13 @@ from idea_factory import cli as base
 from idea_factory.ops.environment import current_environment
 from idea_factory.ops.routing import resolve
 
-RUN_WORKFLOWS = ("output_evaluation", "creative_profile", "name_screening")
+RUN_WORKFLOWS = (
+    "output_evaluation",
+    "creative_profile",
+    "name_screening",
+    "manufacturing_plan",
+    "equipment_research",
+)
 IMAGE_RUN_WORKFLOWS = ("visual_check", "visual_analysis")
 
 
@@ -53,6 +59,7 @@ def _runtime(
     from idea_factory.generation import (  # noqa: F401 - registers the workflows
         analysis,
         constraints,
+        equipment_gen,
         universe,
         visuals,
     )

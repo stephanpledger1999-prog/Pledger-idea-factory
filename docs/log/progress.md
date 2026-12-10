@@ -109,6 +109,9 @@ Newest first. Each entry: date, milestone, what changed, what was verified, what
 - Verified: 318 Python tests and 26 browser tests pass against simulated Claude and Codex CLIs. Not yet verified live on Stephan's PC.
 
 
+## 2026-12-10: Equipment registry and equipment-driven generation
+- Built (ADR 0021, migration 0016): equipment taxonomy (26 categories, about 110 types) in the creative-area tree; 10 sourced machine profiles with evidence per specification; 38 processes, 49 materials and 93 material rules; My Equipment (person-only); machine, manufacturer, category and type rules at every scope; Equipment Selection with eight strategies and presets in the Generation Control Center; manufacturing plans checked deterministically; strict holds; artwork readiness levels; production authorization guard; opportunity reports; research proposals; the /equipment dashboard and brand/project equipment cards.
+- Verified against simulated CLIs: equipment end-to-end tests for acceptance criteria 1-14, API tests and browser tests. Not yet verified live on Stephan's PC.
 ## 2026-12-10: Real-time notifications and new-content tracking
 - Built (ADR 0022, migration 0015): DB triggers that announce only committed content, grouped and deduplicated notifications, per-person read state for Stephan and Dani, sidebar counters, bell, Notification Center with bulk read, grouping, summaries, preferences and follow/mute, "New" marks and filters on every library, live updates by Server-Sent Events.
 - Verified: 355 Python tests (15 for notifications) and 28 browser tests pass. Not yet verified live on Stephan's PC.

@@ -120,3 +120,19 @@ def test_discover_topics() -> None:
     assert parse(kind="discover_topics").niche == "gym_apparel"
     with pytest.raises(ValueError, match="pattern"):
         JobRequest(actor="S", kind="discover_topics", niche="--count=5")
+
+
+def test_equipment_jobs_parse() -> None:
+    rid = uuid4()
+    args = parse(kind="research_equipment", research_id=str(rid))
+    assert args.id == str(rid)
+    assert args.by == "Stephan"
+    ideas = [uuid4(), uuid4()]
+    sel = '{"strategy": "current"}'
+    args = parse(kind="plan_ideas", count=400, idea_ids=[str(i) for i in ideas],
+                 equipment_selection=sel)  # fmt: skip
+    assert args.limit == 48  # capped
+    assert args.idea == [str(i) for i in ideas]
+    assert args.selection == sel
+    with pytest.raises(JobError):
+        command_args(JobRequest(actor="S", kind="research_equipment"), "S", ASSETS)

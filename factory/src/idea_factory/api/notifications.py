@@ -378,6 +378,7 @@ ITEM_LINKS = {
     "generation_run": "/generate?run={id}",
     "operation": "/execution",
     "job": "/execution",
+    "equipment": "/equipment?model={id}&tab=library",
 }
 SECTION_LINKS = {
     "ideas": "/ideas?notification={n}",
@@ -394,6 +395,7 @@ SECTION_LINKS = {
     "universes": "/universes?notification={n}",
     "exclusions": "/exclusions",
     "execution": "/execution",
+    "equipment": "/equipment?tab=research",
     "budgets": "/budgets",
 }
 

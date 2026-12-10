@@ -19,7 +19,9 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from idea_factory.generation import equipment_gen as eg
 from idea_factory.generation.constraints import Effective, Rule, exclusion_direction, resolve
+from idea_factory.knowledge import equipment as eq
 from idea_factory.knowledge import taxonomy as taxo
 from idea_factory.knowledge.taxonomy import Taxonomy
 
@@ -161,6 +163,7 @@ class GenerationConfig(BaseModel):
     source: ItemRef | None = None  # the artwork or idea a concept action starts from
     brand_options: BrandOptions | None = None
     add_to_brand: bool = False  # tie outputs to brand_id (brand workspace generation)
+    equipment: eg.EquipmentSelection | None = None  # Equipment Selection (ADR 0021)
 
     @field_validator("output_types")
     @classmethod
@@ -178,9 +181,19 @@ class GenerationConfig(BaseModel):
         slugs = [a.area for a in self.areas]
         if len(set(slugs)) != len(slugs):
             raise ValueError("each area may appear once (include or exclude)")
+        if self.equipment is not None:
+            dup = {p.ref for p in self.equipment.picks if p.kind in ("category", "type")} & set(
+                slugs
+            )
+            if dup:
+                raise ValueError("an equipment area is picked twice: " + ", ".join(sorted(dup)))
+        equipment_includes = self.equipment is not None and any(
+            p.state == "include" for p in self.equipment.picks
+        )
         if (
             self.exploration == "focused"
             and not includes
+            and not equipment_includes
             and not any(k.state == "include" for k in self.keywords)
         ):
             raise ValueError("focused exploration needs at least one included area")
@@ -221,6 +234,7 @@ def config_rules(cfg: GenerationConfig, scope: str) -> list[Rule]:
         Rule(scope=scope, effect=k.state, keyword=k.keyword.strip(), strength=k.strength)
         for k in cfg.keywords
     ]
+    rules += eg.area_rules(cfg.equipment, scope)
     return rules
 
 
@@ -289,6 +303,7 @@ class Slice:
     combine: bool = False
     discovery: bool = False  # hybrid: room for related autonomous discovery
     no: int = -1  # position in the run's full plan; outputs record it so a restart resumes
+    equipment: list[str] = field(default_factory=list)  # equipment unit keys it designs for
 
 
 def _split(total: int, weights: dict[str, float]) -> dict[str, int]:
@@ -526,6 +541,40 @@ def resolve_config(
     # never lifts its exclusions. (Prompts list active areas only.)
     tax = taxo.load(conn, business, include_retired=True)
     modes = modes_for(cfg)
+    project_id, brand_id = scope_ids(conn, cfg)
+    while True:
+        rules = stored_rules(
+            conn, business, project_id=project_id, mode_names=modes, brand_id=brand_id
+        )
+        rules += preset_rules or []
+        rules += config_rules(cfg, "run")
+        eff = resolve(tax, rules)
+        split_equipment(tax, eff)
+        # Focused artwork runs in the art mode of its included area: that mode's rules
+        # apply too. Including an area can add modes but never removes one, so this ends.
+        more = sorted(set(slice_modes(cfg, eff)) - set(modes))
+        if not more:
+            return tax, rules, eff
+        modes = sorted(set(modes) | set(more))
+
+
+def split_equipment(tax: Taxonomy, eff: Effective) -> None:
+    """Move included equipment areas out of the creative areas a run is sliced by."""
+    root = tax.by_slug.get(eq.ROOT)
+    if root is None:
+        return
+    for slug in list(eff.included):
+        a = tax.by_slug.get(slug)
+        if a is not None and (
+            a.id == root.id
+            or (a.kind in ("equipment_category", "equipment_type")
+                and root.id in tax.ancestors(a.id))
+        ):  # fmt: skip
+            eff.equipment_included[slug] = eff.included.pop(slug)
+
+
+def scope_ids(conn: psycopg.Connection, cfg: GenerationConfig) -> tuple[UUID | None, UUID | None]:
+    """The project and brand whose stored rules apply to a configuration."""
     brand_id = cfg.brand_id
     project_id = cfg.project_id
     if project_id is None and brand_id is not None:
@@ -542,19 +591,44 @@ def resolve_config(
             "SELECT brand_id FROM collection WHERE id = %s", (cfg.project_id,)
         ).fetchone()
         brand_id = row[0] if row and row[0] else None
-    while True:
-        rules = stored_rules(
-            conn, business, project_id=project_id, mode_names=modes, brand_id=brand_id
-        )
-        rules += preset_rules or []
-        rules += config_rules(cfg, "run")
-        eff = resolve(tax, rules)
-        # Focused artwork runs in the art mode of its included area: that mode's rules
-        # apply too. Including an area can add modes but never removes one, so this ends.
-        more = sorted(set(slice_modes(cfg, eff)) - set(modes))
-        if not more:
-            return tax, rules, eff
-        modes = sorted(set(modes) | set(more))
+    return project_id, brand_id
+
+
+def equipment_context(
+    conn: psycopg.Connection,
+    business: UUID,
+    tax: Taxonomy,
+    eff: Effective,
+    cfg: GenerationConfig,
+    *,
+    preset_cfg: GenerationConfig | None = None,
+) -> tuple[eq.Registry, eq.EquipmentContext]:
+    """The equipment a run may use: its selection (and its preset's machine picks) within
+    the stored equipment rules of every scope that applies to it."""
+    reg = eq.load(conn, business, tax)
+    sel = cfg.equipment or eg.EquipmentSelection()
+    project_id, brand_id = scope_ids(conn, cfg)
+    modes = sorted(set(modes_for(cfg)) | set(slice_modes(cfg, eff)))
+    rules = eq.stored_equipment_rules(
+        conn, business, project_id=project_id, mode_names=modes, brand_id=brand_id
+    )
+    picks = eg.machine_picks(sel)
+    if preset_cfg is not None and preset_cfg.equipment is not None:
+        # A preset's machine exclusions still apply when the run changes its selection.
+        picks += [p for p in eg.machine_picks(preset_cfg.equipment) if p["state"] == "exclude"]
+    ctx = eq.resolve_selection(
+        reg,
+        strategy=sel.strategy,
+        strict=sel.strict,
+        picks=picks,
+        ownership=list(sel.ownership),
+        supporting_processes=list(sel.supporting_processes),
+        plan_manufacturing=sel.plan_manufacturing,
+        excluded_areas=eff.excluded,
+        included_areas=eff.equipment_included,
+        stored_rules=rules,
+    )
+    return reg, ctx
 
 
 def slice_modes(cfg: GenerationConfig, eff: Effective) -> list[str]:
@@ -574,15 +648,27 @@ def preview(
     """What a run would do, without recording it: constraints, conflicts and plan."""
     preset_rules = config_rules(preset_cfg, "preset") if preset_cfg else []
     tax, rules, eff = resolve_config(conn, business, cfg, preset_rules=preset_rules)
+    reg, ectx = equipment_context(conn, business, tax, eff, cfg, preset_cfg=preset_cfg)
     blocked = blocking_conflicts(cfg, eff) + held_brand_conflicts(conn, cfg)
-    slices = [] if blocked else expand_for_action(plan(cfg, eff), cfg, action)
+    blocked += [c for c in ectx.conflicts if c["kind"] == "equipment_unsatisfiable"]
+    slices = (
+        [] if blocked else eg.split_slices(expand_for_action(plan(cfg, eff), cfg, action), ectx)
+    )
+    direction = ""
+    if slices:
+        direction = slice_direction(tax, cfg, eff, slices[0])
+        extra = eg.direction(reg, ectx, slices[0].equipment, slices[0].output_type)
+        direction = direction + ("\n" + extra if extra else "")
     return {
         "effective": eff.as_dict(tax),
         "rules": [asdict(r) for r in rules],
-        "conflicts": eff.conflicts + blocked,
+        "conflicts": eff.conflicts
+        + [c for c in ectx.conflicts if c["kind"] != "equipment_unsatisfiable"]
+        + blocked,
         "blocked": bool(blocked),
         "plan": [{k: v for k, v in asdict(s).items() if k != "no"} for s in slices],
-        "direction_preview": slice_direction(tax, cfg, eff, slices[0]) if slices else "",
+        "direction_preview": direction,
+        "equipment": ectx.as_dict(),
     }
 
 
@@ -678,7 +764,9 @@ def create_run(
             cfg.project_id,
             action,
             Jsonb(cfg.model_dump(mode="json")),
-            Jsonb({k: pv[k] for k in ("effective", "rules", "plan", "direction_preview")}),
+            Jsonb(
+                {k: pv[k] for k in ("effective", "rules", "plan", "direction_preview", "equipment")}
+            ),
             Jsonb(pv["conflicts"]),
             status,
             requested_by,
@@ -689,7 +777,7 @@ def create_run(
     assert row is not None  # noqa: S101
     if status == "blocked":
         for c in pv["conflicts"]:
-            if c.get("kind") == "unsatisfiable":
+            if c.get("kind") in ("unsatisfiable", "equipment_unsatisfiable"):
                 conn.execute(
                     """INSERT INTO exclusion_violation (business_id, run_id, subject, rule, stage,
                            severity, detail, action)
@@ -714,7 +802,15 @@ def run_constraints(conn: psycopg.Connection, run_id: UUID) -> tuple[Taxonomy, E
     during the run inherit their parents' exclusions at once."""
     business, rules = run_rules(conn, run_id)
     tax = taxo.load(conn, business, include_retired=True)
-    return tax, resolve(tax, rules)
+    eff = resolve(tax, rules)
+    split_equipment(tax, eff)
+    return tax, eff
+
+
+def run_equipment(conn: psycopg.Connection, run_id: UUID) -> eq.EquipmentContext:
+    """The equipment resolved when the run was recorded."""
+    row = conn.execute("SELECT resolved FROM generation_run WHERE id = %s", (run_id,)).fetchone()
+    return eq.EquipmentContext.from_dict((row[0] or {}).get("equipment") if row else None)
 
 
 # Contextual actions on a project, an artwork, an idea or a selection (ADR 0020). Each is a

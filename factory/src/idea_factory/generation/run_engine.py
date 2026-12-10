@@ -23,6 +23,7 @@ import psycopg
 from dbos import DBOS, SetWorkflowID
 from psycopg.types.json import Jsonb
 
+from idea_factory.generation import equipment_gen as eg
 from idea_factory.generation import screening as sc
 from idea_factory.generation.runs import (
     AREA_ART_MODE,
@@ -32,8 +33,10 @@ from idea_factory.generation.runs import (
     expand_for_action,
     plan,
     run_constraints,
+    run_equipment,
     slice_direction,
 )
+from idea_factory.knowledge import equipment as eq
 from idea_factory.knowledge import projects as pj
 from idea_factory.knowledge.modes import allowance
 from idea_factory.ops.controls import Mode, current_mode
@@ -74,6 +77,8 @@ class RunState:
     workspace_id: UUID | None = None
     collection_id: UUID | None = None
     origin: str = "manual"
+    equipment: eq.EquipmentContext = field(default_factory=eq.EquipmentContext)
+    registry: eq.Registry | None = None
 
 
 def _key(rt: Runtime, kind: str) -> tuple[str, str]:
@@ -171,9 +176,22 @@ def _controls_ok(rt: Runtime) -> bool:
     return current_mode(rt.conn, rt.env)[0] is Mode.RUNNING
 
 
-def _estimate(sl: Slice, cfg: GenerationConfig, visual: bool, executor: str) -> int:
+def _plans_on(st: RunState, output_type: str) -> bool:
+    ctx = st.equipment
+    return (
+        ctx.active
+        and ctx.plan_manufacturing
+        and output_type in eg.IDEA_TYPES
+        and output_type != "product_mockups"
+    )
+
+
+def _estimate(
+    sl: Slice, cfg: GenerationConfig, visual: bool, executor: str, plans: bool = False
+) -> int:
     if executor == "ideas":
-        return 3 * -(-sl.count // 10)  # two parse attempts at most, then the check
+        # Two parse attempts at most, then the check, then (with equipment) the plans.
+        return 3 * -(-sl.count // 10) + (-(-sl.count // PLAN_BATCH) if plans else 0)
     if executor == "mockups":
         return 3 * -(-sl.count // 10) + sl.count * (2 if visual else 1)
     if executor in ("art", "collection"):
@@ -199,6 +217,135 @@ def brand_calls(visual: bool) -> int:
     return 3 + 6 + (6 if visual else 0)
 
 
+PLAN_BATCH = 6
+
+
+def _hold_idea(rt: Runtime, st: RunState, idea_id: UUID, title: str, detail: str) -> None:
+    """An idea that needs equipment outside the selection (or excluded equipment, or that
+    can't be checked in a strict run) is kept, out of the library, for a person to look at."""
+    from idea_factory.generation.constraints import quarantine, record_violation
+
+    record_violation(
+        rt.conn,
+        business=rt.business,
+        run_id=st.run_id,
+        subject=title,
+        rule={"kind": "equipment", "strategy": st.equipment.strategy},
+        stage="equipment",
+        severity="core",
+        detail=detail,
+        action="quarantined",
+        idea_id=idea_id,
+    )
+    quarantine(rt.conn, idea_id=idea_id)
+    rt.conn.execute(
+        "UPDATE generation_output SET state = 'quarantined' WHERE run_id = %s AND idea_id = %s",
+        (st.run_id, idea_id),
+    )
+
+
+def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str, Any]:
+    """Draft a manufacturing plan for every idea (one call per batch) and check each one
+    against the registry. Returns the ideas held because they break the selection."""
+    ctx = st.equipment
+    reg = st.registry
+    assert reg is not None  # noqa: S101
+    units = [u for u in ctx.units if u.key in sl.equipment] or ctx.units
+    held: list[str] = []
+    statuses: dict[str, int] = {}
+    status = "done"
+    for start in range(0, len(ids), PLAN_BATCH):
+        chunk = [UUID(i) for i in ids[start : start + PLAN_BATCH]]
+        rows = rt.conn.execute(
+            """SELECT i.id, v.title, concat_ws(' ', v.title, v.summary, v.body::text)
+               FROM idea i JOIN idea_version v ON v.idea_id = i.id
+                 AND v.version = i.current_version WHERE i.id = ANY(%s)""",
+            (chunk,),
+        ).fetchall()
+        items = [
+            {"ref": n, "idea_id": r[0], "title": r[1], "text": r[2]} for n, r in enumerate(rows)
+        ]
+        parsed: dict[int, dict[str, Any]] = {}
+        op = None
+        if rt.calls_used + 1 > st.cfg.max_external_calls:
+            status = "call_limit"
+        else:
+            key, wf = _key(rt, "run-plan")
+            out = _start(
+                eg.draft_plans,
+                {
+                    "environment": rt.env,
+                    "backend": rt.reasoning.backend,
+                    "model": rt.reasoning.model,
+                    "effort": rt.reasoning.effort,
+                    "category": "subscription_usage",
+                    "idempotency_key": key,
+                    "prompt": eg.plan_prompt(reg, ctx, units, items),
+                },
+                wf,
+            )
+            rt.calls_used += 1
+            if out.get("status") == "succeeded":
+                parsed = eg.parse_plans(out.get("structured"))
+                op = out.get("operation_id")
+            else:
+                status = f"plans_{out.get('status')}"
+        for it in items:
+            p = parsed.get(it["ref"])
+            if p is None:
+                statuses["no_plan"] = statuses.get("no_plan", 0) + 1
+                if ctx.strict:
+                    # Fail closed: a strict run can't claim what it couldn't check.
+                    _hold_idea(rt, st, it["idea_id"], it["title"],
+                               "no manufacturing plan could be drafted, so the strict "
+                               "equipment selection could not be checked")  # fmt: skip
+                    held.append(str(it["idea_id"]))
+                continue
+            check = eq.check_plan(reg, ctx, p)
+            eq.store_plan(
+                rt.conn, rt.business, reg, idea_id=it["idea_id"], plan=p, check=check,
+                strategy=ctx.strategy, run_id=st.run_id, by=f"run {st.run_id}",
+                operation_id=UUID(str(op)) if op else None,
+            )  # fmt: skip
+            statuses[check["status"]] = statuses.get(check["status"], 0) + 1
+            kinds = {f["kind"] for f in check["findings"]}
+            breaks = bool(kinds & {"excluded_equipment", "outside_restriction"}) or (
+                ctx.strict
+                and (
+                    check["status"] in ("outside_selection", "incompatible", "unsafe")
+                    or "unknown_equipment" in kinds
+                )
+            )
+            if breaks:
+                why = "; ".join(
+                    f["message"]
+                    for f in check["findings"]
+                    if f["level"] in ("outside_selection", "incompatible", "unsafe")
+                    or f["kind"]
+                    in ("unknown_equipment", "excluded_equipment", "outside_restriction")
+                )
+                _hold_idea(rt, st, it["idea_id"], it["title"], why[:600] or check["status"])
+                held.append(str(it["idea_id"]))
+        if status != "done":
+            rest = [UUID(i) for i in ids[start + PLAN_BATCH :]]
+            if ctx.strict and rest:
+                # Fail closed for the ideas planning never reached as well.
+                for r in rt.conn.execute(
+                    """SELECT i.id, v.title FROM idea i JOIN idea_version v
+                         ON v.idea_id = i.id AND v.version = i.current_version
+                       WHERE i.id = ANY(%s)""",
+                    (rest,),
+                ).fetchall():
+                    statuses["no_plan"] = statuses.get("no_plan", 0) + 1
+                    _hold_idea(rt, st, r[0], r[1],
+                               "manufacturing planning stopped before this idea was "
+                               "checked, so the strict equipment selection could not be "
+                               "checked")  # fmt: skip
+                    held.append(str(r[0]))
+            break
+    return {"held": held, "statuses": statuses, "status": status}
+
+
 def run_ideas(
     rt: Runtime, st: RunState, sl: Slice, direction: str, strategy: str, lane: str
 ) -> dict[str, Any]:
@@ -212,11 +359,15 @@ def run_ideas(
     remaining = sl.count
     n = 0
     status = "done"
+    plan_statuses: dict[str, int] = {}
+    plans = _plans_on(st, sl.output_type)
     while remaining > 0:
         count = min(10, remaining)
         room = st.cfg.max_external_calls - rt.calls_used
         # Up to two parse attempts, then the exclusion check: never start a batch that could
         # pass the run's call limit; with room for only one attempt, allow only one.
+        if plans:
+            room -= -(-count // PLAN_BATCH)  # keep room for the manufacturing plans
         if room < 2:
             status = "call_limit"
             break
@@ -265,9 +416,20 @@ def run_ideas(
         if out.get("status") and out["status"] != "done":
             status = out["status"]
             break
-        made += out["kept"]
+        kept = out["kept"]
+        if _plans_on(st, sl.output_type) and kept:
+            planned = plan_ideas(rt, st, kept, sl)
+            for k, v in planned["statuses"].items():
+                plan_statuses[k] = plan_statuses.get(k, 0) + v
+            kept = [i for i in kept if i not in planned["held"]]
+            excluded += len(planned["held"])
+            if planned["status"] != "done":
+                made += kept
+                status = planned["status"]
+                break
+        made += kept
         excluded += out["excluded"]
-    return {"made": made, "excluded": excluded, "status": status}
+    return {"made": made, "excluded": excluded, "status": status, "plans": plan_statuses}
 
 
 def screen_ideas(rt: Runtime, st: RunState, ids: list[UUID], output_type: str) -> dict[str, Any]:
@@ -941,6 +1103,34 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     return st.summary
 
 
+def _check_unchecked(rt: Runtime, st: RunState, slices: list[Slice]) -> None:
+    """A run stopped while its manufacturing plans were being drafted has kept ideas that
+    were never checked. Before a restart counts them as made, check them (a strict run
+    holds what fails), so a resumed run never skips the equipment checks."""
+    for sl in slices:
+        if not _plans_on(st, sl.output_type):
+            continue
+        ids = [
+            str(r[0])
+            for r in rt.conn.execute(
+                """SELECT o.idea_id FROM generation_output o
+                   WHERE o.run_id = %s AND o.output_type = %s AND o.idea_id IS NOT NULL
+                     AND o.slice_no IS NOT DISTINCT FROM %s
+                     AND o.state IN ('accepted', 'pending_review')
+                     AND NOT EXISTS (SELECT 1 FROM manufacturing_plan p
+                                     WHERE p.run_id = o.run_id AND p.idea_id = o.idea_id)
+                   ORDER BY o.created_at""",
+                (st.run_id, sl.output_type, sl.no),
+            )
+        ]
+        if ids:
+            out = plan_ideas(rt, st, ids, sl)
+            st.summary.setdefault("rechecked_on_resume", 0)
+            st.summary["rechecked_on_resume"] += len(ids)
+            if out["status"] != "done":
+                return
+
+
 def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
     """A restarted run (partial or stopped) only makes what is still missing: what each
     slice already made and kept counts against that slice, and a brand it made is reused.
@@ -998,6 +1188,14 @@ def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
 def _execute(rt: Runtime, st: RunState) -> None:
     cfg = st.cfg
     tax, eff = run_constraints(rt.conn, st.run_id)
+    st.equipment = run_equipment(rt.conn, st.run_id)
+    if st.equipment.active:
+        st.registry = eq.load(rt.conn, rt.business, tax)
+        st.summary["equipment"] = {
+            "strategy": st.equipment.strategy,
+            "units": [u.name for u in st.equipment.units],
+            "strict": st.equipment.strict,
+        }
     strict = any(r["strength"] == "strict" for r in eff.excluded_roots()) or any(
         k["strength"] == "strict" for k in eff.keywords
     )
@@ -1010,8 +1208,10 @@ def _execute(rt: Runtime, st: RunState) -> None:
         {k: r[k] for k in ("title", "role", "strength")} for r in refs["image_refs"]
     ]
     st.summary["visual_check"] = visual
-    slices = expand_for_action(plan(cfg, eff), cfg, st.action)
-    slices = _remaining(rt, st, [replace(s, no=i) for i, s in enumerate(slices)])
+    slices = eg.split_slices(expand_for_action(plan(cfg, eff), cfg, st.action), st.equipment)
+    slices = [replace(s, no=i) for i, s in enumerate(slices)]
+    _check_unchecked(rt, st, slices)
+    slices = _remaining(rt, st, slices)
     shortfalls: list[str] = []
     for n, sl in enumerate(slices):
         executor, mode, how = EXECUTORS[sl.output_type]
@@ -1039,7 +1239,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
             entry["status"] = f"skipped: {allow.reason}"
             continue
         sl = replace(sl, count=min(sl.count, allow.allowed))
-        est = _estimate(sl, cfg, visual, executor)
+        est = _estimate(sl, cfg, visual, executor, _plans_on(st, sl.output_type))
         if rt.calls_used + est > cfg.max_external_calls:
             entry["status"] = (
                 f"skipped: would pass the run's limit of {cfg.max_external_calls} external calls"
@@ -1068,12 +1268,19 @@ def _execute(rt: Runtime, st: RunState) -> None:
         )
         if st.brand_id is not None and cfg.add_to_brand and executor != "brand":
             direction = _brand_direction(rt, st.brand_id) + "\n" + direction
+        if st.registry is not None:
+            extra = eg.direction(st.registry, st.equipment, sl.equipment, sl.output_type)
+            if extra:
+                direction = direction + "\n" + extra
+                entry["equipment"] = [u.name for u in st.equipment.units if u.key in sl.equipment]
         lane = {"experimental": "experimental", "hybrid": "adjacent"}.get(
             cfg.exploration, ["established", "adjacent", "experimental"][n % 3]
         )
         if executor == "ideas":
             res = run_ideas(rt, st, sl, direction, how, lane)
             entry.update(made=len(res["made"]), excluded=res["excluded"], status=res["status"])
+            if res.get("plans"):
+                entry["manufacturing_plans"] = res["plans"]
             deficit = sl.count - len(res["made"])
         elif executor == "mockups":
             res = run_mockups(rt, st, sl, direction, visual)
@@ -1139,6 +1346,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
                 regenerations=tries,
                 artworks=[a["id"] for a in res["made"]],
             )
+            _link_equipment(rt, st, sl, artworks=[a["id"] for a in res["made"]])
             deficit = sl.count - len(res["made"])
         elif executor == "brand":
             res = run_brand(rt, st, sl.count, direction, refs, visual)
@@ -1148,6 +1356,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
                 status=res["status"],
                 brands=res["made"],
             )
+            _link_equipment(rt, st, sl, brands=[str(b["brand_id"]) for b in res["made"]])
             deficit = sl.count - len(res["made"])
         else:
             res = run_universe(rt, st, sl.count, direction, refs, visual)
@@ -1186,6 +1395,35 @@ def _execute(rt: Runtime, st: RunState) -> None:
 
 
 IMAGE_NEEDED = {"art", "collection", "brand", "universe", "mockups"}
+
+
+def _link_equipment(
+    rt: Runtime,
+    st: RunState,
+    sl: Slice,
+    *,
+    artworks: list[Any] | None = None,
+    brands: list[str] | None = None,
+) -> None:
+    """Artwork made for equipment is an artistic concept for its processes; a brand made
+    with equipment selected records it (shown on the brand and the equipment)."""
+    if st.registry is None or not sl.equipment:
+        return
+    units = [u for u in st.equipment.units if u.key in sl.equipment]
+    for a in artworks or []:
+        eq.link_artwork(rt.conn, rt.business, st.registry, artwork_id=UUID(str(a)), units=units,
+                        run_id=st.run_id, by=f"run {st.run_id}")  # fmt: skip
+    for b in brands or []:
+        for u in units:
+            t = u.types[0] if u.types else None
+            tid = st.registry.tax.by_slug[t].id if t in st.registry.tax.by_slug else None
+            rt.conn.execute(
+                """INSERT INTO equipment_link (business_id, model_id, type_area_id, brand_id, role,
+                       requirement, process_slug, fit, run_id)
+                   VALUES (%s, %s, %s, %s, 'target_process', 'required', %s, 'concept', %s)""",
+                (rt.business, u.model_id, tid, UUID(b), u.processes[0] if u.processes else None,
+                 st.run_id),
+            )  # fmt: skip
 
 
 def _brand_direction(rt: Runtime, brand_id: UUID) -> str:

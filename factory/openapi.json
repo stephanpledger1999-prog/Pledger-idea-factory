@@ -1953,6 +1953,27 @@
         "title": "AuthStatus",
         "type": "object"
       },
+      "AuthorizeIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "AuthorizeIn",
+        "type": "object"
+      },
       "Autonomy": {
         "properties": {
           "enabled": {
@@ -3524,6 +3545,119 @@
         "title": "EditProfile",
         "type": "object"
       },
+      "EquipmentPick": {
+        "additionalProperties": false,
+        "description": "One equipment choice: a category or type (an equipment area slug), a manufacturer\n(its name) or a machine model (its id), included or excluded.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "category",
+              "type",
+              "manufacturer",
+              "model"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "state": {
+            "default": "include",
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref"
+        ],
+        "title": "EquipmentPick",
+        "type": "object"
+      },
+      "EquipmentSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "ownership": {
+            "items": {
+              "enum": [
+                "owned",
+                "planned",
+                "future",
+                "outsourced",
+                "registry"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Ownership",
+            "type": "array"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/EquipmentPick"
+            },
+            "maxItems": 60,
+            "title": "Picks",
+            "type": "array"
+          },
+          "plan_manufacturing": {
+            "default": true,
+            "title": "Plan Manufacturing",
+            "type": "boolean"
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
+          },
+          "strategy": {
+            "default": "none",
+            "enum": [
+              "none",
+              "individual",
+              "combined",
+              "strict",
+              "current",
+              "planned",
+              "future",
+              "outsourced",
+              "unrestricted"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          },
+          "strict": {
+            "default": false,
+            "title": "Strict",
+            "type": "boolean"
+          },
+          "supporting_processes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Supporting Processes",
+            "type": "array"
+          }
+        },
+        "title": "EquipmentSelection",
+        "type": "object"
+      },
       "Execution": {
         "properties": {
           "backends": {
@@ -3974,6 +4108,16 @@
             "title": "Distribution",
             "type": "string"
           },
+          "equipment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EquipmentSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "exploration": {
             "default": "unrestricted",
             "enum": [
@@ -4342,6 +4486,152 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HoldingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "acquired_on": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acquired On"
+          },
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "capability_class": {
+            "enum": [
+              "current",
+              "planned",
+              "future_experimental",
+              "outsourced"
+            ],
+            "title": "Capability Class",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Label",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "price_evidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "verified",
+                  "sourced",
+                  "estimate",
+                  "assumption",
+                  "ai_generated",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Evidence"
+          },
+          "purchase_price": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Price"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "status": {
+            "default": "active",
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier"
+          },
+          "supplier_verified": {
+            "default": false,
+            "title": "Supplier Verified",
+            "type": "boolean"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9_]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "verified": {
+            "default": false,
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor",
+          "label",
+          "capability_class"
+        ],
+        "title": "HoldingIn",
         "type": "object"
       },
       "IdeaDetail": {
@@ -4875,6 +5165,27 @@
             "title": "Edges",
             "type": "string"
           },
+          "equipment_selection": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment Selection"
+          },
+          "idea_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 48,
+            "title": "Idea Ids",
+            "type": "array"
+          },
           "instruction": {
             "anyOf": [
               {
@@ -4904,7 +5215,9 @@
               "discover_topics",
               "create_run",
               "analyze",
-              "expand_projects"
+              "expand_projects",
+              "research_equipment",
+              "plan_ideas"
             ],
             "title": "Kind",
             "type": "string"
@@ -4969,6 +5282,18 @@
             "maxItems": 4,
             "title": "Redraw",
             "type": "array"
+          },
+          "research_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Id"
           },
           "route": {
             "default": "original",
@@ -5552,6 +5877,31 @@
         "title": "ModeUpdate",
         "type": "object"
       },
+      "ModelStatus": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "retired",
+              "proposed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "ModelStatus",
+        "type": "object"
+      },
       "NewArea": {
         "properties": {
           "actor": {
@@ -5616,6 +5966,260 @@
           "name"
         ],
         "title": "NewArea",
+        "type": "object"
+      },
+      "NewEquipmentRule": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "project",
+              "mode",
+              "brand"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_ref": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Scope Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "scope",
+          "effect"
+        ],
+        "title": "NewEquipmentRule",
+        "type": "object"
+      },
+      "NewMaterialRule": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "conditions": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Conditions",
+            "type": "string"
+          },
+          "evidence": {
+            "enum": [
+              "verified",
+              "sourced",
+              "estimate",
+              "assumption",
+              "ai_generated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "material": {
+            "pattern": "^[a-z0-9][a-z0-9_]{0,79}$",
+            "title": "Material",
+            "type": "string"
+          },
+          "process": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9_]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Process"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9_]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "verdict": {
+            "enum": [
+              "compatible",
+              "conditional",
+              "incompatible",
+              "prohibited"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "material",
+          "verdict",
+          "reason",
+          "evidence"
+        ],
+        "title": "NewMaterialRule",
+        "type": "object"
+      },
+      "NewModel": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "documentation": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "maxItems": 12,
+            "title": "Documentation",
+            "type": "array"
+          },
+          "manufacturer": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Manufacturer",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "processes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Processes",
+            "type": "array"
+          },
+          "specs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SpecIn"
+            },
+            "title": "Specs",
+            "type": "object"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Summary",
+            "type": "string"
+          },
+          "type": {
+            "pattern": "^[a-z0-9][a-z0-9_]{0,79}$",
+            "title": "Type",
+            "type": "string"
+          },
+          "variant": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "type",
+          "manufacturer",
+          "model"
+        ],
+        "title": "NewModel",
         "type": "object"
       },
       "NewRule": {
@@ -6043,6 +6647,47 @@
         "title": "PathItem",
         "type": "object"
       },
+      "PlanIdeasIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "count": {
+            "default": 12,
+            "maximum": 48.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "idea_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 48,
+            "title": "Idea Ids",
+            "type": "array"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EquipmentSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "PlanIdeasIn",
+        "type": "object"
+      },
       "Preferences": {
         "properties": {
           "categories": {
@@ -6225,6 +6870,39 @@
         "title": "Preset",
         "type": "object"
       },
+      "PresetIn": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/EquipmentSelection"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "selection"
+        ],
+        "title": "PresetIn",
+        "type": "object"
+      },
       "Preview": {
         "properties": {
           "blocked": {
@@ -6251,6 +6929,11 @@
           "effective": {
             "additionalProperties": true,
             "title": "Effective",
+            "type": "object"
+          },
+          "equipment": {
+            "additionalProperties": true,
+            "title": "Equipment",
             "type": "object"
           },
           "estimated_calls": {
@@ -6925,6 +7608,77 @@
         "title": "ReadRequest",
         "type": "object"
       },
+      "ReadinessIn": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "adaptation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adaptation Id"
+          },
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "checks": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxProperties": 20,
+            "title": "Checks",
+            "type": "object"
+          },
+          "level": {
+            "enum": [
+              "concept",
+              "adapted",
+              "manufacturing_ready"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "process": {
+            "pattern": "^[a-z0-9][a-z0-9_]{0,79}$",
+            "title": "Process",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "artwork_id",
+          "process",
+          "level"
+        ],
+        "title": "ReadinessIn",
+        "type": "object"
+      },
       "Reasoned": {
         "properties": {
           "actor": {
@@ -6945,6 +7699,26 @@
           "reason"
         ],
         "title": "Reasoned",
+        "type": "object"
+      },
+      "RecheckIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "strategy": {
+            "default": "unrestricted",
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "RecheckIn",
         "type": "object"
       },
       "Related": {
@@ -7105,6 +7879,28 @@
           "member_ids"
         ],
         "title": "Reorder",
+        "type": "object"
+      },
+      "ResearchIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "query"
+        ],
+        "title": "ResearchIn",
         "type": "object"
       },
       "ReviewItem": {
@@ -8239,6 +9035,83 @@
           "actor"
         ],
         "title": "SettingsUpdate",
+        "type": "object"
+      },
+      "SpecChanges": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SpecIn"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "object"
+          }
+        },
+        "required": [
+          "actor",
+          "changes"
+        ],
+        "title": "SpecChanges",
+        "type": "object"
+      },
+      "SpecIn": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "default": "unknown",
+            "enum": [
+              "verified",
+              "sourced",
+              "estimate",
+              "assumption",
+              "ai_generated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "title": "SpecIn",
         "type": "object"
       },
       "SpendingCategory": {
@@ -9472,6 +10345,33 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VerifyRule": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "VerifyRule",
         "type": "object"
       },
       "Violation": {
@@ -10749,6 +11649,1240 @@
           }
         },
         "summary": "Development Paths"
+      }
+    },
+    "/api/equipment": {
+      "get": {
+        "description": "Everything the equipment dashboard lists: taxonomy, library, My Equipment, processes,\nmaterials, relations, rules, presets and research requests.",
+        "operationId": "overview_api_equipment_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Overview Api Equipment Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Overview"
+      }
+    },
+    "/api/equipment/compare": {
+      "get": {
+        "operationId": "compare_api_equipment_compare_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 6,
+              "title": "Ids",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Compare Api Equipment Compare Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare"
+      }
+    },
+    "/api/equipment/compatibility": {
+      "get": {
+        "description": "Material rules, filtered. Every row says how it is known.",
+        "operationId": "compatibility_api_equipment_compatibility_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "process",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Process"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "material",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Material"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Compatibility Api Equipment Compatibility Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compatibility"
+      }
+    },
+    "/api/equipment/for/{kind}/{item_id}": {
+      "get": {
+        "description": "The equipment linked to an idea, artwork or brand (shown on their pages).",
+        "operationId": "equipment_for_api_equipment_for__kind___item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "idea",
+                "artwork",
+                "brand"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Equipment For Api Equipment For  Kind   Item Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Equipment For"
+      }
+    },
+    "/api/equipment/inventory": {
+      "post": {
+        "operationId": "add_holding_api_equipment_inventory_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Holding Api Equipment Inventory Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Holding"
+      }
+    },
+    "/api/equipment/inventory/{holding_id}": {
+      "put": {
+        "operationId": "update_holding_api_equipment_inventory__holding_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Holding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Holding Api Equipment Inventory  Holding Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Holding"
+      }
+    },
+    "/api/equipment/inventory/{holding_id}/remove": {
+      "post": {
+        "operationId": "remove_holding_api_equipment_inventory__holding_id__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Holding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove Holding Api Equipment Inventory  Holding Id  Remove Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Holding"
+      }
+    },
+    "/api/equipment/material-rules": {
+      "post": {
+        "operationId": "add_material_rule_api_equipment_material_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMaterialRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Material Rule Api Equipment Material Rules Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Material Rule"
+      }
+    },
+    "/api/equipment/material-rules/{rule_id}/verify": {
+      "post": {
+        "operationId": "verify_material_rule_api_equipment_material_rules__rule_id__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Verify Material Rule Api Equipment Material Rules  Rule Id  Verify Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Material Rule"
+      }
+    },
+    "/api/equipment/models": {
+      "post": {
+        "operationId": "register_api_equipment_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewModel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Register Api Equipment Models Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register"
+      }
+    },
+    "/api/equipment/models/{model_id}": {
+      "get": {
+        "operationId": "model_detail_api_equipment_models__model_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Model Detail Api Equipment Models  Model Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model Detail"
+      }
+    },
+    "/api/equipment/models/{model_id}/specs": {
+      "put": {
+        "operationId": "update_specs_api_equipment_models__model_id__specs_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpecChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Specs Api Equipment Models  Model Id  Specs Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Specs"
+      }
+    },
+    "/api/equipment/models/{model_id}/status": {
+      "post": {
+        "description": "Accept a researched (proposed) machine into the library, or retire one. Accepting\ndoesn't verify anything: its fields stay AI-generated until a person checks them.",
+        "operationId": "set_status_api_equipment_models__model_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Status Api Equipment Models  Model Id  Status Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Status"
+      }
+    },
+    "/api/equipment/opportunities": {
+      "get": {
+        "operationId": "opportunities_api_equipment_opportunities_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Opportunities Api Equipment Opportunities Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Opportunities"
+      }
+    },
+    "/api/equipment/opportunities/type/{slug}": {
+      "get": {
+        "operationId": "type_opportunity_api_equipment_opportunities_type__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Type Opportunity Api Equipment Opportunities Type  Slug  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Type Opportunity"
+      }
+    },
+    "/api/equipment/plan-ideas": {
+      "post": {
+        "operationId": "plan_ideas_api_equipment_plan_ideas_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanIdeasIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Plan Ideas Api Equipment Plan Ideas Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan Ideas"
+      }
+    },
+    "/api/equipment/plans/{idea_id}": {
+      "get": {
+        "operationId": "idea_plans_api_equipment_plans__idea_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idea_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idea Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Idea Plans Api Equipment Plans  Idea Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Idea Plans"
+      }
+    },
+    "/api/equipment/plans/{plan_id}/authorize": {
+      "post": {
+        "description": "Production authorization: only for a plan the deterministic check found compatible\nwith verified, owned equipment. The database refuses anything else.",
+        "operationId": "authorize_api_equipment_plans__plan_id__authorize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Authorize Api Equipment Plans  Plan Id  Authorize Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Authorize"
+      }
+    },
+    "/api/equipment/plans/{plan_id}/recheck": {
+      "post": {
+        "description": "Check a plan again against the registry as it is now (after a machine was bought or\na specification verified). Stores a new version; the old one stays.",
+        "operationId": "recheck_api_equipment_plans__plan_id__recheck_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Recheck Api Equipment Plans  Plan Id  Recheck Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recheck"
+      }
+    },
+    "/api/equipment/presets": {
+      "post": {
+        "operationId": "save_preset_api_equipment_presets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Preset Api Equipment Presets Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Preset"
+      }
+    },
+    "/api/equipment/presets/{preset_id}/remove": {
+      "post": {
+        "operationId": "remove_preset_api_equipment_presets__preset_id__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove Preset Api Equipment Presets  Preset Id  Remove Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Preset"
+      }
+    },
+    "/api/equipment/readiness": {
+      "post": {
+        "operationId": "set_readiness_api_equipment_readiness_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadinessIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Readiness Api Equipment Readiness Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Readiness"
+      }
+    },
+    "/api/equipment/readiness/{artwork_id}": {
+      "get": {
+        "operationId": "readiness_api_equipment_readiness__artwork_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Readiness Api Equipment Readiness  Artwork Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Readiness"
+      }
+    },
+    "/api/equipment/research": {
+      "post": {
+        "description": "Ask the model what it knows about a machine. The answer becomes a proposed machine\nwhose every field is AI-generated and unverified until a person checks it.",
+        "operationId": "research_api_equipment_research_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Research Api Equipment Research Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Research"
+      }
+    },
+    "/api/equipment/rules": {
+      "get": {
+        "operationId": "list_rules_api_equipment_rules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Rules Api Equipment Rules Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Rules"
+      },
+      "post": {
+        "description": "A machine or manufacturer rule. (Categories and types use the creative area rules,\nso their inheritance and precedence are the same as every other area.)",
+        "operationId": "add_rule_api_equipment_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEquipmentRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Add Rule Api Equipment Rules Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Rule"
+      }
+    },
+    "/api/equipment/rules/{rule_id}/remove": {
+      "post": {
+        "operationId": "remove_rule_api_equipment_rules__rule_id__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Remove Rule Api Equipment Rules  Rule Id  Remove Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Rule"
       }
     },
     "/api/exclusion-suggestions": {

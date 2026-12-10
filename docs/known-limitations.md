@@ -50,6 +50,17 @@ Last updated: 2026-12-09.
 - Notification summaries (daily, weekly) are shown in the app on demand; nothing is emailed. Desktop notifications and sounds work only while the app is open in a browser tab.
 - HawkScan (DAST) could not run on the notifications work: no StackHawk API key is configured.
 
+## Equipment registry (ADR 0021)
+- Manufacturing plans are model drafts (time and cost are estimates); compatibility is checked deterministically against the registry, whose rules are mostly AI-generated or sourced, not verified by a person. Nothing reaches "compatible (verified)" until equipment is owned and verified and the rules it uses are verified.
+- Size checks only use dimensions written in millimetres; others are skipped.
+- Equipment research uses the model's knowledge (no web); every field it writes is AI-generated until a person checks it.
+- Artwork made for a process is a concept; automatic file checks (resolution, colours, line weight) per process are not built.
+- Seeded machine specifications and prices are from manufacturer pages read 2026-12-10 and can change.
+- A plan that uses a conditional material rule (for example "needs marking spray") stays "compatible (unverified)" even when the rule is verified: confirming a condition for one specific plan is not built yet, so such plans can't be authorized for production.
+- Equipment recorded by type (not model) is only as capable as the registered machines of that type; a type with no registered machine leaves its processes unconfirmed.
+- Follow-up: when the same equipment type is included at two persistent scopes (for example global and brand), only its highest-ranked scope keeps it, which can make overlapping restrictions look disjoint and block a strict run. To fix by building restrictions from the original rules.
+- Production authorization re-checks the plan against the registry at the moment of authorizing; the database guard itself only sees the stored status.
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

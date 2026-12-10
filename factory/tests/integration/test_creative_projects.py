@@ -261,7 +261,14 @@ def test_p4_p5_p6_e1_e2_area_selection_and_open_exploration(db_url: str, fake_cl
         _, status, resolved, *_ = _last_run(c)
         assert status == "done"
         assert resolved["plan"] == [
-            {"output_type": "ideas", "count": 2, "areas": [], "combine": False, "discovery": False}
+            {
+                "output_type": "ideas",
+                "count": 2,
+                "areas": [],
+                "combine": False,
+                "discovery": False,
+                "equipment": [],
+            }
         ]
         d = resolved["direction_preview"]
         assert "No area is selected" in d

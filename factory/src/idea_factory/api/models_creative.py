@@ -330,6 +330,7 @@ class Preview(BaseModel):
     direction_preview: str
     config: dict[str, Any]
     estimated_calls: int
+    equipment: dict[str, Any] = Field(default_factory=dict)  # the resolved Equipment Selection
 
 
 class StartRun(Acting):

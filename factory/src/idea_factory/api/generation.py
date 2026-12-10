@@ -552,6 +552,8 @@ def estimate_calls(plan: list[dict[str, Any]], cfg: gr.GenerationConfig) -> int:
         n = int(s["count"])
         if executor == "ideas":
             total += 2 * max(1, -(-n // 10))  # batch + exclusion check
+            if s.get("equipment") and (cfg.equipment is None or cfg.equipment.plan_manufacturing):
+                total += -(-n // 6)  # manufacturing plans
         elif executor in ("art", "collection"):
             checks = 1 if cfg.visual_check != "off" else 0
             total += 2 + n * (1 + checks) + cfg.max_regenerations
@@ -573,6 +575,7 @@ def preview(body: mc.PreviewRequest, ctx: DB) -> mc.Preview:
         direction_preview=pv["direction_preview"],
         config=cfg.model_dump(mode="json"),
         estimated_calls=estimate_calls(pv["plan"], cfg),
+        equipment=pv.get("equipment") or {},
     )
 
 

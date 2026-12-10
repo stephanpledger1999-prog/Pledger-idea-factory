@@ -239,7 +239,10 @@ def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
 
 # Per-run caps for image work: each image costs plan limits and minutes of wall time.
 IMAGE_CAP = {"visualize": 10, "make_art": 12}
-TEXT_CAP = {"qualify": 500, "develop": 20, "send_to_review": 20, "discover_topics": 30}
+TEXT_CAP = {
+    "qualify": 500, "develop": 20, "send_to_review": 20, "discover_topics": 30,
+    "plan_ideas": 48,
+}  # fmt: skip
 
 
 def cli_prefix() -> list[str]:
@@ -310,6 +313,19 @@ def _analyze(req: JobRequest, img: list[str], direction: list[str], actor: str) 
     ]  # fmt: skip
 
 
+def _research(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.research_id is None:
+        raise JobError("record what to research first")
+    return ["research-equipment", f"--id={req.research_id}", f"--by={actor}", *img]
+
+
+def _plan_ideas(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    ideas = [f"--idea={i}" for i in req.idea_ids]
+    sel = [f"--selection={req.equipment_selection}"] if req.equipment_selection else []
+    limit = str(min(req.count, TEXT_CAP["plan_ideas"]))
+    return ["plan-ideas", "--limit", limit, *ideas, *sel, f"--by={actor}", *img]
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -344,12 +360,14 @@ _BUILDERS: dict[str, _Builder] = {
     "create_run": _create_run,
     "analyze": _analyze,
     "expand_projects": lambda r, img, d, a: ["expand-projects", *img],
+    "research_equipment": _research,
+    "plan_ideas": _plan_ideas,
 }
 
 
 SINGLE_STEP = {
     "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
-    "expand_projects",
+    "expand_projects", "research_equipment",
 }  # fmt: skip
 
 
