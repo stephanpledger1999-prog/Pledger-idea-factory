@@ -1,9 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { Activity } from "@/lib/api";
 import { Card, cx, when } from "./ui";
+
+/** One shared poll of /api/activity (run by the Shell) for every indicator on the page. */
+export interface ActivityFeed {
+  activity: Activity | null;
+  error: string | null;
+  checkedAt: string | null;
+}
+export const ActivityContext = createContext<ActivityFeed>({ activity: null, error: null, checkedAt: null });
+export const useActivity = () => useContext(ActivityContext);
 
 /** How long ago the last successful check was, ticking every second. */
 function useSecondsSince(iso: string | null) {
@@ -79,12 +88,13 @@ function secs(n: number) {
 const MADE_LABEL: Record<string, string> = { ideas: "ideas", artworks: "artworks", images: "images" };
 
 /** The Command Center card: what is running right now, from the ledger of AI calls. */
-export function ActivityCard({ activity, error }: { activity: Activity | null; error: string | null }) {
+export function ActivityCard() {
+  const { activity, error, checkedAt } = useActivity();
   const a = activity;
   const made = a ? Object.entries(a.made_last_10m).filter(([, n]) => n > 0) : [];
   return (
     <Card title="Working right now?" className="mb-4">
-      <ActivityDot activity={a} error={error} checkedAt={a?.checked_at ?? null} />
+      <ActivityDot activity={a} error={error} checkedAt={checkedAt} />
       {a && !error && (
         <div className="mt-3 space-y-3 text-sm">
           <p className="text-text/90">{a.headline}</p>
