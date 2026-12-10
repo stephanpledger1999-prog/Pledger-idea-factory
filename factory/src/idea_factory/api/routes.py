@@ -462,10 +462,57 @@ def _review_rows(ctx: Ctx, *, approved: bool) -> list[tuple[Any, ...]]:
     ).fetchall()
 
 
+def _developments(ctx: Ctx, ids: list[UUID]) -> dict[UUID, m.DevelopmentSummary]:
+    """Latest development packet per idea. A packet that no longer matches the schema is
+    left off the card rather than shown half-read."""
+    from pydantic import ValidationError
+
+    from idea_factory.generation.development import Packet
+
+    out: dict[UUID, m.DevelopmentSummary] = {}
+    if not ids:
+        return out
+    for idea_id, version, raw in ctx.conn.execute(
+        """SELECT DISTINCT ON (idea_id) idea_id, version, packet FROM idea_development
+           WHERE idea_id = ANY(%s) ORDER BY idea_id, version DESC""",
+        (ids,),
+    ):
+        raw = dict(raw or {})
+        labels = raw.pop("provenance", None) or {}
+        try:
+            p = Packet.model_validate(raw)
+        except ValidationError:
+            continue
+        low, high = sorted(p.price_hypothesis_usd)
+        out[idea_id] = m.DevelopmentSummary(
+            version=version,
+            next_validation_step=p.next_validation_step,
+            price_low_usd=low,
+            price_high_usd=high,
+            price_label=str(labels.get("price_hypothesis_usd", "speculation")),
+            unit_cost_total_usd=round(sum(c.estimate_usd for c in p.unit_cost_estimate), 2),
+            unit_cost_label=str(labels.get("unit_cost_estimate", "estimate")),
+            unit_cost_lines=[m.CostLine(**c.model_dump()) for c in p.unit_cost_estimate],
+            capabilities=[m.CapabilityNeed(**c.model_dump()) for c in p.capabilities],
+            capabilities_label=str(labels.get("capabilities", "no equipment assumed owned")),
+            product_spec=p.product_spec,
+            risks=p.risks,
+            open_questions=p.open_questions,
+        )
+    return out
+
+
 def _review_items(ctx: Ctx, rows: list[tuple[Any, ...]]) -> list[m.ReviewItem]:
     base = _summaries(ctx, [r[:8] for r in rows])
+    dev = _developments(ctx, [s.id for s in base])
     return [
-        m.ReviewItem(**s.model_dump(), sent_by=r[8], sent_at=r[9], sent_reason=r[10])
+        m.ReviewItem(
+            **s.model_dump(),
+            sent_by=r[8],
+            sent_at=r[9],
+            sent_reason=r[10],
+            development=dev.get(s.id),
+        )
         for s, r in zip(base, rows, strict=True)
     ]
 

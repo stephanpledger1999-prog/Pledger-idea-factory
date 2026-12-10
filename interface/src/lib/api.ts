@@ -16,6 +16,10 @@ export type Settings = S["Settings"];
 export type AuditEntry = S["AuditEntry"];
 export type Metrics = S["Metrics"];
 export type Job = S["Job"];
+export type ArtworkSummary = S["ArtworkSummary"];
+export type ArtworkPage = S["ArtworkPage"];
+export type ArtworkDetail = S["ArtworkDetail"];
+export type ArtworkFacets = S["ArtworkFacets"];
 
 export class ApiError extends Error {
   constructor(

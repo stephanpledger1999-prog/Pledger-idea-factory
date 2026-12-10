@@ -6,9 +6,10 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from idea_factory.generation.strategies import get as get_strategy
 from idea_factory.knowledge.ideas import Lane
 
-PROMPT_VERSION = "raw-discovery-v3"
+PROMPT_VERSION = "raw-discovery-v4"
 
 LANE_GUIDANCE = {
     Lane.ESTABLISHED: (
@@ -26,8 +27,9 @@ LANE_GUIDANCE = {
 }
 
 SYSTEM_PROMPT = (
-    "You are the raw discovery stage of a creative research system for a customization, "
-    "engraving and printing business. You propose product ideas. You never claim that "
+    "You are the raw discovery stage of a creative research system for a creative "
+    "manufacturing business: customization, engraving, printing, apparel, art and brands. "
+    "You propose original ideas with real creative ambition. You never claim that "
     "anything is verified, never invent sources or statistics, and never assume that any "
     "equipment is owned. Every claim you make is labelled: 'assumption' (stated without "
     "evidence), 'speculation' (exploratory) or 'estimate' (calculated, with its inputs). "
@@ -45,20 +47,34 @@ class ConstraintCard:
     focus: str | None = None  # e.g. an occasion, audience or theme to explore
     avoid_titles: Sequence[str] = field(default_factory=tuple)  # recent ideas, to reduce repeats
     existing_themes: Sequence[str] = field(default_factory=tuple)  # reuse before inventing
+    strategy: str = "gift_product"
+    # Structures that are already over-represented, described in words, to steer away from.
+    overused_structures: Sequence[str] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         if not 1 <= self.count <= 20:
             raise ValueError("count must be between 1 and 20")
+        get_strategy(self.strategy)
 
 
 def build_prompt(card: ConstraintCard) -> str:
+    strategy = get_strategy(card.strategy)
     parts = [
         f"Business profile:\n{card.business_profile.strip()}",
+        f"Strategy for this batch: {strategy.label}. {strategy.guidance}",
         LANE_GUIDANCE[card.lane],
-        f"Propose exactly {card.count} distinct product ideas.",
+        f"Propose exactly {card.count} ideas. Make them different in structure, not only in "
+        "wording: vary the kind of thing, who it is for, why people want it and how it "
+        "is made. Do not give several ideas the same shape with a different audience.",
     ]
     if card.focus:
         parts.append(f"Focus: {card.focus.strip()}")
+    if card.overused_structures:
+        listed = "; ".join(list(card.overused_structures)[:8])
+        parts.append(
+            "These idea structures are already over-represented in the library. Do not "
+            f"produce more ideas with these structures: {listed}."
+        )
     if card.avoid_titles:
         listed = json.dumps(list(card.avoid_titles)[:40], ensure_ascii=False)
         parts.append(f"Do not repeat or lightly reword these existing ideas: {listed}")
@@ -77,7 +93,8 @@ def build_prompt(card: ConstraintCard) -> str:
         )
     parts.append(
         "For each idea give: title, a one or two sentence summary, a description of what it "
-        "is and how it is personalized, product_type, occasions, audiences, the media it "
+        "is, what makes it distinctive and (only if it is personalized) how, product_type, "
+        "occasions ('none' when it is not tied to an occasion), audiences, the media it "
         "could be made with, a price_band, one or two short suggested theme names, and "
         "one to eight labelled claims (for example likely price, effort to make, who buys it). "
         "Label a claim 'estimate' only when you include its inputs, for example "

@@ -43,6 +43,15 @@ class SliceMetrics:
     metered_usd: Decimal = Decimal(0)
     api_equivalent_usd: Decimal = Decimal(0)
     retrieval: dict[str, Any] | None = None
+    # Structure (ADR 0018): wording-independent repetition.
+    structure_labelled: int = 0
+    structural_repeats: int = 0
+    genuinely_distinct: int = 0
+    effective_structures: float = 0.0
+    top_structure_share: float = 0.0
+    top_structures: list[tuple[str, int]] = field(default_factory=list)
+    by_strategy: dict[str, dict[str, int]] = field(default_factory=dict)
+    by_layer: dict[str, int] = field(default_factory=dict)
 
     @property
     def distinctness_rate(self) -> float:
@@ -100,6 +109,16 @@ def compute(
         m.near_duplicates += near
         m.variants += variants
         m.distinct += distinct
+
+    _structure(conn, m, business_id, start, end)
+    m.by_layer = {
+        str(r[0]): int(r[1])
+        for r in conn.execute(
+            """SELECT layer::text, count(*) FROM idea WHERE business_id = %s
+               AND status = 'active' GROUP BY layer ORDER BY layer""",
+            (business_id,),
+        )
+    }
 
     m.themes_active = int(
         _scalar(
@@ -169,7 +188,8 @@ def compute(
         """SELECT state, count(*), coalesce(sum(actual_usd), 0),
                   coalesce(sum((result->>'api_equivalent_usd_estimate')::numeric), 0)
            FROM external_operation
-           WHERE workflow IN ('raw_discovery', 'theme_curation')
+           WHERE workflow IN ('raw_discovery', 'theme_curation', 'structure_labeling',
+                              'qualification', 'development')
              AND created_at >= %s AND created_at < %s
            GROUP BY state""",
         (start, end),
@@ -189,6 +209,44 @@ def compute(
         or 0
     )
     return m
+
+
+def _structure(
+    conn: psycopg.Connection, m: SliceMetrics, business_id: UUID, start: datetime, end: datetime
+) -> None:
+    from idea_factory.knowledge.structure import stats
+
+    st = stats(conn, business_id)
+    m.effective_structures = st.effective_structures
+    m.top_structure_share = st.top_share
+    m.top_structures = st.top[:5]
+    rows = conn.execute(
+        """SELECT i.id, coalesce(sf.value, 'gift_product (before strategies)'),
+                  EXISTS (SELECT 1 FROM idea_structure s WHERE s.idea_id = i.id),
+                  i.status = 'active' AND NOT EXISTS (
+                      SELECT 1 FROM idea_edge e WHERE e.source_id = i.id
+                      AND e.kind IN ('variant_of', 'duplicate_of'))
+           FROM idea i
+           LEFT JOIN idea_facet sf ON sf.idea_id = i.id AND sf.facet = 'strategy'
+           WHERE i.business_id = %s AND i.created_at >= %s AND i.created_at < %s""",
+        (business_id, start, end),
+    ).fetchall()
+    for idea_id, strategy, labelled, distinct in rows:
+        row = m.by_strategy.setdefault(
+            strategy, {"generated": 0, "distinct": 0, "structural_repeats": 0, "genuine": 0}
+        )
+        row["generated"] += 1
+        repeat = idea_id in st.repeats
+        if labelled:
+            m.structure_labelled += 1
+        if repeat:
+            m.structural_repeats += 1
+            row["structural_repeats"] += 1
+        if distinct:
+            row["distinct"] += 1
+            if labelled and not repeat:
+                m.genuinely_distinct += 1
+                row["genuine"] += 1
 
 
 def _mean_pairwise_distance(
@@ -241,6 +299,35 @@ def render_markdown(m: SliceMetrics) -> str:
         "| Lane | Generated | Distinct |",
         "| --- | --- | --- |",
         *(f"| {lane} | {v['generated']} | {v['distinct']} |" for lane, v in m.by_lane.items()),
+        "",
+        "## Pipeline layers (whole library, active ideas)",
+        "| Layer | Ideas |",
+        "| --- | --- |",
+        *(f"| {k} | {v} |" for k, v in m.by_layer.items()),
+        "",
+        "## Structure (wording-independent)",
+        "| Measure | Value | Healthy range |",
+        "| --- | --- | --- |",
+        f"| Ideas with a structure label | {m.structure_labelled} of {m.generated} | all |",
+        f"| Structural repeats (5+ earlier ideas share the full structure) | "
+        f"{m.structural_repeats} | falling |",
+        f"| Genuinely distinct (labelled, not a variant, not a structural repeat) | "
+        f"{m.genuinely_distinct} | rising |",
+        f"| Effective number of structures (whole library) | {m.effective_structures:.1f} | "
+        "rising |",
+        f"| Share held by the most common structure | {m.top_structure_share:.0%} | under 10% |",
+        "",
+        "Most common structures:",
+        "",
+        *(f"- {sig} ({n})" for sig, n in m.top_structures),
+        "",
+        "| Strategy | Generated | Distinct by wording | Structural repeats | Genuinely distinct |",
+        "| --- | --- | --- | --- | --- |",
+        *(
+            f"| {k} | {v['generated']} | {v['distinct']} | {v['structural_repeats']} | "
+            f"{v['genuine']} |"
+            for k, v in sorted(m.by_strategy.items())
+        ),
         "",
         "## Categories",
         "| Measure | Value | Healthy range |",

@@ -86,5 +86,18 @@ Last updated: 2026-12-09. Only the E items marked Passing have evidence; everyth
 | E-12 | No workflow is ever routed to a paid backend without Stephan's authorization; with no allowed backend, work waits | Integration test of routing | M1 | Passing |
 | E-13 | Spending is reported by category (subscription fixed, subscription usage, metered API, image, infrastructure, development) | Integration test + status page | M3 | Partial: Budgets page lists the categories and 30-day settled spend per category; subscription usage is shown as call counts and gate state, not money |
 
+## Creative expansion (ADR 0018)
+| ID | Criterion | Verification | Status |
+| --- | --- | --- | --- |
+| C-01 | Every idea gets a structure label; the report shows structural repeats, genuinely distinct ideas and effective structures | Integration test + live labelling | Passing: tests; live on Stephan's PC, 576 of 576 labelled (500 genuinely distinct, 75 repeats, top structure 5%) |
+| C-02 | Strategy runs lower the structural repeat rate against the baseline | Live 120-idea strategy run compared with the baseline report | In progress (run under way) |
+| C-03 | Artwork is stored without an idea or product, with master, thumbnail, palette, tags, prompt, provider and IP basis | Integration test + live run | Passing (simulated); live art run pending |
+| C-04 | No workflow can mark artwork cleared; fan art starts exploration_only; clearing needs a person, basis and time | Database trigger and check tests | Passing |
+| C-05 | Production files are made from an unchanged master; colour-limited products stay within their colour count; engraving files are 1-bit; mockups are recorded separately | Unit and integration tests | Passing |
+| C-06 | Each creative mode can be switched off or capped on its own; art-only runs art and blocks ideas | Integration test | Passing |
+| C-07 | A universe keeps its cast; art showing a character sends that character's reference sheet and links the character | Integration test + live run | Passing (simulated); live consistency not yet judged |
+| C-08 | A brand run produces a concept, 3 logos, 3 product designs and a collection, with market statements labelled | Integration test + live demo | Passing (simulated); live demo pending |
+| C-09 | Ideas move raw → qualified → developed → human review automatically, by lane share, minimum score and weekly review capacity; no step authorizes production | Integration tests | Passing (simulated); live run pending |
+
 ## Later phases
 Phase 2 to 6 criteria from the approved architecture review are copied here, with IDs, when each phase is planned in detail after the M2 slice report.

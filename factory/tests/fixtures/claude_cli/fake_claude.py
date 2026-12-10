@@ -63,7 +63,194 @@ def result(structured=None, is_error=False, api_error=None, text="done") -> None
 
 now_ms = int(time.time() * 1000)
 
-if scenario.startswith("idea_batch:"):
+if scenario.startswith("idea_batch:") and "Rubric (1 to 5 each)" in stdin:
+    import re
+
+    refs = [int(r) for r in re.findall(r"^ref (\d+):", stdin, re.M)]
+
+    def score(r: int) -> dict:
+        v = 5 if r % 2 == 0 else 2
+        return {
+            "ref": r,
+            "originality": v,
+            "desirability": v,
+            "creative_quality": v,
+            "clarity": v,
+            "commercial_potential": v,
+            "feasibility": v,
+            "rationale": "Simulated score for the test.",
+        }
+
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"scores": [score(r) for r in refs]})
+elif scenario.startswith("idea_batch:") and "Invent one complete, original brand" in stdin:
+    vis = {
+        "description": "A clean mark built from a stylised tide line and a lantern.",
+        "render_prompt": "Flat vector logo of a lantern over a tide line, the word "
+        "'TIDEWORK' in a wide serif, deep teal and brass, plain background, no mockup.",
+    }
+    concept = {
+        "working_name": "Tidework",
+        "tagline": "Gear for people who work the water",
+        "category": "Maritime workwear and goods",
+        "audience": "Commercial fishers, deckhands and harbor workers aged 25 to 55.",
+        "insight": "Working-water people want gear that looks like it respects the job.",
+        "positioning": "Durable workwear with harbor heritage graphics, priced for crews.",
+        "mission": "Make gear that crews are proud to wear on and off the boat.",
+        "vision": "The brand every harbor town recognises on the dock and in the bar.",
+        "goals": ["Launch 5 products", "Sell through two harbor shops", "Reach 500 buyers"],
+        "values": [
+            {"name": "Grit", "meaning": "Built for salt, sun and long shifts."},
+            {"name": "Crew", "meaning": "Made for the whole crew, not one hero."},
+            {"name": "Tide", "meaning": "Respect the water and its rhythm."},
+        ],
+        "personality": ["steady", "dry humor", "proud"],
+        "voice": "Short, plain sentences with dock-side humor and no marketing fluff.",
+        "voice_examples": ["Built for the 4 a.m. start.", "Salt-tested. Crew-approved."],
+        "palette": [
+            {"hex": "#0f3d3e", "name": "Deep Teal", "role": "primary"},
+            {"hex": "#b08d57", "name": "Brass", "role": "accent"},
+            {"hex": "#f2efe6", "name": "Sailcloth", "role": "background"},
+        ],
+        "typography": "Wide slab serif for headlines, condensed sans for body text.",
+        "visual_direction": "Harbor heritage: rope, lanterns, charts, worn brass.",
+        "logo_concepts": [
+            {"name": n, **vis} for n in ("Wordmark", "Lantern symbol", "Harbor emblem")
+        ],
+        "product_designs": [
+            {"name": n, "product_type": t, **vis}
+            for n, t in (("Deck hoodie", "hoodie"), ("Crew cap", "cap"), ("Tide mug", "mug"))
+        ],
+        "collection_name": "First Light",
+        "collection_story": "Everything a crew needs for the first light shift.",
+        "market_statements": [
+            {"statement": "Harbor shops stock local workwear brands.", "provenance": "assumption"},
+            {"statement": "Crews would pay more for gear with pride.", "provenance": "speculation"},
+        ],
+    }
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=concept)
+elif scenario.startswith("idea_batch:") and "Write the development packet" in stdin:
+    packet = {
+        "refined_concept": "A brass-inlaid walnut lantern box that holds a family's handwritten "
+        "recipes, engraved with the family name and a hand-drawn crest.",
+        "audience": "Adult children making a heirloom gift for a parent.",
+        "product_spec": "Walnut box 9 x 6 x 4 in, hinged lid, brass corner inlays, engraved lid.",
+        "materials": ["walnut", "brass inlay", "felt lining"],
+        "capabilities": [
+            {"capability": "laser engraving on hardwood", "capability_class": "planned"},
+            {"capability": "box joinery", "capability_class": "outsourced"},
+        ],
+        "variants": ["oak", "cherry"],
+        "personalization": "Family name and up to 3 dates on the lid.",
+        "visual_brief": "Box on a dark kitchen table, lid open, recipe cards fanned out, "
+        "warm light.",
+        "production_steps": ["Source blank boxes", "Engrave lid", "Inlay brass", "Finish"],
+        "unit_cost_estimate": [
+            {"item": "blank walnut box", "estimate_usd": 18.5, "basis": "typical wholesale"},
+            {"item": "brass inlay", "estimate_usd": 4, "basis": "sheet offcut estimate"},
+        ],
+        "price_hypothesis_usd": [95, 65],
+        "risks": ["Box supply quality varies"],
+        "open_questions": ["Which supplier makes blanks to size?"],
+        "next_validation_step": "Show three mockups to ten past customers and ask for preorders.",
+    }
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=packet)
+elif scenario.startswith("idea_batch:") and "Invent one original creative universe" in stdin:
+
+    def person(name: str, role: str) -> dict:
+        return {
+            "name": name,
+            "role": role,
+            "appearance": "Tall, weathered, silver-streaked braid, a burn scar across the "
+            "left cheek and pale grey eyes.",
+            "outfit": "Oilskin coat with brass buttons and a lantern on the belt.",
+            "signature_details": ["burn scar on left cheek", "brass lantern on belt"],
+            "palette": ["#111111", "#c9a24b"],
+            "personality": "Patient, stubborn, quietly funny.",
+            "story": "Keeps the last working lighthouse on a coast where the sea glows.",
+        }
+
+    universe = {
+        "name": "The Glowtide Coast",
+        "logline": "A coast where the sea glows gold at night and keepers guard the light.",
+        "setting": "Black basalt cliffs, drowned towns and lighthouses along a sea whose "
+        "tide glows gold after dark.",
+        "tone": "quiet wonder with menace",
+        "visual_rules": ["gold light only from the sea", "black and charcoal land", "ink wash"],
+        "palette": ["#0b0b0b", "#2b2b2b", "#c9a24b"],
+        "factions": ["Keepers", "Drowned Guild"],
+        "mythology": "The tide is the memory of the drowned towns.",
+        "art_directions": ["character portraits", "night seascapes", "apparel back prints"],
+        "characters": [
+            person("Mara Venn", "lighthouse keeper"),
+            person("Oren Salt", "drowned-town diver"),
+            person("Mara Venn", "duplicate the model repeated"),
+        ],
+    }
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=universe)
+elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
+    fan = "Creative mode: fan_art" in stdin
+    in_universe = "original universe" in stdin
+
+    def brief(n: int) -> dict:
+        b = {
+            "title": f"Lantern Tide {n}",
+            "description": "A lone lighthouse keeper releases paper lanterns over a black sea "
+            "while the tide glows gold beneath them.",
+            "style": ["gold-leaf ink painting", "cinematic matte painting"][n % 2],
+            "subject": "lighthouse keeper and lanterns",
+            "mood": "quiet wonder",
+            "palette": ["black", "charcoal", "gold"],
+            "composition": "low horizon, keeper small at left, lanterns rising in a spiral",
+            "categories": ["maritime", "night scenes"],
+            "techniques": ["ink wash"],
+            "ip_basis": "original",
+            "ip_references": [],
+            "product_applications": ["poster", "canvas"],
+            "aspect": "portrait",
+            "render_prompt": "A lone lighthouse keeper on black rocks releasing glowing paper "
+            "lanterns over a dark sea, gold reflections, ink wash texture, portrait.",
+        }
+        if in_universe and n == 0:
+            b["characters"] = ["Mara Venn"]
+        if fan:
+            b["ip_basis"] = "fan_art"
+            b["ip_references"] = [
+                {"work": "Example Saga", "owner": "Example Studio", "elements": "hero"}
+            ]
+        return b
+
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"briefs": [brief(0), brief(1)]})
+elif scenario.startswith("idea_batch:") and "Label the structure" in stdin:
+    # Structure labelling call: every idea gets the same niche keepsake-set structure.
+    import re
+
+    refs = [int(r) for r in re.findall(r"^ref (\d+):", stdin, re.M)]
+    labels = [
+        {
+            "ref": r,
+            "archetype": "matched_set_or_bundle",
+            "personalization": "name_or_text",
+            "object_count": "three_plus",
+            "audience_specificity": "niche",
+            "value_driver": "sentimental",
+            "novelty_axis": "new_audience",
+        }
+        for r in refs
+    ]
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"labels": labels})
+elif scenario.startswith("idea_batch:"):
     # Structured output read from a file named in the scenario (the CLI env is allowlisted).
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)

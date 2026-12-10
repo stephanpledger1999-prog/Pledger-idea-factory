@@ -98,6 +98,16 @@ def test_visualize_edit_and_list(db_url: str, fake_cli: Path) -> None:  # noqa: 
         ).fetchall()
         assert ops == [("succeeded", 0)] * 3
 
+    # One shared asset root: move to a new root and gather the files, hash-checked.
+    new_root = fake_cli.parent / "shared-assets"
+    assert (
+        _cli(db_url, fake_cli, "set-asset-root", str(new_root), "--by", "Stephan").returncode == 0
+    )
+    assert "[FILE MISSING]" in _cli(db_url, fake_cli, "assets").stdout
+    out = _cli(db_url, fake_cli, "gather-assets", str(fake_cli.parent / "assets"))
+    assert "Copied 3 files" in out.stdout, out.stdout + out.stderr
+    assert "[FILE MISSING]" not in _cli(db_url, fake_cli, "assets").stdout
+
 
 def test_usage_limit_pauses_image_queue(db_url: str, fake_cli: Path) -> None:  # noqa: F811
     _ideas(db_url, fake_cli)

@@ -2,6 +2,12 @@
 
 Newest first. Each entry: date, milestone, what changed, what was verified, what remains.
 
+## 2026-12-09: Creative expansion (ADR 0018)
+- Built on branch `claude/creative-studio`: structure labels and strategies (0008), artwork library with IP tracking, brand incubation, qualification (0009), adaptations, creative modes, universes, development and review packets (0010), shared asset root.
+- Verified: 214 tests pass against simulated Claude Code and Codex CLIs. Live on Stephan's PC: all 576 ideas labelled (500 genuinely distinct, 75 structural repeats); the 10 assets the app had written to its own folder were copied into the shared store.
+- Found and fixed while testing: resizing after colour reduction added 129 colours to a 6-colour embroidery file; art runs could render more briefs than asked.
+- Not done: live strategy, art, universe and brand runs; dashboard pages for the new entities (Library in progress in the dashboard thread); scheduled runs remain off.
+
 ## 2026-12-09: M3 command center app, first version
 - Built: FastAPI app in `factory/src/idea_factory/api` (status, controls, ideas with hybrid search, idea detail with claims and provenance, feedback, archive, review queue with weekly capacity and decisions, categories with rename and undo, Creative Studio statuses and image serving, AI execution routes, gates and backend enable, budgets, settings, activity log, metrics, jobs), migration 0007 `review_decision` (append-only, row-level security), and the Next.js interface in `interface/` (static export served by the same app). Windows launcher and desktop shortcut in `scripts/windows/`.
 - Verified: 14 new API tests against a real database (local-only request checks, operator check, stop and resume, jobs refused while stopped, search, review capacity and decisions, theme undo, asset path traversal refused, routes and gates, budgets, metrics, job runner). Interface type check and build pass; screens checked by hand in a browser against a seeded database.
