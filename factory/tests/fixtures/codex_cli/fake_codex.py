@@ -65,7 +65,44 @@ if scenario == "auth":
     emit({"type": "error", "message": "401 Unauthorized: please sign in again"})
     sys.exit(1)
 
-if scenario in ("ok", "two"):
+if scenario in ("ok", "two") and stdin.startswith(("VISUAL ANALYSIS", "VISUAL EXCLUSION")):
+    # Looking at images: answer in text, make no image (simulated vision).
+    if stdin.startswith("VISUAL ANALYSIS"):
+        n = stdin.count("image ") or 1
+        answer = {
+            "images": [
+                {
+                    "n": 1,
+                    "subject": "a lifter under a loaded barbell",
+                    "style": "bold ink illustration",
+                    "composition": "low angle, centered",
+                    "colors": ["black", "red", "white"],
+                    "typography": "PR OR DIE TRYING",
+                    "symbols": ["barbell", "skull plate"],
+                    "mood": "relentless",
+                }
+            ][:n],
+            "shared": "heavy black linework, red accents, strength culture",
+            "differences": "one is typographic, one is figurative",
+        }
+    else:
+        hits = []
+        if "nautical:" in stdin:
+            hits.append(
+                {
+                    "rule": "nautical",
+                    "severity": "core",
+                    "reason": "a lighthouse and sea are the main subject",
+                }
+            )
+        answer = {"violations": hits, "description": "a lighthouse keeper at night"}
+    emit(
+        {
+            "type": "item.completed",
+            "item": {"type": "agent_message", "text": "```json\n" + json.dumps(answer) + "\n```"},
+        }
+    )
+elif scenario in ("ok", "two"):
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     out = home / "generated_images" / thread
     out.mkdir(parents=True, exist_ok=True)

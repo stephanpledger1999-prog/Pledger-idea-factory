@@ -23,7 +23,11 @@ DEFERRABLE = {CodexStatus.USAGE_LIMITED, CodexStatus.GATE_CLOSED, CodexStatus.TI
 def codex_image_provider(
     runner: CodexRunner, asset_root: Path
 ) -> Callable[[dict[str, Any]], tuple[dict[str, Any], Decimal]]:
-    """Payload keys: prompt, input_images (absolute paths), workflow."""
+    """Payload keys: prompt, input_images (absolute paths), workflow, analyze.
+
+    With `analyze` true the call looks at the input images and answers in text (visual
+    analysis, exclusion checks): no image is expected, and any image made is not kept.
+    """
 
     def provider(payload: dict[str, Any]) -> tuple[dict[str, Any], Decimal]:
         req = ImageRequest(
@@ -32,6 +36,22 @@ def codex_image_provider(
             input_images=tuple(Path(p) for p in payload.get("input_images", [])),
         )
         out = asyncio.run(runner.run(req))
+        if payload.get("analyze"):
+            if out.status in (CodexStatus.SUCCEEDED, CodexStatus.NO_IMAGE) and out.agent_messages:
+                return (
+                    {
+                        "text": out.agent_messages[-1],
+                        "agent_messages": out.agent_messages[-3:],
+                        "thread_id": out.thread_id,
+                        "usage": out.usage,
+                        "model": runner.cfg.model,
+                        "images": [],
+                    },
+                    Decimal(0),
+                )
+            if out.status in DEFERRABLE:
+                raise ProviderDeferred(out.detail)
+            raise RuntimeError(f"{out.status.value}: {out.detail or 'no answer'}")
         if out.status is CodexStatus.SUCCEEDED:
             # Codex can save intermediate renders in the same thread folder (seen on an edit
             # 2026-12-09: an unchanged re-render, then the real edit). Keep only the newest.

@@ -84,6 +84,13 @@ export default function CommandCenter() {
           <div className="gold-rule my-5 opacity-30" />
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-gold">Run the factory</h3>
           <RunPanel factoryRunning={s.mode === "running"} />
+          <p className="mt-3 text-xs text-mute">
+            For full control over what is made and what is avoided (output types, creative areas, exclusions, references, presets), use the{" "}
+            <Link href="/generate" className="text-gold hover:underline">
+              Generation Control Center
+            </Link>
+            .
+          </p>
         </Card>
 
         <Card title="Needs you">

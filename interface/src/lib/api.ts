@@ -86,3 +86,30 @@ export type UniverseSummary = S["UniverseSummary"];
 export type UniverseDetail = S["UniverseDetail"];
 export type CreativeMode = S["CreativeMode"];
 export type ProductSpec = S["ProductSpecOut"];
+
+// Creative Projects and the Generation Control Center (ADR 0020).
+export type ProjectSummary = S["ProjectSummary"];
+export type ProjectDetail = S["ProjectDetail"];
+export type ProjectMember = S["Member"];
+export type CreativeProfile = S["Profile"];
+export type RuleView = S["RuleView"];
+export type RunSummary = S["RunSummary"];
+export type RunDetail = S["RunDetail"];
+export type StartedRun = S["StartedRun"];
+export type Proposal = S["Proposal"];
+export type AreaView = S["AreaView"];
+export type TaxonomyView = S["TaxonomyView"];
+export type Preset = S["Preset"];
+export type Preview = S["Preview"];
+export type Suggestion = S["Suggestion"];
+export type Quarantined = S["Quarantined"];
+export type Capabilities = S["Capabilities"];
+export type DevelopmentPaths = S["DevelopmentPaths"];
+export type BrandDevelopment = S["BrandDevelopment"];
+export type SubjectProfile = S["SubjectProfile"];
+export type AreaPick = S["AreaPick"];
+export type KeywordPick = S["KeywordPick"];
+/** A run configuration as sent: every field is optional, the server fills in defaults. */
+export type GenConfig = Partial<S["GenerationConfig"]>;
+export type OutputType = NonNullable<GenConfig["output_types"]>[number];
+export type ItemRef = { kind: "artwork" | "idea"; id: string };

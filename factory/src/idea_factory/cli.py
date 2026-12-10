@@ -1896,6 +1896,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--reason", default="resume")
     s.set_defaults(func=cmd_resume)
 
+    from idea_factory.cli_creative import add_commands
+
+    add_commands(sub, image_args)
     return p
 
 

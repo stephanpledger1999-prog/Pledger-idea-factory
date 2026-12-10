@@ -316,7 +316,7 @@ class CodexRunner:
                 out.usage = e.get("usage") or {}
             item = e.get("item") or {}
             if item.get("type") == "agent_message" and item.get("text"):
-                out.agent_messages.append(str(item["text"])[:2000])
+                out.agent_messages.append(str(item["text"])[:12000])
             if kind in ("error", "turn.failed") or item.get("type") == "error":
                 msg = e.get("message") or item.get("message") or json.dumps(e)[:500]
                 if isinstance(e.get("error"), dict):

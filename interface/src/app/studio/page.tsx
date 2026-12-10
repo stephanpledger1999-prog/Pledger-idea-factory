@@ -120,6 +120,10 @@ function Studio() {
         title="Creative Studio"
         intro="Visual concepts and mockups made for ideas. Shortlist, approve or reject them; every decision is kept with the image."
         actions={
+          <>
+          <Link href="/generate" className="self-center text-sm text-gold hover:underline">
+            Generation Control Center
+          </Link>
           <select value={filter} onChange={(e) => setFilter(e.target.value)} className={input}>
             <option value="">All visuals</option>
             {STATUSES.map((s) => (
@@ -128,6 +132,7 @@ function Studio() {
               </option>
             ))}
           </select>
+          </>
         }
       />
       <div className="mb-4">

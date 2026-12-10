@@ -84,6 +84,91 @@ if scenario.startswith("idea_batch:") and "Rubric (1 to 5 each)" in stdin:
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured={"scores": [score(r) for r in refs]})
+elif scenario.startswith("idea_batch:") and stdin.startswith("EXCLUSION CHECK."):
+    # Simulated semantic check: files items into areas, discovers an area, and judges
+    # meaning beyond words (a "black sea" scene counts as horror here).
+    import re
+
+    rules = re.findall(r"^- ([a-z0-9_ ]+?): .*\[(strict|soft)\]", stdin, re.M)
+    items = re.findall(r"^ref (\d+): (.*)$", stdin, re.M)
+    out = []
+    for ref, text in items:
+        low = text.lower()
+        v = {"ref": int(ref), "areas": [], "new_areas": [], "violations": []}
+        if "lantern" in low:
+            v["areas"] = ["lantern_art"]
+            v["new_areas"] = [{"name": "Lantern art", "parent": "fine_art"}]
+        elif "barbell" in low or "lifter" in low or "gym" in low:
+            v["areas"] = ["gym_apparel"]
+        else:
+            v["areas"] = ["home_decor"]
+        for slug, _strength in rules:
+            if slug == "horror" and "black sea" in low:
+                v["violations"].append(
+                    {
+                        "rule": "horror",
+                        "severity": "core",
+                        "reason": "a dread-filled night sea scene is horror",
+                    }
+                )
+        out.append(v)
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"items": out})
+elif scenario.startswith("idea_batch:") and stdin.startswith("Write the creative profile"):
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    seen = "Visual analysis of the actual images" in stdin
+    result(
+        structured={
+            "summary": (
+                "Relentless strength culture in heavy ink: personal records, discipline "
+                "and grit." + (" (from the images)" if seen else " (text only)")
+            ),
+            "subject_matter": ["powerlifting", "personal records"],
+            "styles": ["bold ink illustration"],
+            "composition": "low angle, centered hero figure",
+            "color_palette": ["black", "blood red", "white"],
+            "emotional_tone": "relentless, defiant",
+            "visual_identity": "heavy black linework with red accents",
+            "typography": "distressed condensed caps",
+            "recurring_symbols": ["barbell", "skull plate"],
+            "themes": ["discipline", "sacrifice"],
+            "characters": [],
+            "design_language": "high contrast, screen-print friendly",
+            "creative_philosophy": "pain is the price of a record",
+            "target_audience": "powerlifters and serious gym-goers",
+            "commercial_applications": ["back print tee", "hoodie", "cap"],
+            "relationships": "",
+            "reference_conflicts": ["one reference is typographic, another figurative"],
+            "gaps": ["no headwear yet", "no women's cuts"],
+            "related_directions": [
+                "breaking a personal record",
+                "overcoming exhaustion",
+                "mental resilience",
+            ],
+            "feedback_summary": "",
+        }
+    )
+elif scenario.startswith("idea_batch:") and stdin.startswith("NAME SCREENING"):
+    import re
+
+    lines = re.findall(r"^- (brand_name|slogan|product_name): (.+)$", stdin, re.M)
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(
+        structured={
+            "items": [
+                {
+                    "subject": s,
+                    "kind": k,
+                    "risk": "medium" if k == "brand_name" else "low",
+                    "findings": ["Simulated: similar phrases are common in gym apparel."],
+                }
+                for k, s in lines
+            ]
+        }
+    )
 elif scenario.startswith("idea_batch:") and "Invent one complete, original brand" in stdin:
     vis = {
         "description": "A clean mark built from a stylised tide line and a lantern.",
@@ -290,7 +375,19 @@ elif scenario.startswith("idea_batch:"):
     # Structured output read from a file named in the scenario (the CLI env is allowlisted).
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
-    result(structured=json.loads(Path(scenario.split(":", 1)[1]).read_text()))
+    batch_path = Path(scenario.split(":", 1)[1])
+    answer = json.loads(batch_path.read_text())
+    if batch_path.with_suffix(".vary").exists():
+        # Each distinct prompt (e.g. another creative area) gets its own distinct ideas.
+        import hashlib
+
+        salt = hashlib.sha256(stdin.encode()).hexdigest()[:6]
+        for item in answer.get("ideas", []):
+            item["title"] = f"{item['title']} {salt}"
+            item["description"] = f"{item['description']} " + " ".join(
+                f"{salt}{k}" for k in range(30)
+            )
+    result(structured=answer)
 elif scenario == "success_structured":
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)

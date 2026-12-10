@@ -41,6 +41,13 @@ Last updated: 2026-12-09.
 - Image editing, briefs and comparison in the Creative Studio, the knowledge graph, sub-categories, the Brand Incubator, lanes and schedules settings are not built; their screens say so.
 - No automated browser tests; screens were checked by hand against a seeded database.
 
+## Creative Projects and generation controls (ADR 0020)
+- Exclusion checks (brief, idea and image) are model judgments and can miss things; strict rules are checked twice, which reduces misses but cannot rule them out. If a check cannot run, the work is held, not passed.
+- Codex has no image model, resolution, seed or aspect setting; aspect, palette, style and reference strength are requested in words only.
+- Brand name and slogan screening is preliminary (existing names in the factory plus the model's knowledge); no trademark registry or web search. Never legal clearance.
+- Preset and project schedules are stored and authorized, but nothing runs them until a scheduler calls `run-due`.
+- The rule guard (`app.person`) protects against the factory's own code lifting a person's exclusion; it is not a security boundary against someone with database access.
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

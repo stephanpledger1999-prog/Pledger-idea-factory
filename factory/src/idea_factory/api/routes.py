@@ -1344,6 +1344,10 @@ _OWNED_TARGET = {
     "universe": "SELECT 1 FROM universe WHERE id = %s AND business_id = %s",
     "image": "SELECT 1 FROM asset WHERE id = %s AND business_id = %s",
     "artwork": "SELECT 1 FROM artwork WHERE id = %s AND business_id = %s",
+    "run": "SELECT 1 FROM generation_run WHERE id = %s AND business_id = %s",
+    "project": "SELECT 1 FROM collection WHERE id = %s AND business_id = %s",
+    "idea": "SELECT 1 FROM idea WHERE id = %s AND business_id = %s",
+    "brand": "SELECT 1 FROM brand WHERE id = %s AND business_id = %s",
 }
 
 
@@ -1373,6 +1377,10 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         targets.append((body.asset_id, "image"))
     if body.kind in ("adapt", "versions"):
         targets.append((body.artwork_id, "artwork"))
+    if body.kind == "create_run":
+        targets.append((body.run_id, "run"))
+    if body.kind == "analyze" and body.subject_kind:
+        targets.append((body.subject_id, body.subject_kind))
     for value, what in targets:
         if value and not c.execute(_OWNED_TARGET[what], (value, ctx.business_id)).fetchone():
             raise HTTPException(404, f"no such {what}")

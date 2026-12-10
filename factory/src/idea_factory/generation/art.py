@@ -245,6 +245,9 @@ class ArtRequest:
     universe_id: str | None = None
     brand_id: str | None = None
     topic_routes: dict[str, str] = field(default_factory=dict)  # topic name -> route
+    # Set by generation runs (ADR 0020): exclusion checks, references, lineage, projects.
+    run_id: str | None = None
+    run_ctx: dict[str, Any] = field(default_factory=dict)
 
 
 @DBOS.step()
@@ -279,12 +282,26 @@ def record_art_step(
     operation_id: str,
     result: dict[str, Any],
     character_ids: list[str] | None = None,
+    prompt: str | None = None,
 ) -> str | None:
     req = ArtRequest(**req_fields)
     images = result.get("images") or []
     if not images:
         return None
     b = ArtBrief.model_validate(brief)
+    ctx = req.run_ctx or {}
+    ip_basis, ip_refs = b.ip_basis, [r.model_dump() for r in b.ip_references]
+    inherited = ctx.get("inherited_ip")
+    commercial = None
+    if inherited:
+        # Derived from fan art or reference-inspired work: the derivative inherits it and
+        # is never more cleared than its sources.
+        order = {"original": 0, "public_domain": 1, "reference_inspired": 2, "fan_art": 4}
+        if order[inherited["basis"]] > order.get(ip_basis, 0):
+            ip_basis = inherited["basis"]
+        ip_refs = (ip_refs + list(inherited["references"]))[:5]
+        commercial = inherited.get("commercial_status")
+    parent = ctx.get("parent_artwork_id")
     art = ArtworkInput(
         business_id=UUID(req.business_id),
         title=b.title,
@@ -293,13 +310,30 @@ def record_art_step(
         style=b.style,
         subject=b.subject,
         mood=b.mood,
-        prompt=render_instruction(b),
+        prompt=prompt or render_instruction(b),
         brief={**brief, "prompt_version": PROMPT_VERSION},
         provider=req.image_backend,
         model=result.get("model"),
-        parameters={"aspect": b.aspect, "thread_id": result.get("thread_id")},
-        ip_basis=b.ip_basis,
-        ip_references=[r.model_dump() for r in b.ip_references],
+        parameters={
+            "aspect": b.aspect,
+            "thread_id": result.get("thread_id"),
+            **(
+                {
+                    "run_id": req.run_id,
+                    "references": [
+                        {k: r[k] for k in ("title", "role", "strength", "member_id") if k in r}
+                        for r in ctx.get("reference_images", [])
+                    ],
+                }
+                if req.run_id
+                else {}
+            ),
+        },
+        ip_basis=ip_basis,
+        ip_references=ip_refs,
+        commercial_status=commercial,
+        parent_artwork_id=UUID(parent) if parent else None,
+        relation_to_parent=ctx.get("relation") if parent else None,
         product_applications=b.product_applications,
         tags={
             "category": b.categories,
@@ -318,9 +352,144 @@ def record_art_step(
         return str(record_artwork(conn, Path(req.asset_root), StoredFile(**images[-1]), art))
 
 
+def brief_text(b: ArtBrief) -> str:
+    return (
+        f"{b.title}. {b.description} Style: {b.style}. Subject: {b.subject}. Mood: {b.mood}. "
+        f"Categories: {', '.join(b.categories)}. Composition: {b.composition}. "
+        f"Render: {b.render_prompt}"
+    )
+
+
+@DBOS.step()
+def brief_keyword_step(run_id: str, items: list[dict[str, Any]]) -> dict[str, Any]:
+    from idea_factory.generation.screening import eval_prompt, keyword_screen
+
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        hits = keyword_screen(conn, UUID(run_id), items)
+        prompt = eval_prompt(conn, UUID(run_id), items, categorize=True)
+    return {"hits": {str(k): v for k, v in hits.items()}, "prompt": prompt}
+
+
+@DBOS.step()
+def brief_verdict_step(
+    run_id: str, items: list[dict[str, Any]], hits: dict[str, Any], structured: Any
+) -> dict[str, Any]:
+    from idea_factory.generation.screening import apply_verdicts
+
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        out = apply_verdicts(
+            conn,
+            UUID(run_id),
+            items,
+            {int(k): v for k, v in hits.items()},
+            structured,
+            action="rejected_brief",
+        )
+    return {str(k): v for k, v in out.items()}
+
+
+@DBOS.step()
+def link_art_step(req_fields: dict[str, Any], art_id: str, areas: list[str]) -> str:
+    from idea_factory.generation.screening import link_output
+
+    req = ArtRequest(**req_fields)
+    ctx = req.run_ctx
+    assert req.run_id is not None  # noqa: S101
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        return link_output(
+            conn,
+            UUID(req.run_id),
+            kind="artwork",
+            item_id=UUID(art_id),
+            output_type=ctx.get("output_type", "artwork"),
+            novelty=ctx.get("novelty", "new_concept"),
+            areas=areas,
+            blocked=False,
+            source_member_ids=ctx.get("source_member_ids"),
+            source_ids=ctx.get("source_ids"),
+            categorize=bool(ctx.get("categorize", True)),
+            extra_project=UUID(ctx["extra_project"]) if ctx.get("extra_project") else None,
+        )
+
+
+@DBOS.step()
+def visual_inputs_step(run_id: str, art_id: str, asset_root: str) -> dict[str, Any]:
+    from idea_factory.generation import constraints as cs
+    from idea_factory.generation.runs import run_constraints
+
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        tax, eff = run_constraints(conn, UUID(run_id))
+        row = conn.execute(
+            "SELECT a.storage_path FROM artwork w JOIN asset a ON a.id = w.master_asset_id "
+            "WHERE w.id = %s",
+            (UUID(art_id),),
+        ).fetchone()
+    if not (eff.excluded or eff.keywords) or row is None:
+        return {"skip": True}
+    return {
+        "skip": False,
+        "prompt": cs.visual_check_prompt(tax, eff),
+        "path": str(Path(asset_root) / row[0]),
+    }
+
+
+@DBOS.step()
+def apply_visual_step(run_id: str, art_id: str, title: str, check: dict[str, Any]) -> bool:
+    from idea_factory.generation.screening import apply_visual
+
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        if check.get("status") != "succeeded":
+            # Strict exclusions can't be confirmed: hold the piece rather than trust it.
+            return apply_visual(
+                conn,
+                UUID(run_id),
+                UUID(art_id),
+                title,
+                [
+                    {
+                        "rule": r,
+                        "severity": "core",
+                        "reason": f"visual check could not run ({check.get('status')}); held until "
+                        "a person or a later check confirms it",
+                    }
+                    for r in _strict_rules(conn, UUID(run_id))
+                ][:1],
+            )
+        return apply_visual(conn, UUID(run_id), UUID(art_id), title, check["violations"])
+
+
+def _strict_rules(conn: psycopg.Connection, run_id: UUID) -> list[str]:
+    from idea_factory.generation.runs import run_constraints
+
+    _, eff = run_constraints(conn, run_id)
+    return [r["area"] for r in eff.excluded_roots() if r["strength"] == "strict"] + [
+        k["keyword"] for k in eff.keywords if k["strength"] == "strict"
+    ]
+
+
+def reference_instruction(refs: list[dict[str, Any]], novelty: str) -> str:
+    from idea_factory.generation.runs import ROLE_ASPECT, _strength_words
+
+    lines = []
+    for n, r in enumerate(refs, start=1):
+        aspect = ROLE_ASPECT.get(r.get("role", "supporting"), ROLE_ASPECT["supporting"])
+        lines.append(
+            f"Attached image {n} (“{r.get('title', '')}”) is a {r.get('role', 'supporting')} "
+            f"reference: take {aspect}; {_strength_words(float(r.get('strength', 0.5)))}."
+        )
+    if novelty == "variation":
+        lines.append("Make a variation of attached image 1, recognisably the same piece.")
+    elif novelty == "combination":
+        lines.append("Fuse the attached images into one new coherent piece; do not collage.")
+    else:
+        lines.append("Create a new composition: do not reproduce or trace any attached image.")
+    return " ".join(lines)
+
+
 @DBOS.workflow()
 def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
     req = ArtRequest(**req_fields)
+    ctx = req.run_ctx or {}
     summary: dict[str, Any] = {"status": "not_started", "artworks": [], "not_rendered": []}
     outcome = dispatch(
         {
@@ -334,13 +503,14 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
             "payload": {
                 "prompt": build_brief_prompt(
                     req.mode,
-                    req.count,
+                    # Ask for spares when briefs are screened, so rejected ones can be replaced.
+                    req.count + (1 if req.run_id else 0),
                     req.avoid_styles,
                     req.recent_titles,
                     req.extra_direction,
                 ),
                 "system_prompt": SYSTEM_PROMPT,
-                "json_schema": briefs_json_schema(req.count),
+                "json_schema": briefs_json_schema(req.count + (1 if req.run_id else 0)),
                 "model": req.reasoning_model,
                 "effort": req.reasoning_effort,
                 "workflow": BRIEF_WORKFLOW,
@@ -354,18 +524,59 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
         outcome["result"], req.mode, bool(req.universe_id), req.topic_routes or None
     )
     summary["rejected_briefs"] = parsed["rejected"]
+    briefs: list[dict[str, Any]] = parsed["briefs"]
+    areas_by_brief: dict[int, list[str]] = {}
+    if req.run_id and briefs:
+        # Exclusions before anything is rendered: keyword, then the model's judgement.
+        items = [
+            {"ref": i, "title": raw["title"], "text": brief_text(ArtBrief.model_validate(raw))}
+            for i, raw in enumerate(briefs)
+        ]
+        screen = brief_keyword_step(req.run_id, items)
+        structured = None
+        if screen["prompt"]:
+            ev = evaluate_outputs_child(req, screen["prompt"])
+            if ev.get("status") != "succeeded":
+                # Fail closed: nothing is rendered unchecked.
+                summary["status"] = f"evaluation_{ev.get('status')}"
+                return summary
+            structured = ev.get("structured")
+        verdicts = brief_verdict_step(req.run_id, items, screen["hits"], structured)
+        kept: list[dict[str, Any]] = []
+        summary["excluded_briefs"] = []
+        for i, raw in enumerate(briefs):
+            v = verdicts.get(str(i), {})
+            if v.get("blocked"):
+                summary["excluded_briefs"].append(
+                    {"title": raw["title"], "findings": v.get("findings", [])}
+                )
+                continue
+            areas_by_brief[len(kept)] = v.get("areas", [])
+            kept.append(raw)
+        briefs = kept
     # Never render more than asked: the count is also what mode caps allowed.
-    summary["surplus_briefs"] = max(0, len(parsed["briefs"]) - req.count)
-    for n, brief in enumerate(parsed["briefs"][: req.count]):
+    summary["surplus_briefs"] = max(0, len(briefs) - req.count)
+    for n, brief in enumerate(briefs[: req.count]):
+        if ctx.get("aspect") in ("square", "portrait", "landscape"):
+            brief = {**brief, "aspect": ctx["aspect"]}
         b = ArtBrief.model_validate(brief)
         refs = universe_refs_step(asdict(req), b.characters) if req.universe_id else None
         payload: dict[str, Any] = {"prompt": render_instruction(b), "workflow": RENDER_WORKFLOW}
+        inputs: list[str] = []
+        notes: list[str] = []
         if refs and refs["paths"]:
-            payload["input_images"] = refs["paths"]
-            payload["prompt"] = render_instruction(b) + (
-                " The attached images are character reference sheets: keep those characters"
+            inputs += refs["paths"]
+            notes.append(
+                "The attached images are character reference sheets: keep those characters"
                 " exactly as shown (face, outfit, signature details)."
             )
+        ref_images = ctx.get("reference_images") or []
+        if ref_images:
+            inputs = [r["path"] for r in ref_images] + inputs
+            notes.insert(0, reference_instruction(ref_images, ctx.get("novelty", "new_concept")))
+        if inputs:
+            payload["input_images"] = inputs
+            payload["prompt"] = render_instruction(b) + " " + " ".join(notes)
         out = dispatch(
             {
                 "environment": req.environment,
@@ -387,9 +598,27 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                 out["operation_id"],
                 out["result"],
                 refs["ids"] if refs else None,
+                payload["prompt"],
             )
             if art_id:
-                summary["artworks"].append({"id": art_id, "title": b.title})
+                entry: dict[str, Any] = {"id": art_id, "title": b.title}
+                if req.run_id:
+                    entry["state"] = link_art_step(asdict(req), art_id, areas_by_brief.get(n, []))
+                    if ctx.get("visual_check"):
+                        vin = visual_inputs_step(req.run_id, art_id, req.asset_root)
+                        if not vin["skip"]:
+                            check = visual_check_child(req, vin, n)
+                            if apply_visual_step(req.run_id, art_id, b.title, check):
+                                entry["state"] = "quarantined"
+                            if check.get("status") in (
+                                "deferred",
+                                "stopped_by_controls",
+                                "not_reserved",
+                            ):
+                                summary["artworks"].append(entry)
+                                summary["status"] = f"visual_check_{check.get('status')}"
+                                return summary
+                summary["artworks"].append(entry)
             continue
         summary["not_rendered"].append(
             {"title": b.title, "status": status, "detail": out.get("error") or out.get("reason")}
@@ -400,3 +629,35 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
             return summary
     summary["status"] = "done" if summary["artworks"] else "no_artwork"
     return summary
+
+
+def evaluate_outputs_child(req: ArtRequest, prompt: str) -> dict[str, Any]:
+    from idea_factory.generation.constraints import evaluate_outputs
+
+    ctx = req.run_ctx
+    return evaluate_outputs(
+        {
+            "environment": req.environment,
+            "backend": ctx.get("eval_backend", req.reasoning_backend),
+            "model": ctx.get("eval_model", req.reasoning_model),
+            "effort": ctx.get("eval_effort"),
+            "category": req.category,
+            "idempotency_key": f"{req.idempotency_key}/screen",
+            "prompt": prompt,
+        }
+    )
+
+
+def visual_check_child(req: ArtRequest, vin: dict[str, Any], n: int) -> dict[str, Any]:
+    from idea_factory.generation.constraints import visual_check
+
+    return visual_check(
+        {
+            "environment": req.environment,
+            "backend": req.image_backend,
+            "category": req.category,
+            "idempotency_key": f"{req.idempotency_key}/look{n}",
+            "prompt": vin["prompt"],
+            "image_path": vin["path"],
+        }
+    )

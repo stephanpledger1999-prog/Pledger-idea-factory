@@ -273,6 +273,23 @@ def _adapt(req: JobRequest, img: list[str], direction: list[str], actor: str) ->
     ]  # fmt: skip
 
 
+def _create_run(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.run_id is None:
+        raise JobError("choose a recorded run")
+    return ["create", "--run", str(req.run_id), f"--by={actor}", *img]
+
+
+def _analyze(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.subject_kind is None or req.subject_id is None:
+        raise JobError("choose what to analyze")
+    members = [f"--member={m}" for m in req.member_ids] if req.subject_kind == "project" else []
+    text_only = ["--text-only"] if req.text_only else []
+    return [
+        "analyze", f"--{req.subject_kind}={req.subject_id}", f"--by={actor}", *members,
+        *text_only, *img,
+    ]  # fmt: skip
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -304,10 +321,16 @@ _BUILDERS: dict[str, _Builder] = {
     "adapt": _adapt,
     "versions": _versions,
     "discover_topics": _discover_topics,
+    "create_run": _create_run,
+    "analyze": _analyze,
+    "expand_projects": lambda r, img, d, a: ["expand-projects", *img],
 }
 
 
-SINGLE_STEP = {"incubate_brand", "create_universe", "edit_asset", "adapt", "versions"}
+SINGLE_STEP = {
+    "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
+    "expand_projects",
+}  # fmt: skip
 
 
 def effective_count(req: JobRequest) -> int:

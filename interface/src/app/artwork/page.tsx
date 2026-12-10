@@ -10,6 +10,7 @@ type RedrawTarget = NonNullable<JobRequest["redraw"]>[number];
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input, when } from "@/components/ui";
 import { JobForm } from "@/components/Jobs";
+import { ConceptPanel, SelectionBar } from "@/components/Concept";
 
 const STATUSES = ["draft", "shortlisted", "favorite", "archived", "rejected"] as const;
 const STATUS_LABEL: Record<string, string> = {
@@ -464,6 +465,8 @@ function Library() {
   const [collection, setCollection] = useState("");
   const [versions, setVersions] = useState(false);
   const [offset, setOffset] = useState(0);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => {
     if (param) setSelected(param);
   }, [param]);
@@ -511,7 +514,7 @@ function Library() {
           Search
         </Button>
         <Select value={mode} onChange={setMode} all="All modes" options={opts(f?.modes)} />
-        <Select value={status} onChange={setStatus} all="Active (hides archived, rejected)" options={opts(f?.statuses)} />
+        <Select value={status} onChange={setStatus} all="Active (hides archived, rejected, quarantined)" options={opts(f?.statuses)} />
         <Select value={ipBasis} onChange={setIpBasis} all="Any IP basis" options={opts(f?.ip_bases, (v) => IP_LABEL[v] ?? pretty(v))} />
         <Select value={commercial} onChange={setCommercial} all="Any commercial status" options={opts(f?.commercial_statuses, (v) => COMMERCIAL_LABEL[v] ?? pretty(v))} />
         <Select value={tag} onChange={setTag} all="Any tag" options={tagOptions} />
@@ -529,16 +532,40 @@ function Library() {
             <Loading />
           ) : (
             <>
-              <div className="mb-2 text-xs text-mute">
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-mute">
                 {offset + 1}–{offset + list.data.items.length} of {total}
+                <Button
+                  small
+                  tone={picking ? "gold" : "plain"}
+                  onClick={() => {
+                    setPicking(!picking);
+                    setPicked([]);
+                  }}
+                >
+                  {picking ? "Done selecting" : "Select several"}
+                </Button>
+                {picking && (
+                  <Button small tone="ghost" onClick={() => setPicked(list.data?.items.map((a) => a.id) ?? [])}>
+                    Select all on this page
+                  </Button>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
                 {list.data.items.map((a) => (
                   <button
                     key={a.id}
-                    onClick={() => setSelected(a.id)}
-                    className={cx("overflow-hidden rounded-md border text-left transition", selected === a.id ? "border-gold" : "border-line hover:border-gold/60")}
+                    onClick={() => (picking ? setPicked((p) => (p.includes(a.id) ? p.filter((x) => x !== a.id) : [...p, a.id])) : setSelected(a.id))}
+                    aria-pressed={picking ? picked.includes(a.id) : undefined}
+                    className={cx(
+                      "relative overflow-hidden rounded-md border text-left transition",
+                      (picking ? picked.includes(a.id) : selected === a.id) ? "border-gold" : "border-line hover:border-gold/60",
+                    )}
                   >
+                    {picking && (
+                      <span className={cx("absolute left-1 top-1 z-10 rounded border px-1 text-[10px]", picked.includes(a.id) ? "border-gold bg-gold text-ink" : "border-line bg-ink/80 text-mute")}>
+                        {picked.includes(a.id) ? "✓" : "select"}
+                      </span>
+                    )}
                     <img src={assetUrl(a.thumbnail_asset_id ?? a.master_asset_id)} alt={a.title} loading="lazy" className="art-surface aspect-square w-full object-cover" />
                     <div className="space-y-1 p-2">
                       <div className="truncate text-xs">{a.title}</div>
@@ -564,19 +591,23 @@ function Library() {
                   </Button>
                 </div>
               )}
+              <SelectionBar items={picked.map((id) => ({ kind: "artwork" as const, id }))} clear={() => setPicked([])} />
             </>
           )}
         </div>
-        <div>
+        <div className="space-y-4">
           {selected ? (
-            <Detail
-              key={selected}
-              id={selected}
-              onChanged={() => {
-                void list.reload();
-                void facets.reload();
-              }}
-            />
+            <>
+              <Detail
+                key={selected}
+                id={selected}
+                onChanged={() => {
+                  void list.reload();
+                  void facets.reload();
+                }}
+              />
+              <ConceptPanel key={`c-${selected}`} item={{ kind: "artwork", id: selected }} title={list.data?.items.find((a) => a.id === selected)?.title ?? ""} />
+            </>
           ) : (
             <Empty>Select an artwork.</Empty>
           )}

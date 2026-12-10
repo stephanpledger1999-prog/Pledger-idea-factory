@@ -475,6 +475,9 @@ JobKind = Literal[
     "adapt",
     "versions",
     "discover_topics",
+    "create_run",
+    "analyze",
+    "expand_projects",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -506,6 +509,13 @@ class JobRequest(Acting):
     # discover_topics, and make_art from topics: the niche (e.g. gym_apparel) and the route.
     niche: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,40}$")
     route: Literal["original", "fan_art", "any"] = "original"
+    # create_run: a generation run recorded by /api/generation/runs.
+    run_id: UUID | None = None
+    # analyze: the project, artwork, idea or brand whose creative profile is built.
+    subject_kind: Literal["project", "artwork", "idea", "brand"] | None = None
+    subject_id: UUID | None = None
+    member_ids: list[UUID] = Field(default_factory=list, max_length=40)
+    text_only: bool = False
 
     @field_validator("version_kinds", "redraw")
     @classmethod

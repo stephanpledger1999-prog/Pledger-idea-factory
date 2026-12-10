@@ -20,7 +20,8 @@ from idea_factory.api.context import Ctx, open_ctx
 DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
-HIDDEN_BY_DEFAULT = ("archived", "rejected")
+# Quarantined work (it broke an exclusion) is kept but shown only on the Quarantine page.
+HIDDEN_BY_DEFAULT = ("archived", "rejected", "quarantined")
 
 _SUMMARY_SELECT = """
 SELECT a.id, a.title, a.mode, a.style, a.subject, a.status, a.ip_basis,

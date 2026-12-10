@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { assetUrl, get, send, type IdeaDetail } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
+import { ConceptPanel } from "@/components/Concept";
 import {
   Badge,
   Button,
@@ -145,6 +146,7 @@ function IdeaDetailView({ id }: { id: string | null }) {
         </div>
 
         <div className="space-y-4">
+          <ConceptPanel item={{ kind: "idea", id: d.id }} title={d.title} />
           <Card title="Actions">
             <div className="space-y-3">
               {d.status === "active" && d.layer !== "human_review" && (
