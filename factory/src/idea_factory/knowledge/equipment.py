@@ -344,8 +344,8 @@ class Registry:
         if t.startswith(("type:", "category:")):
             slug = t.split(":", 1)[1]
             if slug in self.tax.by_slug and self.is_equipment(slug):
-                types = self.types_under(slug)
-                return None, slug if t.startswith("type:") else (types[0] if types else slug)
+                # A category stays a category: picking one of its types would be arbitrary.
+                return None, slug
             return None, None
         low = t.lower()
         live = sorted(
