@@ -290,7 +290,7 @@ export function RunPanel({ factoryRunning }: { factoryRunning: boolean }) {
             {kind === "make_art" && chosenMode && ` Mode: ${chosenMode.enabled ? chosenMode.allowance : "switched off; switch it on under Settings"}.`}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button tone="gold" disabled={!job.ready || job.busy || !factoryRunning || (kind === "make_art" && !chosenMode)} onClick={submit}>
+            <Button tone="gold" disabled={!job.ready || job.busy || !factoryRunning || (kind === "make_art" && (!chosenMode || !chosenMode.enabled))} onClick={submit}>
               Start
             </Button>
             <span className="text-xs text-mute">Uses your Claude and ChatGPT plan sign-ins on this computer. Never a paid API.</span>

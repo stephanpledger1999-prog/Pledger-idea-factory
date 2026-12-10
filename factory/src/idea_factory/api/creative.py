@@ -28,9 +28,9 @@ router = APIRouter(prefix="/api")
 # Complete literal queries: every request value is a bound parameter.
 _BRANDS_SQL = """
 SELECT b.id, b.name, b.lifecycle_stage, c.concept, c.version, c.created_at,
-       (SELECT count(*) FROM artwork w WHERE w.brand_id = b.id),
+       (SELECT count(*) FROM artwork w WHERE w.brand_id = b.id AND w.business_id = b.business_id),
        (SELECT coalesce(w.thumbnail_asset_id, w.master_asset_id) FROM artwork w
-          WHERE w.brand_id = b.id
+          WHERE w.brand_id = b.id AND w.business_id = b.business_id
           ORDER BY (w.mode = 'logo') DESC, w.created_at LIMIT 1),
        b.created_at
 FROM brand b
@@ -51,7 +51,8 @@ SELECT a.id, a.title, a.mode, a.style, a.subject, a.status, a.ip_basis,
        (SELECT avg(f.rating) FROM artwork_feedback f WHERE f.artwork_id = a.id),
        a.created_at
 FROM artwork a LEFT JOIN brand b ON b.id = a.brand_id
-WHERE (%s::uuid IS NULL OR a.brand_id = %s::uuid)
+WHERE a.business_id = %s
+  AND (%s::uuid IS NULL OR a.brand_id = %s::uuid)
   AND (%s::uuid IS NULL OR a.universe_id = %s::uuid)
 ORDER BY a.created_at, a.id
 """
@@ -94,7 +95,10 @@ def get_brand(brand_id: UUID, ctx: DB) -> m.BrandDetail:
     if row is None:
         raise HTTPException(404, "no such brand")
     images = [
-        _summary(r) for r in c.execute(_OWNED_ART_SQL, (brand_id, brand_id, None, None)).fetchall()
+        _summary(r)
+        for r in c.execute(
+            _OWNED_ART_SQL, (ctx.business_id, brand_id, brand_id, None, None)
+        ).fetchall()
     ]
     collections = [
         m.BrandCollection(id=r[0], name=r[1], concept=r[2], artwork_ids=list(r[3] or []))
@@ -102,8 +106,10 @@ def get_brand(brand_id: UUID, ctx: DB) -> m.BrandDetail:
             """SELECT k.id, k.name, k.concept,
                       array_remove(array_agg(cm.artwork_id ORDER BY cm.position), NULL)
                FROM collection k LEFT JOIN collection_member cm ON cm.collection_id = k.id
-               WHERE k.brand_id = %s GROUP BY k.id ORDER BY k.created_at""",
-            (brand_id,),
+               WHERE k.brand_id = %s AND k.business_id = %s
+                 AND (cm.business_id IS NULL OR cm.business_id = k.business_id)
+               GROUP BY k.id ORDER BY k.created_at""",
+            (brand_id, ctx.business_id),
         ).fetchall()
     ]
     return m.BrandDetail(
@@ -121,7 +127,7 @@ def set_brand_stage(brand_id: UUID, body: m.BrandStageRequest, ctx: DB) -> m.Bra
     nothing and publishes nothing."""
     actor = ctx.actor(body.actor)
     old = ctx.conn.execute(
-        "SELECT lifecycle_stage FROM brand WHERE id = %s AND business_id = %s",
+        "SELECT lifecycle_stage FROM brand WHERE id = %s AND business_id = %s FOR UPDATE",
         (brand_id, ctx.business_id),
     ).fetchone()
     if old is None:
@@ -136,13 +142,17 @@ def set_brand_stage(brand_id: UUID, body: m.BrandStageRequest, ctx: DB) -> m.Bra
 
 _UNIVERSES_SQL = """
 SELECT u.id, u.name, u.logline, u.status,
-       (SELECT count(*) FROM character k WHERE k.universe_id = u.id),
-       (SELECT count(*) FROM artwork w WHERE w.universe_id = u.id),
+       (SELECT count(*) FROM character k
+          WHERE k.universe_id = u.id AND k.business_id = u.business_id),
+       (SELECT count(*) FROM artwork w
+          WHERE w.universe_id = u.id AND w.business_id = u.business_id),
        coalesce((SELECT k.reference_asset_id FROM character k
-                  WHERE k.universe_id = u.id AND k.reference_asset_id IS NOT NULL
+                  WHERE k.universe_id = u.id AND k.business_id = u.business_id
+                    AND k.reference_asset_id IS NOT NULL
                   ORDER BY k.created_at, k.name LIMIT 1),
                 (SELECT coalesce(w.thumbnail_asset_id, w.master_asset_id) FROM artwork w
-                  WHERE w.universe_id = u.id ORDER BY w.created_at LIMIT 1)),
+                  WHERE w.universe_id = u.id AND w.business_id = u.business_id
+                  ORDER BY w.created_at LIMIT 1)),
        u.created_at, u.spec
 FROM universe u
 WHERE u.business_id = %s AND (%s::uuid IS NULL OR u.id = %s::uuid)
@@ -185,15 +195,15 @@ def get_universe(universe_id: UUID, ctx: DB) -> m.UniverseDetail:
         m.Character(id=r[0], name=r[1], spec=r[2] or {}, reference_asset_id=r[3])
         for r in c.execute(
             """SELECT id, name, spec, reference_asset_id FROM character
-               WHERE universe_id = %s ORDER BY created_at, name""",
-            (universe_id,),
+               WHERE universe_id = %s AND business_id = %s ORDER BY created_at, name""",
+            (universe_id, ctx.business_id),
         ).fetchall()
     ]
     artworks = [
         _summary(r)
         for r in c.execute(
             _OWNED_ART_SQL,
-            (None, None, universe_id, universe_id),
+            (ctx.business_id, None, None, universe_id, universe_id),
         ).fetchall()
     ]
     return m.UniverseDetail(
@@ -207,7 +217,7 @@ def set_universe_status(
 ) -> m.UniverseDetail:
     actor = ctx.actor(body.actor)
     old = ctx.conn.execute(
-        "SELECT status FROM universe WHERE id = %s AND business_id = %s",
+        "SELECT status FROM universe WHERE id = %s AND business_id = %s FOR UPDATE",
         (universe_id, ctx.business_id),
     ).fetchone()
     if old is None:
@@ -261,9 +271,11 @@ def update_mode(name: str, body: m.ModeUpdate, ctx: DB) -> list[m.CreativeMode]:
     if row is None:
         raise HTTPException(404, "no such mode")
     fields = body.model_dump(exclude={"actor"}, exclude_none=True)
-    if fields:
-        _as_owner(lambda conn: update(conn, ctx.env, row[0], by=actor, **fields))
-        ctx.audit(actor, "mode.update", row[0], fields)
+    if not fields:
+        raise HTTPException(422, "nothing to change: give enabled, daily_limit or weekly_limit")
+    # Audit first: if the change below fails, the request rolls the audit row back.
+    ctx.audit(actor, "mode.update", row[0], fields)
+    _as_owner(lambda conn: update(conn, ctx.env, row[0], by=actor, **fields))
     return list_modes(ctx)
 
 
@@ -272,8 +284,8 @@ def apply_mode_preset(body: m.ModePreset, ctx: DB) -> list[m.CreativeMode]:
     from idea_factory.knowledge.modes import apply_preset
 
     actor = ctx.actor(body.actor)
-    _as_owner(lambda conn: apply_preset(conn, ctx.env, body.preset, by=actor))
     ctx.audit(actor, "mode.preset", body.preset, {})
+    _as_owner(lambda conn: apply_preset(conn, ctx.env, body.preset, by=actor))
     return list_modes(ctx)
 
 

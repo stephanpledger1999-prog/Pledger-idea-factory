@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Mode = Literal["running", "paused", "stopped", "emergency"]
 
@@ -492,6 +492,13 @@ class JobRequest(Acting):
     )
     mockup: bool = False
     characters: int = Field(default=3, ge=2, le=5)
+
+    @field_validator("products")
+    @classmethod
+    def _all_alone(cls, v: list[str]) -> list[str]:
+        if "all" in v and len(v) > 1:
+            raise ValueError("'all' cannot be combined with single products")
+        return v
 
 
 class Job(BaseModel):

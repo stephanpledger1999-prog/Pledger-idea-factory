@@ -283,6 +283,17 @@ _BUILDERS: dict[str, _Builder] = {
 }
 
 
+SINGLE_STEP = {"incubate_brand", "create_universe", "edit_asset", "adapt"}
+
+
+def effective_count(req: JobRequest) -> int:
+    """How many items the command will actually be asked for (caps applied)."""
+    if req.kind in SINGLE_STEP:
+        return 1
+    cap = IMAGE_CAP.get(req.kind) or TEXT_CAP.get(req.kind) or req.count
+    return min(req.count, cap)
+
+
 def command_args(req: JobRequest, actor: str, assets: Path) -> list[str]:
     """The CLI argument list for one app job.
 

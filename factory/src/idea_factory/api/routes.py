@@ -22,7 +22,14 @@ from idea_factory.api.context import (
     Ctx,
     open_ctx,
 )
-from idea_factory.api.jobs import ACTIVE_SQL, JOBS, JobError, active_operations, command_args
+from idea_factory.api.jobs import (
+    ACTIVE_SQL,
+    JOBS,
+    JobError,
+    active_operations,
+    command_args,
+    effective_count,
+)
 from idea_factory.knowledge.embeddings import get_embedder
 from idea_factory.knowledge.ideas import IdeaError, Layer, move_layer, record_feedback
 from idea_factory.knowledge.metrics import compute
@@ -1307,7 +1314,7 @@ def start_job(body: m.JobRequest, ctx: DB) -> m.Job:
     _check_job_targets(ctx, body)
     try:
         argv = command_args(body, actor, asset_root(ctx))
-        job = JOBS.start(body.kind, body.count, actor, argv)
+        job = JOBS.start(body.kind, effective_count(body), actor, argv)
     except JobError as exc:
         raise HTTPException(409, str(exc)) from exc
     ctx.audit(

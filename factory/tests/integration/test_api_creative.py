@@ -131,13 +131,50 @@ def test_modes_switch_and_cap(client: TestClient) -> None:  # noqa: F811
     kinds_on = {x["kind"] for x in r.json() if x["enabled"]}
     assert kinds_on == {"artwork", "adaptation", "universe"}
     assert client.post("/api/modes/nope", headers=H, json={"actor": "Stephan"}).status_code == 404
+    # Nothing to change is refused rather than recorded as a change.
+    assert client.post("/api/modes/brand", headers=H, json={"actor": "Stephan"}).status_code == 422
 
 
-def test_jobs_refuse_targets_from_elsewhere(client: TestClient) -> None:  # noqa: F811
+def test_adapt_refuses_all_mixed_with_products(client: TestClient) -> None:  # noqa: F811
+    r = client.post(
+        "/api/jobs",
+        headers=H,
+        json={"kind": "adapt", "artwork_id": str(uuid4()), "products": ["all", "tee:front"],
+              "actor": "Stephan"},
+    )  # fmt: skip
+    assert r.status_code == 422
+
+
+def test_jobs_refuse_targets_from_elsewhere(
+    client: TestClient,  # noqa: F811
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
     r = client.post(
         "/api/jobs", headers=H, json={"kind": "make_art", "mode": "nope", "actor": "Stephan"}
     )
     assert r.status_code == 422
+    # A real mode that isn't an artwork mode is refused too.
+    r = client.post(
+        "/api/jobs", headers=H, json={"kind": "make_art", "mode": "brand", "actor": "Stephan"}
+    )
+    assert r.status_code == 422
+    # Artwork that belongs to another business in the same workspace is not found.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        other = conn.execute(
+            """INSERT INTO business (workspace_id, name, kind)
+               SELECT workspace_id, 'Other venture', 'operating' FROM business WHERE id = %s
+               RETURNING id""",
+            (setup_db,),
+        ).fetchone()
+        assert other is not None
+        theirs = _artwork(conn, other[0], "theirs")
+    r = client.post(
+        "/api/jobs",
+        headers=H,
+        json={"kind": "adapt", "artwork_id": str(theirs), "products": ["all"], "actor": "Stephan"},
+    )
+    assert r.status_code == 404
     r = client.post(
         "/api/jobs",
         headers=H,
