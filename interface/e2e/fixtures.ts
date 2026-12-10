@@ -22,6 +22,7 @@ export const PAGES: [path: string, heading: string][] = [
   ["/graph", "Idea Graph"],
   ["/review", "Review Queue"],
   ["/artwork", "Artwork Library"],
+  ["/topics", "Art Topics"],
   ["/studio", "Creative Studio"],
   ["/brands", "Brand Incubator"],
   ["/universes", "Universes"],

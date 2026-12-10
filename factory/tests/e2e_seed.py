@@ -8,9 +8,16 @@ from __future__ import annotations
 
 import os
 import random
+from pathlib import Path
+from typing import Any
 
 import psycopg
+from PIL import Image, ImageDraw
+from psycopg.types.json import Jsonb
 
+from idea_factory.knowledge.artwork import ArtworkInput, record_artwork
+from idea_factory.knowledge.assets import store_file
+from idea_factory.knowledge.colorways import make, record_version
 from idea_factory.knowledge.ideas import IdeaContent, Lane, Origin, create_idea
 from idea_factory.knowledge.themes import assign_themes
 
@@ -56,7 +63,66 @@ def main() -> None:
                 " VALUES (%s, %s, %s, %s, %s, 'e2e-seed') ON CONFLICT DO NOTHING",
                 (a, b, business, KINDS[k % len(KINDS)], round(rng.uniform(0.6, 0.98), 3)),
             )
-        print(f"seeded {len(ideas)} ideas")
+        _artwork_with_versions(conn, business)
+        _topics(conn, business)
+        print(f"seeded {len(ideas)} ideas, 1 artwork with 2 versions, {len(TOPICS)} topics")
+
+
+TOPICS = [
+    ("Lone wolf grind", "beast_animal", "original", 5, 0),
+    ("Iron temple", "iron_sport_culture", "original", 4, 2),
+    ("Spartan shield wall", "history_warrior", "public_domain", 4, 0),
+]
+
+
+def _artwork_with_versions(conn: psycopg.Connection, business: Any) -> None:
+    """A drawn master (no image model) and two colour versions made the real way."""
+    root = Path(os.environ["FACTORY_ASSET_ROOT"])
+    root.mkdir(parents=True, exist_ok=True)
+    im = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    draw.ellipse((40, 40, 216, 216), fill=(201, 162, 75, 255), outline=(20, 20, 20, 255), width=8)
+    draw.polygon([(128, 64), (184, 184), (72, 184)], fill=(180, 40, 40, 255))
+    source = root / "_tmp" / "e2e-master.png"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    im.save(source)
+    stored = store_file(root, source)
+    art = record_artwork(
+        conn,
+        root,
+        stored,
+        ArtworkInput(
+            business_id=business,
+            title="Wolf emblem",
+            description="A demo emblem for the browser tests.",
+            mode="open_exploration",
+            style="emblem",
+            subject="wolf",
+            prompt="drawn by the e2e seed",
+            brief={"intent": "e2e"},
+            provider="local",
+            ip_basis="original",
+            created_by="e2e-seed",
+        ),
+    )
+    for kind in ("bw", "one_color_white"):
+        out, op = make(root / stored.relpath, kind, root / "_tmp", ("#2b2b2b", "#c9a24b"), "dither")
+        record_version(conn, root, art, out, op, created_by="e2e-seed")
+
+
+def _topics(conn: psycopg.Connection, business: Any) -> None:
+    for name, category, basis, resonance, used in TOPICS:
+        spec = {
+            "why_it_resonates": f"{name} speaks to lifters who show up every day.",
+            "visual_motifs": ["chains", "sunrise"],
+            "original_phrases": ["One more rep"],
+            "original_route": f"An original emblem evoking {name.lower()}.",
+        }
+        conn.execute(
+            """INSERT INTO art_topic (business_id, niche, name, category, spec, ip_basis,
+                   resonance, used_count) VALUES (%s, 'gym_apparel', %s, %s, %s, %s, %s, %s)""",
+            (business, name, category, Jsonb(spec), basis, resonance, used),
+        )
 
 
 if __name__ == "__main__":
