@@ -1224,7 +1224,15 @@ def activity(ctx: DB) -> m.Activity:
         if row and row[1] and (last_made is None or row[1] > last_made):
             last_made = row[1]
     jobs = [j for j in JOBS.list() if j.state == "running"]
-    limits = [g for g in _gates(ctx) if g.state != "open"]
+    # A timed suspension whose deadline has passed is open again (UsageGate.check treats it
+    # so); the stored row only changes when a worker next checks, so judge it by the clock.
+    now = ctx.conn.execute("SELECT now()").fetchone()[0]  # type: ignore[index]
+    limits = [
+        g
+        for g in _gates(ctx)
+        if g.state != "open"
+        and not (g.state == "suspended_until" and g.until is not None and g.until <= now)
+    ]
 
     state: Literal["working", "between_steps", "idle"]
     if calls:

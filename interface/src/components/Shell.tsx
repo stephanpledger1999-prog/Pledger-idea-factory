@@ -62,16 +62,24 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    const load = () =>
+    let generation = 0;
+    const load = () => {
+      // Only the newest request may update the dot, and its age counts from when it was
+      // asked, so a slow reply can never overwrite a newer one or look freshly checked.
+      const mine = ++generation;
+      const askedAt = new Date().toISOString();
       get<Activity>("/activity")
         .then((a) => {
-          if (!alive) return;
+          if (!alive || mine !== generation) return;
           setActivity(a);
           setActivityError(null);
-          setActivityAt(new Date().toISOString());
+          setActivityAt(askedAt);
         })
-        .catch((e: Error) => alive && setActivityError(e.message));
-    void load();
+        .catch((e: Error) => {
+          if (alive && mine === generation) setActivityError(e.message);
+        });
+    };
+    load();
     const t = setInterval(load, 5000);
     return () => {
       alive = false;

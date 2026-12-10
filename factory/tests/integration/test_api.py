@@ -793,3 +793,13 @@ def test_activity_reports_calls_from_any_process(client: TestClient, db_url: str
         a = client.get("/api/activity").json()
         assert a["state"] == "idle"
         assert "10 min ago" in a["headline"]
+
+        # A timed suspension counts as a limit only until its deadline passes.
+        conn.execute(
+            "INSERT INTO usage_gate (environment, backend, state, until, reason) VALUES "
+            "('development', 'gate_soon', 'suspended_until', now() + interval '1 hour', 'x'), "
+            "('development', 'gate_past', 'suspended_until', now() - interval '1 minute', 'x'), "
+            "('development', 'gate_hand', 'suspended_manual', NULL, 'manual')"
+        )
+        a = client.get("/api/activity").json()
+        assert {g["backend"] for g in a["limits"]} == {"gate_soon", "gate_hand"}
