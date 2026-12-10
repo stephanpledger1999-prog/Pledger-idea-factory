@@ -59,8 +59,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
           submitLabel="Make an edited copy"
           disabled={instruction.trim().length < 3}
           body={() => ({ kind: "edit_asset", asset_id: d.id, instruction: instruction.trim() })}
-          onFinished={() => {
-            setInstruction("");
+          onFinished={(job) => {
+            if (job.state === "finished") setInstruction("");
             onChanged();
           }}
           note="The original stays; the edit is saved as a new image linked to it."

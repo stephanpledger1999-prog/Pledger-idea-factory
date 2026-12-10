@@ -116,20 +116,21 @@ export function JobForm({
   body: () => JobBody | null;
   disabled?: boolean;
   note?: ReactNode;
-  onFinished?: () => void;
+  /** Called once when the started job ends, with how it ended. */
+  onFinished?: (job: Job) => void;
 }) {
   const jobs = useJobs(4000);
   const job = useStartJob(() => void jobs.reload());
   const running = jobs.data?.find((j) => j.state === "running");
   const mine = job.started && jobs.data?.find((j) => j.id === job.started?.id);
   const reported = useRef<string | null>(null);
-  const ended = mine && mine.state !== "running" ? mine.id : null;
+  const ended = mine && mine.state !== "running" ? mine : null;
   useEffect(() => {
-    if (ended && reported.current !== ended) {
-      reported.current = ended;
-      onFinished?.();
+    if (ended && reported.current !== ended.id) {
+      reported.current = ended.id;
+      onFinished?.(ended);
     }
-  }, [ended, onFinished]);
+  }, [ended?.id, ended?.state]);
   if (running) {
     return (
       <div className="rounded-md border border-line p-3">

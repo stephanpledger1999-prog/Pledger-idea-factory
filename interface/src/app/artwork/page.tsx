@@ -117,8 +117,8 @@ function ProductFiles({ artworkId, onDone }: { artworkId: string; onDone: () => 
           submitLabel={`Make ${chosen.length || ""} product file${chosen.length === 1 ? "" : "s"}`}
           disabled={chosen.length === 0}
           body={() => ({ kind: "adapt", artwork_id: artworkId, products: chosen, mockup })}
-          onFinished={() => {
-            setChosen([]);
+          onFinished={(job) => {
+            if (job.state === "finished") setChosen([]);
             onDone();
           }}
           note="Files are cut from the untouched master on this computer. Mockups also use your ChatGPT plan."
