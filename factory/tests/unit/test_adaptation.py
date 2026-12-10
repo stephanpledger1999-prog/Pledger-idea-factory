@@ -133,3 +133,27 @@ def test_engraving_treats_transparent_black_as_white(tmp_path: Path) -> None:
     out, _ = adapt(path, "canvas:full", tmp_path / "out")
     with Image.open(out) as c:
         assert c.getpixel((5, 5)) == (255, 255, 255)
+
+
+def test_transparent_master_is_not_cut_out_again() -> None:
+    im = Image.new("RGBA", (40, 40), (0, 0, 0, 0))  # transparent black background
+    ImageDraw.Draw(im).rectangle([10, 10, 29, 29], fill=(0, 0, 0, 255))  # black logo
+    out, op = remove_background(im)
+    assert op["applied"] is False
+    assert out.getpixel((20, 20)) == (0, 0, 0, 255)
+
+
+def test_separations_ignore_hidden_colours(tmp_path: Path) -> None:
+    im = Image.new("RGBA", (200, 200), (0, 255, 0, 0))  # hidden bright green
+    d = ImageDraw.Draw(im)
+    d.rectangle([40, 40, 159, 159], fill=(200, 30, 30, 255))
+    d.rectangle([80, 80, 119, 119], fill=(20, 20, 120, 255))
+    path = tmp_path / "logo.png"
+    im.save(path)
+    out, ops = adapt(path, "hat:front", tmp_path / "out")
+    seps = next(o for o in ops if o["op"] == "reduce_colors")["separations"]
+    assert "#00ff00" not in seps
+    assert "#000000" not in seps  # fit() padding is transparent black
+    with Image.open(out) as h:
+        visible = {c[:3] for c in h.get_flattened_data() if c[3] == 255}
+    assert all(abs(c[1] - 255) > 100 for c in visible)  # no green bled into the subject

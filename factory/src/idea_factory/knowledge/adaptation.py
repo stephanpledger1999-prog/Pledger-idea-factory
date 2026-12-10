@@ -11,9 +11,10 @@ against the actual blank, machine or supplier before production (ADR 0012).
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
@@ -91,6 +92,13 @@ def remove_background(im: Image.Image, tolerance: int = 28) -> tuple[Image.Image
     ref = corners[0]
     if not isinstance(ref, tuple):
         return rgba, {"op": "remove_background", "applied": False, "reason": "unknown mode"}
+    if any(isinstance(c, tuple) and c[3] < 255 for c in corners):
+        # Already cut out: its hidden RGB says nothing about the subject, so keep the alpha.
+        return rgba, {
+            "op": "remove_background",
+            "applied": False,
+            "reason": "background already transparent; kept as is",
+        }
     spread = max(
         max(abs(int(c[i]) - int(ref[i])) for i in range(3))  # type: ignore[index]
         for c in corners
@@ -190,19 +198,61 @@ def fill(im: Image.Image, width_px: int, height_px: int) -> tuple[Image.Image, d
 
 
 def reduce_colors(im: Image.Image, n: int) -> tuple[Image.Image, dict[str, Any]]:
+    """Limit the visible artwork to n colours (thread or screen colours).
+
+    The palette and separations come from opaque pixels only, so hidden colours of
+    transparent pixels (old background, padding) never take a slot. Smoothing is a mode
+    filter over palette indices, which can only choose colours already in the palette, so
+    nothing hidden can bleed into the subject."""
+    rgb = im.convert("RGB")
     alpha = (
-        im.getchannel("A").point(lambda a: 255 if a >= 128 else 0) if im.mode == "RGBA" else None
+        im.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+        if im.mode == "RGBA"
+        else Image.new("L", im.size, 255)
     )
-    simplified = im.convert("RGB").filter(ImageFilter.MedianFilter(5))
-    quant = simplified.quantize(colors=n, method=Image.Quantize.MEDIANCUT).convert("RGB")
-    out = quant.convert("RGBA")
-    if alpha is not None:
+    pixels = list(rgb.get_flattened_data())
+    mask = list(alpha.get_flattened_data())
+    opaque = [px for px, a in zip(pixels, mask, strict=True) if a]
+    if not opaque:
+        out = rgb.convert("RGBA")
         out.putalpha(alpha)
-    pal = sorted({c for _, c in (quant.getcolors(n * 4) or [])})
+        return out, {"op": "reduce_colors", "colors": n, "separations": [], "note": "empty"}
+    sample = Image.new("RGB", (len(opaque), 1))
+    sample.putdata(opaque)
+    quant = sample.quantize(colors=n, method=Image.Quantize.MEDIANCUT)
+    raw: list[int] = list(quant.getpalette() or [])
+    used_idx = sorted({cast(int, i) for _, i in (quant.getcolors(n * 4) or [])})
+    colors: list[tuple[int, int, int]] = [
+        (raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]) for i in used_idx
+    ] or [(0, 0, 0)]
+    k = len(colors)
+    # Palette of exactly the chosen colours; unused slots repeat the first, so mapping
+    # never picks a padding entry.
+    flat = [v for c in colors + [colors[0]] * (256 - k) for v in c]
+    palette = Image.new("P", (1, 1))
+    palette.putpalette(flat)
+    index = rgb.quantize(palette=palette, dither=Image.Dither.NONE)
+    idx = Image.frombytes("L", im.size, index.tobytes())  # palette indices as grey levels
+    counts = Counter(i for i, a in zip(idx.tobytes(), alpha.tobytes(), strict=True) if a)
+    dominant = counts.most_common(1)[0][0]
+    filled = Image.composite(idx, Image.new("L", im.size, dominant), alpha)
+    smooth = filled.filter(ImageFilter.ModeFilter(5))
+    lut = Image.new("P", im.size)
+    lut.putpalette(flat)
+    lut.frombytes(smooth.tobytes())
+    out = lut.convert("RGBA")
+    out.putalpha(alpha)
+    used = sorted(
+        {
+            colors[i] if i < k else colors[0]
+            for i, a in zip(smooth.tobytes(), alpha.tobytes(), strict=True)
+            if a
+        }
+    )
     return out, {
         "op": "reduce_colors",
         "colors": n,
-        "separations": [_hex(c) for c in pal],
+        "separations": [_hex(c) for c in used],
     }
 
 
