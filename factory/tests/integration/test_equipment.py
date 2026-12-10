@@ -705,3 +705,10 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         got = eq.check_plan(reg, free, bare_step)
         assert any("names no equipment" in f["message"] for f in got["findings"])
         assert got["status"] != "compatible_verified"
+        # Type-specific material rules apply to a step that names no machine: PVC on a CO2
+        # laser is prohibited whether or not the step names the laser
+        pvc = _plan(f"model:{p2s}", ["laser_cutting"], ["PVC"])
+        named = eq.check_plan(reg, free, pvc)
+        pvc["sequence"][0]["equipment"] = ""
+        unnamed = eq.check_plan(reg, free, pvc)
+        assert named["status"] == unnamed["status"] == "unsafe"

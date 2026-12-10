@@ -348,11 +348,17 @@ class Registry:
                 return None, slug if t.startswith("type:") else (types[0] if types else slug)
             return None, None
         low = t.lower()
-        for m in sorted(self.models.values(), key=lambda m: -len(m.name)):
-            if m.status != "retired" and (
-                m.name.lower() in low or f"{m.manufacturer} {m.model}".lower() in low
-            ):
+        live = sorted(
+            (m for m in self.models.values() if m.status != "retired"), key=lambda m: -len(m.name)
+        )
+        # The full name (with its variant) first; a bare manufacturer + model only when it
+        # names exactly one machine, so one variant is never mistaken for another.
+        for m in live:
+            if m.name.lower() in low:
                 return m.id, m.type_slug
+        generic = [m for m in live if f"{m.manufacturer} {m.model}".lower() in low]
+        if len(generic) == 1:
+            return generic[0].id, generic[0].type_slug
         best: tuple[int, str] | None = None
         for a in self.tax.by_id.values():
             if a.kind not in ("equipment_type", "equipment_category"):
@@ -1101,16 +1107,39 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                     f"{m.name} does not support {reg.processes[pslug]['name']}",
                     equipment=mid,
                 )
+        if mid and not tslug:
+            tslug = reg.models[mid].type_slug
+        # The equipment types doing this step: the named one, or (for a step that names
+        # none) every required machine able to do its process, so their type-specific
+        # material rules apply too.
+        step_types: list[str | None] = [tslug] if tslug else []
+        if not step_types and pslug:
+            for u in uses:
+                if u["requirement"] != "required":
+                    continue
+                mdl = reg.models[u["model_id"]] if u["model_id"] else None
+                t = u["type_slug"] or (mdl.type_slug if mdl else None)
+                can = (
+                    pslug in mdl.processes
+                    if mdl
+                    else bool(t) and pslug in reg.type_processes(str(t))
+                )
+                if can and t not in step_types:
+                    step_types.append(t)
         mats = [str(x) for x in (st.get("materials") or plan_mats)]
         for mt in mats:
             mslug = reg.material(mt)
             if mslug is None:
                 add("unknown_material", "unknown", f"material '{mt}' is not in the registry")
                 continue
-            rules = reg.rules_for(pslug, tslug, mslug) if (pslug or tslug) else []
-            if mid and not tslug:
-                tslug = reg.models[mid].type_slug
-                rules = reg.rules_for(pslug, tslug, mslug)
+            rules = []
+            if pslug or step_types:
+                seen_rules: set[str] = set()
+                for t in step_types or [None]:
+                    for r in reg.rules_for(pslug, t, mslug):
+                        if str(r["id"]) not in seen_rules:
+                            seen_rules.add(str(r["id"]))
+                            rules.append(r)
             if not rules:
                 if pslug:
                     add(
