@@ -750,6 +750,11 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         banned = eq.check_plan(reg, free, _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"]))
         assert banned["status"] == "unsafe"
         assert any(f["kind"] == "machine_prohibited" for f in banned["findings"])
+        # ... and when the plan names only the machine's type
+        by_type = eq.check_plan(reg, free, _plan("type:co2_laser", ["laser_engraving"],
+                                                 ["Hardwood"]))  # fmt: skip
+        assert by_type["status"] == "unsafe", by_type["findings"]
+        assert next(u for u in by_type["uses"])["owned"] is False
         reg = eq.load(c, biz)
         # Named supporting equipment for an authorized supporting process stays in selection
         hp = {"ref": "type:clamshell_heat_press", "name": "Clamshell heat press",

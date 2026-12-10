@@ -300,6 +300,7 @@ class Registry:
         excluded_models: set[str] | None = None,
         processes: set[str] | None = None,
         size: dict[str, float] | None = None,
+        materials: set[str] | None = None,
     ) -> bool:
         """Whether a production-ready holding meets this requirement. Named by type, the
         holding must be a machine that isn't excluded and is recorded as doing every
@@ -319,6 +320,9 @@ class Registry:
                     continue
                 # The same machine must also take the object's size.
                 if size and (m is None or _too_large(m, size)):
+                    continue
+                # ... and permit every material it would work.
+                if materials and m is not None and materials & set(self.prohibited_for(m)):
                     continue
             if h.capability_class == "current" and h.verified:
                 return True
@@ -1079,15 +1083,25 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                     equipment=ref,
                 )
                 break
-        asked = {
-            p
+        my_steps = [
+            st
             for st in plan.get("sequence") or []
             if (
                 str(st.get("equipment") or "").strip() and ident(str(st["equipment"])) == ident(ref)
             )
             or (role == "primary" and not str(st.get("equipment") or "").strip())
-            for p in [reg.process(str(st.get("process", "")))]
-            if p
+        ]
+        asked = {p for st in my_steps for p in [reg.process(str(st.get("process", "")))] if p}
+        mat_lists = [st.get("materials") for st in my_steps]
+        if role == "primary" and not plan.get("sequence"):
+            mat_lists.append(None)  # no steps: the primary works the plan's materials
+        asked_mats = {
+            part
+            for ml in mat_lists
+            for mt in (ml or plan.get("materials") or [])
+            for part in reg.material_parts(
+                str(mt.get("material", mt) if isinstance(mt, dict) else mt)
+            )
         }
         if selection_on:
             ok = (mid and mid in allowed_models) or reg.covers(tslug, allowed_types)
@@ -1109,6 +1123,7 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             excluded_models=set(ctx.excluded_models),
             processes=asked,
             size=_dims(plan.get("object_size_mm")),
+            materials=asked_mats,
         ):
             use["owned"] = True
         else:
@@ -1238,6 +1253,28 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                 and u["model_id"]
                 and pslug in reg.models[u["model_id"]].processes
             ]
+        if tslug and not mid:
+            # Named by type: the held machines of that type that would do the work must
+            # permit its materials. All of them prohibiting a material makes it unsafe.
+            types = set(reg.types_under(tslug) or [tslug])
+            held = {
+                h.model_id
+                for h in reg.holdings
+                if h.model_id and h.type_slug in types and h.model_id not in ctx.excluded_models
+            }
+            for mslug in parts:
+                banned = sorted(
+                    reg.models[x].name
+                    for x in held
+                    if x in reg.models and mslug in reg.prohibited_for(reg.models[x])
+                )
+                if banned:
+                    add(
+                        "machine_prohibited",
+                        "unsafe" if len(banned) == len(held) else "unverified",
+                        f"{reg.materials[mslug]['name']} is prohibited on {', '.join(banned)}",
+                        material=mslug,
+                    )
         for smid in step_models:
             sm = reg.models[smid]
             for mslug in reg.prohibited_for(sm):
