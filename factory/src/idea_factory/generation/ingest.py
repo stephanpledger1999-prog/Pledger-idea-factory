@@ -35,13 +35,13 @@ class IngestResult:
     failures: int = 0
 
 
-def to_content(idea: GeneratedIdea, strategy: str | None = None) -> IdeaContent:
+def to_content(idea: GeneratedIdea) -> IdeaContent:
+    # The strategy is a facet, not content: keeping it out of the body keeps the content
+    # hash (exact-duplicate detection) the same whichever strategy produced the idea.
     body: dict[str, Any] = {
         "description": idea.description,
         "suggested_themes": idea.suggested_themes,
     }
-    if strategy:
-        body["strategy"] = strategy
     return IdeaContent(
         title=idea.title,
         summary=idea.summary,
@@ -134,7 +134,7 @@ def ingest_batch(
         )
         result.failures += 1
     for gen in parsed.valid:
-        content = to_content(gen, strategy)
+        content = to_content(gen)
         existing = conn.execute(
             """SELECT v.idea_id FROM idea_version v JOIN idea i ON i.id = v.idea_id
                WHERE v.business_id = %s AND v.content_hash = %s AND i.status = 'active'

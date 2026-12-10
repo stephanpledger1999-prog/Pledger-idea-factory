@@ -33,6 +33,9 @@ def test_universe_cast_sheets_and_consistent_art(db_url: str, fake_cli) -> None:
     assert all("Character reference sheet" in s["stdin"] for s in sheets)
 
     uid = str(uni[0][0])
+    # A universe cap counts new universes; it must not block art inside an existing one.
+    cap = ("set-mode", "universe", "--daily-limit", "1", "--by", "Stephan")
+    assert _cli(db_url, fake_cli, *cap).returncode == 0
     art = _cli(
         db_url, fake_cli, "make-art", "--mode", "speculative", "--count", "2", "--universe", uid
     )

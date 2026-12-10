@@ -667,7 +667,14 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     if args.universe:
         from idea_factory.generation.universe import art_direction, universe_bible
 
-        _mode_room(conn, env, "universe", business, args.count)
+        # Only the universe switch applies here: the universe cap counts new universes, and
+        # artwork is already capped by its own mode.
+        from idea_factory.knowledge.modes import get as get_mode
+
+        umode = get_mode(conn, env, "universe")
+        if umode is not None and not umode.enabled:
+            print("Not running: mode 'universe' is switched off.")
+            sys.exit(EXIT_INCOMPLETE)
         try:
             bible = universe_bible(conn, UUID(args.universe))
         except ValueError as e:

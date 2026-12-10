@@ -268,3 +268,14 @@ def test_structural_repeats_do_not_fill_the_scoring_limit(
         picked = {UUID(it["idea_id"]) for it in eligible(c, biz[0], 2)}
     # Before the fix the limit took ideas 1 and 2, then dropped 2, returning only idea 1.
     assert picked == {ids[0], ids[3]}
+
+
+def test_same_idea_under_another_strategy_is_an_exact_duplicate(
+    db_url: str, fake_cli: Path
+) -> None:
+    assert _cli(db_url, fake_cli, "setup").returncode == 0
+    assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0
+    # The simulated model returns the same 5 ideas each call; the strategy rotates per call.
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "10", "--per-call", "5", "--no-curate")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert '"exact_duplicates": 5' in out.stdout, out.stdout
