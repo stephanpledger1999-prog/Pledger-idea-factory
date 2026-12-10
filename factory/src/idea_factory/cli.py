@@ -330,9 +330,12 @@ def cmd_generate(args: argparse.Namespace) -> None:
     batches = -(-args.ideas // args.per_call) if args.ideas > 0 else 0
     strategies = _strategies(args.strategy)
     stored = 0
+    requested = 0
     stopped_early = False
     try:
         for n, lane in enumerate(_lanes(batches), start=1):
+            count = min(args.per_call, args.ideas - requested)  # the last batch may be smaller
+            requested += count
             strategy = strategies[(n - 1) % len(strategies)]
             decision = resolve(conn, env, WORKFLOW, lambda b: gate.check().allowed)
             if decision.target is None:
@@ -352,7 +355,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "business_id": str(business),
                 "environment": env,
                 "lane": lane.value,
-                "count": args.per_call,
+                "count": count,
                 "business_profile": profile,
                 "backend": BACKEND,
                 "model": decision.target.model,
@@ -771,7 +774,8 @@ def cmd_send_to_review(args: argparse.Namespace) -> None:
 
     with _conn() as conn:
         business = _business(conn)
-        capacity = int(_setting(conn, "review.capacity_per_week") or DEFAULT_REVIEW_CAPACITY)
+        setting = _setting(conn, "review.capacity_per_week")
+        capacity = DEFAULT_REVIEW_CAPACITY if setting is None else int(setting)
         sent = send_to_review(conn, business, capacity, args.limit, args.by)
         if not sent:
             room = review_room(conn, business, capacity)
@@ -1106,7 +1110,9 @@ def cmd_adapt(args: argparse.Namespace) -> None:
                        placement, method, purpose, asset_id, operations, created_by)
                    SELECT %s, %s, %s, %s, %s, 'production', %s, %s, %s
                    WHERE NOT EXISTS (SELECT 1 FROM product_adaptation
-                                     WHERE artwork_id = %s AND asset_id = %s)""",
+                                     WHERE artwork_id = %s AND product_kind = %s
+                                       AND placement = %s AND method = %s
+                                       AND purpose = 'production' AND asset_id = %s)""",
                 (
                     business,
                     art_id,
@@ -1117,6 +1123,9 @@ def cmd_adapt(args: argparse.Namespace) -> None:
                     Jsonb(ops),
                     args.by,
                     art_id,
+                    spec.kind,
+                    spec.placement,
+                    spec.method,
                     asset_id,
                 ),
             )

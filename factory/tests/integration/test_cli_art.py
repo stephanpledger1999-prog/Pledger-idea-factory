@@ -109,7 +109,15 @@ def test_adapt_makes_production_files_and_keeps_the_master(db_url: str, fake_cli
         art_id, master_sha = c.execute(
             "SELECT w.id, a.sha256 FROM artwork w JOIN asset a ON a.id = w.master_asset_id"
         ).fetchone()  # type: ignore[misc]
-    args = ("adapt", str(art_id), "--product", "hat:front", "wood_panel:engraved")
+    args = (
+        "adapt",
+        str(art_id),
+        "--product",
+        "hat:front",
+        "wood_panel:engraved",
+        "tshirt:front",
+        "tshirt:back",  # same print area as the front: one file, two adaptations
+    )
     out = _cli(db_url, fake_cli, *args)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "needs_rights_review" in out.stdout  # production file is not a clearance
@@ -122,8 +130,10 @@ def test_adapt_makes_production_files_and_keeps_the_master(db_url: str, fake_cli
                FROM product_adaptation p JOIN asset a ON a.id = p.asset_id
                JOIN artwork w ON w.id = p.artwork_id ORDER BY p.product_kind"""
         ).fetchall()
-        assert [(r[0], r[1], r[2], r[3], r[4]) for r in rows] == [
+        assert sorted((r[0], r[1], r[2], r[3], r[4]) for r in rows) == [
             ("production", "hat", "embroidery", "production_file", True),
+            ("production", "tshirt", "dtf_transfer", "production_file", True),
+            ("production", "tshirt", "dtf_transfer", "production_file", True),
             ("production", "wood_panel", "laser_engraving", "production_file", True),
         ]
         assert all(r[5] >= 3 for r in rows)
@@ -133,7 +143,7 @@ def test_adapt_makes_production_files_and_keeps_the_master(db_url: str, fake_cli
         assert sha_now is not None
         assert sha_now[0] == master_sha
     listing = _cli(db_url, fake_cli, "adaptations", str(art_id)).stdout
-    assert sum(line.startswith("production ") for line in listing.splitlines()) == 2
+    assert sum(line.startswith("production ") for line in listing.splitlines()) == 4
     bad = _cli(db_url, fake_cli, "adapt", str(art_id), "--product", "spaceship:hull")
     assert bad.returncode != 0
     assert "unknown product" in bad.stderr

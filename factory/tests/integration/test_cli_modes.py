@@ -57,3 +57,16 @@ def test_art_only_preset_blocks_ideas_and_caps_apply(db_url: str, fake_cli) -> N
     assert row.split()[2] == "no"
     unknown = _cli(db_url, fake_cli, "set-mode", "nonsense", "--on", "--by", "Stephan")
     assert unknown.returncode != 0
+
+
+def test_ideas_cap_limits_the_last_batch(db_url: str, fake_cli) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    _ready(db_url, fake_cli)
+    cap = ("set-mode", "ideas", "--daily-limit", "7", "--by", "Stephan")
+    assert _cli(db_url, fake_cli, *cap).returncode == 0
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "10", "--per-call", "5", "--no-curate")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "allows 7 of 10" in out.stdout
+    with psycopg.connect(db_url, autocommit=True) as c:
+        n = c.execute("SELECT count(*) FROM idea").fetchone()
+    assert n is not None
+    assert n[0] == 7

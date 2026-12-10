@@ -113,7 +113,17 @@ class ArtworkInput:
 def record_artwork(
     conn: psycopg.Connection, root: Path, master: StoredFile, art: ArtworkInput
 ) -> UUID:
-    """Store an artwork row for an already-stored master file. Idempotent per operation+file."""
+    """Store an artwork row for an already-stored master file. Idempotent per operation+file.
+
+    One transaction: the artwork, its assets, tags and characters appear together or not at
+    all, so a retry after a crash never finds a half-recorded artwork."""
+    with conn.transaction():
+        return _record_artwork(conn, root, master, art)
+
+
+def _record_artwork(
+    conn: psycopg.Connection, root: Path, master: StoredFile, art: ArtworkInput
+) -> UUID:
     existing = conn.execute(
         """SELECT w.id FROM artwork w JOIN asset a ON a.id = w.master_asset_id
            WHERE a.sha256 = %s AND a.operation_id IS NOT DISTINCT FROM %s""",

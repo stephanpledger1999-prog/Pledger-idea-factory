@@ -101,7 +101,9 @@ def overall(s: Score | dict[str, Any]) -> Decimal:
 
 
 def eligible(conn: psycopg.Connection, business_id: UUID, limit: int) -> list[dict[str, Any]]:
-    """Raw, active, not a variant, not yet scored on this rubric; oldest first."""
+    """Raw, active, not a variant, duplicate or structural repeat, not yet scored on this
+    rubric; oldest first. Repeats are excluded before the limit so they cannot fill it."""
+    repeats = list(stats(conn, business_id).repeats)
     rows = conn.execute(
         """SELECT i.id, i.lane::text, v.title, v.summary, coalesce(v.body->>'description', ''),
                   coalesce((SELECT f.value FROM idea_facet f WHERE f.idea_id = i.id
@@ -112,10 +114,10 @@ def eligible(conn: psycopg.Connection, business_id: UUID, limit: int) -> list[di
                              AND e.kind IN ('variant_of', 'duplicate_of'))
              AND NOT EXISTS (SELECT 1 FROM idea_score s WHERE s.idea_id = i.id
                              AND s.rubric_version = %s)
+             AND NOT (i.id = ANY(%s::uuid[]))
            ORDER BY i.created_at LIMIT %s""",
-        (business_id, RUBRIC_VERSION, limit),
+        (business_id, RUBRIC_VERSION, repeats, limit),
     ).fetchall()
-    repeats = stats(conn, business_id).repeats
     return [
         {
             "ref": n,
@@ -126,7 +128,7 @@ def eligible(conn: psycopg.Connection, business_id: UUID, limit: int) -> list[di
             "description": r[4],
             "product_type": r[5],
         }
-        for n, r in enumerate(x for x in rows if x[0] not in repeats)
+        for n, r in enumerate(rows)
     ]
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from idea_factory.knowledge.adaptation import DPI, PRODUCTS, adapt, remove_background
+from idea_factory.knowledge.adaptation import DPI, PRODUCTS, adapt, fit, remove_background
 
 
 def _master(tmp_path: Path, busy: bool = False) -> Path:
@@ -74,3 +74,9 @@ def test_unknown_product_is_refused(tmp_path: Path) -> None:
 def test_every_product_has_a_method_and_size() -> None:
     assert len(PRODUCTS) >= 15
     assert all(p.width_in > 0 and p.height_in > 0 and p.method for p in PRODUCTS.values())
+
+
+def test_transparent_fit_keeps_soft_edge_colors() -> None:
+    im = Image.new("RGBA", (10, 10), (255, 0, 0, 128))
+    out, _ = fit(im, 10, 10, transparent=True)
+    assert out.getpixel((5, 5)) == (255, 0, 0, 128)  # not darkened by a second alpha pass

@@ -131,7 +131,10 @@ def fit(
     canvas.paste(
         resized,
         ((width_px - new[0]) // 2, (height_px - new[1]) // 2),
-        resized if resized.mode == "RGBA" else None,
+        # On a transparent canvas copy the pixels as they are: using the image as its own mask
+        # would multiply alpha in again and darken soft edges. On an opaque canvas the mask
+        # composites the image over white.
+        resized if resized.mode == "RGBA" and not transparent else None,
     )
     return canvas, {
         "op": "fit",

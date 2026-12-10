@@ -210,3 +210,32 @@ def test_develop_then_review_within_capacity(db_url: str, fake_cli: Path) -> Non
         layers = dict(c.execute("SELECT layer::text, count(*) FROM idea GROUP BY layer").fetchall())
     assert layers["human_review"] == 1
     assert layers["developed"] == 1
+
+
+def test_structural_repeats_do_not_fill_the_scoring_limit(
+    db_url: str, fake_cli: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from uuid import UUID
+
+    from idea_factory.generation.qualification import eligible
+    from idea_factory.knowledge import structure
+
+    assert _cli(db_url, fake_cli, "setup").returncode == 0
+    assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0
+    out = _cli(db_url, fake_cli, "generate", "--ideas", "5", "--per-call", "5", "--no-curate")
+    assert out.returncode == 0, out.stderr
+    # With a repeat threshold of 1, ideas 2 to 5 (one shared structure) are repeats of idea 1.
+    # Ideas 4 and 5 then get structures of their own, so only 2 and 3 stay repeats.
+    monkeypatch.setattr(structure, "REPEAT_AFTER", 1)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        ids = [r[0] for r in c.execute("SELECT id FROM idea ORDER BY created_at, id")]
+        for n, idea_id in enumerate(ids[3:]):
+            c.execute(
+                "UPDATE idea_structure SET signature = %s WHERE idea_id = %s",
+                (f"unique_{n}|x|one|broad|utility|other", idea_id),
+            )
+        biz = c.execute("SELECT business_id FROM idea LIMIT 1").fetchone()
+        assert biz is not None
+        picked = {UUID(it["idea_id"]) for it in eligible(c, biz[0], 2)}
+    # Before the fix the limit took ideas 1 and 2, then dropped 2, returning only idea 1.
+    assert picked == {ids[0], ids[3]}
