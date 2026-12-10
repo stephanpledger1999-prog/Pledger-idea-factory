@@ -65,6 +65,14 @@ def test_graph_focus_and_filters(client: TestClient, linked: dict[str, str]) -> 
     g = client.get("/api/graph", params={"focus": linked["b"]}).json()
     assert g["focus"] == linked["b"]
     assert [n["id"] for n in g["nodes"]] == [linked["b"], linked["a"]]
+    # With structure links on, ideas sharing a structure stay in the neighbourhood.
+    g = client.get("/api/graph", params={"focus": linked["c"], "structure": "true"}).json()
+    assert {n["id"] for n in g["nodes"]} == set(linked.values())
+    assert (
+        client.get("/api/graph", params={"focus": linked["c"]}).json()["nodes"][0]["id"]
+        == linked["c"]
+    )
+    assert len(client.get("/api/graph", params={"focus": linked["c"]}).json()["nodes"]) == 1
     assert client.get("/api/graph", params={"focus": str(uuid4())}).status_code == 404
     assert client.get("/api/graph", params={"layer": "production"}).json()["nodes"] == []
     assert client.get("/api/graph", params={"layer": "bogus"}).status_code == 422

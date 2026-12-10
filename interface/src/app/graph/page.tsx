@@ -24,6 +24,13 @@ const LINK_STYLE: Record<string, { color: string; dash?: string; label: string }
   same_structure: { color: "#ba68c8", dash: "1 3", label: "Same structure" },
 };
 
+/** How a one-way link reads from the idea it points at. */
+const INCOMING_LABEL: Record<string, string> = {
+  duplicate_of: "Has duplicate",
+  variant_of: "Has variant",
+  derived_from: "Source of",
+};
+
 type Point = { x: number; y: number };
 
 /** A small force layout: ideas repel, links pull, each category pulls towards its own spot. */
@@ -327,12 +334,14 @@ function GraphView() {
                   ) : (
                     <ul className="space-y-1">
                       {chosenLinks.map((e) => {
-                        const other = byId.get(e.source === chosen.id ? e.target : e.source);
+                        const outgoing = e.source === chosen.id;
+                        const other = byId.get(outgoing ? e.target : e.source);
                         if (!other) return null;
+                        const label = (!outgoing && INCOMING_LABEL[e.kind]) || LINK_STYLE[e.kind]?.label || e.kind;
                         return (
                           <li key={`${e.source}-${e.target}-${e.kind}`} className="flex items-baseline gap-1.5">
                             <span className="shrink-0 whitespace-nowrap text-[11px]" style={{ color: LINK_STYLE[e.kind]?.color }}>
-                              {(LINK_STYLE[e.kind]?.label ?? e.kind).toLowerCase()}
+                              {label.toLowerCase()}
                             </span>
                             <button className="text-left hover:text-gold" onClick={() => setSelected(other.id)}>
                               {other.title}

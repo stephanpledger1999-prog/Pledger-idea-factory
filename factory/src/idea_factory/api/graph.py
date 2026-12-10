@@ -44,6 +44,14 @@ SELECT e.source_id FROM idea_edge e JOIN idea i ON i.id = e.source_id
 WHERE e.business_id = %s AND e.target_id = ANY(%s) AND i.status = 'active'
 """
 
+_SAME_STRUCTURE_SQL = """
+SELECT s2.idea_id FROM idea_structure s1
+JOIN idea_structure s2 ON s2.signature = s1.signature AND s2.business_id = s1.business_id
+JOIN idea i ON i.id = s2.idea_id AND i.business_id = s2.business_id
+WHERE s1.business_id = %s AND s1.idea_id = ANY(%s) AND i.status = 'active'
+ORDER BY s2.labelled_at DESC
+"""
+
 _NODES_SQL = """
 SELECT i.id, v.title, i.lane::text, i.layer::text, t.id, t.name, s.signature, s.archetype
 FROM idea i
@@ -69,8 +77,11 @@ FROM idea i WHERE i.business_id = %s AND i.status = 'active'
 """
 
 
-def _neighbourhood(ctx: Ctx, focus: UUID, limit: int) -> list[UUID]:
-    """The focus idea and the ideas up to two links away, nearest first."""
+def _neighbourhood(ctx: Ctx, focus: UUID, limit: int, structure: bool) -> list[UUID]:
+    """The focus idea and the ideas up to two links away, nearest first.
+
+    With `structure`, ideas sharing a structure signature count as linked too, so the
+    neighbourhood keeps the same-structure links the full graph showed."""
     c = ctx.conn
     found = c.execute(
         "SELECT 1 FROM idea WHERE id = %s AND business_id = %s", (focus, ctx.business_id)
@@ -85,7 +96,9 @@ def _neighbourhood(ctx: Ctx, focus: UUID, limit: int) -> list[UUID]:
         rows = c.execute(
             _NEIGHBOURS_SQL, (ctx.business_id, frontier, ctx.business_id, frontier)
         ).fetchall()
-        fresh = [r[0] for r in rows if r[0] not in picked]
+        if structure:
+            rows += c.execute(_SAME_STRUCTURE_SQL, (ctx.business_id, frontier)).fetchall()
+        fresh = list(dict.fromkeys(r[0] for r in rows if r[0] not in picked))
         picked.extend(fresh[: limit - len(picked)])
         frontier = fresh
     return picked
@@ -117,7 +130,7 @@ def idea_graph(
 ) -> m.IdeaGraph:
     c = ctx.conn
     if focus is not None:
-        ids = _neighbourhood(ctx, focus, limit)
+        ids = _neighbourhood(ctx, focus, limit, structure)
     else:
         ids = [
             r[0] for r in c.execute(_PICK_SQL, (ctx.business_id, layer, layer, theme, theme, limit))
