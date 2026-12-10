@@ -164,3 +164,24 @@ def test_versions_are_child_artworks_with_inherited_rights(db_url: str, fake_cli
             (art_id,),
         ).fetchone()
     assert newest == ("blocked",)
+
+
+def test_versions_redraw_only(db_url: str, fake_cli) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    _ready(db_url, fake_cli)
+    _codex(fake_cli, "ok")
+    assert _cli(db_url, fake_cli, "make-art", "--mode", "fan_art", "--count", "1").returncode == 0
+    with psycopg.connect(db_url, autocommit=True) as c:
+        (art_id,) = c.execute("SELECT id FROM artwork").fetchone()  # type: ignore[misc]
+    nothing = _cli(db_url, fake_cli, "versions", str(art_id), "--kinds", "none")
+    assert nothing.returncode != 0
+    assert "without --redraw" in nothing.stdout + nothing.stderr
+    out = _cli(
+        db_url, fake_cli, "versions", "--kinds", "none", "--redraw", "one_color_white", "--",
+        str(art_id),
+    )  # fmt: skip
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        kids = c.execute(
+            "SELECT provider FROM artwork WHERE parent_artwork_id = %s", (art_id,)
+        ).fetchall()
+    assert kids == [("codex_cli",)]  # the redraw only, no local versions

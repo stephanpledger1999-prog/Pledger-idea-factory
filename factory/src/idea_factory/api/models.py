@@ -473,7 +473,14 @@ JobKind = Literal[
     "create_universe",
     "edit_asset",
     "adapt",
+    "versions",
+    "discover_topics",
 ]
+
+# Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
+# image model can redraw (generation/colorways.TARGETS).
+VersionKind = Literal["bw", "one_color_black", "one_color_white", "dark_tee", "inverted", "duotone"]
+RedrawTarget = Literal["dark_tee", "one_color_white", "one_color_black", "two_color"]
 
 
 class JobRequest(Acting):
@@ -492,6 +499,20 @@ class JobRequest(Acting):
     )
     mockup: bool = False
     characters: int = Field(default=3, ge=2, le=5)
+    # versions: local colour versions, optional image-model redraws, edge handling.
+    version_kinds: list[VersionKind] = Field(default_factory=list, max_length=6)
+    redraw: list[RedrawTarget] = Field(default_factory=list, max_length=4)
+    edges: Literal["dither", "threshold", "soft"] = "dither"
+    # discover_topics, and make_art from topics: the niche (e.g. gym_apparel) and the route.
+    niche: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,40}$")
+    route: Literal["original", "fan_art", "any"] = "original"
+
+    @field_validator("version_kinds", "redraw")
+    @classmethod
+    def _unique(cls, v: list[str]) -> list[str]:
+        if len(set(v)) != len(v):
+            raise ValueError("each version may be asked for once")
+        return v
 
     @field_validator("products")
     @classmethod
@@ -638,6 +659,21 @@ class ArtworkLink(BaseModel):
     relation: str
 
 
+class ArtworkVersion(BaseModel):
+    """A colour version of this artwork (a child with relation 'colorway')."""
+
+    id: UUID
+    title: str
+    kind: str  # bw, dark_tee, redraw_dark_tee ...
+    label: str
+    provider: str  # local, or the image backend for a redraw
+    edges: str | None
+    master_asset_id: UUID
+    status: str
+    commercial_status: str
+    created_at: datetime
+
+
 class ArtworkDetail(ArtworkSummary):
     description: str
     mood: str | None
@@ -663,6 +699,7 @@ class ArtworkDetail(ArtworkSummary):
     adaptations: list[ArtworkAdaptation]
     related: list[ArtworkLink]
     collections: list[str]
+    versions: list[ArtworkVersion]
 
 
 class ArtworkStatusRequest(Acting):
@@ -846,3 +883,40 @@ class IdeaGraph(BaseModel):
     ideas_total: int
     links_total: int
     focus: UUID | None
+
+
+# --- Art topics (topic library for themed art, e.g. gym apparel) -------------------------
+
+
+class ArtTopic(BaseModel):
+    id: UUID
+    niche: str
+    name: str
+    category: str
+    ip_basis: str
+    franchise: str
+    owner: str
+    why_it_resonates: str
+    visual_motifs: list[str]
+    original_phrases: list[str]
+    original_route: str
+    popularity_note: str
+    resonance: int
+    used_count: int
+    last_used_at: datetime | None
+    status: Literal["active", "retired"]
+    # Pick score (resonance discounted by use) and place in the order make-art takes them.
+    score: float
+    next_rank: int | None
+    created_at: datetime
+
+
+class ArtTopicList(BaseModel):
+    niche: str
+    niches: list[FacetCount]
+    topics: list[ArtTopic]
+
+
+class ArtTopicStatusRequest(Acting):
+    status: Literal["active", "retired"]
+    reason: str = Field(default="", max_length=500)

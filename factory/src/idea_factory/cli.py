@@ -994,6 +994,23 @@ def cmd_topics(args: argparse.Namespace) -> None:
             )
 
 
+def _version_kinds(
+    args: argparse.Namespace, known: dict[str, str], default: tuple[str, ...]
+) -> list[str]:
+    """The local versions asked for: a list, `all`, `none` (redraws only) or the default."""
+    if args.kinds == ["all"]:
+        return list(known)
+    if args.kinds == ["none"]:
+        if not args.redraw:
+            sys.exit("--kinds none makes nothing without --redraw")
+        return []
+    kinds = list(args.kinds or default)
+    unknown = [k for k in kinds if k not in known]
+    if unknown:
+        sys.exit(f"unknown version {unknown}; choose from: {', '.join(known)}")
+    return kinds
+
+
 def cmd_versions(args: argparse.Namespace) -> None:
     """Colour versions of an artwork (black and white, dark-tee, one-colour inks ...)."""
     from idea_factory.knowledge.colorways import (
@@ -1005,10 +1022,7 @@ def cmd_versions(args: argparse.Namespace) -> None:
         safe_name,
     )
 
-    kinds = list(KINDS) if args.kinds == ["all"] else (args.kinds or list(DEFAULT_KINDS))
-    unknown = [k for k in kinds if k not in KINDS]
-    if unknown:
-        sys.exit(f"unknown version {unknown}; choose from: {', '.join(KINDS)}")
+    kinds = _version_kinds(args, KINDS, DEFAULT_KINDS)
     art_id = UUID(args.artwork_id)
     with _conn() as conn:
         root = _asset_root(conn, args.assets)
@@ -1721,7 +1735,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--kinds",
         nargs="+",
         help="bw one_color_white one_color_black dark_tee "
-        "inverted duotone, or all (default: bw, both one-colours, dark_tee)",
+        "inverted duotone, all, or none with --redraw (default: bw, both one-colours, "
+        "dark_tee)",
     )
     s.add_argument("--colors", nargs=2, default=["#2b2b2b", "#c9a24b"], help="duotone inks")
     s.add_argument(

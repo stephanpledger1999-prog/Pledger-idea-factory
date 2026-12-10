@@ -73,6 +73,9 @@ def list_artwork(
     tag: Annotated[str, Query(description="kind:value, e.g. style:linocut")] = "",
     collection: UUID | None = None,
     brand: UUID | None = None,
+    versions: Annotated[
+        bool, Query(description="include colour versions (shown on their master by default)")
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 60,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> m.ArtworkPage:
@@ -116,6 +119,8 @@ def list_artwork(
     if brand is not None:
         where.append("a.brand_id = %s")
         params.append(brand)
+    if not versions:
+        where.append("a.relation_to_parent IS DISTINCT FROM 'colorway'")
     clause = " AND ".join(where)
     # The clause is built from fixed fragments; every value is a parameter.
     count_sql = f"SELECT count(*) FROM artwork a WHERE {clause}"  # noqa: S608
@@ -191,7 +196,7 @@ def _detail(ctx: Ctx, artwork_id: UUID) -> m.ArtworkDetail:
         m.ArtworkLink(id=r[0], title=r[1], relation=str(r[2]))
         for r in conn.execute(
             "SELECT id, title, relation_to_parent FROM artwork WHERE parent_artwork_id = %s "
-            "ORDER BY created_at",
+            "AND relation_to_parent IS DISTINCT FROM 'colorway' ORDER BY created_at",
             (artwork_id,),
         )
     ]
@@ -282,6 +287,29 @@ def _detail(ctx: Ctx, artwork_id: UUID) -> m.ArtworkDetail:
             )
         ],
         related=related,
+        versions=[
+            m.ArtworkVersion(
+                id=r[0],
+                title=r[1],
+                kind=str(r[2] or "version"),
+                label=str(r[3] or r[2] or "version"),
+                provider=r[4],
+                edges=r[5],
+                master_asset_id=r[6],
+                status=r[7],
+                commercial_status=r[8],
+                created_at=r[9],
+            )
+            for r in conn.execute(
+                """SELECT id, title, brief -> 'colorway' ->> 'kind',
+                          brief -> 'colorway' ->> 'label', provider,
+                          brief -> 'colorway' ->> 'edges', master_asset_id, status,
+                          commercial_status, created_at
+                   FROM artwork WHERE parent_artwork_id = %s AND relation_to_parent = 'colorway'
+                   ORDER BY created_at, id""",
+                (artwork_id,),
+            )
+        ],
         collections=[
             r[0]
             for r in conn.execute(

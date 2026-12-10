@@ -848,6 +848,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Topics
+         * @description A niche's topics, in the order `make-art --topics` would take them for `route`.
+         */
+        get: operations["list_topics_api_topics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/topics/{topic_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Topic Status
+         * @description Retire a topic (make-art never picks it again) or bring it back.
+         */
+        post: operations["set_topic_status_api_topics__topic_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/universes": {
         parameters: {
             query?: never;
@@ -976,6 +1016,80 @@ export interface components {
             /** Actor */
             actor: string;
         };
+        /** ArtTopic */
+        ArtTopic: {
+            /** Category */
+            category: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Franchise */
+            franchise: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ip Basis */
+            ip_basis: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Next Rank */
+            next_rank: number | null;
+            /** Niche */
+            niche: string;
+            /** Original Phrases */
+            original_phrases: string[];
+            /** Original Route */
+            original_route: string;
+            /** Owner */
+            owner: string;
+            /** Popularity Note */
+            popularity_note: string;
+            /** Resonance */
+            resonance: number;
+            /** Score */
+            score: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "retired";
+            /** Used Count */
+            used_count: number;
+            /** Visual Motifs */
+            visual_motifs: string[];
+            /** Why It Resonates */
+            why_it_resonates: string;
+        };
+        /** ArtTopicList */
+        ArtTopicList: {
+            /** Niche */
+            niche: string;
+            /** Niches */
+            niches: components["schemas"]["FacetCount"][];
+            /** Topics */
+            topics: components["schemas"]["ArtTopic"][];
+        };
+        /** ArtTopicStatusRequest */
+        ArtTopicStatusRequest: {
+            /** Actor */
+            actor: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "retired";
+        };
         /** ArtworkAdaptation */
         ArtworkAdaptation: {
             /**
@@ -1099,6 +1213,8 @@ export interface components {
             title: string;
             /** Universe Name */
             universe_name: string | null;
+            /** Versions */
+            versions: components["schemas"]["ArtworkVersion"][];
             /** Width */
             width: number | null;
         };
@@ -1253,6 +1369,41 @@ export interface components {
             kind: string;
             /** Value */
             value: string;
+        };
+        /**
+         * ArtworkVersion
+         * @description A colour version of this artwork (a child with relation 'colorway').
+         */
+        ArtworkVersion: {
+            /** Commercial Status */
+            commercial_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Edges */
+            edges: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /**
+             * Master Asset Id
+             * Format: uuid
+             */
+            master_asset_id: string;
+            /** Provider */
+            provider: string;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
         };
         /** AssetDetail */
         AssetDetail: {
@@ -2020,13 +2171,19 @@ export interface components {
             count: number;
             /** Direction */
             direction?: string | null;
+            /**
+             * Edges
+             * @default dither
+             * @enum {string}
+             */
+            edges: "dither" | "threshold" | "soft";
             /** Instruction */
             instruction?: string | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics";
             /**
              * Mockup
              * @default false
@@ -2034,10 +2191,22 @@ export interface components {
             mockup: boolean;
             /** Mode */
             mode?: string | null;
+            /** Niche */
+            niche?: string | null;
             /** Products */
             products?: string[];
+            /** Redraw */
+            redraw?: ("dark_tee" | "one_color_white" | "one_color_black" | "two_color")[];
+            /**
+             * Route
+             * @default original
+             * @enum {string}
+             */
+            route: "original" | "fan_art" | "any";
             /** Universe Id */
             universe_id?: string | null;
+            /** Version Kinds */
+            version_kinds?: ("bw" | "one_color_black" | "one_color_white" | "dark_tee" | "inverted" | "duotone")[];
         };
         /** LastCall */
         LastCall: {
@@ -2642,6 +2811,8 @@ export interface operations {
                 tag?: string;
                 collection?: string | null;
                 brand?: string | null;
+                /** @description include colour versions (shown on their master by default) */
+                versions?: boolean;
                 limit?: number;
                 offset?: number;
             };
@@ -3709,14 +3880,26 @@ export interface operations {
                     "application/json": components["schemas"]["Job"];
                 };
             };
-            /** @description Validation Error */
+            /** @description A target is not this business's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A job is already running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown mode, or a mode that does not fit the topic route */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };
@@ -4097,6 +4280,81 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Themes"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_topics_api_topics_get: {
+        parameters: {
+            query?: {
+                niche?: string;
+                status?: "active" | "retired" | "all";
+                route?: "any" | "original" | "fan_art";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtTopicList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_topic_status_api_topics__topic_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtTopicStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtTopic"];
+                };
+            };
+            /** @description No such topic */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

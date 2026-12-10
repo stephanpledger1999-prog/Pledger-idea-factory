@@ -73,3 +73,50 @@ def test_bad_values_are_refused_by_the_model() -> None:
         JobRequest(actor="S", kind="make_art", mode="--evil")
     with pytest.raises(ValueError, match="pattern"):
         JobRequest(actor="S", kind="adapt", products=["--mockup"])
+
+
+def test_make_art_from_topics() -> None:
+    args = parse(kind="make_art", mode="gym", count=4, niche="gym_apparel", route="fan_art")
+    assert (args.topics, args.route, args.count) == ("gym_apparel", "fan_art", 4)
+    args = parse(kind="make_art", mode="gym")
+    assert args.topics is None
+
+
+def test_versions_local_and_redraw() -> None:
+    art = uuid4()
+    args = parse(
+        kind="versions",
+        artwork_id=art,
+        version_kinds=["bw", "dark_tee"],
+        redraw=["dark_tee", "two_color"],
+        edges="threshold",
+    )
+    assert args.artwork_id == str(art)
+    assert args.kinds == ["bw", "dark_tee"]
+    assert args.redraw == ["dark_tee", "two_color"]
+    assert (args.edges, args.by, args.assets) == ("threshold", "Stephan", str(ASSETS))
+
+
+def test_versions_redraw_only_asks_for_no_local_versions() -> None:
+    args = parse(kind="versions", artwork_id=uuid4(), redraw=["one_color_white"])
+    assert args.kinds == ["none"]
+    assert args.redraw == ["one_color_white"]
+
+
+def test_versions_needs_an_artwork_and_a_version() -> None:
+    with pytest.raises(JobError):
+        command_args(JobRequest(actor="S", kind="versions", artwork_id=uuid4()), "S", ASSETS)
+    with pytest.raises(JobError):
+        command_args(JobRequest(actor="S", kind="versions", version_kinds=["bw"]), "S", ASSETS)
+    with pytest.raises(ValueError, match="once"):
+        JobRequest(actor="S", kind="versions", version_kinds=["bw", "bw"])
+    with pytest.raises(ValueError, match="Input should be"):
+        JobRequest.model_validate({"actor": "S", "kind": "versions", "redraw": ["--again"]})
+
+
+def test_discover_topics() -> None:
+    args = parse(kind="discover_topics", niche="anime_streetwear", count=99, direction="dojo")
+    assert (args.niche, args.count, args.direction) == ("anime_streetwear", 30, "dojo")
+    assert parse(kind="discover_topics").niche == "gym_apparel"
+    with pytest.raises(ValueError, match="pattern"):
+        JobRequest(actor="S", kind="discover_topics", niche="--count=5")

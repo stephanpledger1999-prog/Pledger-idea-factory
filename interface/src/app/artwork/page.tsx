@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { assetUrl, get, send, type ArtworkDetail, type ArtworkFacets, type ArtworkPage, type ArtworkSummary, type ProductSpec } from "@/lib/api";
+import { assetUrl, get, send, type ArtworkDetail, type ArtworkFacets, type ArtworkPage, type ArtworkSummary, type ArtworkVersion, type JobRequest, type ProductSpec } from "@/lib/api";
+
+type VersionKind = NonNullable<JobRequest["version_kinds"]>[number];
+type RedrawTarget = NonNullable<JobRequest["redraw"]>[number];
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input, when } from "@/components/ui";
 import { JobForm } from "@/components/Jobs";
@@ -140,6 +143,111 @@ function ProductFiles({ artworkId, onDone }: { artworkId: string; onDone: () => 
   );
 }
 
+const LOCAL_VERSIONS: { kind: VersionKind; label: string }[] = [
+  { kind: "bw", label: "black and white" },
+  { kind: "one_color_white", label: "one colour, white ink (dark garments)" },
+  { kind: "one_color_black", label: "one colour, black ink (light garments)" },
+  { kind: "dark_tee", label: "white ink plus accents (dark garments)" },
+  { kind: "inverted", label: "inverted colours" },
+  { kind: "duotone", label: "two inks (charcoal and gold)" },
+];
+const DEFAULT_VERSIONS: VersionKind[] = ["bw", "one_color_white", "one_color_black", "dark_tee"];
+const REDRAWS: { kind: RedrawTarget; label: string }[] = [
+  { kind: "dark_tee", label: "for a black tee" },
+  { kind: "one_color_white", label: "one white ink" },
+  { kind: "one_color_black", label: "one black ink" },
+  { kind: "two_color", label: "two-colour screen print" },
+];
+const EDGE_LABEL: Record<string, string> = {
+  dither: "fine dots for partial ink (default)",
+  threshold: "solid ink or nothing",
+  soft: "soft edges (screen only, not for printing)",
+};
+
+function versionName(v: ArtworkVersion) {
+  return v.kind.startsWith("redraw_") ? `${v.label} (redrawn by the image model)` : v.label;
+}
+
+/** Colour versions of one master: how each looks on a black and a white garment. */
+function Versions({ d, onDone }: Readonly<{ d: ArtworkDetail; onDone: () => void }>) {
+  const [kinds, setKinds] = useState<VersionKind[]>(d.versions.length ? [] : DEFAULT_VERSIONS);
+  const [redraw, setRedraw] = useState<RedrawTarget[]>([]);
+  const [edges, setEdges] = useState<"dither" | "threshold" | "soft">("dither");
+  const flip = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
+  const wanted = kinds.length + redraw.length;
+  return (
+    <div className="mt-4">
+      <div className="text-[11px] uppercase tracking-[0.14em] text-mute">Colour versions</div>
+      {d.versions.length === 0 ? (
+        <p className="mt-1 text-xs text-mute">None yet. Versions are separate artworks made from this master, which is never changed.</p>
+      ) : (
+        <div className="mt-1 grid grid-cols-2 gap-2" data-testid="artwork-versions">
+          {d.versions.map((v) => (
+            <Link key={v.id} href={`/artwork?id=${v.id}`} className="rounded border border-line p-1 text-[11px] hover:border-gold/60" title={v.title}>
+              <div className="grid grid-cols-2 overflow-hidden rounded">
+                <img src={assetUrl(v.master_asset_id)} alt={`${v.label} on black`} loading="lazy" className="aspect-square w-full bg-black object-contain" />
+                <img src={assetUrl(v.master_asset_id)} alt={`${v.label} on white`} loading="lazy" className="aspect-square w-full bg-white object-contain" />
+              </div>
+              <div className="mt-1 truncate">{versionName(v)}</div>
+              <div className="truncate text-mute">
+                {v.provider === "local" ? "made on this computer" : v.provider}
+                {v.edges ? ` · ${v.edges}` : ""} · {v.commercial_status.replaceAll("_", " ")}
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+      <details className="mt-2 rounded-md border border-line p-2">
+        <summary className="cursor-pointer text-xs text-gold">Make colour versions</summary>
+        <div className="mt-2">
+          <JobForm
+            submitLabel={`Make ${wanted || ""} version${wanted === 1 ? "" : "s"}`}
+            disabled={wanted === 0}
+            body={() => ({ kind: "versions", artwork_id: d.id, version_kinds: kinds, redraw, edges })}
+            onFinished={(job) => {
+              if (job.state === "finished") {
+                setKinds([]);
+                setRedraw([]);
+              }
+              onDone();
+            }}
+            note="Local versions are made from the master on this computer and cost nothing. A redraw uses your ChatGPT plan (one image each, never retried) and counts against the adaptation mode's cap."
+          >
+            <div className="text-xs text-mute">Made on this computer</div>
+            <div className="grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
+              {LOCAL_VERSIONS.map((v) => (
+                <label key={v.kind} className="flex items-center gap-1">
+                  <input type="checkbox" checked={kinds.includes(v.kind)} onChange={() => setKinds(flip(kinds, v.kind))} />
+                  {v.label}
+                </label>
+              ))}
+            </div>
+            <label className="flex items-center gap-1 text-xs text-mute">
+              <span>Partial ink:</span>
+              <select value={edges} onChange={(e) => setEdges(e.target.value as typeof edges)} className={input} aria-label="Partial ink">
+                {Object.entries(EDGE_LABEL).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="text-xs text-mute">Redrawn by the image model (best for colourful art on dark garments)</div>
+            <div className="grid grid-cols-2 gap-1 text-xs">
+              {REDRAWS.map((v) => (
+                <label key={v.kind} className="flex items-center gap-1">
+                  <input type="checkbox" checked={redraw.includes(v.kind)} onChange={() => setRedraw(flip(redraw, v.kind))} />
+                  {v.label}
+                </label>
+              ))}
+            </div>
+          </JobForm>
+        </div>
+      </details>
+    </div>
+  );
+}
+
 function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const a = useData(() => get<ArtworkDetail>(`/artwork/${id}`), [id]);
   const { operator } = useOperator();
@@ -259,6 +367,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         </div>
       )}
 
+      <Versions key={d.id} d={d} onDone={() => void a.reload()} />
+
       <ProductFiles artworkId={d.id} onDone={() => void a.reload()} />
 
       {(d.related.length > 0 || d.collections.length > 0) && (
@@ -352,11 +462,12 @@ function Library() {
   const [commercial, setCommercial] = useState("");
   const [tag, setTag] = useState("");
   const [collection, setCollection] = useState("");
+  const [versions, setVersions] = useState(false);
   const [offset, setOffset] = useState(0);
   useEffect(() => {
     if (param) setSelected(param);
   }, [param]);
-  const filters = [query, mode, status, ipBasis, commercial, tag, collection];
+  const filters = [query, mode, status, ipBasis, commercial, tag, collection, versions];
   useEffect(() => setOffset(0), filters);
   const facets = useData(() => get<ArtworkFacets>("/artwork-facets"), []);
   const list = useData(
@@ -369,6 +480,7 @@ function Library() {
         commercial_status: commercial,
         tag,
         collection,
+        versions: versions ? "true" : undefined,
         limit: PAGE,
         offset,
       }),
@@ -404,6 +516,9 @@ function Library() {
         <Select value={commercial} onChange={setCommercial} all="Any commercial status" options={opts(f?.commercial_statuses, (v) => COMMERCIAL_LABEL[v] ?? pretty(v))} />
         <Select value={tag} onChange={setTag} all="Any tag" options={tagOptions} />
         <Select value={collection} onChange={setCollection} all="Any collection" options={collectionOptions} />
+        <label className="flex items-center gap-1 text-xs text-mute" title="Colour versions are shown on their master; tick to list them here too">
+          <input type="checkbox" checked={versions} onChange={(e) => setVersions(e.target.checked)} /> show colour versions
+        </label>
       </form>
       <ErrorBox error={list.error ?? facets.error} />
       <div className="grid gap-4 xl:grid-cols-[1fr_440px]">
