@@ -364,6 +364,19 @@ class Registry:
                     break
         return out
 
+    def prohibited_for(self, m: Model) -> list[str]:
+        """Registry materials a machine's prohibited_materials specification names, whatever
+        its evidence: a recorded prohibition is never ignored."""
+        sp = m.specs.get("prohibited_materials")
+        val = sp.get("value") if isinstance(sp, dict) else sp
+        items = val if isinstance(val, list) else re.split(r"[;,\n]", str(val or ""))
+        out: list[str] = []
+        for it in items:
+            for slug in self.material_parts(str(it)) if str(it).strip() else []:
+                if slug not in out:
+                    out.append(slug)
+        return out
+
     def _names(self, slugs: list[str]) -> list[str]:
         out: list[str] = []
         for s in slugs:
@@ -660,8 +673,12 @@ def resolve_selection(
         plan_manufacturing=plan_manufacturing,
     )
     # Exclusions -------------------------------------------------------------------------
+    # The resolver already spreads exclusions to every type below an excluded area and
+    # lifts valid exceptions, so take its type entries as they are.
     ex_types = sorted(
-        {t for s in excluded_areas if reg.is_equipment(s) for t in reg.types_under(s)}
+        s
+        for s in excluded_areas
+        if reg.is_equipment(s) and reg.tax.by_slug[s].kind == "equipment_type"
     )
     ex_models = {r["model_id"] for r in stored_rules if r["effect"] == "exclude" and r["model_id"]}
     ex_makers = {
@@ -1062,15 +1079,6 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                     equipment=ref,
                 )
                 break
-        if selection_on:
-            ok = (mid and mid in allowed_models) or reg.covers(tslug, allowed_types)
-            if not ok:
-                add(
-                    "outside_selection",
-                    "outside_selection",
-                    f"{label} is required but not in the selected equipment",
-                    equipment=ref,
-                )
         asked = {
             p
             for st in plan.get("sequence") or []
@@ -1081,6 +1089,20 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             for p in [reg.process(str(st.get("process", "")))]
             if p
         }
+        if selection_on:
+            ok = (mid and mid in allowed_models) or reg.covers(tslug, allowed_types)
+            # Supporting equipment that only does processes the run authorizes as supporting
+            # is allowed (exclusions and restrictions above still apply to it).
+            ok = ok or (
+                role == "supporting" and bool(asked) and asked <= set(ctx.supporting_processes)
+            )
+            if not ok:
+                add(
+                    "outside_selection",
+                    "outside_selection",
+                    f"{label} is required but not in the selected equipment",
+                    equipment=ref,
+                )
         if reg.production_ready_holding(
             mid,
             tslug,
@@ -1206,6 +1228,28 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             if not found:
                 add("unknown_material", "unknown", f"material '{mt}' is not in the registry")
             parts += [p for p in found if p not in parts]
+        # A machine's own prohibited materials override any generic compatibility rule.
+        step_models = [mid] if mid else []
+        if not step_models and not tslug and pslug:
+            step_models = [
+                u["model_id"]
+                for u in uses
+                if u["requirement"] == "required"
+                and u["model_id"]
+                and pslug in reg.models[u["model_id"]].processes
+            ]
+        for smid in step_models:
+            sm = reg.models[smid]
+            for mslug in reg.prohibited_for(sm):
+                if mslug in parts:
+                    add(
+                        "machine_prohibited",
+                        "unsafe",
+                        f"{reg.materials[mslug]['name']} is prohibited on {sm.name}",
+                        equipment=smid,
+                        material=mslug,
+                        evidence=str((sm.specs.get("prohibited_materials") or {}).get("evidence")),
+                    )
         for mslug in parts:
             rules = []
             if pslug or step_types:

@@ -743,3 +743,41 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         huge = _plan("type:co2_laser", ["laser_engraving"], ["Hardwood"],
                      object_size_mm={"x_mm": 2000, "y_mm": 1000})  # fmt: skip
         assert next(u for u in eq.check_plan(reg, free, huge)["uses"])["owned"] is False
+        # A machine's own recorded prohibition overrides a generic compatible rule
+        reg = eq.load(c, biz)
+        reg.models[p2s].specs["prohibited_materials"] = {"value": ["hardwood"],
+                                                         "evidence": "verified"}  # fmt: skip
+        banned = eq.check_plan(reg, free, _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"]))
+        assert banned["status"] == "unsafe"
+        assert any(f["kind"] == "machine_prohibited" for f in banned["findings"])
+        reg = eq.load(c, biz)
+        # Named supporting equipment for an authorized supporting process stays in selection
+        hp = {"ref": "type:clamshell_heat_press", "name": "Clamshell heat press",
+              "requirement": "required"}  # fmt: skip
+        press = _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"], supporting=[hp])
+        press["sequence"].append({"order": 2, "process": "heat_pressing",
+                                  "equipment": "type:clamshell_heat_press",
+                                  "materials": ["Cotton"]})  # fmt: skip
+
+        def strict(support: list[str]) -> eq.EquipmentContext:
+            return eq.resolve_selection(
+                reg, strategy="strict", strict=True,
+                picks=[{"kind": "model", "ref": p2s, "state": "include"}], ownership=[],
+                supporting_processes=support, plan_manufacturing=True, excluded_areas={},
+                included_areas={}, stored_rules=[],
+            )  # fmt: skip
+
+        def outside(ctx: eq.EquipmentContext) -> bool:
+            got = eq.check_plan(reg, ctx, press)["findings"]
+            return any(f["kind"] == "outside_selection" for f in got)
+
+        assert outside(strict([])) is True
+        assert outside(strict(["heat_pressing"])) is False
+        # A resolved exception (CO2 lasers allowed under an excluded laser category) holds
+        lifted = eq.resolve_selection(
+            reg, strategy="unrestricted", strict=False, picks=[], ownership=[],
+            supporting_processes=[], plan_manufacturing=True,
+            excluded_areas={"laser_processing": [{}], "fiber_laser": [{}]},
+            included_areas={}, stored_rules=[],
+        )  # fmt: skip
+        assert lifted.excluded_types == ["fiber_laser"]
