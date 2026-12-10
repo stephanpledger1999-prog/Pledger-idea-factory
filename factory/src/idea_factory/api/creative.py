@@ -19,13 +19,14 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 
 from idea_factory.api import models as m
-from idea_factory.api.artwork import _SUMMARY_SELECT, _summary
+from idea_factory.api.artwork import _summary
 from idea_factory.api.context import Ctx, database_url, open_ctx
 
 DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
-_BRAND_SELECT = """
+# Complete literal queries: every request value is a bound parameter.
+_BRANDS_SQL = """
 SELECT b.id, b.name, b.lifecycle_stage, c.concept, c.version, c.created_at,
        (SELECT count(*) FROM artwork w WHERE w.brand_id = b.id),
        (SELECT coalesce(w.thumbnail_asset_id, w.master_asset_id) FROM artwork w
@@ -35,6 +36,24 @@ SELECT b.id, b.name, b.lifecycle_stage, c.concept, c.version, c.created_at,
 FROM brand b
 LEFT JOIN LATERAL (SELECT concept, version, created_at FROM brand_concept
                    WHERE brand_id = b.id ORDER BY version DESC LIMIT 1) c ON true
+WHERE b.business_id = %s AND (%s::uuid IS NULL OR b.id = %s::uuid)
+ORDER BY b.created_at DESC
+"""
+
+_OWNED_ART_SQL = """
+SELECT a.id, a.title, a.mode, a.style, a.subject, a.status, a.ip_basis,
+       jsonb_array_length(a.ip_references), a.commercial_status, a.master_asset_id,
+       a.thumbnail_asset_id, a.brand_id, b.name,
+       (SELECT e.overall FROM artwork_evaluation e WHERE e.artwork_id = a.id
+          AND e.kind = 'artistic' ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
+       (SELECT e.overall FROM artwork_evaluation e WHERE e.artwork_id = a.id
+          AND e.kind = 'commercial' ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
+       (SELECT avg(f.rating) FROM artwork_feedback f WHERE f.artwork_id = a.id),
+       a.created_at
+FROM artwork a LEFT JOIN brand b ON b.id = a.brand_id
+WHERE (%s::uuid IS NULL OR a.brand_id = %s::uuid)
+  AND (%s::uuid IS NULL OR a.universe_id = %s::uuid)
+ORDER BY a.created_at, a.id
 """
 
 
@@ -63,7 +82,7 @@ def _brand(r: tuple[Any, ...]) -> m.BrandSummary:
 def list_brands(ctx: DB) -> list[m.BrandSummary]:
     rows = ctx.conn.execute(
         _BRANDS_SQL,
-        (ctx.business_id,),
+        (ctx.business_id, None, None),
     ).fetchall()
     return [_brand(r) for r in rows]
 
@@ -71,10 +90,12 @@ def list_brands(ctx: DB) -> list[m.BrandSummary]:
 @router.get("/brands/{brand_id}")
 def get_brand(brand_id: UUID, ctx: DB) -> m.BrandDetail:
     c = ctx.conn
-    row = c.execute(_BRAND_SQL, (brand_id, ctx.business_id)).fetchone()
+    row = c.execute(_BRANDS_SQL, (ctx.business_id, brand_id, brand_id)).fetchone()
     if row is None:
         raise HTTPException(404, "no such brand")
-    images = [_summary(r) for r in c.execute(_BRAND_ART_SQL, (brand_id,)).fetchall()]
+    images = [
+        _summary(r) for r in c.execute(_OWNED_ART_SQL, (brand_id, brand_id, None, None)).fetchall()
+    ]
     collections = [
         m.BrandCollection(id=r[0], name=r[1], concept=r[2], artwork_ids=list(r[3] or []))
         for r in c.execute(
@@ -113,7 +134,7 @@ def set_brand_stage(brand_id: UUID, body: m.BrandStageRequest, ctx: DB) -> m.Bra
     return get_brand(brand_id, ctx)
 
 
-_UNIVERSE_SELECT = """
+_UNIVERSES_SQL = """
 SELECT u.id, u.name, u.logline, u.status,
        (SELECT count(*) FROM character k WHERE k.universe_id = u.id),
        (SELECT count(*) FROM artwork w WHERE w.universe_id = u.id),
@@ -124,16 +145,9 @@ SELECT u.id, u.name, u.logline, u.status,
                   WHERE w.universe_id = u.id ORDER BY w.created_at LIMIT 1)),
        u.created_at, u.spec
 FROM universe u
+WHERE u.business_id = %s AND (%s::uuid IS NULL OR u.id = %s::uuid)
+ORDER BY u.created_at DESC
 """
-
-
-# Complete, constant queries (no request value is ever placed in SQL text).
-_BRANDS_SQL = _BRAND_SELECT + " WHERE b.business_id = %s ORDER BY b.created_at DESC"
-_BRAND_SQL = _BRAND_SELECT + " WHERE b.id = %s AND b.business_id = %s"
-_BRAND_ART_SQL = _SUMMARY_SELECT + " WHERE a.brand_id = %s ORDER BY a.created_at, a.id"
-_UNIVERSES_SQL = _UNIVERSE_SELECT + " WHERE u.business_id = %s ORDER BY u.created_at DESC"
-_UNIVERSE_SQL = _UNIVERSE_SELECT + " WHERE u.id = %s AND u.business_id = %s"
-_UNIVERSE_ART_SQL = _SUMMARY_SELECT + " WHERE a.universe_id = %s ORDER BY a.created_at DESC, a.id"
 
 
 def _universe(r: tuple[Any, ...]) -> m.UniverseSummary:
@@ -153,7 +167,7 @@ def _universe(r: tuple[Any, ...]) -> m.UniverseSummary:
 def list_universes(ctx: DB) -> list[m.UniverseSummary]:
     rows = ctx.conn.execute(
         _UNIVERSES_SQL,
-        (ctx.business_id,),
+        (ctx.business_id, None, None),
     ).fetchall()
     return [_universe(r) for r in rows]
 
@@ -162,8 +176,8 @@ def list_universes(ctx: DB) -> list[m.UniverseSummary]:
 def get_universe(universe_id: UUID, ctx: DB) -> m.UniverseDetail:
     c = ctx.conn
     row = c.execute(
-        _UNIVERSE_SQL,
-        (universe_id, ctx.business_id),
+        _UNIVERSES_SQL,
+        (ctx.business_id, universe_id, universe_id),
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such universe")
@@ -178,8 +192,8 @@ def get_universe(universe_id: UUID, ctx: DB) -> m.UniverseDetail:
     artworks = [
         _summary(r)
         for r in c.execute(
-            _UNIVERSE_ART_SQL,
-            (universe_id,),
+            _OWNED_ART_SQL,
+            (None, None, universe_id, universe_id),
         ).fetchall()
     ]
     return m.UniverseDetail(
