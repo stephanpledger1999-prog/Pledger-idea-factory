@@ -323,6 +323,78 @@ def test_mute_respects_preferences(
     assert [n for n in notes(client, "Dani") if n["category"] == "creative"]
 
 
+# Codex review: following a category marks its notifications as followed; an idea a
+# person marked unread stops counting once its category is muted.
+def test_category_follow_and_mute_cover_unread_items(client: TestClient) -> None:  # noqa: F811
+    themes = client.get("/api/themes").json()
+    theme = next(t for t in themes["themes"] if t["ideas"] > 0)
+    put = {"actor": "Stephan", "target_type": "theme", "target_id": theme["id"]}
+    client.put("/api/notifications/follows", json=put | {"mode": "follow"}, headers=H)
+    followed = notes(client, "Stephan", show="following")
+    assert any(n["kind"] == "idea_generated" for n in followed)
+    page = client.get("/api/ideas", params={"theme": theme["id"]}).json()
+    idea = page["items"][0]["id"]
+    seen(client, "Stephan", [("idea", idea)])
+    body = {"actor": "Stephan", "items": [{"type": "idea", "id": idea}], "read": False}
+    body["section"] = "ideas"
+    client.post("/api/notifications/seen", json=body, headers=H)
+    before = summary(client, "Stephan")["counters"]["ideas"]
+    client.put("/api/notifications/follows", json=put | {"mode": "mute"}, headers=H)
+    assert summary(client, "Stephan")["counters"]["ideas"] == before - theme["ideas"]
+    unread = client.get(
+        "/api/notifications/unread", params={"operator": "Stephan", "section": "ideas"}
+    ).json()
+    assert idea not in {i["id"] for i in unread["items"]}
+
+
+# Codex review: "Load older" follows the list's order even when an old group grows.
+def test_paging_follows_update_order(
+    client: TestClient,  # noqa: F811
+    conn: psycopg.Connection,
+    setup_db: UUID,  # noqa: F811
+) -> None:
+    for i in range(4):
+        conn.execute(
+            "SELECT notify_operation(%s, %s, 'job_done', %s, '', %s)",
+            ("development", setup_db, f"Job {i}", f"page-test-{i}"),
+        )
+    # A new idea joins the setup's idea group, which moves above the newer jobs.
+    conn.execute(
+        "SELECT notify_content(%s, 'idea_generated', 'idea', %s, 'Late idea')",
+        (setup_db, uuid.uuid4()),
+    )
+    full = [n["id"] for n in notes(client, "Dani", limit=200)]
+    paged: list[int] = []
+    cursor: int | None = None
+    while True:
+        params: dict[str, Any] = {"limit": 2}
+        if cursor is not None:
+            params["before"] = cursor
+        page = notes(client, "Dani", **params)
+        if not page:
+            break
+        paged += [n["id"] for n in page]
+        cursor = page[-1]["id"]
+    assert paged == full
+
+
+# Codex review: searching inside a batch or with a show filter keeps the filter.
+def test_idea_search_keeps_batch_and_show_filters(client: TestClient) -> None:  # noqa: F811
+    group = next(n for n in notes(client, "Stephan") if n["kind"] == "idea_generated")
+    everything = client.get("/api/ideas", params={"q": "sign"}).json()["items"]
+    one = everything[0]["id"]
+    seen(client, "Stephan", [("idea", one)])
+    found = client.get(
+        "/api/ideas", params={"q": "sign", "viewer": "Stephan", "show": "viewed"}
+    ).json()["items"]
+    assert [i["id"] for i in found] == [one]
+    batch = client.get("/api/ideas", params={"q": "sign", "notification": group["id"]}).json()
+    assert batch["items"]
+    assert {i["id"] for i in batch["items"]} <= {i["id"] for i in everything}
+    none = client.get("/api/ideas", params={"q": "sign", "notification": 999999}).json()
+    assert none["items"] == []
+
+
 # N-14: operational errors and subscription limits stand apart from creative updates.
 def test_operational_alerts_are_distinct(
     client: TestClient,  # noqa: F811

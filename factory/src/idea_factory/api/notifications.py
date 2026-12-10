@@ -236,11 +236,14 @@ def preferences(ctx: Ctx, operator: str) -> dict[str, Any]:
 # All fragments use named parameters %(b)s (business) and %(op)s (operator).
 
 
-def mute_clause(etype: str, eid: str, project: str, brand: str, universe: str) -> str:
-    """True when the person muted the project, brand, universe, category or area the item
-    belongs to. Arguments are SQL column expressions (fixed strings, never user input)."""
+def mute_clause(
+    etype: str, eid: str, project: str, brand: str, universe: str, mode: str = "mute"
+) -> str:
+    """True when the person muted (or, with mode="follow", follows) the project, brand,
+    universe, category or area the item belongs to. Arguments are SQL column expressions
+    and fixed words (never user input)."""
     return f"""EXISTS (SELECT 1 FROM notification_follow f
-        WHERE f.business_id = %(b)s AND f.operator = %(op)s AND f.mode = 'mute' AND (
+        WHERE f.business_id = %(b)s AND f.operator = %(op)s AND f.mode = '{mode}' AND (
             (f.target_type = 'project' AND f.target_id IN ({project},
                  CASE WHEN {etype} = 'project' THEN {eid} END))
          OR (f.target_type = 'brand' AND f.target_id IN ({brand},
@@ -260,6 +263,10 @@ EVENT_MUTED = mute_clause(
     "e.entity_type", "e.entity_id", "e.project_id", "e.brand_id", "e.universe_id"
 )
 
+READ_MUTED = mute_clause(
+    "r.entity_type", "r.entity_id", "ev.project_id", "ev.brand_id", "ev.universe_id"
+)
+
 EVENT_UNREAD = """e.actor IS DISTINCT FROM %(op)s AND NOT EXISTS (
     SELECT 1 FROM content_read r WHERE r.business_id = e.business_id AND r.operator = %(op)s
       AND r.entity_type = e.entity_type AND r.entity_id = e.entity_id
@@ -272,10 +279,16 @@ SELECT e.section, e.entity_type, e.entity_id, e.project_id, e.brand_id, e.univer
  WHERE e.business_id = %(b)s AND e.created_at > now() - make_interval(days => %(ret)s)
    AND {EVENT_UNREAD} AND NOT {EVENT_MUTED}
 UNION ALL
-SELECT r.section, r.entity_type, r.entity_id, NULL, NULL, NULL
+SELECT r.section, r.entity_type, r.entity_id, ev.project_id, ev.brand_id, ev.universe_id
   FROM content_read r
+  LEFT JOIN LATERAL (
+      SELECT e.project_id, e.brand_id, e.universe_id FROM content_event e
+       WHERE e.business_id = r.business_id AND e.entity_type = r.entity_type
+         AND e.entity_id = r.entity_id
+       ORDER BY e.created_at DESC LIMIT 1) ev ON TRUE
  WHERE r.business_id = %(b)s AND r.operator = %(op)s AND r.read_at IS NULL
-   AND r.section IS NOT NULL"""
+   AND r.section IS NOT NULL
+   AND NOT {READ_MUTED}"""
 
 
 def _params(ctx: Ctx, operator: str, prefs: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -404,9 +417,8 @@ SELECT n.id, n.kind, k.category, k.priority, k.section, k.singular, k.plural, n.
           AND nr.operator = %(op)s AND nr.notification_id = n.id) AS read_at,
        (SELECT c.name FROM collection c WHERE c.id = n.project_id) AS project_name,
        {visible} AS visible,
-       EXISTS (SELECT 1 FROM notification_follow f WHERE f.business_id = %(b)s
-               AND f.operator = %(op)s AND f.mode = 'follow'
-               AND f.target_id IN (n.project_id, n.brand_id, n.universe_id)) AS following
+       ({scope_followed} OR EXISTS (SELECT 1 FROM notification_item i
+               WHERE i.notification_id = n.id AND {item_followed})) AS following
   FROM notification n JOIN notification_kind k ON k.kind = n.kind
  WHERE n.environment = %(env)s AND (n.business_id IS NULL OR n.business_id = %(b)s)
    AND n.actor IS DISTINCT FROM %(op)s
@@ -427,8 +439,21 @@ _SCOPE_MUTED = mute_clause(
 )
 
 
+_SCOPE_FOLLOWED = mute_clause(
+    "n.entity_type", "n.entity_id", "n.project_id", "n.brand_id", "n.universe_id", "follow"
+)
+_ITEM_FOLLOWED = mute_clause(
+    "i.entity_type", "i.entity_id", "NULL::uuid", "NULL::uuid", "NULL::uuid", "follow"
+)
+
+
 def _notification_sql(where: str = "TRUE", order: str = "x.updated_at DESC, x.id DESC") -> str:
-    base = _NOTIFICATION_SELECT.format(visible=_VISIBLE, scope_muted=_SCOPE_MUTED)
+    base = _NOTIFICATION_SELECT.format(
+        visible=_VISIBLE,
+        scope_muted=_SCOPE_MUTED,
+        scope_followed=_SCOPE_FOLLOWED,
+        item_followed=_ITEM_FOLLOWED,
+    )
     return f"SELECT * FROM ({base}) x WHERE x.visible > 0 AND {where} ORDER BY {order}"
 
 
@@ -459,6 +484,8 @@ def _notification(r: dict[str, Any]) -> Notification:
         description = f"{description}. {r['detail']}" if description else r["detail"]
     if r["kind"] in ("project_content", "collection_content") and r["project_id"]:
         link = f"/projects?id={r['project_id']}"
+    elif r["kind"] == "character_created" and r["universe_id"]:
+        link = f"/universes?id={r['universe_id']}"
     elif count == 1 and r["entity_id"] is not None:
         link = item_link(r["entity_type"], r["entity_id"], r["universe_id"])
     elif count == 1 and r["entity_type"] == "generation_failure":
@@ -522,7 +549,11 @@ def list_notifications(
         where.append("x.priority = %(pr)s")
         p["pr"] = priority
     if before is not None:
-        where.append("x.id < %(before)s")
+        # Cursor in the list's own order (grouped notifications move up as they grow).
+        where.append(
+            """(x.updated_at, x.id) < (SELECT nb.updated_at, nb.id FROM notification nb
+                WHERE nb.id = %(before)s)"""
+        )
         p["before"] = before
     rows = _rows(ctx, _notification_sql(" AND ".join(where)) + " LIMIT %(lim)s", p | {"lim": limit})
     unread_row = ctx.conn.execute(

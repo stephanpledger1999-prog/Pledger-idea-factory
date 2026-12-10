@@ -53,7 +53,9 @@ function GroupItems({ id }: { id: number }) {
 
 function List() {
   const { operator } = useOperator();
-  const { summary, refresh } = useNotify();
+  const { summary, refresh, prefs } = useNotify();
+  // Grouping off: every batch is listed item by item under its line.
+  const expandAll = prefs?.grouping === false;
   const openNote = useOpenNotification();
   const [view, setView] = useState<string>("all");
   const [category, setCategory] = useState("");
@@ -188,7 +190,7 @@ function List() {
                 <div className="min-w-0 flex-1">
                   <NotificationRow n={n} onOpen={openNote} picked={picked.has(n.id)} onPick={() => setPicked(toggle(picked, n.id))} />
                 </div>
-                {n.count > 1 && (
+                {n.count > 1 && !expandAll && (
                   <button
                     type="button"
                     className="shrink-0 px-3 py-2 text-xs text-gold hover:text-gold-hi"
@@ -199,7 +201,7 @@ function List() {
                   </button>
                 )}
               </div>
-              {open.has(n.id) && <GroupItems id={n.id} />}
+              {n.count > 1 && (expandAll || open.has(n.id)) && <GroupItems id={n.id} />}
             </div>
           ))}
         </div>
@@ -335,7 +337,10 @@ function PreferencesCard() {
         <div className="space-y-1.5">
           <h4 className="text-xs font-semibold uppercase tracking-[0.14em] text-mute">How</h4>
           <Toggle label="Live updates" hint="Counters and the bell update the moment something is saved. Off: they refresh every minute." checked={draft.realtime} onChange={(v) => set("realtime", v)} />
-          <Toggle label="Group large batches" hint="100 ideas from one run make one notification. Each item still keeps its own new/read state." checked={draft.grouping} onChange={(v) => set("grouping", v)} />
+          <Toggle
+            label="Group large batches"
+            hint="On: 100 ideas from one run show as one line you can expand. Off: every item is listed under its batch. Each item keeps its own new/read state either way."
+            checked={draft.grouping} onChange={(v) => set("grouping", v)} />
           <Toggle
             label="Pop-ups for important alerts"
             hint="Errors, usage limits, budget warnings and things you follow. Routine work never pops up."

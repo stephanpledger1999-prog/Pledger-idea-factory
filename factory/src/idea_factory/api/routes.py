@@ -231,9 +231,6 @@ def list_ideas(
     fresh = nf.new_ids(ctx, who, "idea", [i.id for i in page.items])
     for item in page.items:
         item.is_new = item.id in fresh
-    if q and q.strip() and show == "new":
-        page.items = [i for i in page.items if i.is_new]
-        page.total = len(page.items)
     return page
 
 
@@ -250,7 +247,19 @@ def _list_ideas(
     show: Show,
     notification: int | None,
 ) -> m.IdeaPage:
+    # Batch and show filters apply to search results too.
+    extra_where: list[str] = []
+    extra_params: list[object] = []
+    if notification is not None:
+        extra_where.append("i.id = ANY(%s)")
+        extra_params.append(nf.notification_member_ids(ctx, notification, "idea"))
+    if show != "all":
+        clause, extra = nf.item_filter(ctx, who, "idea", "i.id", show)
+        extra_where.append(clause.replace("{created}", "i.created_at"))
+        extra_params += extra
     if q and q.strip():
+        # With a filter, look at more candidates so matches inside it are not cut off.
+        wide = max(limit, 500) if extra_where else limit
         hits = search(
             ctx.conn,
             ctx.business_id,
@@ -262,17 +271,20 @@ def _list_ideas(
                 theme_id=theme,
                 statuses=[status],
             ),
-            k=limit,
+            k=wide,
+            candidates=max(50, wide),
         )
         scores = {h.idea_id: h.score for h in hits}
+        cond = " AND ".join(["i.id = ANY(%s)", *extra_where])
         rows = ctx.conn.execute(
-            f"SELECT {IDEA_COLUMNS} {IDEA_FROM} WHERE i.id = ANY(%s)",
-            (list(scores),),
+            f"SELECT {IDEA_COLUMNS} {IDEA_FROM} WHERE {cond}",
+            [list(scores), *extra_params],
         ).fetchall()
         items = _summaries(ctx, rows)
         for item in items:
             item.score = scores[item.id]
         items.sort(key=lambda it: -(it.score or 0))
+        items = items[:limit]
         return m.IdeaPage(items=items, total=len(items), query=q)
 
     where = ["i.business_id = %s", "i.status = %s"]
@@ -289,13 +301,8 @@ def _list_ideas(
             "AND mb.theme_id = %s AND mb.removed_at IS NULL)"
         )
         params.append(theme)
-    if notification is not None:
-        where.append("i.id = ANY(%s)")
-        params.append(nf.notification_member_ids(ctx, notification, "idea"))
-    if show != "all":
-        clause, extra = nf.item_filter(ctx, who, "idea", "i.id", show)
-        where.append(clause.replace("{created}", "i.created_at"))
-        params += extra
+    where += extra_where
+    params += extra_params
     cond = " AND ".join(where)
     total_row = ctx.conn.execute(f"SELECT count(*) {IDEA_FROM} WHERE {cond}", params).fetchone()
     rows = ctx.conn.execute(

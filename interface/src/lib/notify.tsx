@@ -75,7 +75,8 @@ export function NotifyProvider({ children, enabled }: { children: ReactNode; ena
     }
     const fresh = s.alerts.filter((a) => !shown.current!.has(a.id));
     fresh.forEach((a) => shown.current!.add(a.id));
-    if (!fresh.length) return;
+    // "Pop-ups for important alerts" off: they stay in the bell and the center only.
+    if (!fresh.length || (p && !p.critical_alerts)) return;
     setToasts((t) => [...fresh, ...t].slice(0, 4));
     if (p?.sound) chime();
     if (p?.desktop && typeof Notification !== "undefined" && Notification.permission === "granted") {
