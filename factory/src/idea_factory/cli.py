@@ -1374,6 +1374,12 @@ def cmd_resume(args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     assert_process_safe()
+    args = build_parser().parse_args(argv)
+    args.func(args)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The CLI's argument parser (also used to check the commands the app builds)."""
     p = argparse.ArgumentParser(prog="idea-factory")
     sub = p.add_subparsers(required=True)
 
@@ -1586,8 +1592,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--reason", default="resume")
     s.set_defaults(func=cmd_resume)
 
-    args = p.parse_args(argv)
-    args.func(args)
+    return p
 
 
 if __name__ == "__main__":

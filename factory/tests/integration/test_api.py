@@ -433,13 +433,13 @@ def test_job_runner_runs_and_cancels(tmp_path: Path) -> None:
         "time.sleep(0.2 if sys.argv[1] == 'generate' else 30)\n"
     )
     runner = jobs_module.JobRunner([sys.executable, str(script)])
-    job: Any = runner.start("generate", 3, "Stephan", tmp_path)
+    job: Any = runner.start("generate", 3, "Stephan", ["generate"])
     with pytest.raises(jobs_module.JobError):
-        runner.start("generate", 3, "Stephan", tmp_path)
+        runner.start("generate", 3, "Stephan", ["generate"])
     done = runner.wait(job.id, timeout=20)
     assert done.state == "finished"
     assert "generate" in done.log_tail[0]
-    slow = runner.start("visualize", 1, "Dani", tmp_path)
+    slow = runner.start("visualize", 1, "Dani", ["visualize"])
     runner.cancel_all("stop pressed")
     assert runner.wait(slow.id, timeout=20).state == "cancelled"
 
@@ -592,7 +592,7 @@ def test_job_runner_reports_reconciliation_after_cancel(tmp_path: Path) -> None:
     runner = jobs_module.JobRunner(
         [sys.executable, str(script)], on_interrupted=on_interrupted, on_cancel=on_cancel
     )
-    job: Any = runner.start("generate", 1, "Stephan", tmp_path)
+    job: Any = runner.start("generate", 1, "Stephan", ["generate"])
     runner.cancel(job.id, "cancel pressed")
     done = runner.wait(job.id, timeout=20)
     assert done.state == "cancelled"
@@ -616,7 +616,7 @@ def test_cancel_stops_detached_provider_processes(tmp_path: Path) -> None:
         "time.sleep(120)\n"
     )
     runner = jobs_module.JobRunner([sys.executable, str(worker)])
-    job: Any = runner.start("generate", 1, "Stephan", tmp_path)
+    job: Any = runner.start("generate", 1, "Stephan", ["generate"])
     for _ in range(100):
         if pidfile.exists() and pidfile.read_text():
             break
@@ -695,7 +695,7 @@ def test_incomplete_run_is_reported_as_failed(tmp_path: Path) -> None:
         f"print('Waiting: gate closed', flush=True)\nraise SystemExit({cli.EXIT_INCOMPLETE})\n"
     )
     runner = jobs_module.JobRunner([sys.executable, str(script)])
-    job: Any = runner.start("generate", 1, "Stephan", tmp_path)
+    job: Any = runner.start("generate", 1, "Stephan", ["generate"])
     done = runner.wait(job.id, timeout=20)
     assert (done.state, done.exit_code) == ("failed", cli.EXIT_INCOMPLETE)
     assert "Waiting" in done.log_tail[0]

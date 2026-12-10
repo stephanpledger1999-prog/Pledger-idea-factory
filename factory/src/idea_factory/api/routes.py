@@ -22,7 +22,7 @@ from idea_factory.api.context import (
     Ctx,
     open_ctx,
 )
-from idea_factory.api.jobs import ACTIVE_SQL, JOBS, JobError, active_operations
+from idea_factory.api.jobs import ACTIVE_SQL, JOBS, JobError, active_operations, command_args
 from idea_factory.knowledge.embeddings import get_embedder
 from idea_factory.knowledge.ideas import IdeaError, Layer, move_layer, record_feedback
 from idea_factory.knowledge.metrics import compute
@@ -1304,12 +1304,50 @@ def start_job(body: m.JobRequest, ctx: DB) -> m.Job:
             "another run is calling a model right now (perhaps started from the command "
             "line); wait for it to finish",
         )
+    _check_job_targets(ctx, body)
     try:
-        job = JOBS.start(body.kind, body.count, actor, asset_root(ctx))
+        argv = command_args(body, actor, asset_root(ctx))
+        job = JOBS.start(body.kind, body.count, actor, argv)
     except JobError as exc:
         raise HTTPException(409, str(exc)) from exc
-    ctx.audit(actor, f"job.{body.kind}", job.id, {"count": body.count})
+    ctx.audit(
+        actor,
+        f"job.{body.kind}",
+        job.id,
+        body.model_dump(mode="json", exclude={"actor"}, exclude_defaults=True),
+    )
     return job
+
+
+_OWNED_TARGET = {
+    "universe": "SELECT 1 FROM universe WHERE id = %s AND business_id = %s",
+    "image": "SELECT 1 FROM asset WHERE id = %s AND business_id = %s",
+    "artwork": "SELECT 1 FROM artwork WHERE id = %s AND business_id = %s",
+}
+
+
+def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
+    """Refuse a job whose mode, universe, image or artwork isn't this business's."""
+    c = ctx.conn
+    if (
+        body.kind == "make_art"
+        and body.mode
+        and not c.execute(
+            "SELECT 1 FROM creative_mode WHERE environment = %s AND name = %s AND kind = 'artwork'",
+            (ctx.env, body.mode),
+        ).fetchone()
+    ):
+        raise HTTPException(422, f"no artwork mode named {body.mode}")
+    targets: list[tuple[UUID | None, str]] = []
+    if body.kind == "make_art":
+        targets.append((body.universe_id, "universe"))
+    if body.kind == "edit_asset":
+        targets.append((body.asset_id, "image"))
+    if body.kind == "adapt":
+        targets.append((body.artwork_id, "artwork"))
+    for value, what in targets:
+        if value and not c.execute(_OWNED_TARGET[what], (value, ctx.business_id)).fetchone():
+            raise HTTPException(404, f"no such {what}")
 
 
 @router.post("/jobs/{job_id}/cancel")

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { get, send, type Settings } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Button, Card, ErrorBox, Loading, PageHeader, input } from "@/components/ui";
+import { ModesCard } from "@/components/Modes";
 
 export default function SettingsPage() {
   const s = useData(() => get<Settings>("/settings"));
@@ -72,6 +73,7 @@ export default function SettingsPage() {
           <p className="mb-2 text-xs text-mute">What the factory is told about the business when it generates ideas.</p>
           <textarea value={profile} onChange={(e) => setProfile(e.target.value)} rows={8} className={`${input} w-full`} />
         </Card>
+        <ModesCard />
         <Card title="Where things live">
           <p className="text-sm text-mute">
             Image store: <code className="text-text">{d.asset_root}</code>

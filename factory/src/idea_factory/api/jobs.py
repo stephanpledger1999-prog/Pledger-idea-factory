@@ -26,7 +26,7 @@ import psutil
 import psycopg
 from psycopg import sql
 
-from idea_factory.api.models import Job
+from idea_factory.api.models import Job, JobRequest
 from idea_factory.ops.ledger import InvalidState, mark_uncertain, release
 
 FACTORY_DIR = Path(__file__).resolve().parents[3]
@@ -217,6 +217,66 @@ def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
     return [p.pid for p in alive]
 
 
+# Per-run caps for image work: each image costs plan limits and minutes of wall time.
+IMAGE_CAP = {"visualize": 10, "make_art": 12}
+TEXT_CAP = {"qualify": 500, "develop": 20, "send_to_review": 20}
+
+
+def cli_prefix() -> list[str]:
+    """How the app starts the command line: this Python, the installed package."""
+    return [sys.executable, "-m", "idea_factory.cli"]
+
+
+def command_args(req: JobRequest, actor: str, assets: Path) -> list[str]:
+    """The CLI argument list for one app job.
+
+    Free text (directions, edit instructions) is passed as `--flag=value` or after `--`,
+    so it can never be read as another option; ids are UUIDs and names are validated by
+    the request model. There is no shell.
+    """
+    k, n = req.kind, req.count
+    img = ["--assets", str(assets)]
+    direction = [f"--direction={req.direction}"] if req.direction else []
+    if k == "generate":
+        return ["generate", "--ideas", str(n)]
+    if k == "visualize":
+        return ["visualize", "--ideas", str(min(n, IMAGE_CAP[k])), *img]
+    if k == "make_art":
+        if not req.mode:
+            raise JobError("choose a creative mode")
+        universe = [f"--universe={req.universe_id}"] if req.universe_id else []
+        return [
+            "make-art", f"--mode={req.mode}", "--count", str(min(n, IMAGE_CAP[k])),
+            *direction, *universe, *img,
+        ]  # fmt: skip
+    if k == "qualify":
+        return ["qualify", "--limit", str(min(n, TEXT_CAP[k]))]
+    if k == "develop":
+        return ["develop", "--limit", str(min(n, TEXT_CAP[k]))]
+    if k == "send_to_review":
+        return ["send-to-review", "--limit", str(min(n, TEXT_CAP[k])), f"--by={actor}"]
+    if k == "incubate_brand":
+        return ["incubate-brand", *direction, *img]
+    if k == "create_universe":
+        return [
+            "create-universe", "--characters", str(req.characters), f"--by={actor}",
+            *direction, *img,
+        ]  # fmt: skip
+    if k == "edit_asset":
+        if req.asset_id is None or not req.instruction:
+            raise JobError("choose an image and say what to change")
+        return ["edit-asset", *img, "--", str(req.asset_id), req.instruction]
+    if k == "adapt":
+        if req.artwork_id is None or not req.products:
+            raise JobError("choose an artwork and at least one product")
+        mockup = ["--mockup"] if req.mockup else []
+        return [
+            "adapt", f"--by={actor}", *mockup, *img, "--product", *req.products,
+            "--", str(req.artwork_id),
+        ]  # fmt: skip
+    raise JobError(f"unknown job kind {k}")
+
+
 class JobRunner:
     def __init__(
         self,
@@ -224,7 +284,7 @@ class JobRunner:
         on_interrupted: Callable[[str, datetime], str] | None = None,
         on_cancel: Callable[[str], str] | None = None,
     ) -> None:
-        self._prefix = command_prefix or [sys.executable, "-m", "idea_factory.cli"]
+        self._prefix = command_prefix or cli_prefix()
         # Called after a job is cancelled or fails, before it is reported as ended.
         self._on_interrupted = on_interrupted
         # Called before the worker is stopped, and again after any interrupted end.
@@ -232,14 +292,8 @@ class JobRunner:
         self._lock = threading.Lock()
         self._runs: dict[str, _Run] = {}
 
-    def _command(self, kind: str, count: int, assets: Path) -> list[str]:
-        if kind == "generate":
-            return [*self._prefix, "generate", "--ideas", str(count)]
-        if kind == "visualize":
-            return [*self._prefix, "visualize", "--ideas", str(count), "--assets", str(assets)]
-        raise JobError(f"unknown job kind {kind}")
-
-    def start(self, kind: str, count: int, actor: str, assets: Path) -> Job:
+    def start(self, kind: str, count: int, actor: str, argv: list[str]) -> Job:
+        """Start one worker. `argv` comes from `command_args`, never from free text."""
         with self._lock:
             if any(r.exit_code is None for r in self._runs.values()):
                 raise JobError("a job is already running; wait for it or cancel it")
@@ -248,7 +302,7 @@ class JobRunner:
             job_id = uuid.uuid4().hex[:12]
             env["FACTORY_JOB_ID"] = job_id
             proc = subprocess.Popen(  # noqa: S603 (fixed argument list, no shell)
-                self._command(kind, count, assets),
+                [*self._prefix, *argv],
                 cwd=FACTORY_DIR,
                 env=env,
                 stdout=subprocess.PIPE,

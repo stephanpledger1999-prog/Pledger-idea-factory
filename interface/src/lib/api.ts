@@ -69,3 +69,10 @@ export async function send<T>(method: "POST" | "PUT", path: string, body: unknow
 }
 
 export const assetUrl = (id: string) => `/api/assets/${id}/file`;
+export type JobRequest = S["JobRequest"];
+export type BrandSummary = S["BrandSummary"];
+export type BrandDetail = S["BrandDetail"];
+export type UniverseSummary = S["UniverseSummary"];
+export type UniverseDetail = S["UniverseDetail"];
+export type CreativeMode = S["CreativeMode"];
+export type ProductSpec = S["ProductSpecOut"];
