@@ -292,13 +292,31 @@ class Registry:
             return "registry"
         return min((h.capability_class for h in usable), key=lambda c: rank[c])
 
-    def production_ready_holding(self, model_id: str | None, type_slug: str | None) -> bool:
+    def production_ready_holding(
+        self,
+        model_id: str | None,
+        type_slug: str | None,
+        *,
+        excluded_models: set[str] | None = None,
+        processes: set[str] | None = None,
+    ) -> bool:
+        """Whether a production-ready holding meets this requirement. Named by type, the
+        holding must be a machine that isn't excluded and is recorded as doing every
+        process asked of it (a holding recorded only by type can't confirm processes)."""
+        types = set(self.types_under(type_slug) or [type_slug]) if type_slug else set()
         for h in self.holdings:
-            same = (model_id and h.model_id == model_id) or (
-                not model_id and type_slug and h.type_slug == type_slug
-            )
-            if not same:
-                continue
+            if model_id:
+                if h.model_id != model_id:
+                    continue
+            else:
+                if not type_slug or h.type_slug not in types:
+                    continue
+                if h.model_id and h.model_id in (excluded_models or set()):
+                    continue
+                if processes:
+                    m = self.models.get(h.model_id or "")
+                    if m is None or not processes <= set(m.processes):
+                        continue
             if h.capability_class == "current" and h.verified:
                 return True
             if h.capability_class == "outsourced" and h.supplier_verified:
@@ -1050,7 +1068,19 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                     f"{label} is required but not in the selected equipment",
                     equipment=ref,
                 )
-        if reg.production_ready_holding(mid, tslug):
+        asked = {
+            p
+            for st in plan.get("sequence") or []
+            if (
+                str(st.get("equipment") or "").strip() and ident(str(st["equipment"])) == ident(ref)
+            )
+            or (role == "primary" and not str(st.get("equipment") or "").strip())
+            for p in [reg.process(str(st.get("process", "")))]
+            if p
+        }
+        if reg.production_ready_holding(
+            mid, tslug, excluded_models=set(ctx.excluded_models), processes=asked
+        ):
             use["owned"] = True
         else:
             use["owned"] = False

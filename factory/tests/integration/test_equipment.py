@@ -722,3 +722,16 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         big = _plan("type:co2_laser", ["laser_cutting"], ["Plywood"],
                     object_size_mm={"x_mm": 2000, "y_mm": 1000})  # fmt: skip
         assert eq.check_plan(reg, free, big)["status"] == "incompatible"
+        # Named by type, ownership needs a held machine that isn't excluded and does the work
+        typed = _plan("type:co2_laser", ["laser_engraving"], ["Hardwood"])
+        assert next(u for u in eq.check_plan(reg, free, typed)["uses"])["owned"] is True
+        no_p2s = eq.resolve_selection(
+            reg, strategy="unrestricted", strict=False,
+            picks=[{"kind": "model", "ref": p2s, "state": "exclude"}], ownership=[],
+            supporting_processes=[], plan_manufacturing=True, excluded_areas={},
+            included_areas={}, stored_rules=[],
+        )  # fmt: skip
+        assert next(u for u in eq.check_plan(reg, no_p2s, typed)["uses"])["owned"] is False
+        reg.models[p2s].processes = ["laser_engraving"]
+        cut = _plan("type:co2_laser", ["laser_cutting"], ["Hardwood"])
+        assert next(u for u in eq.check_plan(reg, free, cut)["uses"])["owned"] is False
