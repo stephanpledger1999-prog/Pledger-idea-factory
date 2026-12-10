@@ -16,6 +16,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from idea_factory.api import models as m
+from idea_factory.api import notifications as nf
 from idea_factory.api.context import (
     DEFAULT_CEILING_USD,
     DEFAULT_REVIEW_CAPACITY,
@@ -30,6 +31,7 @@ from idea_factory.api.jobs import (
     command_args,
     effective_count,
 )
+from idea_factory.api.notifications import Show
 from idea_factory.knowledge.embeddings import get_embedder
 from idea_factory.knowledge.ideas import IdeaError, Layer, move_layer, record_feedback
 from idea_factory.knowledge.metrics import compute
@@ -220,6 +222,33 @@ def list_ideas(
     status: str = "active",
     limit: Annotated[int, Query(ge=1, le=200)] = 48,
     offset: Annotated[int, Query(ge=0)] = 0,
+    viewer: Annotated[str, Query(description="whose new/read state to use")] = "",
+    show: Annotated[Show, Query(description="all, new, recent, updated or viewed")] = "all",
+    notification: Annotated[int | None, Query(description="only this batch")] = None,
+) -> m.IdeaPage:
+    who = nf.viewer(ctx, viewer) if (viewer or ctx.signed_in or show != "all") else ""
+    page = _list_ideas(ctx, q, lane, layer, theme, status, limit, offset, who, show, notification)
+    fresh = nf.new_ids(ctx, who, "idea", [i.id for i in page.items])
+    for item in page.items:
+        item.is_new = item.id in fresh
+    if q and q.strip() and show == "new":
+        page.items = [i for i in page.items if i.is_new]
+        page.total = len(page.items)
+    return page
+
+
+def _list_ideas(
+    ctx: Ctx,
+    q: str | None,
+    lane: str | None,
+    layer: str | None,
+    theme: UUID | None,
+    status: str,
+    limit: int,
+    offset: int,
+    who: str,
+    show: Show,
+    notification: int | None,
 ) -> m.IdeaPage:
     if q and q.strip():
         hits = search(
@@ -260,6 +289,13 @@ def list_ideas(
             "AND mb.theme_id = %s AND mb.removed_at IS NULL)"
         )
         params.append(theme)
+    if notification is not None:
+        where.append("i.id = ANY(%s)")
+        params.append(nf.notification_member_ids(ctx, notification, "idea"))
+    if show != "all":
+        clause, extra = nf.item_filter(ctx, who, "idea", "i.id", show)
+        where.append(clause.replace("{created}", "i.created_at"))
+        params += extra
     cond = " AND ".join(where)
     total_row = ctx.conn.execute(f"SELECT count(*) {IDEA_FROM} WHERE {cond}", params).fetchone()
     rows = ctx.conn.execute(

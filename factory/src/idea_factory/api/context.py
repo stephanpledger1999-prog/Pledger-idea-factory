@@ -52,6 +52,9 @@ class Ctx:
             raise HTTPException(
                 403, f"you are signed in as {self.signed_in}; changes are recorded under that name"
             )
+        # What this person makes by hand is not "new" for them, only for the others
+        # (notification triggers, migration 0015). Transaction-local.
+        self.conn.execute("SELECT set_config('app.notify_actor', %s, true)", (clean,))
         return clean
 
     def audit(self, actor: str, action: str, subject: str, details: dict[str, Any]) -> None:
