@@ -1089,7 +1089,7 @@ def cmd_adapt(args: argparse.Namespace) -> None:
             sys.exit(f"master file missing: {master}")
         for product in products:
             spec = PRODUCTS[product]
-            out, ops = adapt(master, product, root / "_tmp")
+            out, ops = adapt(master, product, root / "_tmp", keep_background=args.keep_background)
             stored = store_file(root, out)
             again = conn.execute(
                 """SELECT id FROM asset WHERE parent_id = %s AND sha256 = %s
@@ -1140,7 +1140,7 @@ def cmd_adapt(args: argparse.Namespace) -> None:
                 ),
             )
             out.unlink(missing_ok=True)
-            fit = next(o for o in ops if o["op"] == "fit")
+            fit = next(o for o in ops if o["op"] in ("fit", "fill_crop"))
             warn = "  (upscaled: check sharpness)" if fit["upscaled"] else ""
             dpi = fit["effective_dpi"]
             print(f"production  {product:<24} {dpi} dpi{warn}  {root / stored.relpath}")
@@ -1509,6 +1509,7 @@ def main(argv: list[str] | None = None) -> None:
         "--product", nargs="+", required=True, help="kind:placement, e.g. hat:front, or all"
     )
     s.add_argument("--mockup", action="store_true", help="also make mockups (image backend)")
+    s.add_argument("--keep-background", action="store_true", help="do not cut out the background")
     s.add_argument("--by", default="cli")
     image_args(s)
     s.set_defaults(func=cmd_adapt)

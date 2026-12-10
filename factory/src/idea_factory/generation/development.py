@@ -33,6 +33,7 @@ from idea_factory.ops.dispatch import dispatch
 WORKFLOW = "development"
 PROMPT_VERSION = "develop-v1"
 DEFAULT_REVIEW_CAPACITY = 10
+MIN_MARKUP = 2.0  # below this, a packet's low price is flagged as a thin margin
 
 SYSTEM_PROMPT = (
     "You are the product development lead of a small creative manufacturing studio. You "
@@ -341,6 +342,14 @@ def packet_markdown(items: list[dict[str, Any]]) -> str:
             ),
             f"**Unit cost (estimate):** {_money(costs)} · **price (speculation):** "
             f"{_money(low)} to {_money(high)}",
+            *(
+                [
+                    f"**Margin warning:** the low price is under {MIN_MARKUP:g} times the "
+                    "estimated unit cost; at that price the idea barely covers its costs."
+                ]
+                if costs and low < MIN_MARKUP * costs
+                else []
+            ),
             f"**Visual:** {it['visual_brief']}",
             "**Risks:** " + "; ".join(it["risks"]),
             "**Open questions:** " + "; ".join(it["open_questions"]),

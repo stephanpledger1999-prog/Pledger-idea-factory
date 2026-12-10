@@ -18,6 +18,7 @@ from typing import Any
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 DPI = 300
+PAPER_WHITE = 200  # grey levels at or above this are treated as background for engraving
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class ProductSpec:
     transparent: bool = True
     max_colors: int | None = None  # e.g. embroidery or screen print
     one_color: bool = False  # e.g. laser engraving
+    full_bleed: bool = False  # fill the whole area (crop), e.g. a gallery-wrapped canvas
 
 
 PRODUCTS: dict[str, ProductSpec] = {
@@ -44,15 +46,23 @@ PRODUCTS: dict[str, ProductSpec] = {
         ProductSpec("hat", "front", 4.5, 2.25, "embroidery", max_colors=6),
         ProductSpec("hat", "side", 2, 1.5, "embroidery", max_colors=4),
         ProductSpec("hat", "rear", 3, 1, "embroidery", max_colors=3),
-        ProductSpec("tumbler", "full_wrap", 9.25, 8.2, "sublimation", transparent=False),
-        ProductSpec("canvas", "full", 16, 20, "uv_printing", transparent=False),
-        ProductSpec("poster", "full", 18, 24, "textile_printing", transparent=False),
-        ProductSpec("metal_print", "full", 12, 12, "sublimation", transparent=False),
+        ProductSpec(
+            "tumbler", "full_wrap", 9.25, 8.2, "sublimation", transparent=False, full_bleed=True
+        ),
+        ProductSpec("canvas", "full", 16, 20, "uv_printing", transparent=False, full_bleed=True),
+        ProductSpec(
+            "poster", "full", 18, 24, "textile_printing", transparent=False, full_bleed=True
+        ),
+        ProductSpec(
+            "metal_print", "full", 12, 12, "sublimation", transparent=False, full_bleed=True
+        ),
         ProductSpec("acrylic_plaque", "full", 8, 10, "uv_printing"),
         ProductSpec("wood_panel", "engraved", 8, 10, "laser_engraving", one_color=True),
-        ProductSpec("phone_case", "back", 3, 6, "uv_printing", transparent=False),
+        ProductSpec("phone_case", "back", 3, 6, "uv_printing", transparent=False, full_bleed=True),
         ProductSpec("sticker", "die_cut", 3, 3, "vinyl"),
-        ProductSpec("all_over_tee", "all_over", 28, 36, "sublimation", transparent=False),
+        ProductSpec(
+            "all_over_tee", "all_over", 28, 36, "sublimation", transparent=False, full_bleed=True
+        ),
     ]
 }
 
@@ -110,6 +120,8 @@ def remove_background(im: Image.Image, tolerance: int = 28) -> tuple[Image.Image
         "op": "remove_background",
         "applied": True,
         "share_cleared": round(cleared / (w * h), 3),
+        "note": "light areas of the art that touch the background and match its colour are "
+        "cleared too; compare with the master, or use --keep-background",
     }
 
 
@@ -148,6 +160,27 @@ def _hex(c: Any) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
+def fill(im: Image.Image, width_px: int, height_px: int) -> tuple[Image.Image, dict[str, Any]]:
+    """Cover the whole print area: scale until both sides fit, then crop the centre.
+    For full-bleed products, where white bars would be printed."""
+    src_w, src_h = im.size
+    scale = max(width_px / src_w, height_px / src_h)
+    new = (max(width_px, round(src_w * scale)), max(height_px, round(src_h * scale)))
+    resized = im.convert("RGB").resize(new, Image.Resampling.LANCZOS)
+    left, top = (new[0] - width_px) // 2, (new[1] - height_px) // 2
+    cropped = resized.crop((left, top, left + width_px, top + height_px))
+    kept = (width_px * height_px) / (new[0] * new[1])
+    return cropped, {
+        "op": "fill_crop",
+        "scale": round(scale, 3),
+        "print_px": [width_px, height_px],
+        "share_of_artwork_kept": round(kept, 3),
+        "effective_dpi": round(DPI / scale, 1) if scale > 1 else DPI,
+        "upscaled": scale > 1,
+        "note": "centre crop to fill the area; check nothing important is cut",
+    }
+
+
 def reduce_colors(im: Image.Image, n: int) -> tuple[Image.Image, dict[str, Any]]:
     alpha = (
         im.getchannel("A").point(lambda a: 255 if a >= 128 else 0) if im.mode == "RGBA" else None
@@ -167,25 +200,36 @@ def reduce_colors(im: Image.Image, n: int) -> tuple[Image.Image, dict[str, Any]]
 
 def to_engraving(im: Image.Image) -> tuple[Image.Image, dict[str, Any]]:
     gray = ImageOps.autocontrast(im.convert("L"))
+    # Paper texture and near-white backgrounds become pure white first, so the laser does
+    # not burn speckle across the whole panel.
+    gray = gray.point(lambda v: 255 if v >= PAPER_WHITE else v)
     bw = gray.convert("1", dither=Image.Dither.FLOYDSTEINBERG)
     return bw.convert("L"), {
         "op": "engraving_dither",
         "method": "Floyd-Steinberg 1-bit",
+        "paper_white_from": PAPER_WHITE,
         "note": "black = burn; check against the material before use",
     }
 
 
-def adapt(master: Path, product: str, out_dir: Path) -> tuple[Path, list[dict[str, Any]]]:
+def adapt(
+    master: Path, product: str, out_dir: Path, *, keep_background: bool = False
+) -> tuple[Path, list[dict[str, Any]]]:
     """Make a production file for `product` from `master`. Returns the file and operations."""
     p = spec(product)
     ops: list[dict[str, Any]] = []
     with Image.open(master) as src:
         im: Image.Image = src.convert("RGBA")
-    if p.transparent and not p.one_color:
+    if p.transparent and not p.one_color and not keep_background:
         im, op = remove_background(im)
         ops.append(op)
+    elif p.transparent and keep_background:
+        ops.append({"op": "remove_background", "applied": False, "reason": "kept on request"})
     w_px, h_px = round(p.width_in * DPI), round(p.height_in * DPI)
-    if p.one_color:
+    if p.full_bleed:
+        im, op = fill(im, w_px, h_px)
+        ops.append(op)
+    elif p.one_color:
         im, op = fit(im.convert("RGB"), w_px, h_px, transparent=False)
         ops.append(op)
         im, op = to_engraving(im)

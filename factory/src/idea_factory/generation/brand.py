@@ -95,7 +95,7 @@ class BrandConcept(_M):
     typography: str = Field(min_length=20, max_length=300)
     visual_direction: str = Field(min_length=20, max_length=500)
     logo_concepts: list[Visual] = Field(min_length=3, max_length=3)
-    product_designs: list[ProductDesign] = Field(min_length=3, max_length=6)
+    product_designs: list[ProductDesign] = Field(min_length=3, max_length=3)
     collection_name: str = Field(min_length=3, max_length=60)
     collection_story: str = Field(min_length=20, max_length=500)
     market_statements: list[Statement] = Field(min_length=2, max_length=6)
@@ -116,8 +116,9 @@ def build_concept_prompt(direction: str, existing_brands: list[str]) -> str:
         "Then exactly 3 logo concepts that differ in approach (for example wordmark, "
         "symbol, emblem). Each render_prompt describes a clean logo on a plain background, "
         "the exact spelling of any lettering, the palette, and 'flat vector style, no "
-        "mockup'.",
-        "Then 3 to 6 product designs that form the first collection, each a different "
+        "mockup'. Lettering may only be the brand name or the full tagline, word for word, "
+        "never shortened.",
+        "Then exactly 3 product designs that form the first collection, each a different "
         "product type, with a render_prompt for a realistic product photograph that uses "
         "the brand's palette and marks.",
         "Then the collection name and story, and 2 to 6 market statements labelled "

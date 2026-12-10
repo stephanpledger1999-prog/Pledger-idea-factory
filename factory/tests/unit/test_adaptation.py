@@ -92,3 +92,31 @@ def test_background_removal_keeps_magenta_and_soft_alpha() -> None:
     assert out.getpixel((0, 0))[3] == 0
     assert out.getpixel((12, 12)) == (255, 0, 255, 255)
     assert out.getpixel((20, 20))[3] == 100
+
+
+def test_full_bleed_canvas_is_cropped_not_letterboxed(tmp_path: Path) -> None:
+    out, ops = adapt(_master(tmp_path), "canvas:full", tmp_path / "out")  # 3:4 into 4:5
+    crop = next(o for o in ops if o["op"] == "fill_crop")
+    assert crop["share_of_artwork_kept"] < 1
+    with Image.open(out) as im:
+        assert im.size == (16 * DPI, 20 * DPI)
+        # The master's white edges are still white, but no added bar: the ellipse reaches
+        # further toward the sides than it would in a letterboxed fit.
+        row = [im.getpixel((x, im.height // 2)) for x in range(im.width)]
+        assert sum(1 for p in row if p != (255, 255, 255)) > 0.45 * im.width
+
+
+def test_engraving_paper_texture_becomes_white(tmp_path: Path) -> None:
+    im = Image.new("RGB", (300, 400), (232, 226, 214))  # cream paper
+    ImageDraw.Draw(im).ellipse([100, 150, 200, 250], fill=(30, 30, 30))
+    path = tmp_path / "paper.png"
+    im.save(path)
+    out, _ = adapt(path, "wood_panel:engraved", tmp_path / "out")
+    with Image.open(out) as e:
+        corner = e.crop((0, 0, 200, 200))
+        assert set(corner.get_flattened_data()) == {255}  # no speckle burned into paper
+
+
+def test_keep_background_on_request(tmp_path: Path) -> None:
+    _, ops = adapt(_master(tmp_path), "tshirt:front", tmp_path / "out", keep_background=True)
+    assert ops[0] == {"op": "remove_background", "applied": False, "reason": "kept on request"}
