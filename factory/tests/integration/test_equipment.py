@@ -712,3 +712,13 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         pvc["sequence"][0]["equipment"] = ""
         unnamed = eq.check_plan(reg, free, pvc)
         assert named["status"] == unnamed["status"] == "unsafe"
+        # Every recognized component of a mixed material is checked
+        assert {"pvc", "cast_acrylic"} <= set(reg.material_parts("PVC-backed cast acrylic"))
+        mixed = eq.check_plan(
+            reg, free, _plan(f"model:{p2s}", ["laser_cutting"], ["PVC-backed cast acrylic"])
+        )
+        assert mixed["status"] == "unsafe"
+        # A type-level requirement is checked against the machines held of that type
+        big = _plan("type:co2_laser", ["laser_cutting"], ["Plywood"],
+                    object_size_mm={"x_mm": 2000, "y_mm": 1000})  # fmt: skip
+        assert eq.check_plan(reg, free, big)["status"] == "incompatible"

@@ -323,6 +323,33 @@ class Registry:
                     best = (len(term), slug)
         return best[1] if best else None
 
+    def material_parts(self, text: str) -> list[str]:
+        """Every registry material a description names ("PVC-backed cast acrylic" names
+        PVC and cast acrylic), so a hazardous component is never dropped."""
+        main = self.material(text)
+        if main is None:
+            return []
+        t = text.strip().lower().replace("-", " ")
+        out = [main]
+        for slug, m in self.materials.items():
+            if slug in out:
+                continue
+            for term in [m["name"].lower(), slug.replace("_", " "), *m["synonyms"]]:
+                term = term.lower()
+                if len(term) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", t):
+                    # Skip a term that is only part of a longer recognized name.
+                    if not any(term in n and term != n for n in self._names(out)):
+                        out.append(slug)
+                    break
+        return out
+
+    def _names(self, slugs: list[str]) -> list[str]:
+        out: list[str] = []
+        for s in slugs:
+            m = self.materials[s]
+            out += [n.lower() for n in (m["name"], s.replace("_", " "), *m["synonyms"])]
+        return out
+
     def process(self, text: str) -> str | None:
         t = text.strip().lower()
         if t.replace(" ", "_") in self.processes:
@@ -928,6 +955,15 @@ def _dims(v: Any) -> dict[str, float]:
     return out
 
 
+def _too_large(m: Model, size: dict[str, float]) -> bool:
+    for key in ("max_object_dimensions", "working_area"):
+        s = m.specs.get(key)
+        lim = _dims(s.get("value")) if s else {}
+        if lim:
+            return any(k in size and size[k] > lim[k] for k in lim)
+    return False
+
+
 def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> dict[str, Any]:
     """Check a drafted manufacturing plan against the registry. Returns the overall status,
     every finding and the equipment it uses (for links). No model is consulted."""
@@ -1127,11 +1163,13 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
                 if can and t not in step_types:
                     step_types.append(t)
         mats = [str(x) for x in (st.get("materials") or plan_mats)]
+        parts: list[str] = []
         for mt in mats:
-            mslug = reg.material(mt)
-            if mslug is None:
+            found = reg.material_parts(mt)
+            if not found:
                 add("unknown_material", "unknown", f"material '{mt}' is not in the registry")
-                continue
+            parts += [p for p in found if p not in parts]
+        for mslug in parts:
             rules = []
             if pslug or step_types:
                 seen_rules: set[str] = set()
@@ -1200,7 +1238,24 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
     size = _dims(plan.get("object_size_mm"))
     if size:
         for u in uses:
-            if not u["model_id"] or u["requirement"] != "required":
+            if u["requirement"] != "required" or not (u["model_id"] or u["type_slug"]):
+                continue
+            if not u["model_id"]:
+                # Named by type: the machines held of that type decide; with none known
+                # the size can't be confirmed.
+                held = {h.model_id for h in reg.holdings
+                        if h.model_id in reg.models
+                        and reg.covers(reg.models[h.model_id].type_slug, set(
+                            reg.types_under(u["type_slug"]) or [u["type_slug"]]))}  # fmt: skip
+                fits = [mid for mid in held if not _too_large(reg.models[mid], size)]
+                if not held:
+                    add("size_unconfirmed", "unverified",
+                        f"{u['name']}: no machine of this type in My Equipment to check a "
+                        f"{size} object against", equipment=u["ref"])  # fmt: skip
+                elif not fits:
+                    add("too_large", "incompatible",
+                        f"{u['name']}: object {size} exceeds every machine of this type in "
+                        "My Equipment", equipment=u["ref"])  # fmt: skip
                 continue
             m = reg.models[u["model_id"]]
             for key in ("max_object_dimensions", "working_area"):
