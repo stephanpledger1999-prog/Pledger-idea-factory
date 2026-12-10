@@ -354,6 +354,7 @@ function HoldingForm({ ov, onSaved, initialModel }: { ov: Overview; onSaved: (o:
   const [label, setLabel] = useState("");
   const [cls, setCls] = useState<Holding["capability_class"]>("planned");
   const [verified, setVerified] = useState(false);
+  const [supplierVerified, setSupplierVerified] = useState(false);
   const [supplier, setSupplier] = useState("");
   const [price, setPrice] = useState("");
   const types = ov.categories.flatMap((c) => c.types.map((t) => ({ ...t, category: c.name })));
@@ -369,12 +370,14 @@ function HoldingForm({ ov, onSaved, initialModel }: { ov: Overview; onSaved: (o:
           capability_class: cls,
           verified,
           supplier: supplier.trim() || null,
+          supplier_verified: cls === "outsourced" && supplierVerified,
           purchase_price: price ? Number(price) : null,
           price_evidence: price ? "verified" : null,
         }),
       );
       setLabel("");
       setVerified(false);
+      setSupplierVerified(false);
     });
   return (
     <div className="grid gap-2 text-xs md:grid-cols-3" data-testid="holding-form">
@@ -410,6 +413,12 @@ function HoldingForm({ ov, onSaved, initialModel }: { ov: Overview; onSaved: (o:
         <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />
         {cls === "current" ? "I checked that we own this machine and it works (required for owned)" : "I checked this information"}
       </label>
+      {cls === "outsourced" && (
+        <label className="flex items-center gap-1 text-mute md:col-span-2">
+          <input type="checkbox" checked={supplierVerified} onChange={(e) => setSupplierVerified(e.target.checked)} />
+          I confirmed this supplier can do the work (needed before outsourced production)
+        </label>
+      )}
       <Button small tone="gold" disabled={!operator || act.busy || (!modelId && !type) || (cls === "current" && !verified) || (cls === "outsourced" && !supplier.trim())} onClick={() => void save()}>
         Add to My Equipment
       </Button>

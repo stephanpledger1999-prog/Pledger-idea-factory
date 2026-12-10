@@ -686,3 +686,22 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         bare = eq.check_plan(reg, free, _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"]))
         assert any(f["kind"] == "unconfirmed_process" for f in bare["findings"])
         assert bare["status"] != "compatible_verified"
+        # A step's machine is required even when the draft calls it optional, and a step
+        # with no machine needs required equipment that can do it
+        reg = eq.load(c, biz)
+        sat = "Elegoo Saturn 4 Ultra 16K"
+        opt = _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"],
+                    supporting=[{"ref": sat, "name": sat, "requirement": "optional"}])  # fmt: skip
+        opt["sequence"].append({"order": 2, "process": "resin_printing",
+                                "equipment": "Elegoo Saturn 4 Ultra 16K",
+                                "materials": ["Photopolymer resin"]})  # fmt: skip
+        got = eq.check_plan(reg, free, opt)
+        saturn = next(u for u in got["uses"] if "Saturn" in u["name"])
+        assert saturn["requirement"] == "required"
+        assert saturn["owned"] is False
+        bare_step = _plan(f"model:{p2s}", ["laser_engraving"], ["Hardwood"])
+        bare_step["sequence"].append({"order": 2, "process": "resin_printing", "equipment": "",
+                                      "materials": ["Photopolymer resin"]})  # fmt: skip
+        got = eq.check_plan(reg, free, bare_step)
+        assert any("names no equipment" in f["message"] for f in got["findings"])
+        assert got["status"] != "compatible_verified"

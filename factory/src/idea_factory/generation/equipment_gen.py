@@ -490,8 +490,9 @@ def store_research(
     except eq.EquipmentError as exc:
         found = conn.execute(
             """SELECT id FROM equipment_model WHERE business_id = %s
-                 AND lower(manufacturer) = lower(%s) AND lower(model) = lower(%s)""",
-            (business, r.manufacturer, r.model),
+                 AND lower(manufacturer) = lower(%s) AND lower(model) = lower(%s)
+                 AND lower(variant) = lower(%s)""",
+            (business, r.manufacturer.strip(), r.model.strip(), (r.variant or "").strip()),
         ).fetchone()
         mid = UUID(str(found[0])) if found else None
         detail = str(exc)

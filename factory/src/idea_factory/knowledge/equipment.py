@@ -944,6 +944,16 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
         got = reg.equipment(name)
         return got if got != (None, None) else name.strip().lower()
 
+    # A machine a step depends on is required, even if the draft called it optional.
+    step_ids = {ident(str(st.get("equipment"))) for st in plan.get("sequence") or []
+                if str(st.get("equipment") or "").strip()}  # fmt: skip
+    needs = [
+        ({**e, "requirement": "required"}, role)
+        if e.get("requirement", "required") != "required"
+        and any(ident(str(n)) in step_ids for n in (e.get("ref"), e.get("name")) if n)
+        else (e, role)
+        for e, role in needs
+    ]
     listed = {ident(str(n)) for e, _ in needs for n in (e.get("ref"), e.get("name")) if n}
     for st in plan.get("sequence") or []:
         ref = str(st.get("equipment") or "").strip()
@@ -1029,6 +1039,25 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             )
         else:
             proc_used.add(pslug)
+        if pslug and not mid and not tslug and not selection_on and pslug != "hand_finishing":
+            # A step with no named equipment: some required equipment must be able to do it.
+            capable = any(
+                u["requirement"] == "required"
+                and (
+                    (u["model_id"] and pslug in reg.models[u["model_id"]].processes)
+                    or (not u["model_id"] and u["type_slug"]
+                        and reg.type_processes_known(u["type_slug"])
+                        and pslug in reg.type_processes(u["type_slug"]))
+                )
+                for u in uses
+            )  # fmt: skip
+            if not capable:
+                add(
+                    "unconfirmed_process",
+                    "unverified",
+                    f"step '{st.get('process')}' names no equipment and none of the required "
+                    "equipment is known to do it",
+                )
         if selection_on and pslug and not mid and not tslug:
             # A step with no named equipment: the process must come from the selection or
             # an authorized supporting process.
