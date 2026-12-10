@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg.types.json import Jsonb
 
 from idea_factory.api import models as m
-from idea_factory.api.context import Ctx, database_url, open_ctx
+from idea_factory.api.context import DEFAULT_OPERATORS, Ctx, database_url, open_ctx
 from idea_factory.ops.environment import current_environment
 
 DB = Annotated[Ctx, Depends(open_ctx)]
@@ -38,6 +38,7 @@ router = APIRouter(prefix="/api/auth")
 COOKIE = "factory_session"
 PASSPHRASES_KEY = "app.passphrases"
 SECRET_KEY = "app.session_secret"  # noqa: S105 - the setting row name, not a secret
+OPERATORS_KEY = "app.operators"
 SESSION_SECONDS = 30 * 24 * 3600
 MIN_LENGTH = 10
 OPEN_PATHS = frozenset({"/api/auth/status", "/api/auth/login", "/api/auth/logout"})
@@ -81,6 +82,8 @@ class AuthConfig:
     # Every stored entry, including removed passphrases that keep only their session
     # generation, so a re-created passphrase never revives an old cookie.
     entries: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The configured operators: a passphrase of someone no longer on the list opens nothing.
+    operators: tuple[str, ...] = tuple(DEFAULT_OPERATORS)
 
     @property
     def enabled(self) -> bool:
@@ -114,7 +117,9 @@ class AuthConfig:
         if not good or not isinstance(data, dict):
             return None
         op = data.get("op")
-        entry = self.passphrases.get(op) if isinstance(op, str) else None
+        if not isinstance(op, str) or op not in self.operators:
+            return None
+        entry = self.passphrases.get(op)
         if entry is None or int(data.get("exp", 0)) < (now or time.time()):
             return None
         if int(data.get("gen", -1)) != int(entry.get("gen", 0)):
@@ -132,7 +137,11 @@ def _parse(rows: list[tuple[str, Any]]) -> AuthConfig:
     )
     passphrases = {k: v for k, v in entries.items() if v.get("hash")}
     secret = values.get(SECRET_KEY)
-    return AuthConfig(passphrases, _unb64(secret) if isinstance(secret, str) else b"", entries)
+    ops = values.get(OPERATORS_KEY)
+    operators = tuple(str(o) for o in ops) if isinstance(ops, list) else tuple(DEFAULT_OPERATORS)
+    return AuthConfig(
+        passphrases, _unb64(secret) if isinstance(secret, str) else b"", entries, operators
+    )
 
 
 def _lock(conn: psycopg.Connection) -> None:
@@ -149,7 +158,8 @@ _SETTINGS_SQL = "SELECT key, value FROM setting WHERE environment = %s AND key =
 
 
 def read_config(conn: psycopg.Connection, env: str) -> AuthConfig:
-    rows = conn.execute(_SETTINGS_SQL, (env, [PASSPHRASES_KEY, SECRET_KEY])).fetchall()
+    keys = [PASSPHRASES_KEY, SECRET_KEY, OPERATORS_KEY]
+    rows = conn.execute(_SETTINGS_SQL, (env, keys)).fetchall()
     return _parse([(str(r[0]), r[1]) for r in rows])
 
 
@@ -269,7 +279,7 @@ def login(body: m.LoginRequest, request: Request, response: Response, ctx: DB) -
     wait = THROTTLE.wait(name)
     if wait:
         raise HTTPException(429, f"too many wrong passphrases; try again in {wait} seconds")
-    entry = cfg.passphrases.get(name)
+    entry = cfg.passphrases.get(name) if name in cfg.operators else None
     if not cfg.enabled or entry is None or not verify_passphrase(body.passphrase, entry["hash"]):
         THROTTLE.failed(name)
         raise HTTPException(401, "that name and passphrase don't match")

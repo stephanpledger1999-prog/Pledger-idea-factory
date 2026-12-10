@@ -198,3 +198,23 @@ def test_recreated_passphrase_does_not_revive_old_sessions(
     with _other(tmp_path) as other:
         other.cookies.set(auth.COOKIE, old)
         assert other.get("/api/status").status_code == 401
+
+
+def test_removed_operators_cannot_sign_in(
+    client: TestClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    _turn_on(client)
+    dani = {"actor": "Stephan", "operator": "Dani", "passphrase": "dani's own phrase"}
+    assert client.post("/api/auth/passphrase", headers=H, json=dani).status_code == 200
+    auth.CONFIG.clear()
+    with _other(tmp_path) as d:
+        login = {"operator": "Dani", "passphrase": "dani's own phrase"}
+        assert d.post("/api/auth/login", headers=H, json=login).status_code == 200
+        r = client.put(
+            "/api/settings", headers=H, json={"actor": "Stephan", "operators": ["Stephan"]}
+        )
+        assert r.status_code == 200, r.text
+        auth.CONFIG.clear()
+        assert d.get("/api/status").status_code == 401
+        assert d.post("/api/auth/login", headers=H, json=login).status_code == 401
