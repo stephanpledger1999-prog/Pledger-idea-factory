@@ -9,7 +9,12 @@ import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input,
 import { JobForm } from "@/components/Jobs";
 
 const STATUSES = ["exploring", "developing", "established", "dormant"] as const;
-const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : Array.isArray(v) ? v.map(String).join("; ") : String(v));
+function str(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) return v.map((x) => str(x)).join("; ");
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return "";
+}
 
 function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const u = useData(() => get<UniverseDetail>(`/universes/${id}`), [id]);
@@ -45,7 +50,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         {(["setting", "tone", "mythology", "factions", "visual_rules", "palette"] as const).map((k) =>
           spec[k] ? (
             <p key={k}>
-              <span className="text-mute">{k.replace(/_/g, " ")}: </span>
+              <span className="text-mute">{k.replaceAll("_", " ")}: </span>
               {str(spec[k])}
             </p>
           ) : null,

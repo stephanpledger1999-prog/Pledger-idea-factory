@@ -30,7 +30,11 @@ const STAGES: [string, string][] = [
 const STAGE_LABEL = Object.fromEntries(STAGES);
 
 type Concept = Record<string, unknown>;
-const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+function str(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return "";
+}
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -190,7 +194,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
             <Link key={a.id} href={`/artwork?id=${a.id}`} className="overflow-hidden rounded border border-line hover:border-gold/60">
               <img src={assetUrl(a.thumbnail_asset_id ?? a.master_asset_id)} alt={a.title} loading="lazy" className="art-surface aspect-square w-full object-contain" />
               <div className="truncate p-1 text-[11px]">
-                {a.mode.replace(/_/g, " ")} · {a.title}
+                {a.mode.replaceAll("_", " ")} · {a.title}
               </div>
             </Link>
           ))}

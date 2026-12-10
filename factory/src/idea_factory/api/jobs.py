@@ -227,6 +227,62 @@ def cli_prefix() -> list[str]:
     return [sys.executable, "-m", "idea_factory.cli"]
 
 
+def _make_art(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if not req.mode:
+        raise JobError("choose a creative mode")
+    universe = [f"--universe={req.universe_id}"] if req.universe_id else []
+    count = str(min(req.count, IMAGE_CAP["make_art"]))
+    return ["make-art", f"--mode={req.mode}", "--count", count, *direction, *universe, *img]
+
+
+def _edit_asset(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.asset_id is None or not req.instruction:
+        raise JobError("choose an image and say what to change")
+    return ["edit-asset", *img, "--", str(req.asset_id), req.instruction]
+
+
+def _adapt(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.artwork_id is None or not req.products:
+        raise JobError("choose an artwork and at least one product")
+    mockup = ["--mockup"] if req.mockup else []
+    return [
+        "adapt", f"--by={actor}", *mockup, *img, "--product", *req.products,
+        "--", str(req.artwork_id),
+    ]  # fmt: skip
+
+
+_Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
+_BUILDERS: dict[str, _Builder] = {
+    "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
+    "visualize": lambda r, img, d, a: [
+        "visualize",
+        "--ideas",
+        str(min(r.count, IMAGE_CAP["visualize"])),
+        *img,
+    ],
+    "make_art": _make_art,
+    "qualify": lambda r, img, d, a: ["qualify", "--limit", str(min(r.count, TEXT_CAP["qualify"]))],
+    "develop": lambda r, img, d, a: ["develop", "--limit", str(min(r.count, TEXT_CAP["develop"]))],
+    "send_to_review": lambda r, img, d, a: [
+        "send-to-review",
+        "--limit",
+        str(min(r.count, TEXT_CAP["send_to_review"])),
+        f"--by={a}",
+    ],
+    "incubate_brand": lambda r, img, d, a: ["incubate-brand", *d, *img],
+    "create_universe": lambda r, img, d, a: [
+        "create-universe",
+        "--characters",
+        str(r.characters),
+        f"--by={a}",
+        *d,
+        *img,
+    ],
+    "edit_asset": _edit_asset,
+    "adapt": _adapt,
+}
+
+
 def command_args(req: JobRequest, actor: str, assets: Path) -> list[str]:
     """The CLI argument list for one app job.
 
@@ -234,47 +290,11 @@ def command_args(req: JobRequest, actor: str, assets: Path) -> list[str]:
     so it can never be read as another option; ids are UUIDs and names are validated by
     the request model. There is no shell.
     """
-    k, n = req.kind, req.count
-    img = ["--assets", str(assets)]
+    build = _BUILDERS.get(req.kind)
+    if build is None:
+        raise JobError(f"unknown job kind {req.kind}")
     direction = [f"--direction={req.direction}"] if req.direction else []
-    if k == "generate":
-        return ["generate", "--ideas", str(n)]
-    if k == "visualize":
-        return ["visualize", "--ideas", str(min(n, IMAGE_CAP[k])), *img]
-    if k == "make_art":
-        if not req.mode:
-            raise JobError("choose a creative mode")
-        universe = [f"--universe={req.universe_id}"] if req.universe_id else []
-        return [
-            "make-art", f"--mode={req.mode}", "--count", str(min(n, IMAGE_CAP[k])),
-            *direction, *universe, *img,
-        ]  # fmt: skip
-    if k == "qualify":
-        return ["qualify", "--limit", str(min(n, TEXT_CAP[k]))]
-    if k == "develop":
-        return ["develop", "--limit", str(min(n, TEXT_CAP[k]))]
-    if k == "send_to_review":
-        return ["send-to-review", "--limit", str(min(n, TEXT_CAP[k])), f"--by={actor}"]
-    if k == "incubate_brand":
-        return ["incubate-brand", *direction, *img]
-    if k == "create_universe":
-        return [
-            "create-universe", "--characters", str(req.characters), f"--by={actor}",
-            *direction, *img,
-        ]  # fmt: skip
-    if k == "edit_asset":
-        if req.asset_id is None or not req.instruction:
-            raise JobError("choose an image and say what to change")
-        return ["edit-asset", *img, "--", str(req.asset_id), req.instruction]
-    if k == "adapt":
-        if req.artwork_id is None or not req.products:
-            raise JobError("choose an artwork and at least one product")
-        mockup = ["--mockup"] if req.mockup else []
-        return [
-            "adapt", f"--by={actor}", *mockup, *img, "--product", *req.products,
-            "--", str(req.artwork_id),
-        ]  # fmt: skip
-    raise JobError(f"unknown job kind {k}")
+    return build(req, ["--assets", str(assets)], direction, actor)
 
 
 class JobRunner:

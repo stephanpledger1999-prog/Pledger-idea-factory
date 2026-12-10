@@ -30,7 +30,7 @@ const COMMERCIAL_LABEL: Record<string, string> = {
   blocked: "Blocked",
 };
 
-const pretty = (s: string) => s.replace(/_/g, " ");
+const pretty = (s: string) => s.replaceAll("_", " ");
 
 function statusTone(s: string) {
   return s === "favorite" ? "gold" : s === "rejected" ? "bad" : s === "shortlisted" ? "ok" : "plain";
@@ -127,7 +127,7 @@ function ProductFiles({ artworkId, onDone }: { artworkId: string; onDone: () => 
             {specs.data?.map((p) => (
               <label key={p.key} className="flex items-center gap-1" title={`${p.method}, ${p.width_in}×${p.height_in} in`}>
                 <input type="checkbox" checked={chosen.includes(p.key)} onChange={() => toggle(p.key)} />
-                {p.kind.replace(/_/g, " ")} · {p.placement.replace(/_/g, " ")}
+                {p.kind.replaceAll("_", " ")} · {p.placement.replaceAll("_", " ")}
               </label>
             ))}
           </div>

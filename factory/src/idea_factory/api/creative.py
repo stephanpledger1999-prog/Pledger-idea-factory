@@ -4,23 +4,23 @@ Brands and universes are read here and their stage or status can be set by a per
 New brands and universes are made by app jobs (`incubate_brand`, `create_universe`),
 which run the same command-line steps as a person would.
 
-Creative modes are switched through the command line's `set-mode` and `mode-preset`,
-run at once as the owner role: the application role may only read `creative_mode`, so
-the switch keeps the one audited path the command line already has.
+Creative modes are switched with the same functions the command line's `set-mode` and
+`mode-preset` use, on a separate owner-role connection: the application role may only
+read `creative_mode`.
 """
 
 from __future__ import annotations
 
-import subprocess
+from collections.abc import Callable
 from typing import Annotated, Any
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 
 from idea_factory.api import models as m
 from idea_factory.api.artwork import _SUMMARY_SELECT, _summary
-from idea_factory.api.context import Ctx, open_ctx
-from idea_factory.api.jobs import cli_prefix
+from idea_factory.api.context import Ctx, database_url, open_ctx
 
 DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
@@ -226,42 +226,37 @@ def list_modes(ctx: DB) -> list[m.CreativeMode]:
     return out
 
 
-def _run_cli(argv: list[str]) -> None:
-    """Run one short command-line step now (no shell) and raise its message on failure."""
-    try:
-        done = subprocess.run(  # noqa: S603
-            [*cli_prefix(), *argv], capture_output=True, text=True, timeout=60, check=False
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise HTTPException(504, "the command took too long") from exc
-    if done.returncode != 0:
-        lines = (done.stderr or done.stdout).strip().splitlines()
-        raise HTTPException(422, lines[-1] if lines else "the command failed")
+def _as_owner(change: Callable[[psycopg.Connection], None]) -> None:
+    """Make a mode change on a separate connection as the owner role, the same way the
+    command line's `set-mode` and `mode-preset` do (the application role may only read
+    `creative_mode`). Committed before the request reads the modes back."""
+    with psycopg.connect(database_url(), autocommit=True, connect_timeout=5) as conn:
+        change(conn)
 
 
 @router.post("/modes/{name}")
 def update_mode(name: str, body: m.ModeUpdate, ctx: DB) -> list[m.CreativeMode]:
+    from idea_factory.knowledge.modes import update
+
     actor = ctx.actor(body.actor)
-    if not ctx.conn.execute(
-        "SELECT 1 FROM creative_mode WHERE environment = %s AND name = %s", (ctx.env, name)
-    ).fetchone():
+    row = ctx.conn.execute(
+        "SELECT name FROM creative_mode WHERE environment = %s AND name = %s", (ctx.env, name)
+    ).fetchone()
+    if row is None:
         raise HTTPException(404, "no such mode")
-    argv = ["set-mode", f"--by={actor}"]
-    if body.enabled is not None:
-        argv.append("--on" if body.enabled else "--off")
-    if body.daily_limit is not None:
-        argv.append(f"--daily-limit={body.daily_limit}")
-    if body.weekly_limit is not None:
-        argv.append(f"--weekly-limit={body.weekly_limit}")
-    _run_cli([*argv, "--", name])
-    ctx.audit(actor, "mode.update", name, body.model_dump(exclude={"actor"}, exclude_none=True))
+    fields = body.model_dump(exclude={"actor"}, exclude_none=True)
+    if fields:
+        _as_owner(lambda conn: update(conn, ctx.env, row[0], by=actor, **fields))
+        ctx.audit(actor, "mode.update", row[0], fields)
     return list_modes(ctx)
 
 
 @router.post("/modes-preset")
 def apply_mode_preset(body: m.ModePreset, ctx: DB) -> list[m.CreativeMode]:
+    from idea_factory.knowledge.modes import apply_preset
+
     actor = ctx.actor(body.actor)
-    _run_cli(["mode-preset", body.preset, f"--by={actor}"])
+    _as_owner(lambda conn: apply_preset(conn, ctx.env, body.preset, by=actor))
     ctx.audit(actor, "mode.preset", body.preset, {})
     return list_modes(ctx)
 

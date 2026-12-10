@@ -244,7 +244,7 @@ export function RunPanel({ factoryRunning }: { factoryRunning: boolean }) {
               <select value={mode} onChange={(e) => setMode(e.target.value)} className={input} aria-label="Creative mode">
                 {artModes.map((m) => (
                   <option key={m.name} value={m.name}>
-                    {m.name.replace(/_/g, " ")}
+                    {m.name.replaceAll("_", " ")}
                     {m.enabled ? "" : " (off)"}
                   </option>
                 ))}

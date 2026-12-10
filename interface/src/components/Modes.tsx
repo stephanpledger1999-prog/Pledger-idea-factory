@@ -20,7 +20,7 @@ function Row({ m, busy, onSave }: { m: CreativeMode; busy: boolean; onSave: (fie
   return (
     <tr className="border-t border-line/50">
       <td className="py-1.5 pr-2">
-        <div>{m.name.replace(/_/g, " ")}</div>
+        <div>{m.name.replaceAll("_", " ")}</div>
         <div className="text-[11px] text-mute">{m.kind}</div>
       </td>
       <td className="pr-2">

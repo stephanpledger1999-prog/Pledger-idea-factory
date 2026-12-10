@@ -117,7 +117,7 @@ def test_universe_list_detail_status(client: TestClient, made: dict[str, UUID]) 
     assert r.json()["status"] == "developing"
 
 
-def test_modes_switch_through_the_command_line(client: TestClient) -> None:  # noqa: F811
+def test_modes_switch_and_cap(client: TestClient) -> None:  # noqa: F811
     modes = {x["name"]: x for x in client.get("/api/modes").json()}
     assert modes["brand"]["enabled"] is True
     r = client.post(
