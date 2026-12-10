@@ -577,8 +577,12 @@ def quarantine(
     artwork_id: UUID | None = None,
     idea_id: UUID | None = None,
     asset_id: UUID | None = None,
+    brand_id: UUID | None = None,
 ) -> None:
     """Keep the output, out of the library, until a person releases it. Nothing is deleted."""
+    if brand_id is not None:
+        # Out of the Brand Incubator and its development actions until released.
+        conn.execute("UPDATE brand SET lifecycle_stage = 'quarantined' WHERE id = %s", (brand_id,))
     if asset_id is not None:
         conn.execute("UPDATE asset SET status = 'quarantined' WHERE id = %s", (asset_id,))
     if artwork_id is not None:

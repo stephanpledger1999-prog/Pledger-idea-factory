@@ -37,6 +37,7 @@ FROM brand b
 LEFT JOIN LATERAL (SELECT concept, version, created_at FROM brand_concept
                    WHERE brand_id = b.id ORDER BY version DESC LIMIT 1) c ON true
 WHERE b.business_id = %s AND (%s::uuid IS NULL OR b.id = %s::uuid)
+  AND b.lifecycle_stage <> 'quarantined'  -- held by an exclusion: see Quarantine
 ORDER BY b.created_at DESC
 """
 
@@ -132,6 +133,8 @@ def set_brand_stage(brand_id: UUID, body: m.BrandStageRequest, ctx: DB) -> m.Bra
     ).fetchone()
     if old is None:
         raise HTTPException(404, "no such brand")
+    if old[0] == "quarantined":
+        raise HTTPException(409, "this brand is held by an exclusion; release it first")
     if old[0] != body.stage:
         ctx.conn.execute(
             "UPDATE brand SET lifecycle_stage = %s WHERE id = %s", (body.stage, brand_id)
@@ -143,12 +146,13 @@ def set_brand_stage(brand_id: UUID, body: m.BrandStageRequest, ctx: DB) -> m.Bra
 _UNIVERSES_SQL = """
 SELECT u.id, u.name, u.logline, u.status,
        (SELECT count(*) FROM character k
-          WHERE k.universe_id = u.id AND k.business_id = u.business_id),
+          WHERE k.universe_id = u.id AND k.business_id = u.business_id
+            AND k.status = 'active'),
        (SELECT count(*) FROM artwork w
           WHERE w.universe_id = u.id AND w.business_id = u.business_id),
        coalesce((SELECT k.reference_asset_id FROM character k
                   WHERE k.universe_id = u.id AND k.business_id = u.business_id
-                    AND k.reference_asset_id IS NOT NULL
+                    AND k.reference_asset_id IS NOT NULL AND k.status = 'active'
                   ORDER BY k.created_at, k.name LIMIT 1),
                 (SELECT coalesce(w.thumbnail_asset_id, w.master_asset_id) FROM artwork w
                   WHERE w.universe_id = u.id AND w.business_id = u.business_id
@@ -195,7 +199,8 @@ def get_universe(universe_id: UUID, ctx: DB) -> m.UniverseDetail:
         m.Character(id=r[0], name=r[1], spec=r[2] or {}, reference_asset_id=r[3])
         for r in c.execute(
             """SELECT id, name, spec, reference_asset_id FROM character
-               WHERE universe_id = %s AND business_id = %s ORDER BY created_at, name""",
+               WHERE universe_id = %s AND business_id = %s AND status = 'active'
+               ORDER BY created_at, name""",
             (universe_id, ctx.business_id),
         ).fetchall()
     ]

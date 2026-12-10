@@ -58,7 +58,9 @@ def test_restarts_resume_each_slice_from_what_that_slice_made() -> None:
 
     slices = [Slice("artwork", 2, ["nature"], no=0), Slice("artwork", 2, ["abstract"], no=1)]
     rt = SimpleNamespace(conn=_Conn([(1, "artwork", 2)]))
-    st = SimpleNamespace(run_id=uuid4(), summary={}, brand_id=None, workspace_id=None)
+    st = SimpleNamespace(
+        run_id=uuid4(), summary={}, brand_id=None, workspace_id=None, collection_id=None
+    )
     left = _remaining(rt, st, slices)  # type: ignore[arg-type]
     assert [(s.areas, s.count, s.no) for s in left] == [(["nature"], 2, 0)]
     assert st.summary["resumed"] == {"artwork": 2}

@@ -760,6 +760,20 @@ def test_brand_runs_apply_exclusions_and_make_every_brand_asked(
         )  # type: ignore[index]
     calls = json.loads(record.read_text()) if record.exists() else []
     assert not [c for c in calls if "signature artwork" in c["stdin"]]
+    # The held brand is out of the incubator and cannot be developed until released.
+    with psycopg.connect(db_url, autocommit=True) as c:
+        (held,) = c.execute(
+            "SELECT brand_id FROM generation_output WHERE run_id = %s AND brand_id IS NOT NULL",
+            (run_id,),
+        ).fetchone()  # type: ignore[misc]
+        assert c.execute("SELECT lifecycle_stage FROM brand WHERE id = %s", (held,)).fetchone() == (
+            "quarantined",
+        )
+    path.write_text(json.dumps({"brand_id": str(held), "output_types": ["artwork"]}))
+    _cli(db_url, fake_cli, "create", "--config", str(path))
+    with psycopg.connect(db_url, autocommit=True) as c:
+        _rid, status, *_ = _last_run(c)
+        assert status == "blocked"
 
 
 def test_e8_permitted_child_is_not_blocked_by_its_parents_words(
@@ -878,6 +892,27 @@ def test_universe_runs_apply_exclusions(db_url: str, fake_cli: Path) -> None:  #
     assert not record.exists() or json.loads(record.read_text()) == []
 
 
+def test_universe_characters_an_exclusion_rejects_are_held(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    _ready(db_url, fake_cli, art=0)
+    _global_exclude(db_url, keyword="diver")
+    _codex(fake_cli, "ok")
+    _create(db_url, fake_cli, {"output_types": ["universes"], "quantity": 1})
+    with psycopg.connect(db_url, autocommit=True) as c:
+        assert dict(c.execute("SELECT name, status FROM character").fetchall()) == {
+            "Mara Venn": "active",
+            "Oren Salt": "quarantined",
+        }
+        (uid,) = c.execute("SELECT id FROM universe").fetchone()  # type: ignore[misc]
+    from idea_factory.generation.universe import universe_bible
+
+    with psycopg.connect(db_url, autocommit=True) as c:
+        bible = universe_bible(c, uid)
+    assert [k["name"] for k in bible["characters"]] == ["Mara Venn"]
+
+
 def test_direct_commands_respect_global_exclusions(db_url: str, fake_cli: Path) -> None:  # noqa: F811
     _ready(db_url, fake_cli, art=0)
     _global_exclude(db_url, slug="horror")
@@ -895,3 +930,34 @@ def test_direct_commands_respect_global_exclusions(db_url: str, fake_cli: Path) 
             ).fetchone()[0]
             >= 1
         )  # type: ignore[index]
+
+
+def test_restarted_collection_runs_finish_the_same_collection(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    _ready(db_url, fake_cli, art=0)
+    _codex(fake_cli, "ok")
+    out = _create(db_url, fake_cli, {"output_types": ["collections"], "quantity": 2})
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, *_ = _last_run(c)
+        # As if the run stopped after its first piece.
+        c.execute(
+            """DELETE FROM generation_output WHERE id = (SELECT max(id) FROM generation_output
+               WHERE run_id = %s AND output_type = 'collections')""",
+            (run_id,),
+        )
+        c.execute("UPDATE generation_run SET status = 'partial' WHERE id = %s", (run_id,))
+    out = _cli(db_url, fake_cli, "create", "--run", str(run_id))
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        assert c.execute(
+            "SELECT count(*) FROM collection WHERE created_by = %s AND kind = 'collection'",
+            (f"run {run_id}",),
+        ).fetchone() == (1,)
+        assert c.execute(
+            "SELECT count(*) FROM generation_output WHERE run_id = %s "
+            "AND output_type = 'collections'",
+            (run_id,),
+        ).fetchone() == (2,)

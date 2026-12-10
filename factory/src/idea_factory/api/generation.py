@@ -771,9 +771,30 @@ def quarantine(ctx: DB) -> list[mc.Quarantined]:
                FROM asset a WHERE a.business_id = %s AND a.status = 'quarantined'
                ORDER BY a.created_at DESC LIMIT 200""",
         ),
+        (
+            "brand",
+            """SELECT b.id, b.name, NULL::uuid,
+                      (SELECT o.run_id FROM generation_output o WHERE o.brand_id = b.id
+                       LIMIT 1), b.created_at
+               FROM brand b WHERE b.business_id = %s AND b.lifecycle_stage = 'quarantined'
+               ORDER BY b.created_at DESC LIMIT 200""",
+        ),
+        (
+            "character",
+            """SELECT k.id, k.name, k.reference_asset_id,
+                      (SELECT o.run_id FROM generation_output o
+                       WHERE o.universe_id = k.universe_id LIMIT 1), k.created_at
+               FROM character k WHERE k.business_id = %s AND k.status = 'quarantined'
+               ORDER BY k.created_at DESC LIMIT 200""",
+        ),
     ):
         for r in ctx.conn.execute(sql, (ctx.business_id,)).fetchall():
-            col = {"artwork": "artwork_id", "idea": "idea_id", "asset": "asset_id"}[kind]
+            if kind in ("brand", "character"):
+                # Concepts and characters are screened by name within their run.
+                violations = _violations(ctx, "run_id = %s AND subject = %s", [r[3], r[1]])
+            else:
+                col = {"artwork": "artwork_id", "idea": "idea_id", "asset": "asset_id"}[kind]
+                violations = _violations(ctx, f"{col} = %s", [r[0]])
             out.append(
                 mc.Quarantined(
                     kind=kind,  # type: ignore[arg-type]
@@ -781,7 +802,7 @@ def quarantine(ctx: DB) -> list[mc.Quarantined]:
                     title=r[1] or "",
                     thumbnail_asset_id=r[2],
                     run_id=r[3],
-                    violations=_violations(ctx, f"{col} = %s", [r[0]]),
+                    violations=violations,
                     created_at=r[4],
                 )
             )
@@ -805,6 +826,18 @@ def release(body: mc.Release, ctx: DB) -> list[mc.Quarantined]:
             "AND status = 'quarantined' RETURNING id",
             (body.id, ctx.business_id),
         ).fetchone()
+    elif body.kind == "brand":
+        row = ctx.conn.execute(
+            "UPDATE brand SET lifecycle_stage = 'concept' WHERE id = %s AND business_id = %s "
+            "AND lifecycle_stage = 'quarantined' RETURNING id",
+            (body.id, ctx.business_id),
+        ).fetchone()
+    elif body.kind == "character":
+        row = ctx.conn.execute(
+            "UPDATE character SET status = 'active' WHERE id = %s AND business_id = %s "
+            "AND status = 'quarantined' RETURNING id",
+            (body.id, ctx.business_id),
+        ).fetchone()
     else:
         row = ctx.conn.execute(
             "UPDATE idea SET status = 'active' WHERE id = %s AND business_id = %s "
@@ -813,11 +846,17 @@ def release(body: mc.Release, ctx: DB) -> list[mc.Quarantined]:
         ).fetchone()
     if row is None:
         raise HTTPException(404, "nothing quarantined with that id")
-    col = {"artwork": "artwork_id", "idea": "idea_id", "asset": "asset_id"}[body.kind]
-    ctx.conn.execute(
-        f"UPDATE generation_output SET state = 'accepted' WHERE {col} = %s",  # noqa: S608
-        (body.id,),
-    )
+    col = {
+        "artwork": "artwork_id",
+        "idea": "idea_id",
+        "asset": "asset_id",
+        "brand": "brand_id",
+    }.get(body.kind)
+    if col:
+        ctx.conn.execute(
+            f"UPDATE generation_output SET state = 'accepted' WHERE {col} = %s",  # noqa: S608
+            (body.id,),
+        )
     ctx.audit(actor, "quarantine.release", f"{body.kind}:{body.id}", {"reason": body.reason})
     return quarantine(ctx)
 

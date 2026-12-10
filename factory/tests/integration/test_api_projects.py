@@ -128,6 +128,11 @@ def test_projects_share_items_without_copies_and_survive_restart(
     assert exp.status_code == 200
     assert "attachment" in exp.headers["content-disposition"]
     assert exp.json()["asset_hashes"]
+    # Names in any script download (ASCII fallback plus the encoded full name).
+    jp = _project(client, "日本画", arts[:1])
+    exp = client.get(f"/api/projects/{jp['id']}/export")
+    assert exp.status_code == 200
+    assert "filename*=UTF-8''project-%E6%97%A5" in exp.headers["content-disposition"]
 
 
 def test_project_profile_edits_are_new_versions(

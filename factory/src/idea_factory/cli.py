@@ -975,7 +975,8 @@ def cmd_universes(args: argparse.Namespace) -> None:
         if not args.universe_id:
             for r in conn.execute(
                 """SELECT u.id, u.name, u.status, u.logline,
-                          (SELECT count(*) FROM character c WHERE c.universe_id = u.id),
+                          (SELECT count(*) FROM character c WHERE c.universe_id = u.id
+                             AND c.status = 'active'),
                           (SELECT count(*) FROM artwork w WHERE w.universe_id = u.id)
                    FROM universe u WHERE u.business_id = %s ORDER BY u.created_at""",
                 (_business(conn),),
@@ -1302,6 +1303,7 @@ def cmd_brand(args: argparse.Namespace) -> None:
             """SELECT b.id, b.name, b.lifecycle_stage, c.concept, c.version
                FROM brand b JOIN brand_concept c ON c.brand_id = b.id
                WHERE b.business_id = %s AND (%s::uuid IS NULL OR b.id = %s::uuid)
+                 AND b.lifecycle_stage <> 'quarantined'
                ORDER BY b.created_at DESC, c.version DESC LIMIT 1""",
             (_business(conn), args.brand_id, args.brand_id),
         ).fetchone()

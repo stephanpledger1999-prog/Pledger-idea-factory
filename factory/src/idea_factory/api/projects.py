@@ -15,6 +15,7 @@ import json
 import tempfile
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -626,9 +627,18 @@ def export_project(project_id: UUID, ctx: DB) -> JSONResponse:
     }
     data = json.loads(detail.model_dump_json())
     data["asset_hashes"] = hashes
-    name = "".join(ch if ch.isalnum() else "-" for ch in detail.name.lower()).strip("-")
+    # Header values must be Latin-1: an ASCII fallback name plus the full name encoded
+    # per RFC 6266/5987 for names in any script.
+    ascii_name = "".join(
+        ch if ch.isascii() and ch.isalnum() else "-" for ch in detail.name.lower()
+    ).strip("-")
+    full = quote(f"project-{detail.name.lower()}.json", safe="")
     return JSONResponse(
-        data, headers={"Content-Disposition": f'attachment; filename="project-{name or "x"}.json"'}
+        data,
+        headers={
+            "Content-Disposition": f'attachment; filename="project-{ascii_name or "x"}.json"; '
+            f"filename*=UTF-8''{full}"
+        },
     )
 
 

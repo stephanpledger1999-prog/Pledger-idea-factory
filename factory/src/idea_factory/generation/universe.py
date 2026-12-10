@@ -118,7 +118,7 @@ def universe_bible(conn: psycopg.Connection, universe_id: UUID) -> dict[str, Any
         {"id": str(r[0]), "name": r[1], "spec": r[2], "reference_asset_id": r[3]}
         for r in conn.execute(
             """SELECT id, name, spec, reference_asset_id FROM character
-               WHERE universe_id = %s ORDER BY created_at, name""",
+               WHERE universe_id = %s AND status = 'active' ORDER BY created_at, name""",
             (universe_id,),
         )
     ]
@@ -179,6 +179,16 @@ class UniverseRequest:
     # Exclusion screening for runs (ADR 0020): visual (bool), eval_backend, eval_model.
     run_id: str | None = None
     screen: dict[str, Any] = field(default_factory=dict)
+
+
+@DBOS.step()
+def hold_characters_step(universe_id: str, names: list[str]) -> None:
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        conn.execute(
+            """UPDATE character SET status = 'quarantined'
+               WHERE universe_id = %s AND lower(name) = ANY(%s)""",
+            (UUID(universe_id), [n.lower() for n in names]),
+        )
 
 
 @DBOS.step()
@@ -438,6 +448,9 @@ def universe_creation(req_fields: dict[str, Any]) -> dict[str, Any]:
             return summary
         if check["skip"]:
             summary["excluded_characters"] = [cast[i]["name"] for i in check["skip"]]
+            # Already stored with the world: held there too, out of the universe and of
+            # later artwork, until a person releases them. Nothing is deleted.
+            hold_characters_step(stored["universe_id"], summary["excluded_characters"])
             cast = [c for i, c in enumerate(cast) if i not in check["skip"]]
     for n, c in enumerate(cast):
         prompt = character_sheet_prompt(universe, c)

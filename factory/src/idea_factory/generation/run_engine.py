@@ -920,6 +920,16 @@ def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
         if row:
             st.brand_id = UUID(str(row[0]))
             st.workspace_id = UUID(str(row[1])) if row[1] else None
+    if st.collection_id is None and resumed.get("collections"):
+        # The collection this run started: the rest of its pieces join it.
+        col = rt.conn.execute(
+            """SELECT id FROM collection WHERE created_by = %s AND kind = 'collection'
+               ORDER BY created_at LIMIT 1""",
+            (f"run {st.run_id}",),
+        ).fetchone()
+        if col:
+            st.collection_id = UUID(str(col[0]))
+            st.summary["collection_id"] = str(st.collection_id)
     left: list[Slice] = []
     for sl in slices:
         take = min(by_slice.get((sl.no, sl.output_type), 0), sl.count)

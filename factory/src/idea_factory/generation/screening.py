@@ -219,6 +219,7 @@ def link_output(
             artwork_id=item_id if kind == "artwork" else None,
             idea_id=item_id if kind == "idea" else None,
             asset_id=item_id if kind == "asset" else None,
+            brand_id=item_id if kind == "brand" else None,
         )
     if categorize and kind in ("artwork", "idea"):
         for slug in areas:

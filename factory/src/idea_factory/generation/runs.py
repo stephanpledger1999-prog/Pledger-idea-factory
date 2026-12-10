@@ -562,7 +562,7 @@ def preview(
     """What a run would do, without recording it: constraints, conflicts and plan."""
     preset_rules = config_rules(preset_cfg, "preset") if preset_cfg else []
     tax, rules, eff = resolve_config(conn, business, cfg, preset_rules=preset_rules)
-    blocked = blocking_conflicts(cfg, eff)
+    blocked = blocking_conflicts(cfg, eff) + held_brand_conflicts(conn, cfg)
     slices = [] if blocked else plan(cfg, eff)
     return {
         "effective": eff.as_dict(tax),
@@ -595,6 +595,25 @@ def blocking_conflicts(cfg: GenerationConfig, eff: Effective) -> list[dict[str, 
             }
         )
     return out
+
+
+def held_brand_conflicts(conn: psycopg.Connection, cfg: GenerationConfig) -> list[dict[str, str]]:
+    """A brand an exclusion put on hold is not developed further until a person releases it."""
+    row = conn.execute(
+        """SELECT b.name FROM brand b
+           WHERE b.lifecycle_stage = 'quarantined' AND b.id IN (
+               %s::uuid, (SELECT brand_id FROM collection WHERE id = %s::uuid))""",
+        (cfg.brand_id, cfg.project_id),
+    ).fetchone()
+    if row is None:
+        return []
+    return [
+        {
+            "kind": "held_brand",
+            "message": f"the brand {row[0]!r} is held by an exclusion; release it from "
+            "Quarantine before developing it further",
+        }
+    ]
 
 
 def create_run(

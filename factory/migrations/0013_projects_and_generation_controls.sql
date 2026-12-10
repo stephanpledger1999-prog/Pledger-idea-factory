@@ -322,6 +322,11 @@ CREATE TABLE exclusion_violation (
 );
 CREATE INDEX exclusion_violation_run_idx ON exclusion_violation (run_id);
 
+-- Characters a run's exclusions rejected stay on record but out of the universe until a
+-- person releases them. (Brands use lifecycle_stage = 'quarantined' the same way.)
+ALTER TABLE character ADD COLUMN status text NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'quarantined'));
+
 -- Quarantine: kept (never deleted) but out of the library until a person releases it.
 ALTER TABLE artwork DROP CONSTRAINT artwork_status_check;
 ALTER TABLE artwork ADD CONSTRAINT artwork_status_check CHECK (status IN

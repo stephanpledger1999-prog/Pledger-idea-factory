@@ -6380,7 +6380,9 @@
             "enum": [
               "artwork",
               "idea",
-              "asset"
+              "asset",
+              "brand",
+              "character"
             ],
             "title": "Kind",
             "type": "string"
@@ -6517,7 +6519,9 @@
             "enum": [
               "artwork",
               "idea",
-              "asset"
+              "asset",
+              "brand",
+              "character"
             ],
             "title": "Kind",
             "type": "string"
