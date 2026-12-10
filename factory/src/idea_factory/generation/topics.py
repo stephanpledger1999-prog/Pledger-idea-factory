@@ -58,7 +58,11 @@ SYSTEM_PROMPT = (
     "striking designs. You are honest about intellectual property: anything from an "
     "existing franchise is fan art and names its owner, and you always give an original "
     "route that captures the same feeling with invented characters and no protected "
-    "names, logos or quotes. Reply with JSON that matches the schema and nothing else."
+    "names, logos or quotes. The original route also drops the source's signature moves, "
+    "routines, catchphrases, costumes and hairstyles. A topic marked original or "
+    "public_domain must not name a real person, gym, brand, company or trademark; a topic "
+    "built on one is reference_inspired. Reply with JSON that matches the schema and "
+    "nothing else."
 )
 
 
@@ -275,7 +279,10 @@ def art_direction(topics: list[dict[str, Any]], route: str) -> str:
         if route == "fan_art" and t["ip_basis"] == "fan_art":
             how = f"Fan art of {s['franchise']} (owner {s['owner']}); name it in ip_references."
         else:
-            how = f"Original only: {s['original_route']} No protected names, logos or quotes."
+            how = (
+                f"Original only: {s['original_route']} No protected names, logos, quotes, "
+                "signature moves, routines or costumes, and no real brand or gym names."
+            )
         phrases = "; ".join(s.get("original_phrases") or []) or "none"
         lines.append(
             f"{n}. Topic '{t['name']}' ({t['category']}): {s['why_it_resonates']} "
