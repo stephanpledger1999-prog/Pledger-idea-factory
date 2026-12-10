@@ -176,3 +176,25 @@ def test_hashes_verify() -> None:
     assert auth.verify_passphrase(PASS, stored)
     assert not auth.verify_passphrase("other", stored)
     assert not auth.verify_passphrase(PASS, "garbage")
+
+
+def test_recreated_passphrase_does_not_revive_old_sessions(
+    client: TestClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    _turn_on(client)
+    old = client.cookies.get(auth.COOKIE) or ""
+    client.post("/api/auth/remove", headers=H, json={"actor": "Stephan", "current": PASS})
+    auth.CONFIG.clear()
+    _turn_on(client)
+    with _other(tmp_path) as other:
+        other.cookies.set(auth.COOKIE, old)
+        assert other.get("/api/status").status_code == 401
+    # Same after a command-line reset.
+    old = client.cookies.get(auth.COOKIE) or ""
+    cli.main(["signin-reset", "--operator", "Stephan"])
+    auth.CONFIG.clear()
+    _turn_on(client)
+    with _other(tmp_path) as other:
+        other.cookies.set(auth.COOKIE, old)
+        assert other.get("/api/status").status_code == 401

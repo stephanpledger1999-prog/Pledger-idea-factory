@@ -78,6 +78,9 @@ class AuthConfig:
 
     passphrases: dict[str, dict[str, Any]] = field(default_factory=dict)
     secret: bytes = b""
+    # Every stored entry, including removed passphrases that keep only their session
+    # generation, so a re-created passphrase never revives an old cookie.
+    entries: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def enabled(self) -> bool:
@@ -122,13 +125,24 @@ class AuthConfig:
 def _parse(rows: list[tuple[str, Any]]) -> AuthConfig:
     values = dict(rows)
     raw = values.get(PASSPHRASES_KEY)
-    passphrases = (
-        {str(k): v for k, v in raw.items() if isinstance(v, dict) and v.get("hash")}
+    entries = (
+        {str(k): dict(v) for k, v in raw.items() if isinstance(v, dict)}
         if isinstance(raw, dict)
         else {}
     )
+    passphrases = {k: v for k, v in entries.items() if v.get("hash")}
     secret = values.get(SECRET_KEY)
-    return AuthConfig(passphrases, _unb64(secret) if isinstance(secret, str) else b"")
+    return AuthConfig(passphrases, _unb64(secret) if isinstance(secret, str) else b"", entries)
+
+
+def _lock(conn: psycopg.Connection) -> None:
+    """Serialize changes to the passphrase map (held until the transaction ends)."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtext('factory.app.passphrases'))")
+
+
+def _next_gen(cfg: AuthConfig, operator: str) -> int:
+    """A generation never used before for this operator, so old cookies stay dead."""
+    return int(cfg.entries.get(operator, {}).get("gen", -1)) + 1
 
 
 _SETTINGS_SQL = "SELECT key, value FROM setting WHERE environment = %s AND key = ANY(%s)"
@@ -222,12 +236,12 @@ def _set_cookie(response: Response, request: Request, cfg: AuthConfig, operator:
     )
 
 
-def _save(ctx: Ctx, passphrases: dict[str, dict[str, Any]], actor: str) -> AuthConfig:
+def _save(ctx: Ctx, entries: dict[str, dict[str, Any]], actor: str) -> AuthConfig:
     ctx.conn.execute(
         """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
            ON CONFLICT (environment, key) DO UPDATE
            SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
-        (ctx.env, PASSPHRASES_KEY, Jsonb(passphrases), actor),
+        (ctx.env, PASSPHRASES_KEY, Jsonb(entries), actor),
     )
     ctx.conn.execute(
         """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
@@ -282,6 +296,7 @@ def set_passphrase(
         raise HTTPException(403, f"{target or 'nobody'} is not a configured operator")
     if len(body.passphrase) < MIN_LENGTH:
         raise HTTPException(422, f"use at least {MIN_LENGTH} characters")
+    _lock(ctx.conn)
     cfg = read_config(ctx.conn, ctx.env)
     current = cfg.passphrases.get(target)
     if not cfg.enabled and target != actor:
@@ -291,11 +306,10 @@ def set_passphrase(
             raise HTTPException(403, "only that person can change their passphrase")
         if not verify_passphrase(body.current or "", current["hash"]):
             raise HTTPException(403, "your current passphrase is not right")
-    passphrases = dict(cfg.passphrases)
-    gen = int(current.get("gen", 0)) + 1 if current else 0
-    passphrases[target] = {"hash": hash_passphrase(body.passphrase), "gen": gen}
+    entries = dict(cfg.entries)
+    entries[target] = {"hash": hash_passphrase(body.passphrase), "gen": _next_gen(cfg, target)}
     ctx.audit(actor, "signin.passphrase", target, {"changed": current is not None})
-    cfg = _save(ctx, passphrases, actor)
+    cfg = _save(ctx, entries, actor)
     me = signed_in(request)
     if target == actor:
         # Their old sessions ended with the change; keep this browser signed in.
@@ -310,15 +324,18 @@ def remove_passphrase(
 ) -> m.AuthStatus:
     """Remove your own passphrase; with none left, sign-in turns off."""
     actor = ctx.actor(body.actor)
+    _lock(ctx.conn)
     cfg = read_config(ctx.conn, ctx.env)
     current = cfg.passphrases.get(actor)
     if current is None:
         raise HTTPException(404, "you have no passphrase")
     if not verify_passphrase(body.current, current["hash"]):
         raise HTTPException(403, "your current passphrase is not right")
-    passphrases = {k: v for k, v in cfg.passphrases.items() if k != actor}
-    ctx.audit(actor, "signin.remove", actor, {"sign_in_still_on": bool(passphrases)})
-    cfg = _save(ctx, passphrases, actor)
+    entries = dict(cfg.entries)
+    entries[actor] = {"gen": _next_gen(cfg, actor)}  # keep the generation, drop the hash
+    still_on = any(v.get("hash") for v in entries.values())
+    ctx.audit(actor, "signin.remove", actor, {"sign_in_still_on": still_on})
+    cfg = _save(ctx, entries, actor)
     response.delete_cookie(COOKIE, path="/")
     return _status(ctx, cfg, None)
 
@@ -329,34 +346,38 @@ def sign_out_everywhere(
 ) -> m.AuthStatus:
     """End all of your sessions, on every device, including this one."""
     actor = ctx.actor(body.actor)
+    _lock(ctx.conn)
     cfg = read_config(ctx.conn, ctx.env)
     current = cfg.passphrases.get(actor)
     if current is None:
         raise HTTPException(404, "you have no passphrase")
-    passphrases = dict(cfg.passphrases)
-    passphrases[actor] = {**current, "gen": int(current.get("gen", 0)) + 1}
+    entries = dict(cfg.entries)
+    entries[actor] = {**current, "gen": _next_gen(cfg, actor)}
     ctx.audit(actor, "signin.sign_out_everywhere", actor, {})
-    cfg = _save(ctx, passphrases, actor)
+    cfg = _save(ctx, entries, actor)
     response.delete_cookie(COOKIE, path="/")
     return _status(ctx, cfg, None)
 
 
 def reset(conn: psycopg.Connection, env: str, operators: list[str] | None, by: str) -> list[str]:
     """Remove passphrases from the command line (lockout recovery). None = everyone."""
-    cfg = read_config(conn, env)
-    removed = sorted(
-        cfg.passphrases if operators is None else set(operators) & set(cfg.passphrases)
-    )
-    keep = {k: v for k, v in cfg.passphrases.items() if k not in removed}
-    conn.execute(
-        """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
-           ON CONFLICT (environment, key) DO UPDATE
-           SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
-        (env, PASSPHRASES_KEY, Jsonb(keep), by),
-    )
-    conn.execute(
-        """INSERT INTO audit_log (environment, actor, action, subject, details)
-           VALUES (%s, %s, 'signin.reset', %s, %s)""",
-        (env, by, ",".join(removed) or "-", Jsonb({"removed": removed})),
-    )
+    with conn.transaction():
+        _lock(conn)
+        cfg = read_config(conn, env)
+        names = set(cfg.passphrases) if operators is None else set(operators) & set(cfg.passphrases)
+        removed = sorted(names)
+        entries = dict(cfg.entries)
+        for name in removed:
+            entries[name] = {"gen": _next_gen(cfg, name)}
+        conn.execute(
+            """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
+               ON CONFLICT (environment, key) DO UPDATE
+               SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
+            (env, PASSPHRASES_KEY, Jsonb(entries), by),
+        )
+        conn.execute(
+            """INSERT INTO audit_log (environment, actor, action, subject, details)
+               VALUES (%s, %s, 'signin.reset', %s, %s)""",
+            (env, by, ",".join(removed) or "-", Jsonb({"removed": removed})),
+        )
     return removed
