@@ -785,3 +785,34 @@ class ProductSpecOut(BaseModel):
     method: str
     width_in: float
     height_in: float
+
+
+# --- Sign-in --------------------------------------------------------------------------------
+
+
+class AuthStatus(BaseModel):
+    enabled: bool
+    operator: str | None
+    operators: list[str]
+    with_passphrase: list[str]
+
+
+class LoginRequest(BaseModel):
+    operator: str = Field(max_length=100)
+    passphrase: str = Field(max_length=200)
+
+
+class PassphraseRequest(BaseModel):
+    actor: str
+    operator: str
+    passphrase: str = Field(max_length=200)
+    current: str | None = Field(default=None, max_length=200)
+
+
+class RemovePassphraseRequest(BaseModel):
+    actor: str
+    current: str = Field(max_length=200)
+
+
+class ActorOnly(BaseModel):
+    actor: str

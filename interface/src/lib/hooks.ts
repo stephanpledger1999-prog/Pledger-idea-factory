@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { AuthStatus } from "./api";
 
 /** Load data, keep it fresh on an interval, and expose reload/replace. */
 export function useData<T>(load: () => Promise<T>, deps: unknown[] = [], refreshMs = 0) {
@@ -51,6 +52,9 @@ export interface OperatorCtx {
   setOperator: (name: string) => void;
   operators: string[];
   setOperators: (names: string[]) => void;
+  /** Sign-in state; null until the first answer. */
+  auth: AuthStatus | null;
+  setAuth: (a: AuthStatus) => void;
 }
 
 export const OperatorContext = createContext<OperatorCtx>({
@@ -58,6 +62,8 @@ export const OperatorContext = createContext<OperatorCtx>({
   setOperator: () => {},
   operators: [],
   setOperators: () => {},
+  auth: null,
+  setAuth: () => {},
 });
 
 export const useOperator = () => useContext(OperatorContext);

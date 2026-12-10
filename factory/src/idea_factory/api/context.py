@@ -15,7 +15,7 @@ from typing import Any
 from uuid import UUID
 
 import psycopg
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from idea_factory.ops.environment import assert_database_matches, current_environment
 
@@ -29,6 +29,8 @@ class Ctx:
     conn: psycopg.Connection
     env: str
     business_id: UUID
+    # The operator signed in on this request's session; None while sign-in is off.
+    signed_in: str | None = None
 
     def setting(self, key: str, default: Any = None) -> Any:
         row = self.conn.execute(
@@ -41,10 +43,15 @@ class Ctx:
         return [str(v) for v in value] if isinstance(value, list) else DEFAULT_OPERATORS
 
     def actor(self, name: str) -> str:
-        """The person acting. Must be one of the configured operators."""
+        """The person acting. Must be one of the configured operators, and the signed-in
+        operator when sign-in is on."""
         clean = name.strip()
         if clean not in self.operators():
             raise HTTPException(403, f"{clean or 'nobody'} is not a configured operator")
+        if self.signed_in is not None and clean != self.signed_in:
+            raise HTTPException(
+                403, f"you are signed in as {self.signed_in}; changes are recorded under that name"
+            )
         return clean
 
     def audit(self, actor: str, action: str, subject: str, details: dict[str, Any]) -> None:
@@ -64,7 +71,7 @@ def database_url() -> str:
     return url
 
 
-def open_ctx() -> Iterator[Ctx]:
+def open_ctx(request: Request) -> Iterator[Ctx]:
     """FastAPI dependency: one scoped transaction per request."""
     env = current_environment()
     try:
@@ -83,4 +90,4 @@ def open_ctx() -> Iterator[Ctx]:
         with conn.transaction():
             conn.execute("SET LOCAL ROLE factory_app")
             conn.execute("SELECT set_config('app.business_id', %s, true)", (str(business_id),))
-            yield Ctx(conn, env, business_id)
+            yield Ctx(conn, env, business_id, getattr(request.state, "operator", None))

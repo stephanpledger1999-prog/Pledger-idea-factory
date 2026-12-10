@@ -1,0 +1,362 @@
+"""Sign-in for the command center: one passphrase per operator, kept on this computer.
+
+Sign-in is off until an operator sets a passphrase in Settings. From then on every API
+request needs a signed session cookie, and changes are recorded under the signed-in name
+(the name a request sends must match it). Nothing leaves the computer: passphrases are
+stored as scrypt hashes in the `setting` table and sessions are HMAC-signed cookies.
+
+- A session lasts 30 days. Changing a passphrase, or "sign out everywhere", ends that
+  operator's other sessions (each operator has a generation number baked into the cookie).
+- Repeated wrong passphrases lock that operator's sign-in for a growing delay.
+- Locked out? On this PC run `idea-factory signin-reset --operator NAME` (or `--all`).
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Annotated, Any
+
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from psycopg.types.json import Jsonb
+
+from idea_factory.api import models as m
+from idea_factory.api.context import Ctx, database_url, open_ctx
+from idea_factory.ops.environment import current_environment
+
+DB = Annotated[Ctx, Depends(open_ctx)]
+router = APIRouter(prefix="/api/auth")
+
+COOKIE = "factory_session"
+PASSPHRASES_KEY = "app.passphrases"
+SECRET_KEY = "app.session_secret"  # noqa: S105 - the setting row name, not a secret
+SESSION_SECONDS = 30 * 24 * 3600
+MIN_LENGTH = 10
+OPEN_PATHS = frozenset({"/api/auth/status", "/api/auth/login", "/api/auth/logout"})
+_SCRYPT = {"n": 2**14, "r": 8, "p": 1}
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def hash_passphrase(passphrase: str) -> str:
+    salt = os.urandom(16)
+    digest = hashlib.scrypt(passphrase.encode(), salt=salt, dklen=32, **_SCRYPT)
+    return f"scrypt${_SCRYPT['n']}${_SCRYPT['r']}${_SCRYPT['p']}${_b64(salt)}${_b64(digest)}"
+
+
+def verify_passphrase(passphrase: str, stored: str) -> bool:
+    try:
+        scheme, n, r, p, salt, digest = stored.split("$")
+        if scheme != "scrypt":
+            return False
+        expected = _unb64(digest)
+        actual = hashlib.scrypt(
+            passphrase.encode(), salt=_unb64(salt), n=int(n), r=int(r), p=int(p), dklen=32
+        )
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+@dataclass(frozen=True)
+class AuthConfig:
+    """Who has a passphrase, their session generation, and the cookie signing secret."""
+
+    passphrases: dict[str, dict[str, Any]] = field(default_factory=dict)
+    secret: bytes = b""
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.passphrases) and bool(self.secret)
+
+    def token(self, operator: str, now: float | None = None) -> str:
+        payload = json.dumps(
+            {
+                "op": operator,
+                "exp": int((now or time.time()) + SESSION_SECONDS),
+                "gen": int(self.passphrases[operator].get("gen", 0)),
+            },
+            separators=(",", ":"),
+        ).encode()
+        sig = hmac.new(self.secret, payload, hashlib.sha256).digest()
+        return f"{_b64(payload)}.{_b64(sig)}"
+
+    def operator(self, token: str | None, now: float | None = None) -> str | None:
+        """The operator a valid, current session cookie belongs to, else None."""
+        if not token or not self.secret or "." not in token:
+            return None
+        body, sig = token.split(".", 1)
+        try:
+            payload = _unb64(body)
+            good = hmac.compare_digest(
+                _unb64(sig), hmac.new(self.secret, payload, hashlib.sha256).digest()
+            )
+            data = json.loads(payload)
+        except (ValueError, TypeError):
+            return None
+        if not good or not isinstance(data, dict):
+            return None
+        op = data.get("op")
+        entry = self.passphrases.get(op) if isinstance(op, str) else None
+        if entry is None or int(data.get("exp", 0)) < (now or time.time()):
+            return None
+        if int(data.get("gen", -1)) != int(entry.get("gen", 0)):
+            return None
+        return str(op)
+
+
+def _parse(rows: list[tuple[str, Any]]) -> AuthConfig:
+    values = dict(rows)
+    raw = values.get(PASSPHRASES_KEY)
+    passphrases = (
+        {str(k): v for k, v in raw.items() if isinstance(v, dict) and v.get("hash")}
+        if isinstance(raw, dict)
+        else {}
+    )
+    secret = values.get(SECRET_KEY)
+    return AuthConfig(passphrases, _unb64(secret) if isinstance(secret, str) else b"")
+
+
+_SETTINGS_SQL = "SELECT key, value FROM setting WHERE environment = %s AND key = ANY(%s)"
+
+
+def read_config(conn: psycopg.Connection, env: str) -> AuthConfig:
+    rows = conn.execute(_SETTINGS_SQL, (env, [PASSPHRASES_KEY, SECRET_KEY])).fetchall()
+    return _parse([(str(r[0]), r[1]) for r in rows])
+
+
+class ConfigCache:
+    """Sign-in settings for the request guard, re-read at most every few seconds."""
+
+    def __init__(self, ttl: float = 3.0) -> None:
+        self.ttl = ttl
+        self._lock = threading.Lock()
+        self._value: AuthConfig | None = None
+        self._at = 0.0
+
+    def get(self) -> AuthConfig:
+        with self._lock:
+            if self._value is not None and time.monotonic() - self._at < self.ttl:
+                return self._value
+        with psycopg.connect(database_url(), autocommit=True, connect_timeout=5) as conn:
+            value = read_config(conn, current_environment())
+        with self._lock:
+            self._value, self._at = value, time.monotonic()
+        return value
+
+    def clear(self) -> None:
+        with self._lock:
+            self._value = None
+
+
+CONFIG = ConfigCache()
+
+
+class Throttle:
+    """Lock an operator's sign-in for a growing delay after repeated wrong passphrases."""
+
+    FREE_TRIES = 5
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._fails: dict[str, tuple[int, float]] = {}
+
+    def wait(self, operator: str) -> int:
+        with self._lock:
+            _, until = self._fails.get(operator, (0, 0.0))
+        return max(0, int(until - time.monotonic() + 0.999))
+
+    def failed(self, operator: str) -> None:
+        with self._lock:
+            count, _ = self._fails.get(operator, (0, 0.0))
+            count += 1
+            delay = 0.0
+            if count >= self.FREE_TRIES:
+                delay = min(3600.0, 30.0 * 2 ** (count - self.FREE_TRIES))
+            self._fails[operator] = (count, time.monotonic() + delay)
+
+    def succeeded(self, operator: str) -> None:
+        with self._lock:
+            self._fails.pop(operator, None)
+
+
+THROTTLE = Throttle()
+
+
+def _status(ctx: Ctx, cfg: AuthConfig, operator: str | None) -> m.AuthStatus:
+    return m.AuthStatus(
+        enabled=cfg.enabled,
+        operator=operator,
+        operators=ctx.operators(),
+        with_passphrase=sorted(cfg.passphrases),
+    )
+
+
+def _secure(request: Request) -> bool:
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+
+
+def _set_cookie(response: Response, request: Request, cfg: AuthConfig, operator: str) -> None:
+    response.set_cookie(
+        COOKIE,
+        cfg.token(operator),
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        samesite="strict",
+        secure=_secure(request),
+        path="/",
+    )
+
+
+def _save(ctx: Ctx, passphrases: dict[str, dict[str, Any]], actor: str) -> AuthConfig:
+    ctx.conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (environment, key) DO UPDATE
+           SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
+        (ctx.env, PASSPHRASES_KEY, Jsonb(passphrases), actor),
+    )
+    ctx.conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (environment, key) DO NOTHING""",
+        (ctx.env, SECRET_KEY, Jsonb(_b64(secrets.token_bytes(32))), actor),
+    )
+    CONFIG.clear()
+    return read_config(ctx.conn, ctx.env)
+
+
+def signed_in(request: Request) -> str | None:
+    return getattr(request.state, "operator", None)
+
+
+@router.get("/status")
+def auth_status(request: Request, ctx: DB) -> m.AuthStatus:
+    cfg = read_config(ctx.conn, ctx.env)
+    return _status(ctx, cfg, cfg.operator(request.cookies.get(COOKIE)))
+
+
+@router.post("/login")
+def login(body: m.LoginRequest, request: Request, response: Response, ctx: DB) -> m.AuthStatus:
+    cfg = read_config(ctx.conn, ctx.env)
+    name = body.operator.strip()
+    wait = THROTTLE.wait(name)
+    if wait:
+        raise HTTPException(429, f"too many wrong passphrases; try again in {wait} seconds")
+    entry = cfg.passphrases.get(name)
+    if not cfg.enabled or entry is None or not verify_passphrase(body.passphrase, entry["hash"]):
+        THROTTLE.failed(name)
+        raise HTTPException(401, "that name and passphrase don't match")
+    THROTTLE.succeeded(name)
+    _set_cookie(response, request, cfg, name)
+    ctx.audit(name, "signin.login", name, {})
+    return _status(ctx, cfg, name)
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response, ctx: DB) -> m.AuthStatus:
+    response.delete_cookie(COOKIE, path="/")
+    return _status(ctx, read_config(ctx.conn, ctx.env), None)
+
+
+@router.post("/passphrase")
+def set_passphrase(
+    body: m.PassphraseRequest, request: Request, response: Response, ctx: DB
+) -> m.AuthStatus:
+    """Set or change an operator's passphrase (and so turn sign-in on)."""
+    actor = ctx.actor(body.actor)
+    target = body.operator.strip()
+    if target not in ctx.operators():
+        raise HTTPException(403, f"{target or 'nobody'} is not a configured operator")
+    if len(body.passphrase) < MIN_LENGTH:
+        raise HTTPException(422, f"use at least {MIN_LENGTH} characters")
+    cfg = read_config(ctx.conn, ctx.env)
+    current = cfg.passphrases.get(target)
+    if not cfg.enabled and target != actor:
+        raise HTTPException(403, "set your own passphrase first; that turns sign-in on")
+    if current is not None:
+        if target != actor:
+            raise HTTPException(403, "only that person can change their passphrase")
+        if not verify_passphrase(body.current or "", current["hash"]):
+            raise HTTPException(403, "your current passphrase is not right")
+    passphrases = dict(cfg.passphrases)
+    gen = int(current.get("gen", 0)) + 1 if current else 0
+    passphrases[target] = {"hash": hash_passphrase(body.passphrase), "gen": gen}
+    ctx.audit(actor, "signin.passphrase", target, {"changed": current is not None})
+    cfg = _save(ctx, passphrases, actor)
+    me = signed_in(request)
+    if target == actor:
+        # Their old sessions ended with the change; keep this browser signed in.
+        _set_cookie(response, request, cfg, actor)
+        me = actor
+    return _status(ctx, cfg, me)
+
+
+@router.post("/remove")
+def remove_passphrase(
+    body: m.RemovePassphraseRequest, request: Request, response: Response, ctx: DB
+) -> m.AuthStatus:
+    """Remove your own passphrase; with none left, sign-in turns off."""
+    actor = ctx.actor(body.actor)
+    cfg = read_config(ctx.conn, ctx.env)
+    current = cfg.passphrases.get(actor)
+    if current is None:
+        raise HTTPException(404, "you have no passphrase")
+    if not verify_passphrase(body.current, current["hash"]):
+        raise HTTPException(403, "your current passphrase is not right")
+    passphrases = {k: v for k, v in cfg.passphrases.items() if k != actor}
+    ctx.audit(actor, "signin.remove", actor, {"sign_in_still_on": bool(passphrases)})
+    cfg = _save(ctx, passphrases, actor)
+    response.delete_cookie(COOKIE, path="/")
+    return _status(ctx, cfg, None)
+
+
+@router.post("/sign-out-everywhere")
+def sign_out_everywhere(
+    body: m.ActorOnly, request: Request, response: Response, ctx: DB
+) -> m.AuthStatus:
+    """End all of your sessions, on every device, including this one."""
+    actor = ctx.actor(body.actor)
+    cfg = read_config(ctx.conn, ctx.env)
+    current = cfg.passphrases.get(actor)
+    if current is None:
+        raise HTTPException(404, "you have no passphrase")
+    passphrases = dict(cfg.passphrases)
+    passphrases[actor] = {**current, "gen": int(current.get("gen", 0)) + 1}
+    ctx.audit(actor, "signin.sign_out_everywhere", actor, {})
+    cfg = _save(ctx, passphrases, actor)
+    response.delete_cookie(COOKIE, path="/")
+    return _status(ctx, cfg, None)
+
+
+def reset(conn: psycopg.Connection, env: str, operators: list[str] | None, by: str) -> list[str]:
+    """Remove passphrases from the command line (lockout recovery). None = everyone."""
+    cfg = read_config(conn, env)
+    removed = sorted(
+        cfg.passphrases if operators is None else set(operators) & set(cfg.passphrases)
+    )
+    keep = {k: v for k, v in cfg.passphrases.items() if k not in removed}
+    conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (environment, key) DO UPDATE
+           SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
+        (env, PASSPHRASES_KEY, Jsonb(keep), by),
+    )
+    conn.execute(
+        """INSERT INTO audit_log (environment, actor, action, subject, details)
+           VALUES (%s, %s, 'signin.reset', %s, %s)""",
+        (env, by, ",".join(removed) or "-", Jsonb({"removed": removed})),
+    )
+    return removed
