@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { get, type Status } from "@/lib/api";
+import { get, type Activity, type Status } from "@/lib/api";
+import { ActivityContext, ActivityDot } from "./Activity";
 import { OperatorContext } from "@/lib/hooks";
 import { cx } from "./ui";
 
@@ -35,6 +36,11 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activity, setActivity] = useState<Activity | null>(null);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [activityAt, setActivityAt] = useState<string | null>(null);
+  // Until the first answer arrives, age the dot from page load so a hung request turns red.
+  const [mountedAt] = useState(() => new Date().toISOString());
 
   useEffect(() => setMenuOpen(false), [path]);
 
@@ -56,6 +62,44 @@ export default function Shell({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [path]);
 
+  useEffect(() => {
+    let alive = true;
+    let inflightSince = 0; // ms; 0 = no request in flight
+    let newestAccepted = 0; // ms the newest accepted request was sent
+    const load = () => {
+      const sent = Date.now();
+      // Don't overlap polls (a slow factory would otherwise discard every answer), but
+      // don't wait forever on a request that hangs either.
+      if (inflightSince && sent - inflightSince < 30000) return;
+      inflightSince = sent;
+      const settle = () => {
+        if (inflightSince === sent) inflightSince = 0;
+      };
+      get<Activity>("/activity")
+        .then((a) => {
+          settle();
+          // Never let an older answer replace a newer one. Its age counts from when it
+          // was asked, so a slow reply can't look freshly checked.
+          if (!alive || sent < newestAccepted) return;
+          newestAccepted = sent;
+          setActivity(a);
+          setActivityError(null);
+          setActivityAt(new Date(sent).toISOString());
+        })
+        .catch((e: Error) => {
+          settle();
+          if (alive && sent >= newestAccepted) setActivityError(e.message);
+        });
+    };
+    load();
+    const t = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
+  const feed = { activity, error: activityError, checkedAt: activityAt ?? mountedAt };
+
   const setOperator = (name: string) => {
     localStorage.setItem("factory.operator", name);
     setOperatorState(name);
@@ -64,6 +108,7 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   return (
     <OperatorContext.Provider value={{ operator, setOperator, operators, setOperators }}>
+      <ActivityContext.Provider value={feed}>
       <div className="flex min-h-screen">
         {menuOpen && (
           <button
@@ -83,6 +128,9 @@ export default function Shell({ children }: { children: ReactNode }) {
           <div className="px-5 pb-4 pt-6">
             <div className="gold-text text-lg font-bold tracking-[0.2em]">PLEDGER</div>
             <div className="text-[11px] uppercase tracking-[0.3em] text-mute">Idea Factory</div>
+          </div>
+          <div className="px-5 pb-4">
+            <ActivityDot {...feed} />
           </div>
           <div className="gold-rule mx-4 opacity-50" />
           <nav className="flex-1 overflow-y-auto px-3 py-4">
@@ -135,7 +183,8 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <main className="min-w-0 flex-1 px-4 pb-6 md:px-8 md:py-6">
-          <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between border-b border-line bg-coal/95 px-4 py-3 backdrop-blur md:hidden">
+          <div className="sticky top-0 z-20 -mx-4 mb-4 border-b border-line bg-coal/95 px-4 py-3 backdrop-blur md:hidden">
+            <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
@@ -153,6 +202,10 @@ export default function Shell({ children }: { children: ReactNode }) {
                 </span>
               )}
             </Link>
+            </div>
+            <div className="mt-2">
+              <ActivityDot {...feed} compact />
+            </div>
           </div>
           {offline && (
             <div className="mb-4 rounded-md border border-bad/50 bg-bad/10 px-3 py-2 text-sm text-bad">
@@ -173,6 +226,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      </ActivityContext.Provider>
     </OperatorContext.Provider>
   );
 }

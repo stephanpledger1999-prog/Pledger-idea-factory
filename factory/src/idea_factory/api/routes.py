@@ -7,11 +7,12 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from idea_factory.api import models as m
@@ -21,7 +22,7 @@ from idea_factory.api.context import (
     Ctx,
     open_ctx,
 )
-from idea_factory.api.jobs import JOBS, JobError, active_operations
+from idea_factory.api.jobs import ACTIVE_SQL, JOBS, JobError, active_operations
 from idea_factory.knowledge.embeddings import get_embedder
 from idea_factory.knowledge.ideas import IdeaError, Layer, move_layer, record_feedback
 from idea_factory.knowledge.metrics import compute
@@ -1125,6 +1126,170 @@ def metrics(ctx: DB, hours: Annotated[float, Query(gt=0, le=24 * 90)] = 24) -> m
 @router.get("/jobs")
 def list_jobs() -> list[m.Job]:
     return JOBS.list()
+
+
+RECENT_CALL_S = 120
+JOB_KEY = r"^job-([0-9a-f]{12})-"
+WORKFLOW_LABEL = {
+    "raw_discovery": "generating ideas",
+    "visual_concept": "making visuals",
+    "art_briefs": "writing art briefs",
+    "art_render": "rendering artwork",
+    "brand_concept": "developing a brand",
+    "brand_render": "rendering brand images",
+    "universe_concept": "building a universe",
+    "character_render": "rendering characters",
+    "development": "developing ideas",
+    "qualification": "qualifying ideas",
+    "structure_labeling": "labelling idea structures",
+    "theme_curation": "sorting categories",
+}
+
+
+def _label(workflow: str) -> str:
+    return WORKFLOW_LABEL.get(workflow, workflow.replace("_", " "))
+
+
+def _ago(seconds: int) -> str:
+    if seconds < 90:
+        return f"{seconds} s"
+    if seconds < 5400:
+        return f"{round(seconds / 60)} min"
+    return f"{round(seconds / 3600, 1)} h"
+
+
+@router.get("/activity")
+def activity(ctx: DB) -> m.Activity:
+    """Live, evidence-based answer to "is the factory working right now?".
+
+    Counts AI calls from every process (app jobs and command lines started elsewhere),
+    because each call is recorded in the operation ledger before it is made.
+    """
+    c = ctx.conn
+    mode_row = c.execute(
+        "SELECT mode FROM control_state WHERE environment = %s", (ctx.env,)
+    ).fetchone()
+    if mode_row is None:
+        raise HTTPException(503, "no control row: run the `setup` command")
+    calls = [
+        m.ActivityCall(
+            workflow=r[0],
+            backend=r[1],
+            state=r[2],
+            started_at=r[3],
+            seconds=int(r[4]),
+            source=f"app job {r[5]}" if r[5] else "command line",
+        )
+        for r in c.execute(
+            sql.SQL(
+                """SELECT o.workflow, o.backend, o.state, coalesce(o.armed_at, o.created_at),
+                       extract(epoch FROM now() - coalesce(o.armed_at, o.created_at))::int,
+                       substring(o.idempotency_key FROM %s)
+                FROM external_operation o WHERE o.environment = %s AND {}
+                ORDER BY o.created_at"""
+            ).format(ACTIVE_SQL),
+            (JOB_KEY, ctx.env),
+        )
+    ]
+    last = c.execute(
+        """SELECT workflow, backend, state, finished_at,
+                  extract(epoch FROM now() - finished_at)::int
+           FROM external_operation
+           WHERE environment = %s AND finished_at IS NOT NULL AND armed_at IS NOT NULL
+           ORDER BY finished_at DESC LIMIT 1""",
+        (ctx.env,),
+    ).fetchone()
+    last_call = (
+        m.LastCall(
+            workflow=last[0],
+            backend=last[1],
+            state=last[2],
+            finished_at=last[3],
+            seconds_ago=int(last[4]),
+        )
+        if last
+        else None
+    )
+    made: dict[str, int] = {}
+    last_made: datetime | None = None
+    only_images = sql.SQL(" AND mime LIKE 'image/%%'")
+    for name, table, extra in (
+        ("ideas", "idea", sql.SQL("")),
+        ("artworks", "artwork", sql.SQL("")),
+        ("images", "asset", only_images),
+    ):
+        row = c.execute(
+            sql.SQL(
+                """SELECT count(*) FILTER (WHERE created_at > now() - interval '10 minutes'),
+                       max(created_at)
+                FROM {} WHERE business_id = %s{}"""
+            ).format(sql.Identifier(table), extra),
+            (ctx.business_id,),
+        ).fetchone()
+        made[name] = int(row[0]) if row else 0
+        if row and row[1] and (last_made is None or row[1] > last_made):
+            last_made = row[1]
+    jobs = [j for j in JOBS.list() if j.state == "running"]
+    # A timed suspension whose deadline has passed is open again (UsageGate.check treats it
+    # so); the stored row only changes when a worker next checks, so judge it by the clock.
+    now = ctx.conn.execute("SELECT now()").fetchone()[0]  # type: ignore[index]
+    limits = [
+        g
+        for g in _gates(ctx)
+        if g.state != "open"
+        and not (g.state == "suspended_until" and g.until is not None and g.until <= now)
+    ]
+
+    state: Literal["working", "between_steps", "idle"]
+    if calls:
+        state = "working"
+        first = calls[0]
+        longest = max(calls, key=lambda x: x.seconds)
+        what = ", ".join(sorted({_label(x.workflow) for x in calls}))
+        short = f"Working: {_label(first.workflow)}" + (
+            f" +{len(calls) - 1}" if len(calls) > 1 else ""
+        )
+        headline = (
+            f"Working: {what} ({len(calls)} AI call{'s' if len(calls) != 1 else ''} in flight, "
+            f"longest {_ago(longest.seconds)}, from {longest.source})"
+        )
+    elif jobs:
+        state = "between_steps"
+        short = "Between steps"
+        headline = f"Between steps: app job {jobs[0].kind} is running, no AI call this instant"
+    elif last_call and last_call.seconds_ago <= RECENT_CALL_S:
+        state = "between_steps"
+        short = "Between steps"
+        headline = (
+            f"Between steps: last AI call ({_label(last_call.workflow)}) finished "
+            f"{_ago(last_call.seconds_ago)} ago"
+        )
+    else:
+        state = "idle"
+        short = "Idle"
+        headline = (
+            f"Idle: nothing running. Last AI call {_ago(last_call.seconds_ago)} ago "
+            f"({_label(last_call.workflow)}, {last_call.state})"
+            if last_call
+            else "Idle: nothing has run yet"
+        )
+    if mode_row[0] != "running":
+        headline += f". Factory is {mode_row[0]}"
+    if limits:
+        headline += ". Limit reached: " + ", ".join(g.backend for g in limits)
+    return m.Activity(
+        state=state,
+        short=short + ("" if mode_row[0] == "running" else f" ({mode_row[0]})"),
+        headline=headline,
+        mode=mode_row[0],
+        calls=calls,
+        jobs=jobs,
+        last_call=last_call,
+        made_last_10m=made,
+        last_made_at=last_made,
+        limits=limits,
+        checked_at=datetime.now(UTC),
+    )
 
 
 @router.post("/jobs")

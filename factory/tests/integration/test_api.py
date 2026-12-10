@@ -638,7 +638,8 @@ def test_long_armed_call_still_counts_as_active(conn: psycopg.Connection) -> Non
     op = reserve(conn, spec([b], "0.10"))
     assert arm(conn, op.operation_id)
     conn.execute(
-        "UPDATE external_operation SET created_at = now() - interval '45 minutes' WHERE id = %s",
+        "UPDATE external_operation SET created_at = now() - interval '45 minutes', "
+        "armed_at = now() - interval '45 minutes' WHERE id = %s",
         (op.operation_id,),
     )
     conn.execute(
@@ -648,10 +649,14 @@ def test_long_armed_call_still_counts_as_active(conn: psycopg.Connection) -> Non
     )
     assert jobs_module.active_operations(conn, ENV) == 1
     conn.execute(
-        "UPDATE external_operation SET created_at = now() - interval '2 hours' WHERE id = %s",
+        "UPDATE external_operation SET created_at = now() - interval '2 hours', "
+        "armed_at = now() - interval '2 hours' WHERE id = %s",
         (op.operation_id,),
     )
     assert jobs_module.active_operations(conn, ENV) == 0
+    # A call that waited long in "reserved" but was armed just now is still in flight.
+    conn.execute("UPDATE external_operation SET armed_at = now() WHERE id = %s", (op.operation_id,))
+    assert jobs_module.active_operations(conn, ENV) == 1
 
 
 def test_asset_root_setting_wins_over_environment(
@@ -752,3 +757,54 @@ def test_review_card_shows_latest_development_packet(
     assert dev["unit_cost_label"] == "estimate"
     assert dev["capabilities"][0]["capability_class"] == "planned"
     assert dev["capabilities_label"] == "no equipment assumed owned"
+
+
+def test_activity_reports_calls_from_any_process(client: TestClient, db_url: str) -> None:
+    import dataclasses
+
+    from idea_factory.ops.ledger import arm, reserve
+    from tests.integration.helpers import make_budget, spec
+
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("UPDATE idea SET created_at = now() - interval '1 hour'")
+        a = client.get("/api/activity").json()
+        assert a["state"] == "idle"
+        assert a["calls"] == []
+        assert a["made_last_10m"]["ideas"] == 0
+
+        b = make_budget(conn, "1.00")
+        s = dataclasses.replace(spec([b], "0.10"), workflow="art_render")
+        by_hand = reserve(conn, s)
+        assert arm(conn, by_hand.operation_id)
+        job = dataclasses.replace(
+            spec([b], "0.10"), idempotency_key="job-abc123def456-k#1", workflow="raw_discovery"
+        )
+        reserve(conn, job)
+        a = client.get("/api/activity").json()
+        assert a["state"] == "working"
+        assert {(c["workflow"], c["state"], c["source"]) for c in a["calls"]} == {
+            ("art_render", "armed", "command line"),
+            ("raw_discovery", "reserved", "app job abc123def456"),
+        }
+        assert "rendering artwork" in a["headline"]
+        assert "generating ideas" in a["headline"]
+
+        conn.execute("UPDATE external_operation SET state = 'cancelled', finished_at = now()")
+        a = client.get("/api/activity").json()
+        assert a["state"] == "between_steps"
+        assert a["last_call"]["seconds_ago"] <= 5
+
+        conn.execute("UPDATE external_operation SET finished_at = now() - interval '10 minutes'")
+        a = client.get("/api/activity").json()
+        assert a["state"] == "idle"
+        assert "10 min ago" in a["headline"]
+
+        # A timed suspension counts as a limit only until its deadline passes.
+        conn.execute(
+            "INSERT INTO usage_gate (environment, backend, state, until, reason) VALUES "
+            "('development', 'gate_soon', 'suspended_until', now() + interval '1 hour', 'x'), "
+            "('development', 'gate_past', 'suspended_until', now() - interval '1 minute', 'x'), "
+            "('development', 'gate_hand', 'suspended_manual', NULL, 'manual')"
+        )
+        a = client.get("/api/activity").json()
+        assert {g["backend"] for g in a["limits"]} == {"gate_soon", "gate_hand"}

@@ -19,6 +19,7 @@ import {
   input,
   when,
 } from "@/components/ui";
+import { ActivityCard } from "@/components/Activity";
 
 function pct(x: number) {
   return `${Math.round(x * 100)}%`;
@@ -55,6 +56,7 @@ export default function CommandCenter() {
         intro="What the factory is doing, what needs you, and the controls to start, pause or stop it."
       />
       <ErrorBox error={act.error} />
+      <ActivityCard />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Factory controls" className="lg:col-span-2">

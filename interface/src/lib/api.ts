@@ -16,6 +16,7 @@ export type Settings = S["Settings"];
 export type AuditEntry = S["AuditEntry"];
 export type Metrics = S["Metrics"];
 export type Job = S["Job"];
+export type Activity = S["Activity"];
 export type ArtworkSummary = S["ArtworkSummary"];
 export type ArtworkPage = S["ArtworkPage"];
 export type ArtworkDetail = S["ArtworkDetail"];

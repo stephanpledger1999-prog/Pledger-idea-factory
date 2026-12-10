@@ -4,6 +4,29 @@
  */
 
 export interface paths {
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activity
+         * @description Live, evidence-based answer to "is the factory working right now?".
+         *
+         *     Counts AI calls from every process (app jobs and command lines started elsewhere),
+         *     because each call is recorded in the operation ledger before it is made.
+         */
+        get: operations["activity_api_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artwork": {
         parameters: {
             query?: never;
@@ -579,6 +602,69 @@ export interface components {
         Acting: {
             /** Actor */
             actor: string;
+        };
+        /**
+         * Activity
+         * @description What the factory is doing right now, from the operation ledger and this app's jobs.
+         *
+         *     state: working = an AI call is reserved or in flight; between_steps = an app job's
+         *     process is alive, or an AI call finished in the last 2 minutes, but nothing is in flight
+         *     this instant; idle = neither.
+         */
+        Activity: {
+            /** Calls */
+            calls: components["schemas"]["ActivityCall"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Headline */
+            headline: string;
+            /** Jobs */
+            jobs: components["schemas"]["Job"][];
+            last_call: components["schemas"]["LastCall"] | null;
+            /** Last Made At */
+            last_made_at: string | null;
+            /** Limits */
+            limits: components["schemas"]["Gate"][];
+            /** Made Last 10M */
+            made_last_10m: {
+                [key: string]: number;
+            };
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "running" | "paused" | "stopped" | "emergency";
+            /** Short */
+            short: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "working" | "between_steps" | "idle";
+        };
+        /** ActivityCall */
+        ActivityCall: {
+            /** Backend */
+            backend: string;
+            /** Seconds */
+            seconds: number;
+            /** Source */
+            source: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "reserved" | "armed";
+            /** Workflow */
+            workflow: string;
         };
         /** ArtworkAdaptation */
         ArtworkAdaptation: {
@@ -1421,6 +1507,22 @@ export interface components {
              */
             kind: "generate" | "visualize";
         };
+        /** LastCall */
+        LastCall: {
+            /** Backend */
+            backend: string;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** Seconds Ago */
+            seconds_ago: number;
+            /** State */
+            state: string;
+            /** Workflow */
+            workflow: string;
+        };
         /** LayerEvent */
         LayerEvent: {
             /** Actor */
@@ -1847,6 +1949,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    activity_api_activity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+        };
+    };
     list_artwork_api_artwork_get: {
         parameters: {
             query?: {
