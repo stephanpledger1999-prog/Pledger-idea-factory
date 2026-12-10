@@ -569,12 +569,13 @@ def preview(
     business: UUID,
     cfg: GenerationConfig,
     preset_cfg: GenerationConfig | None = None,
+    action: str | None = None,
 ) -> dict[str, Any]:
     """What a run would do, without recording it: constraints, conflicts and plan."""
     preset_rules = config_rules(preset_cfg, "preset") if preset_cfg else []
     tax, rules, eff = resolve_config(conn, business, cfg, preset_rules=preset_rules)
     blocked = blocking_conflicts(cfg, eff) + held_brand_conflicts(conn, cfg)
-    slices = [] if blocked else plan(cfg, eff)
+    slices = [] if blocked else expand_for_action(plan(cfg, eff), cfg, action)
     return {
         "effective": eff.as_dict(tax),
         "rules": [asdict(r) for r in rules],
@@ -583,6 +584,32 @@ def preview(
         "plan": [{k: v for k, v in asdict(s).items() if k != "no"} for s in slices],
         "direction_preview": slice_direction(tax, cfg, eff, slices[0]) if slices else "",
     }
+
+
+def expand_for_action(
+    slices: list[Slice], cfg: GenerationConfig, action: str | None
+) -> list[Slice]:
+    """The work an action really does, shared by the preview and the run: developing a
+    brand makes the competing concepts asked for, then its follow-up pieces."""
+    if action != "develop_brand" or not cfg.brand_options:
+        return slices
+    o = cfg.brand_options
+    out = [
+        Slice(s.output_type, o.concepts, s.areas, s.combine, s.discovery)
+        if s.output_type == "brand_identities"
+        else s
+        for s in slices
+    ]
+    out += [
+        s
+        for s in (
+            Slice("artwork", o.follow_up_art),
+            Slice("collections", o.follow_up_collection),
+            Slice("product_concepts", o.follow_up_ideas),
+        )
+        if s.count
+    ]
+    return out
 
 
 def blocking_conflicts(cfg: GenerationConfig, eff: Effective) -> list[dict[str, str]]:
@@ -639,7 +666,7 @@ def create_run(
     origin: str = "manual",
 ) -> Prepared:
     """Record a run (queued, or blocked with its conflicts). Nothing is generated here."""
-    pv = preview(conn, business, cfg, preset_cfg)
+    pv = preview(conn, business, cfg, preset_cfg, action)
     status = "blocked" if pv["blocked"] else "queued"
     row = conn.execute(
         """INSERT INTO generation_run (business_id, preset_id, project_id, action, config,

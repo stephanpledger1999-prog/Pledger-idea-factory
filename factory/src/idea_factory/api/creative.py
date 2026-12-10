@@ -28,9 +28,11 @@ router = APIRouter(prefix="/api")
 # Complete literal queries: every request value is a bound parameter.
 _BRANDS_SQL = """
 SELECT b.id, b.name, b.lifecycle_stage, c.concept, c.version, c.created_at,
-       (SELECT count(*) FROM artwork w WHERE w.brand_id = b.id AND w.business_id = b.business_id),
+       (SELECT count(*) FROM artwork w WHERE w.brand_id = b.id AND w.business_id = b.business_id
+          AND w.status <> 'quarantined'),
        (SELECT coalesce(w.thumbnail_asset_id, w.master_asset_id) FROM artwork w
           WHERE w.brand_id = b.id AND w.business_id = b.business_id
+            AND w.status <> 'quarantined'
           ORDER BY (w.mode = 'logo') DESC, w.created_at LIMIT 1),
        b.created_at
 FROM brand b
@@ -53,6 +55,7 @@ SELECT a.id, a.title, a.mode, a.style, a.subject, a.status, a.ip_basis,
        a.created_at
 FROM artwork a LEFT JOIN brand b ON b.id = a.brand_id
 WHERE a.business_id = %s
+  AND a.status <> 'quarantined'  -- held by an exclusion: see Quarantine
   AND (%s::uuid IS NULL OR a.brand_id = %s::uuid)
   AND (%s::uuid IS NULL OR a.universe_id = %s::uuid)
 ORDER BY a.created_at, a.id

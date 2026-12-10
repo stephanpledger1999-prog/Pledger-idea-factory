@@ -442,7 +442,10 @@ def _artwork_tags(conn: psycopg.Connection, business: UUID) -> dict[UUID, set[st
            UNION ALL
            SELECT s.artwork_id, 'area:' || a.slug FROM area_assignment s
            JOIN creative_area a ON a.id = s.area_id
-           WHERE s.business_id = %s AND s.artwork_id IS NOT NULL""",
+           JOIN artwork w ON w.id = s.artwork_id
+           WHERE s.business_id = %s
+             AND w.status NOT IN ('archived', 'rejected', 'quarantined')
+             AND w.relation_to_parent IS DISTINCT FROM 'colorway'""",
         (business, business),
     ).fetchall()
     out: dict[UUID, set[str]] = {}

@@ -632,6 +632,38 @@ def test_brand_development_from_pr_or_die_trying(db_url: str, fake_cli: Path) ->
         ).fetchone()
         assert branded is not None
         assert branded[0] >= 6 + 1 + 2
+        # every new piece points back at the artwork it was made from
+        assert c.execute(
+            "SELECT count(*) FROM artwork WHERE brand_id = %s AND id <> %s "
+            "AND (parent_artwork_id IS DISTINCT FROM %s "
+            "OR relation_to_parent IS DISTINCT FROM 'derived')",
+            (brand_id, art, art),
+        ).fetchone() == (0,)
+        # the preview of the same run lists the follow-ups it will make
+        from idea_factory.generation.runs import action_config, preview
+
+        biz = c.execute("SELECT business_id FROM artwork WHERE id = %s", (art,)).fetchone()
+        pv = preview(
+            c, biz[0], action_config("develop_brand", json.loads(path.read_text())), None,
+            "develop_brand",
+        )  # fmt: skip
+        planned = {p["output_type"]: p["count"] for p in pv["plan"]}
+        assert planned == {
+            "brand_identities": 1, "artwork": 1, "collections": 2, "product_concepts": 2,
+        }  # fmt: skip
+        # held brand art leaves the Brand Incubator and its counts
+        from idea_factory.api.creative import _BRANDS_SQL, _OWNED_ART_SQL
+
+        held, held_status = c.execute(
+            "SELECT id, status FROM artwork WHERE brand_id = %s AND id <> %s LIMIT 1",
+            (brand_id, art),
+        ).fetchone()
+        before_n = c.execute(_BRANDS_SQL, (biz[0], brand_id, brand_id)).fetchone()[6]
+        c.execute("UPDATE artwork SET status = 'quarantined' WHERE id = %s", (held,))
+        owned = c.execute(_OWNED_ART_SQL, (biz[0], brand_id, brand_id, None, None)).fetchall()
+        assert held not in {r[0] for r in owned}
+        assert c.execute(_BRANDS_SQL, (biz[0], brand_id, brand_id)).fetchone()[6] == before_n - 1
+        c.execute("UPDATE artwork SET status = %s WHERE id = %s", (held_status, held))
         col = c.execute(
             "SELECT brand_id FROM collection WHERE kind = 'collection' AND "
             "parent_collection_id = %s",

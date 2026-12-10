@@ -192,9 +192,14 @@ def _detail(ctx: Ctx, artwork_id: UUID) -> m.ArtworkDetail:
     if extra[17] is not None:
         parent = conn.execute("SELECT title FROM artwork WHERE id = %s", (extra[17],)).fetchone()
         if parent is not None:
-            related.append(m.ArtworkLink(id=extra[17], title=parent[0], relation=f"{extra[18]} of"))
+            label = "made from" if extra[18] == "derived" else f"{extra[18]} of"
+            related.append(m.ArtworkLink(id=extra[17], title=parent[0], relation=label))
     related += [
-        m.ArtworkLink(id=r[0], title=r[1], relation=str(r[2]))
+        m.ArtworkLink(
+            id=r[0],
+            title=r[1],
+            relation="made in a run from it" if r[2] == "derived" else str(r[2]),
+        )
         for r in conn.execute(
             "SELECT id, title, relation_to_parent FROM artwork WHERE parent_artwork_id = %s "
             "AND relation_to_parent IS DISTINCT FROM 'colorway' ORDER BY created_at",
@@ -212,6 +217,26 @@ def _detail(ctx: Ctx, artwork_id: UUID) -> m.ArtworkDetail:
             (artwork_id, artwork_id, artwork_id),
         )
     ]
+    # A run that develops an artwork (new concepts, collection pieces, brand art) records it in
+    # generation_output.source_ids; since 0014 the new piece also names its source as a
+    # 'derived' parent. Runs from several sources only have the run record, so show it both
+    # ways (without repeating a parent link); the source itself is never edited.
+    seen = {r.id for r in related} | {artwork_id}
+    for r in conn.execute(
+        """SELECT s.id, s.title, 'made from', s.created_at
+           FROM generation_output o
+           JOIN artwork s ON o.source_ids ? s.id::text
+           WHERE o.artwork_id = %s
+           UNION
+           SELECT w.id, w.title, 'made in a run from it', w.created_at
+           FROM generation_output o JOIN artwork w ON w.id = o.artwork_id
+           WHERE o.source_ids ? %s
+           ORDER BY 3, 4 LIMIT 60""",
+        (artwork_id, str(artwork_id)),
+    ):
+        if r[0] not in seen:
+            seen.add(r[0])
+            related.append(m.ArtworkLink(id=r[0], title=r[1], relation=r[2]))
     return m.ArtworkDetail(
         **_summary(row).model_dump(),
         description=extra[0],
