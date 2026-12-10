@@ -50,3 +50,13 @@ def test_brand_has_identity_images_and_a_collection(db_url: str, fake_cli) -> No
     shown = _cli(db_url, fake_cli, "brand").stdout
     assert "Working name only" in shown
     assert "Collection: First Light (3 pieces)" in shown
+
+
+def test_brand_without_any_image_is_not_done(db_url: str, fake_cli) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    from idea_factory.cli import EXIT_INCOMPLETE
+
+    _ready(db_url, fake_cli)
+    _codex(fake_cli, "noimage")  # every render finishes without an image
+    out = _cli(db_url, fake_cli, "incubate-brand")
+    assert out.returncode == EXIT_INCOMPLETE, out.stdout + out.stderr
+    assert '"status": "no_images"' in out.stdout

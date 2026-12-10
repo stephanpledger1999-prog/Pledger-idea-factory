@@ -55,3 +55,13 @@ def test_universe_cast_sheets_and_consistent_art(db_url: str, fake_cli) -> None:
     shown = _cli(db_url, fake_cli, "universes", uid).stdout
     assert "Mara Venn (lighthouse keeper)" in shown
     assert shown.count("art: ") == 2
+
+
+def test_universe_without_sheets_is_not_done(db_url: str, fake_cli) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    from idea_factory.cli import EXIT_INCOMPLETE
+
+    _ready(db_url, fake_cli)
+    _codex(fake_cli, "noimage")
+    out = _cli(db_url, fake_cli, "create-universe", "--by", "Stephan")
+    assert out.returncode == EXIT_INCOMPLETE, out.stdout + out.stderr
+    assert '"status": "no_images"' in out.stdout

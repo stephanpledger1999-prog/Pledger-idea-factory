@@ -160,13 +160,21 @@ def _hex(c: Any) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
+def _over_white(im: Image.Image) -> Image.Image:
+    """Flatten onto white: transparent areas print as white, not as their hidden RGB."""
+    if im.mode != "RGBA":
+        return im.convert("RGB")
+    base = Image.new("RGBA", im.size, (255, 255, 255, 255))
+    return Image.alpha_composite(base, im).convert("RGB")
+
+
 def fill(im: Image.Image, width_px: int, height_px: int) -> tuple[Image.Image, dict[str, Any]]:
     """Cover the whole print area: scale until both sides fit, then crop the centre.
     For full-bleed products, where white bars would be printed."""
     src_w, src_h = im.size
     scale = max(width_px / src_w, height_px / src_h)
     new = (max(width_px, round(src_w * scale)), max(height_px, round(src_h * scale)))
-    resized = im.convert("RGB").resize(new, Image.Resampling.LANCZOS)
+    resized = _over_white(im).resize(new, Image.Resampling.LANCZOS)
     left, top = (new[0] - width_px) // 2, (new[1] - height_px) // 2
     cropped = resized.crop((left, top, left + width_px, top + height_px))
     kept = (width_px * height_px) / (new[0] * new[1])
@@ -230,7 +238,9 @@ def adapt(
         im, op = fill(im, w_px, h_px)
         ops.append(op)
     elif p.one_color:
-        im, op = fit(im.convert("RGB"), w_px, h_px, transparent=False)
+        # fit() composites RGBA over white on an opaque canvas, so transparent pixels can
+        # never turn into burn areas whatever their hidden RGB values are.
+        im, op = fit(im, w_px, h_px, transparent=False)
         ops.append(op)
         im, op = to_engraving(im)
         ops.append(op)

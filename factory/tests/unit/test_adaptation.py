@@ -120,3 +120,16 @@ def test_engraving_paper_texture_becomes_white(tmp_path: Path) -> None:
 def test_keep_background_on_request(tmp_path: Path) -> None:
     _, ops = adapt(_master(tmp_path), "tshirt:front", tmp_path / "out", keep_background=True)
     assert ops[0] == {"op": "remove_background", "applied": False, "reason": "kept on request"}
+
+
+def test_engraving_treats_transparent_black_as_white(tmp_path: Path) -> None:
+    im = Image.new("RGBA", (300, 400), (0, 0, 0, 0))  # transparent, hidden RGB is black
+    ImageDraw.Draw(im).ellipse([100, 150, 200, 250], fill=(30, 30, 30, 255))
+    path = tmp_path / "cutout.png"
+    im.save(path)
+    out, _ = adapt(path, "wood_panel:engraved", tmp_path / "out")
+    with Image.open(out) as e:
+        assert set(e.crop((0, 0, 200, 200)).get_flattened_data()) == {255}
+    out, _ = adapt(path, "canvas:full", tmp_path / "out")
+    with Image.open(out) as c:
+        assert c.getpixel((5, 5)) == (255, 255, 255)

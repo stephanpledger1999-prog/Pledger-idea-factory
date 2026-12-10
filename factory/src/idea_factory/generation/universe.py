@@ -339,5 +339,10 @@ def universe_creation(req_fields: dict[str, Any]) -> dict[str, Any]:
         if out.get("status") != "failed":
             summary["status"] = f"render_{out.get('status')}"
             return summary
-    summary["status"] = "done"
+    if not summary["sheets"]:
+        summary["status"] = "no_images"  # no character has a reference sheet
+    elif summary["not_rendered"]:
+        summary["status"] = "partial"
+    else:
+        summary["status"] = "done"
     return summary

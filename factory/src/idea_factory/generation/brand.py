@@ -337,5 +337,10 @@ def brand_incubation(req_fields: dict[str, Any]) -> dict[str, Any]:
             [p["id"] for p in summary["products"]],
         )
     if summary["status"] == "not_started":
-        summary["status"] = "done"
+        if not summary["logos"] and not summary["products"]:
+            summary["status"] = "no_images"  # every render failed: not a finished brand
+        elif summary.get("not_rendered"):
+            summary["status"] = "partial"
+        else:
+            summary["status"] = "done"
     return summary
