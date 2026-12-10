@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "typecheck": "tsc --noEmit",
+    "e2e": "playwright test",
     "api-types": "openapi-typescript ../factory/openapi.json -o src/lib/schema.d.ts"
   },
   "dependencies": {
@@ -14,6 +15,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "^22",
     "@types/react": "19.3.3",

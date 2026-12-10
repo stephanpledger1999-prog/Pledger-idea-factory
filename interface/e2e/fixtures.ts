@@ -1,0 +1,32 @@
+import { test as base, expect } from "@playwright/test";
+
+// Fails a test when the page throws or any API call answers with an error status.
+export const test = base.extend<{ problems: string[] }>({
+  problems: async ({ page }, use) => {
+    const problems: string[] = [];
+    page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+    page.on("response", (r) => {
+      if (r.url().includes("/api/") && r.status() >= 400) problems.push(`${r.status()} ${r.request().method()} ${r.url()}`);
+    });
+    await use(problems);
+    expect(problems, "no page errors or failed API calls").toEqual([]);
+  },
+});
+
+export { expect };
+
+export const PAGES: [path: string, heading: string][] = [
+  ["/", "Command Center"],
+  ["/ideas", "Idea Library"],
+  ["/themes", "Categories"],
+  ["/graph", "Idea Graph"],
+  ["/review", "Review Queue"],
+  ["/artwork", "Artwork Library"],
+  ["/studio", "Creative Studio"],
+  ["/brands", "Brand Incubator"],
+  ["/universes", "Universes"],
+  ["/execution", "AI Execution"],
+  ["/budgets", "Budgets"],
+  ["/logs", "Activity Log"],
+  ["/settings", "Settings"],
+];
