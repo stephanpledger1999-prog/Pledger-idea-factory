@@ -174,6 +174,195 @@
         "title": "ActorOnly",
         "type": "object"
       },
+      "ArtTopic": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "franchise": {
+            "title": "Franchise",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ip_basis": {
+            "title": "Ip Basis",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Rank"
+          },
+          "niche": {
+            "title": "Niche",
+            "type": "string"
+          },
+          "original_phrases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Original Phrases",
+            "type": "array"
+          },
+          "original_route": {
+            "title": "Original Route",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "popularity_note": {
+            "title": "Popularity Note",
+            "type": "string"
+          },
+          "resonance": {
+            "title": "Resonance",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "used_count": {
+            "title": "Used Count",
+            "type": "integer"
+          },
+          "visual_motifs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Visual Motifs",
+            "type": "array"
+          },
+          "why_it_resonates": {
+            "title": "Why It Resonates",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "niche",
+          "name",
+          "category",
+          "ip_basis",
+          "franchise",
+          "owner",
+          "why_it_resonates",
+          "visual_motifs",
+          "original_phrases",
+          "original_route",
+          "popularity_note",
+          "resonance",
+          "used_count",
+          "last_used_at",
+          "status",
+          "score",
+          "next_rank",
+          "created_at"
+        ],
+        "title": "ArtTopic",
+        "type": "object"
+      },
+      "ArtTopicList": {
+        "properties": {
+          "niche": {
+            "title": "Niche",
+            "type": "string"
+          },
+          "niches": {
+            "items": {
+              "$ref": "#/components/schemas/FacetCount"
+            },
+            "title": "Niches",
+            "type": "array"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/ArtTopic"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "niche",
+          "niches",
+          "topics"
+        ],
+        "title": "ArtTopicList",
+        "type": "object"
+      },
+      "ArtTopicStatusRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "ArtTopicStatusRequest",
+        "type": "object"
+      },
       "ArtworkAdaptation": {
         "properties": {
           "asset_id": {
@@ -519,6 +708,13 @@
             ],
             "title": "Universe Name"
           },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ArtworkVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
           "width": {
             "anyOf": [
               {
@@ -572,7 +768,8 @@
           "feedback",
           "adaptations",
           "related",
-          "collections"
+          "collections",
+          "versions"
         ],
         "title": "ArtworkDetail",
         "type": "object"
@@ -992,6 +1189,75 @@
           "assigned_by"
         ],
         "title": "ArtworkTag",
+        "type": "object"
+      },
+      "ArtworkVersion": {
+        "description": "A colour version of this artwork (a child with relation 'colorway').",
+        "properties": {
+          "commercial_status": {
+            "title": "Commercial Status",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "edges": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edges"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "master_asset_id": {
+            "format": "uuid",
+            "title": "Master Asset Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "label",
+          "provider",
+          "edges",
+          "master_asset_id",
+          "status",
+          "commercial_status",
+          "created_at"
+        ],
+        "title": "ArtworkVersion",
         "type": "object"
       },
       "AssetDetail": {
@@ -3265,6 +3531,16 @@
             ],
             "title": "Direction"
           },
+          "edges": {
+            "default": "dither",
+            "enum": [
+              "dither",
+              "threshold",
+              "soft"
+            ],
+            "title": "Edges",
+            "type": "string"
+          },
           "instruction": {
             "anyOf": [
               {
@@ -3289,7 +3565,9 @@
               "incubate_brand",
               "create_universe",
               "edit_asset",
-              "adapt"
+              "adapt",
+              "versions",
+              "discover_topics"
             ],
             "title": "Kind",
             "type": "string"
@@ -3311,6 +3589,18 @@
             ],
             "title": "Mode"
           },
+          "niche": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Niche"
+          },
           "products": {
             "items": {
               "pattern": "^(all|[a-z_]{1,30}:[a-z_]{1,30})$",
@@ -3319,6 +3609,30 @@
             "maxItems": 12,
             "title": "Products",
             "type": "array"
+          },
+          "redraw": {
+            "items": {
+              "enum": [
+                "dark_tee",
+                "one_color_white",
+                "one_color_black",
+                "two_color"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Redraw",
+            "type": "array"
+          },
+          "route": {
+            "default": "original",
+            "enum": [
+              "original",
+              "fan_art",
+              "any"
+            ],
+            "title": "Route",
+            "type": "string"
           },
           "universe_id": {
             "anyOf": [
@@ -3331,6 +3645,22 @@
               }
             ],
             "title": "Universe Id"
+          },
+          "version_kinds": {
+            "items": {
+              "enum": [
+                "bw",
+                "one_color_black",
+                "one_color_white",
+                "dark_tee",
+                "inverted",
+                "duotone"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Version Kinds",
+            "type": "array"
           }
         },
         "required": [
@@ -5017,6 +5347,18 @@
                 }
               ],
               "title": "Brand"
+            }
+          },
+          {
+            "description": "include colour versions (shown on their master by default)",
+            "in": "query",
+            "name": "versions",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "include colour versions (shown on their master by default)",
+              "title": "Versions",
+              "type": "boolean"
             }
           },
           {
@@ -7057,6 +7399,129 @@
           }
         },
         "summary": "Rename"
+      }
+    },
+    "/api/topics": {
+      "get": {
+        "description": "A niche's topics, in the order `make-art --topics` would take them for `route`.",
+        "operationId": "list_topics_api_topics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "niche",
+            "required": false,
+            "schema": {
+              "default": "gym_apparel",
+              "pattern": "^[a-z0-9_]{1,40}$",
+              "title": "Niche",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "active",
+              "enum": [
+                "active",
+                "retired",
+                "all"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "route",
+            "required": false,
+            "schema": {
+              "default": "any",
+              "enum": [
+                "any",
+                "original",
+                "fan_art"
+              ],
+              "title": "Route",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtTopicList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Topics"
+      }
+    },
+    "/api/topics/{topic_id}/status": {
+      "post": {
+        "description": "Retire a topic (make-art never picks it again) or bring it back.",
+        "operationId": "set_topic_status_api_topics__topic_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Topic Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtTopicStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtTopic"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Topic Status"
       }
     },
     "/api/universes": {

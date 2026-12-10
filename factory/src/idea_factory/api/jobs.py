@@ -219,7 +219,7 @@ def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
 
 # Per-run caps for image work: each image costs plan limits and minutes of wall time.
 IMAGE_CAP = {"visualize": 10, "make_art": 12}
-TEXT_CAP = {"qualify": 500, "develop": 20, "send_to_review": 20}
+TEXT_CAP = {"qualify": 500, "develop": 20, "send_to_review": 20, "discover_topics": 30}
 
 
 def cli_prefix() -> list[str]:
@@ -231,8 +231,30 @@ def _make_art(req: JobRequest, img: list[str], direction: list[str], actor: str)
     if not req.mode:
         raise JobError("choose a creative mode")
     universe = [f"--universe={req.universe_id}"] if req.universe_id else []
+    topics = [f"--topics={req.niche}", f"--route={req.route}"] if req.niche else []
     count = str(min(req.count, IMAGE_CAP["make_art"]))
-    return ["make-art", f"--mode={req.mode}", "--count", count, *direction, *universe, *img]
+    return [
+        "make-art", f"--mode={req.mode}", "--count", count,
+        *direction, *universe, *topics, *img,
+    ]  # fmt: skip
+
+
+def _versions(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.artwork_id is None or not (req.version_kinds or req.redraw):
+        raise JobError("choose an artwork and at least one version")
+    # Without --kinds the command makes its default set; "none" asks for redraws only.
+    kinds = ["--kinds", *(list[str](req.version_kinds) or ["none"])]
+    redraw = ["--redraw", *req.redraw] if req.redraw else []
+    return [
+        "versions", f"--by={actor}", f"--edges={req.edges}", *img, *kinds, *redraw,
+        "--", str(req.artwork_id),
+    ]  # fmt: skip
+
+
+def _discover_topics(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    niche = req.niche or "gym_apparel"
+    count = str(min(req.count, TEXT_CAP["discover_topics"]))
+    return ["discover-topics", f"--niche={niche}", "--count", count, *d]
 
 
 def _edit_asset(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
@@ -280,10 +302,12 @@ _BUILDERS: dict[str, _Builder] = {
     ],
     "edit_asset": _edit_asset,
     "adapt": _adapt,
+    "versions": _versions,
+    "discover_topics": _discover_topics,
 }
 
 
-SINGLE_STEP = {"incubate_brand", "create_universe", "edit_asset", "adapt"}
+SINGLE_STEP = {"incubate_brand", "create_universe", "edit_asset", "adapt", "versions"}
 
 
 def effective_count(req: JobRequest) -> int:

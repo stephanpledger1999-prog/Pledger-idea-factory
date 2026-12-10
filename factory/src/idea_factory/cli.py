@@ -1005,7 +1005,14 @@ def cmd_versions(args: argparse.Namespace) -> None:
         safe_name,
     )
 
-    kinds = list(KINDS) if args.kinds == ["all"] else (args.kinds or list(DEFAULT_KINDS))
+    if args.kinds == ["all"]:
+        kinds = list(KINDS)
+    elif args.kinds == ["none"]:
+        kinds = []  # only the --redraw targets
+        if not args.redraw:
+            sys.exit("--kinds none makes nothing without --redraw")
+    else:
+        kinds = args.kinds or list(DEFAULT_KINDS)
     unknown = [k for k in kinds if k not in KINDS]
     if unknown:
         sys.exit(f"unknown version {unknown}; choose from: {', '.join(KINDS)}")
@@ -1721,7 +1728,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--kinds",
         nargs="+",
         help="bw one_color_white one_color_black dark_tee "
-        "inverted duotone, or all (default: bw, both one-colours, dark_tee)",
+        "inverted duotone, all, or none with --redraw (default: bw, both one-colours, "
+        "dark_tee)",
     )
     s.add_argument("--colors", nargs=2, default=["#2b2b2b", "#c9a24b"], help="duotone inks")
     s.add_argument(
