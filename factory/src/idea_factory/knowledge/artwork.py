@@ -122,6 +122,7 @@ class ArtworkInput:
     operation_id: UUID | None = None
     provider_ref: str | None = None
     license_terms: str = ""
+    commercial_status: str | None = None  # e.g. inherited by a version; never 'cleared'
 
 
 def record_artwork(
@@ -140,8 +141,9 @@ def _record_artwork(
 ) -> UUID:
     existing = conn.execute(
         """SELECT w.id FROM artwork w JOIN asset a ON a.id = w.master_asset_id
-           WHERE a.sha256 = %s AND a.operation_id IS NOT DISTINCT FROM %s""",
-        (master.sha256, art.operation_id),
+           WHERE a.sha256 = %s AND a.operation_id IS NOT DISTINCT FROM %s
+             AND w.parent_artwork_id IS NOT DISTINCT FROM %s""",
+        (master.sha256, art.operation_id, art.parent_artwork_id),
     ).fetchone()
     if existing is not None:
         return existing[0]  # type: ignore[no-any-return]
@@ -180,6 +182,8 @@ def _record_artwork(
     )
     palette = measure_palette(master_path)
     status = DEFAULT_COMMERCIAL_STATUS[art.ip_basis]
+    if art.commercial_status in ("blocked", "exploration_only", "needs_rights_review"):
+        status = art.commercial_status  # inherited from a parent; never 'cleared'
     row = conn.execute(
         """INSERT INTO artwork (business_id, title, description, mode, style, subject, mood,
                palette, master_asset_id, thumbnail_asset_id, width, height, aspect_ratio,

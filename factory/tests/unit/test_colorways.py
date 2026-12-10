@@ -33,7 +33,7 @@ def test_one_color_white_inks_the_lines_and_drops_the_paper(tmp_path: Path) -> N
 def test_one_color_black_is_black_ink(tmp_path: Path) -> None:
     out, _ = make(_linework(tmp_path), "one_color_black", tmp_path / "v")
     with Image.open(out) as im:
-        assert im.getpixel((44, 100))[:3] == (0, 0, 0)
+        assert im.getpixel((44, 100)) == (0, 0, 0, 255)  # black ink, actually inked
         assert im.getpixel((5, 5))[3] == 0
 
 
@@ -92,6 +92,13 @@ def test_preview_and_unknown(tmp_path: Path) -> None:
     sheet = preview(out, tmp_path / "p" / "sheet.png")
     with Image.open(sheet) as im:
         assert im.width > 2 * 200
+        pad = max(8, 200 // 20)
+        # White ink of the outline shows on the black swatch; paper shows the swatch.
+        assert im.getpixel((pad + 44, pad + 100)) == (255, 255, 255)
+        assert im.getpixel((pad + 5, pad + 5)) == (17, 17, 17)
+        right = pad + 200 + pad
+        assert im.getpixel((right + 5, pad + 5)) == (245, 245, 245)
+        assert im.getpixel((right + 44, pad + 100)) == (255, 255, 255)
     with pytest.raises(ValueError, match="unknown version"):
         make(_linework(tmp_path), "neon", tmp_path / "v")
     assert len(KINDS) == 6
@@ -103,3 +110,44 @@ def test_topic_score_falls_with_use_and_recovers() -> None:
     used_month_ago = score(4, 1, 30.0)
     assert fresh > used_month_ago > used_today
     assert score(5, 3, 60.0) < score(4, 0, None)
+
+
+def test_cut_out_white_art_keeps_its_ink(tmp_path: Path) -> None:
+    # White linework on a transparent background with black hidden RGB.
+    im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    ImageDraw.Draw(im).ellipse([40, 40, 160, 160], outline=(255, 255, 255, 255), width=8)
+    master = tmp_path / "white.png"
+    im.save(master)
+    out, op = make(master, "one_color_white", tmp_path / "v")
+    with Image.open(out) as v:
+        assert v.getpixel((44, 100)) == (255, 255, 255, 255)
+        assert v.getpixel((100, 100))[3] == 0
+    assert "light" in op["ink_from"]
+
+
+def test_near_solid_ink_is_not_speckled(tmp_path: Path) -> None:
+    im = Image.new("RGB", (400, 400), (250, 248, 240))
+    d = ImageDraw.Draw(im)
+    d.rectangle([20, 20, 380, 120], fill=(12, 12, 12))  # near-black: ~95% ink
+    d.rectangle([20, 200, 380, 210], fill=(0, 0, 0))
+    master = tmp_path / "solid.png"
+    im.save(master)
+    out, _ = make(master, "one_color_black", tmp_path / "v")
+    with Image.open(out) as v:
+        block = [v.getpixel((x, y))[3] for x in range(30, 370) for y in range(30, 110)]
+    assert set(block) == {255}  # solid, no specks
+
+
+def test_temp_outputs_never_collide(tmp_path: Path) -> None:
+    master = _linework(tmp_path)
+    a, _ = make(master, "duotone", tmp_path / "v", ("#000000", "#ffffff"))
+    b, _ = make(master, "duotone", tmp_path / "v", ("#2b2b2b", "#c9a24b"))
+    assert a != b
+
+
+def test_safe_name_stays_in_its_folder() -> None:
+    from idea_factory.knowledge.colorways import safe_name
+
+    assert "/" not in safe_name("../../etc/passwd")
+    assert ".." not in safe_name("../../etc/passwd")
+    assert safe_name("...") == "artwork"

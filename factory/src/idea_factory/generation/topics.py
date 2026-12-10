@@ -42,6 +42,7 @@ CATEGORIES = (
     "martial_arts_combat",
     "iron_sport_culture",
     "beast_animal",
+    "history_warrior",
     "original_concept",
 )
 
@@ -77,6 +78,7 @@ class Topic(BaseModel):
         "martial_arts_combat",
         "iron_sport_culture",
         "beast_animal",
+        "history_warrior",
         "original_concept",
     ]
     franchise: str = Field(default="", max_length=80)
@@ -169,7 +171,7 @@ def store_topics_step(
             cur = conn.execute(
                 """INSERT INTO art_topic (business_id, niche, name, category, spec, ip_basis,
                        resonance, operation_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                   ON CONFLICT (business_id, niche, name) DO NOTHING""",
+                   ON CONFLICT DO NOTHING""",
                 (
                     UUID(req.business_id),
                     req.niche,
@@ -271,12 +273,40 @@ def mark_used(conn: psycopg.Connection, topic_ids: list[str]) -> None:
     )
 
 
+def reserve(
+    conn: psycopg.Connection,
+    business_id: UUID,
+    niche: str,
+    n: int,
+    route: Literal["any", "original", "fan_art"] = "any",
+) -> list[dict[str, Any]]:
+    """Pick topics and mark them used in one transaction, before any art is made.
+
+    A lock per niche serialises overlapping runs, so two runs never take the same topics,
+    and a run that fails later has still used its topics (they recover with time)."""
+    with conn.transaction():
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext('art_topic:' || %s || ':' || %s))",
+            (str(business_id), niche),
+        )
+        chosen = pick(conn, business_id, niche, n, route=route)
+        mark_used(conn, [t["id"] for t in chosen])
+    return chosen
+
+
+def topic_route(topic: dict[str, Any], route: str) -> Literal["original", "fan_art"]:
+    """How this topic is drawn in this run. `any` draws fan-art topics as fan art."""
+    if topic["ip_basis"] == "fan_art" and route in ("fan_art", "any"):
+        return "fan_art"
+    return "original"
+
+
 def art_direction(topics: list[dict[str, Any]], route: str) -> str:
     """Extra direction for art briefs: one brief per topic, in the given order."""
     lines = []
     for n, t in enumerate(topics, start=1):
         s = t["spec"]
-        if route == "fan_art" and t["ip_basis"] == "fan_art":
+        if topic_route(t, route) == "fan_art":
             how = f"Fan art of {s['franchise']} (owner {s['owner']}); name it in ip_references."
         else:
             how = (

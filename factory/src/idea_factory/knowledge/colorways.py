@@ -22,10 +22,12 @@ snaps to solid or nothing; `soft` keeps the partial alpha for on-screen use.
 
 from __future__ import annotations
 
+import re
+import uuid
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
 from idea_factory.knowledge.adaptation import remove_background
 
@@ -66,17 +68,37 @@ def ink_mask(rgba: Image.Image) -> tuple[Image.Image, str]:
 
     On a light background the dark parts are the design; on a dark background the light
     parts are. Cut-outs (already transparent) use their darkness and their own alpha."""
-    lum = rgba.convert("L")
+    alpha = rgba.getchannel("A")
     bg = _background_luminance(rgba)
-    if bg is None or bg >= 128:
-        ink = ImageOps.invert(lum)  # dark = ink
-        basis = "dark parts on a light or transparent background"
+    if bg is None:
+        # Cut-out: hidden RGB under transparent pixels means nothing. Judge the art by its
+        # visible pixels: mostly light art (for example white linework) inks its light
+        # parts, mostly dark art its dark parts.
+        seen = alpha.point(lambda a: 255 if a >= 128 else 0)
+        light_art = seen.getbbox() is not None and (
+            ImageStat.Stat(rgba.convert("L"), mask=seen).mean[0] >= 128
+        )
     else:
-        ink = lum  # light = ink
-        basis = "light parts on a dark background"
+        light_art = bg < 128
+    if light_art:
+        # Transparent pixels composite to black: no ink there.
+        flat = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
+        flat.alpha_composite(rgba)
+        ink = flat.convert("L")  # light = ink
+        basis = "light parts on a dark or transparent background"
+    else:
+        flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        flat.alpha_composite(rgba)
+        ink = ImageOps.invert(flat.convert("L"))  # dark = ink
+        basis = "dark parts on a light or transparent background"
     ink = ImageOps.autocontrast(ink, cutoff=1)
     ink = ink.point(lambda v: 0 if v < 24 else v)  # paper texture is not ink
-    return ImageChops.multiply(ink, rgba.getchannel("A")), basis
+    return ImageChops.multiply(ink, alpha), basis
+
+
+SOLID_INK = 217  # ink at or above ~85% prints solid (paper tone is not shading)
+NO_INK = 26  # ink at or below ~10% prints nothing
+DOTS_PER_WIDTH = 400  # dot cell: about 3 px on a 1254 px master, which a screen can hold
 
 
 def _edges(mask: Image.Image, edges: str) -> Image.Image:
@@ -84,7 +106,17 @@ def _edges(mask: Image.Image, edges: str) -> Image.Image:
         return mask
     if edges == "threshold":
         return mask.point(lambda v: 255 if v >= 128 else 0)
-    return mask.convert("1").convert("L")  # Floyd-Steinberg dots: one ink, tone kept
+    # Dither only real mid-tones, and in cells big enough to print: near-solid ink snaps
+    # to solid, near-empty to nothing, the rest becomes dots of `cell` pixels.
+    snapped = mask.point(lambda v: 255 if v >= SOLID_INK else (0 if v <= NO_INK else v))
+    cell = max(1, round(mask.width / DOTS_PER_WIDTH))
+    small = snapped.resize(
+        (max(1, mask.width // cell), max(1, mask.height // cell)), Image.Resampling.BOX
+    )
+    dots = small.convert("1").convert("L").resize(mask.size, Image.Resampling.NEAREST)
+    solid = snapped.point(lambda v: 255 if v == 255 else 0)
+    keep = snapped.point(lambda v: 0 if v in (0, 255) else 255)
+    return ImageChops.lighter(solid, ImageChops.multiply(dots, keep))
 
 
 def _art_alpha(rgba: Image.Image) -> tuple[Image.Image, dict[str, Any]]:
@@ -149,9 +181,16 @@ def make(
             op |= {"inks": list(colors)}
         out.putalpha(alpha)
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"{master.stem[:16]}-{kind}.png"
+    # A unique name: two runs with different inks must never share a temporary file.
+    target = out_dir / f"{master.stem[:16]}-{kind}-{uuid.uuid4().hex[:12]}.png"
     out.save(target, "PNG", optimize=True)
     return target, op
+
+
+def safe_name(title: str, limit: int = 40) -> str:
+    """A file name part from a title: no separators, no '..', nothing outside a folder."""
+    cleaned = re.sub(r"[^A-Za-z0-9 _-]+", "_", title).strip(" ._")[:limit]
+    return cleaned or "artwork"
 
 
 def preview(version: Path, out: Path) -> Path:
@@ -189,13 +228,14 @@ def record_version(
 
     row = conn.execute(
         """SELECT business_id, title, description, mode, style, subject, mood, ip_basis,
-                  ip_references, product_applications, universe_id, brand_id
+                  ip_references, product_applications, universe_id, brand_id,
+                  commercial_status
            FROM artwork WHERE id = %s""",
         (parent_id,),
     ).fetchone()
     if row is None:
         raise ValueError(f"no artwork {parent_id}")
-    (biz, title, desc, mode, style, subject, mood, ip, refs, apps, universe, brand) = row
+    (biz, title, desc, mode, style, subject, mood, ip, refs, apps, universe, brand, status) = row
     label = op.get("label") or op.get("kind", "version")
     stored = store_file(root, file)
     art = ArtworkInput(
@@ -221,5 +261,8 @@ def record_version(
         created_by=created_by,
         operation_id=operation_id,
         license_terms="Derived from the parent artwork; the parent's terms apply.",
+        # The parent's status carries over (a blocked master gives blocked versions); a
+        # clearance never does: a version of cleared art starts back at review.
+        commercial_status=None if status == "cleared" else status,
     )
     return record_artwork(conn, root, stored, art)

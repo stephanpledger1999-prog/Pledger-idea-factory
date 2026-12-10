@@ -139,6 +139,31 @@ def _timeout(conn: psycopg.Connection, env: str, workflow: str, given: float | N
     return float(row[0]) if row else DEFAULT_TIMEOUT_S
 
 
+def _ensure_route(
+    conn: psycopg.Connection, env: str, workflow: str, backend: str, model: str
+) -> None:
+    """Give a workflow its default route if it has none (a database upgraded by the app,
+    without `setup`). An existing route, perhaps edited in the app, is never changed."""
+    if conn.execute(
+        "SELECT 1 FROM execution_route WHERE environment = %s AND workflow = %s",
+        (env, workflow),
+    ).fetchone():
+        return
+    save_route(
+        conn,
+        env,
+        Route(
+            workflow,
+            backend,
+            model,
+            None,
+            allow_automatic_fallback=False,
+            timeout_s=int(DEFAULT_TIMEOUT_S),
+        ),
+        updated_by="default route",
+    )
+
+
 def _setting(conn: psycopg.Connection, key: str) -> Any:
     row = conn.execute(
         "SELECT value FROM setting WHERE environment = %s AND key = %s",
@@ -305,6 +330,8 @@ def _launch_reasoning(
     binary = shutil.which("claude")
     if not binary:
         sys.exit("Claude Code CLI not found on PATH")
+    if route in REASONING_WORKFLOWS:
+        _ensure_route(conn, env, route, BACKEND, DEFAULT_MODEL)
     gate = PgUsageGate(conn, env, BACKEND)
     runner = ClaudeCliRunner(
         ClaudeCliConfig(
@@ -519,6 +546,8 @@ def _launch_images(
     binary = shutil.which("codex")
     if not binary:
         sys.exit("Codex CLI not found on PATH")
+    if route in IMAGE_WORKFLOWS:
+        _ensure_route(conn, env, route, IMAGE_BACKEND, "gpt-image (Codex built-in)")
     gate = PgUsageGate(conn, env, IMAGE_BACKEND)
     runner = CodexRunner(
         CodexConfig(
@@ -668,11 +697,14 @@ def cmd_make_art(args: argparse.Namespace) -> None:
     args.count = _mode_room(conn, env, args.mode, business, args.count)
     direction = args.direction or ""
     picked: list[dict[str, Any]] = []
+    topic_routes: dict[str, str] = {}
     if args.topics:
         from idea_factory.generation.topics import art_direction as topic_direction
-        from idea_factory.generation.topics import pick
+        from idea_factory.generation.topics import reserve, topic_route
 
-        picked = pick(conn, business, args.topics, args.count, route=args.route)
+        # Reserved (marked used) now, so an overlapping run cannot take the same topics.
+        picked = reserve(conn, business, args.topics, args.count, route=args.route)
+        topic_routes = {t["name"]: topic_route(t, args.route) for t in picked}
         if not picked:
             print(f"No topics for {args.topics!r} yet; run `discover-topics` first.")
             sys.exit(EXIT_INCOMPLETE)
@@ -730,24 +762,12 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             "recent_titles": recent,
             "extra_direction": direction,
             "universe_id": args.universe,
-            "require_original": bool(args.topics) and args.route != "fan_art",
+            "topic_routes": topic_routes,
         }
         with SetWorkflowID(f"{job_prefix()}art-{key}"):
             result = DBOS.start_workflow(art_generation, req).get_result()
         for a in result.get("artworks", []):
             print(f"made  {a['id']}  {a['title']}")
-        if picked and result.get("artworks"):
-            from idea_factory.generation.topics import mark_used
-
-            used = {
-                r[0]
-                for r in conn.execute(
-                    "SELECT brief->>'topic' FROM artwork WHERE id = ANY(%s::uuid[])",
-                    ([a["id"] for a in result["artworks"]],),
-                )
-            }
-            mark_used(conn, [t["id"] for t in picked if t["name"] in used])
-            conn.commit()
         for a in result.get("not_rendered", []):
             print(f"not rendered: {a['title']} ({a['status']}: {a.get('detail')})")
         for r in result.get("rejected_briefs", []):
@@ -976,7 +996,14 @@ def cmd_topics(args: argparse.Namespace) -> None:
 
 def cmd_versions(args: argparse.Namespace) -> None:
     """Colour versions of an artwork (black and white, dark-tee, one-colour inks ...)."""
-    from idea_factory.knowledge.colorways import DEFAULT_KINDS, KINDS, make, preview, record_version
+    from idea_factory.knowledge.colorways import (
+        DEFAULT_KINDS,
+        KINDS,
+        make,
+        preview,
+        record_version,
+        safe_name,
+    )
 
     kinds = list(KINDS) if args.kinds == ["all"] else (args.kinds or list(DEFAULT_KINDS))
     unknown = [k for k in kinds if k not in KINDS]
@@ -996,7 +1023,14 @@ def cmd_versions(args: argparse.Namespace) -> None:
         master = root / rel
         if not master.exists():
             sys.exit(f"master file missing: {master}")
-        _mode_room(conn, current_environment(), "adaptation", business, len(kinds))
+        wanted = len(kinds) + len(args.redraw or [])
+        allowed = _mode_room(conn, current_environment(), "adaptation", business, wanted)
+        if allowed < wanted:
+            sys.exit(
+                f"Not running: the adaptation mode allows {allowed} of the {wanted} versions "
+                "asked for now; ask for fewer kinds or raise the cap."
+            )
+        preview_dir = Path(args.preview_dir).resolve() if args.preview_dir else None
         for kind in kinds:
             out, op = make(master, kind, root / "_tmp", tuple(args.colors), args.edges)
             child = record_version(conn, root, art_id, out, op, created_by=args.by)
@@ -1007,8 +1041,11 @@ def cmd_versions(args: argparse.Namespace) -> None:
             ).fetchone()
             assert path is not None  # noqa: S101
             line = f"{kind:<16} {child}  {root / path[0]}"
-            if args.preview_dir:
-                sheet = preview(root / path[0], Path(args.preview_dir) / f"{title[:40]}-{kind}.png")
+            if preview_dir is not None:
+                target = (preview_dir / f"{safe_name(title)}-{kind}.png").resolve()
+                if not target.is_relative_to(preview_dir):
+                    sys.exit(f"refusing to write a preview outside {preview_dir}")
+                sheet = preview(root / path[0], target)
                 line += f"\n                 preview: {sheet.resolve()}"
             out.unlink(missing_ok=True)
             print(line)
@@ -1031,6 +1068,16 @@ def _redraw_versions(args: argparse.Namespace, art_id: UUID, business: UUID) -> 
     gate = _launch_images(args, conn, env, route="colorway_render")
     try:
         for target in args.redraw:
+            done = conn.execute(
+                """SELECT id FROM artwork WHERE parent_artwork_id = %s
+                     AND relation_to_parent = 'colorway'
+                     AND brief->'colorway'->>'kind' = %s ORDER BY created_at DESC LIMIT 1""",
+                (art_id, f"redraw_{target}"),
+            ).fetchone()
+            if done is not None and not args.again:
+                # A rerun after an unconfirmed success must not pay for a second redraw.
+                print(f"redraw {target:<16} exists  {done[0]}  (use --again for another)")
+                continue
             decision = resolve(conn, env, "colorway_render", lambda b: gate.check().allowed)
             if decision.target is None:
                 print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
@@ -1658,6 +1705,11 @@ def main(argv: list[str] | None = None) -> None:
         "solid-or-nothing, or soft (screen only)",
     )
     s.add_argument("--preview-dir", help="also write each version on black and white swatches")
+    s.add_argument(
+        "--again",
+        action="store_true",
+        help="redraw even if this target was already redrawn for this artwork",
+    )
     s.add_argument(
         "--redraw",
         nargs="+",

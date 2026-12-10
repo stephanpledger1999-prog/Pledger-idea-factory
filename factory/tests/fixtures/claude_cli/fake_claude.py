@@ -229,6 +229,9 @@ elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
     import re as _re
 
     run_topics = _re.findall(r"^\d+\. Topic '(.+?)'", stdin, _re.M)
+    fan_topics = {
+        m.group(1) for m in _re.finditer(r"^\d+\. Topic '(.+?)'.*Fan art of ", stdin, _re.M)
+    }
 
     def brief(n: int) -> dict:
         b = {
@@ -253,7 +256,7 @@ elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
             b["characters"] = ["Mara Venn"]
         if n < len(run_topics):
             b["topic"] = run_topics[n]
-        if fan:
+        if fan or b.get("topic") in fan_topics:
             b["ip_basis"] = "fan_art"
             b["ip_references"] = [
                 {"work": "Example Saga", "owner": "Example Studio", "elements": "hero"}
