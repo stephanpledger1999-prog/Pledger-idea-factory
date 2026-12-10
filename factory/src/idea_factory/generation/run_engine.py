@@ -761,7 +761,13 @@ def _one_universe(
             categorize=False,
         )
         return {"made": [], "excluded": [{"universe_id": str(uid), "why": held}], "status": held}
-    if result.get("universe_id"):
+    if result.get("universe_id") and result.get("status") not in ("done", "partial"):
+        # A world without any character sheet is not finished: not counted, so a restart
+        # tries again. The world itself stays on record.
+        st.summary.setdefault("unfinished_universes", []).append(
+            {"universe_id": result["universe_id"], "why": result.get("status")}
+        )
+    elif result.get("universe_id"):
         uid = UUID(result["universe_id"])
         sc.link_output(
             rt.conn,

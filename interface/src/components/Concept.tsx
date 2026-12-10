@@ -21,9 +21,12 @@ export const CONCEPT_ACTIONS: { action: string; label: string }[] = [
   { action: "commercial_opportunities", label: "Explore commercial opportunities" },
 ];
 
+/** Generation takes at most this many direct references; larger selections go through a project. */
+export const MAX_REFERENCES = 12;
+
 export function generateHref(items: ItemRef[], action?: string, extra?: Record<string, string>) {
   const q = new URLSearchParams();
-  for (const it of items) q.append(it.kind, it.id);
+  for (const it of items.slice(0, MAX_REFERENCES)) q.append(it.kind, it.id);
   if (items.length > 1) q.set("source", "0");
   if (action) q.set("action", action);
   for (const [k, v] of Object.entries(extra ?? {})) q.set(k, v);
@@ -111,11 +114,17 @@ export function SelectionBar({ items, clear }: { items: ItemRef[]; clear: () => 
     <div className="sticky bottom-2 z-20 mt-3 rounded-lg border border-gold/60 bg-panel/95 p-3 shadow-lg backdrop-blur" data-testid="selection-bar">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge tone="gold">{items.length} selected</Badge>
-        {actions.map((a) => (
-          <Link key={a.action} href={generateHref(items, a.action)} className="rounded border border-line px-2 py-1 text-xs hover:border-gold/60">
-            {a.label}
-          </Link>
-        ))}
+        {items.length > MAX_REFERENCES ? (
+          <span className="text-xs text-warn">
+            Generation uses at most {MAX_REFERENCES} references: put a larger selection in a project, then generate from the project.
+          </span>
+        ) : (
+          actions.map((a) => (
+            <Link key={a.action} href={generateHref(items, a.action)} className="rounded border border-line px-2 py-1 text-xs hover:border-gold/60">
+              {a.label}
+            </Link>
+          ))
+        )}
         <Button small onClick={() => setOpen(!open)}>
           {open ? "Hide project options" : "Projects…"}
         </Button>

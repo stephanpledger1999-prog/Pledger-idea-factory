@@ -1019,3 +1019,43 @@ def test_soft_keyword_mentions_the_model_calls_incidental_are_allowed(
             "WHERE run_id = %s AND stage = 'keyword'",
             (run_id,),
         ).fetchall() == [("incidental", "allowed")]
+
+
+def test_brand_runs_use_their_workspace_rules_and_retired_areas_stay_excluded(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    from idea_factory.generation.runs import GenerationConfig, preview
+    from idea_factory.knowledge import projects as pj
+
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        row = c.execute("SELECT value FROM setting WHERE key = 'slice.business_id'").fetchone()
+        assert row is not None
+        biz = UUID(row[0])
+        c.execute("SELECT set_config('app.person', 'Stephan', false)")
+        from idea_factory.knowledge.taxonomy import ensure_seed
+
+        ensure_seed(c, biz)
+        (brand,) = c.execute(
+            """INSERT INTO brand (workspace_id, business_id, name, lifecycle_stage)
+               SELECT workspace_id, id, 'Ironvow', 'concept' FROM business WHERE id = %s
+               RETURNING id""",
+            (biz,),
+        ).fetchone()  # type: ignore[misc]
+        ws = pj.create_project(c, biz, name="Ironvow workspace", by="test", brand_id=brand)
+        c.execute(
+            """INSERT INTO area_rule (business_id, scope, scope_ref, effect, area_id, strength,
+                   created_by, created_by_kind, updated_by)
+               VALUES (%s, 'project', %s, 'exclude',
+                       (SELECT id FROM creative_area WHERE slug = 'gothic'), 'strict',
+                       'Stephan', 'person', 'Stephan')""",
+            (biz, str(ws)),
+        )
+        pv = preview(c, biz, GenerationConfig.model_validate({"brand_id": str(brand)}))
+        assert "gothic" in pv["effective"]["excluded"]
+        # Retiring an excluded area hides it from new choices; its exclusion still applies.
+        _global_exclude(db_url, slug="fine_art")
+        c.execute("UPDATE creative_area SET status = 'retired' WHERE slug = 'fine_art'")
+        pv = preview(c, biz, GenerationConfig.model_validate({}))
+        assert "fine_art" in pv["effective"]["excluded"]

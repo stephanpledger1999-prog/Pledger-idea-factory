@@ -522,9 +522,20 @@ def resolve_config(
     preset_rules: list[Rule] | None = None,
 ) -> tuple[Taxonomy, list[Rule], Effective]:
     taxo.ensure_seed(conn, business)
-    tax = taxo.load(conn, business)
+    # Retired areas stay in the tree for rules: retiring hides an area from new choices but
+    # never lifts its exclusions. (Prompts list active areas only.)
+    tax = taxo.load(conn, business, include_retired=True)
     modes = modes_for(cfg)
     brand_id = cfg.brand_id
+    project_id = cfg.project_id
+    if project_id is None and brand_id is not None:
+        # "Generate for this brand": the brand's workspace project rules apply too.
+        ws = conn.execute(
+            "SELECT id FROM collection WHERE brand_id = %s AND kind = 'project' "
+            "ORDER BY created_at LIMIT 1",
+            (brand_id,),
+        ).fetchone()
+        project_id = ws[0] if ws else None
     if brand_id is None and cfg.project_id is not None:
         # A brand's workspace project carries the brand's rules, however it is opened.
         row = conn.execute(
@@ -533,7 +544,7 @@ def resolve_config(
         brand_id = row[0] if row and row[0] else None
     while True:
         rules = stored_rules(
-            conn, business, project_id=cfg.project_id, mode_names=modes, brand_id=brand_id
+            conn, business, project_id=project_id, mode_names=modes, brand_id=brand_id
         )
         rules += preset_rules or []
         rules += config_rules(cfg, "run")
@@ -675,7 +686,7 @@ def run_constraints(conn: psycopg.Connection, run_id: UUID) -> tuple[Taxonomy, E
     """The run's rules resolved against the taxonomy as it is now, so areas discovered
     during the run inherit their parents' exclusions at once."""
     business, rules = run_rules(conn, run_id)
-    tax = taxo.load(conn, business)
+    tax = taxo.load(conn, business, include_retired=True)
     return tax, resolve(tax, rules)
 
 
