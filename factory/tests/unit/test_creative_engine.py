@@ -312,3 +312,20 @@ def test_product_words_match_whole_words(tmp_path: Path) -> None:
     Image.new("RGB", (3600, 4200), (40, 40, 40)).save(path)
     r = technical.check(path, ["T-shirt design", "poster design", "engraved slate"])
     assert [s["area_in"] for s in r["print_sizes"]] == [[12.0, 14.0], [18.0, 24.0], [8.0, 10.0]]
+
+
+def test_screened_brief_text_includes_lettering() -> None:
+    from idea_factory.generation.art import ArtBrief, brief_text
+
+    b = ArtBrief.model_validate(
+        {
+            "title": "Chalk", "description": "A chalk cloud over a bowed barbell, gym poster.",
+            "style": "ink", "subject": "barbell", "mood": "grit", "palette": ["black", "bone"],
+            "composition": "centered barbell under cloud", "categories": ["gym"],
+            "ip_basis": "original", "aspect": "portrait",
+            "render_prompt": "Ink drawing of a bowed barbell under a chalk cloud.",
+            "typography": {"text": "NO DAYS OFF", "lettering": "", "placement": "",
+                           "integration": ""},
+        }
+    )  # fmt: skip
+    assert "NO DAYS OFF" in brief_text(b)

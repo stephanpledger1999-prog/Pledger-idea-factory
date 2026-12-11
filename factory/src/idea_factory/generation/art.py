@@ -439,6 +439,9 @@ def brief_text(b: ArtBrief) -> str:
         f"{b.title}. {b.description} Style: {b.style}. Subject: {b.subject}. Mood: {b.mood}. "
         f"Categories: {', '.join(b.categories)}. Composition: {b.composition}. "
         f"Render: {b.render_prompt}"
+        # The words that will be lettered are screened too: they go into the render
+        # instruction separately from render_prompt.
+        + (f' Lettering: "{b.typography.text}".' if b.typography and b.typography.text else "")
     )
 
 
