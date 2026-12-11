@@ -2,7 +2,7 @@
 
 Kept current with every change. Nothing here is hidden from status reports.
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-11. The capability-level view with evidence is in [status-matrix.md](status-matrix.md).
 
 ## Incomplete functionality
 - No idea generation, knowledge, evaluation or interface yet. Built so far (M1): schema v1, migrations, reservation ledger, controls, row-level security, routing, shared usage gate, durable dispatch on DBOS, and the subscription CLI adapter.
@@ -12,7 +12,13 @@ Last updated: 2026-12-09.
 - No nightly CI job yet for the long-running trial counts (G-02 at 1,000 trials).
 - Windows process-group handling in the CLI runner is written but untested; tests run on Linux only.
 
-- Embeddings currently use a lexical hashing embedder. The cloud development container cannot download model files (Hugging Face and the fastembed bucket are blocked by its network policy), so a semantic model must run on Stephan's PC or in an environment allowed to reach those hosts. Duplicate thresholds are uncalibrated defaults until V-04 runs on a semantic model.
+- Similarity is still the lexical hashing embedder on the PC until `embeddings calibrate`, `backfill` and `use` are run there (ADR 0024); the app labels it a word-overlap check. The calibration benchmark is 44 pairs written by Claude; automatic duplicate marking stays off because no threshold reached 90% precision.
+- Artwork image-similarity thresholds are provisional (synthetic checks only).
+- Production files are raster PNGs: no vector paths, colour separations, embroidery digitizing or stitch files. Each carries a readiness verdict and is never called machine-ready.
+- Scheduled runs: nothing calls `run-due` on a timer yet; operating hours, cross-mode allocation and idle explanations are not built. Unattended subscription-backed execution stays off until authorized.
+- No two-factor sign-in. No external penetration test (HawkScan needs a StackHawk key the project does not have).
+- `discover-topics` stores topic names without exclusion screening (art made from them is screened).
+- Backups: built and drilled in the cloud container only; the PC drill and off-machine storage (A-08) are still to do.
 
 ## Unverified assumptions
 | Assumption | Where | How it will be checked |

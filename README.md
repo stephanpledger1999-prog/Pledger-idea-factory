@@ -2,8 +2,8 @@
 
 The autonomous creative, research, development and innovation system of Pledger Customs.
 
-**Status (2026-12-09): M1 safety core and M2 vertical slice built; M3 command center app, first version.**
-What works and what does not is tracked in the [acceptance register](docs/acceptance-register.md) and [known limitations](docs/known-limitations.md).
+**Status (2026-12-11): M1 safety core and M2 vertical slice built; M3 command center app in use on the factory PC; stabilization audit in progress.**
+What works and what does not, with evidence, is in the [status matrix](docs/status-matrix.md), the [acceptance register](docs/acceptance-register.md) and [known limitations](docs/known-limitations.md).
 
 ## Start the command center (Windows)
 
@@ -19,9 +19,32 @@ with `DATABASE_URL` and `FACTORY_ENV` set.
 **On your phone (free, private):** install Tailscale on the PC and the phone, signed in to the same
 account, then run `scripts\windows\Enable-PhoneAccess.ps1` once and restart the app. It prints a
 private `https://<pc>.<tailnet>.ts.net/` address that only devices in your tailnet can open (`-Off`
-turns it off). The app has no sign-in yet, so every device in that tailnet gets full use of it: keep
-the tailnet to your own devices, or restrict it with Tailscale access rules. The app still listens on
-127.0.0.1 only; never use `tailscale funnel` for it.
+turns it off). Set a passphrase for each operator in Settings first: until sign-in is on, the app
+refuses every request that arrives through Tailscale (ADR 0023). The app still listens on 127.0.0.1
+only; never use `tailscale funnel` for it.
+
+## Backups
+
+```powershell
+cd factory
+uv run python -m idea_factory.cli backup --out D:\FactoryBackups --check   # dump + asset files, then a restore check
+uv run python -m idea_factory.cli restore-check D:\FactoryBackups\factory-backup-<date>
+```
+
+`--check` restores the copy into a scratch database and compares every table, foreign key and file
+hash; it prints PASSED or FAILED with the numbers. Needs the PostgreSQL client tools on PATH or
+`FACTORY_PG_BIN` set to PostgreSQL's `bin` folder. Put the folder somewhere that is not only this PC.
+
+## Semantic similarity (local, free)
+
+```powershell
+uv run python -m idea_factory.cli embeddings calibrate    # downloads ~70 MB once, scores the benchmark
+uv run python -m idea_factory.cli embeddings backfill --limit 5000
+uv run python -m idea_factory.cli embeddings use          # only after calibrate + full backfill
+uv run python -m idea_factory.cli embeddings artwork       # image vectors for artwork masters
+```
+
+Until `use` runs, similarity is a word-overlap check and the app says so (ADR 0024).
 
 ## Where to start
 
@@ -30,6 +53,7 @@ the tailnet to your own devices, or restrict it with Tailscale access rules. The
 | [Architecture review](https://claude.ai/artifact/Lmsm2vWxTYdu5aZs4GT7Mg) | Approved architecture (revision 2, approved 2026-12-09) |
 | [docs/adr/](docs/adr/) | Architecture decision records |
 | [docs/milestones.md](docs/milestones.md) | Implementation milestones, including the early vertical slice |
+| [docs/status-matrix.md](docs/status-matrix.md) | Every capability: implemented, tested, live-verified or not, with evidence and what is left |
 | [docs/acceptance-register.md](docs/acceptance-register.md) | Every acceptance criterion, how it is verified, and its current status |
 | [docs/testing-standards.md](docs/testing-standards.md) | Testing rules and definition of done |
 | [docs/metrics.md](docs/metrics.md) | Creative intelligence indicators and how they are computed |
