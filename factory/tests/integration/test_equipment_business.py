@@ -3,6 +3,7 @@ designs look like, what is sold and which machine makes each item (Stephan 2026-
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import psycopg
@@ -14,6 +15,7 @@ from idea_factory.generation.schema import batch_json_schema, parse_batch
 from idea_factory.generation.strategies import DEFAULT_ROTATION
 from idea_factory.knowledge import equipment as eq
 from idea_factory.knowledge.ideas import Lane
+from tests.integration.test_cli_images import _cli
 from tests.integration.test_cli_slice import fake_cli  # noqa: F401 - fixture
 from tests.integration.test_creative_projects import _create, _last_run, _ready
 from tests.integration.test_equipment import _business, _own
@@ -104,6 +106,21 @@ def test_business_ideas_on_planned_equipment_say_what_sells_and_what_makes_it(
         # A model named without its manufacturer still resolves when it is distinctive
         reg = eq.load(c, _business(c))
         assert reg.equipment("O1 Omni")[0] == o1
+    # Replanning an existing idea (app "plan ideas" job) checks the offer's machines too
+    sel = json.dumps({"strategy": "combined", "picks": [{"kind": "model", "ref": o1}]})
+    out = _cli(db_url, fake_cli, "plan-ideas", "--idea", str(idea_id), "--selection", sel)
+    assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        newest = c.execute(
+            """SELECT version, plan FROM manufacturing_plan WHERE idea_id = %s
+               ORDER BY version DESC LIMIT 1""",
+            (idea_id,),
+        ).fetchone()
+        assert newest is not None
+        assert newest[0] == 2
+        refs = [e["ref"] for e in newest[1]["supporting_equipment"]]
+        assert "xTool OR1 Rotary" in refs
+        assert "xTool WonderPress" in refs
     from idea_factory.api import auth
     from idea_factory.api.app import create_app
 
@@ -165,3 +182,45 @@ def test_offer_equipment_listed_as_optional_becomes_required(
     assert got["supporting_equipment"][0]["requirement"] == "required"
     assert [e["ref"] for e in got["supporting_equipment"]] == ["heat press", "Mug press"]
     assert len(got["primary_equipment"]) == 1
+
+
+def test_offer_machines_are_not_size_checked_against_another_products_size(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    from idea_factory.generation.equipment_gen import with_offer_equipment
+    from tests.integration.test_equipment import _plan
+
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        biz = _business(c)
+        o1 = _o1(c)
+        press = eq.register_model(
+            c, biz, type_slug="auto_heat_press", manufacturer="xTool", model="WonderPress",
+            variant="", summary="heat press", processes=["heat_pressing", "dtf_transfer"],
+            specs={"working_area": {"value": "380 x 380 mm", "evidence": "estimate"}},
+            documentation=[], status="active", origin="custom", by="Stephan", person="Stephan",
+        )  # fmt: skip
+        _own(c, biz, str(press), "planned")
+        reg = eq.load(c, biz)
+        assert reg is not None
+        ctx = eq.resolve_selection(
+            reg, strategy="combined", strict=False,
+            picks=[{"kind": "model", "ref": o1, "state": "include"},
+                   {"kind": "model", "ref": str(press), "state": "include"}],
+            ownership=[], supporting_processes=[], plan_manufacturing=True,
+            excluded_areas={}, included_areas={}, stored_rules=[],
+        )  # fmt: skip
+    # The plan is for a 300 x 400 mm sign; the offer also sells tees made on the press
+    plan = _plan(f"model:{o1}", ["uv_printing"], ["Acrylic"],
+                 object_size_mm={"x_mm": 300, "y_mm": 400})  # fmt: skip
+    offer = {"items": [
+        {"item": "Sign", "design": "x", "equipment": ["xTool O1 Omni DT+UV"]},
+        {"item": "Tee", "design": "y", "equipment": ["xTool WonderPress"]},
+    ]}  # fmt: skip
+    got = eq.check_plan(reg, ctx, with_offer_equipment(reg, plan, offer))
+    assert not any(f["kind"] == "too_large" for f in got["findings"]), got["findings"]
+    assert any(
+        f["kind"] == "size_unconfirmed" and "Tee" in f["message"] for f in got["findings"]
+    ), got["findings"]
+    assert got["status"] != "incompatible"

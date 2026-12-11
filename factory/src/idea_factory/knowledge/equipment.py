@@ -1096,7 +1096,8 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             mid, tslug = reg.equipment(str(e.get("name", "")))
         use = {"ref": ref, "name": e.get("name", ref), "role": role, "requirement": req,
                "model_id": mid, "type_slug": tslug,
-               "from_step": bool(e.get("from_step"))}  # fmt: skip
+               "from_step": bool(e.get("from_step")),
+               "offer_item": str(e.get("offer_item") or "")}  # fmt: skip
         uses.append(use)
         label = e.get("name") or ref
         if mid is None and tslug is None:
@@ -1399,6 +1400,13 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
     if size:
         for u in uses:
             if u["requirement"] != "required" or not (u["model_id"] or u["type_slug"]):
+                continue
+            if u.get("offer_item"):
+                # Added for another product of the offer: the plan's size is not that
+                # product's size, so it can't be checked here (nor rejected on it).
+                add("size_unconfirmed", "unverified",
+                    f"{u['name']}: size of the offered {u['offer_item']} not checked "
+                    "(the plan's size is for its own product)", equipment=u["ref"])  # fmt: skip
                 continue
             if not u["model_id"]:
                 # Named by type: the machines held of that type decide; with none known

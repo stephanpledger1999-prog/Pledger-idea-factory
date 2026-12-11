@@ -336,7 +336,9 @@ def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> 
     """Make every machine or add-on an idea's offer names required in its plan: entries
     the plan already lists are promoted to required, missing ones are added as required
     supporting equipment. The deterministic check then covers all the products the idea
-    says it sells."""
+    says it sells. An added entry carries `offer_item`: the plan's object size describes
+    the plan's own product, so it isn't applied to that entry (the check notes the size as
+    unconfirmed instead)."""
     if not isinstance(offer, dict):
         return plan
 
@@ -370,7 +372,7 @@ def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> 
             out["supporting_equipment"] = [
                 *out.get("supporting_equipment", []),
                 {"ref": name, "name": name[:120], "requirement": "required",
-                 "why": f"named in the offer for {item}"},
+                 "why": f"named in the offer for {item}", "offer_item": item or name},
             ]  # fmt: skip
     return out
 

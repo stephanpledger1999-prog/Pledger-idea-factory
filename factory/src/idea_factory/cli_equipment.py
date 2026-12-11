@@ -156,13 +156,15 @@ def cmd_plan_ideas(args: argparse.Namespace) -> None:
         for start in range(0, len(ids), 6):
             chunk = ids[start : start + 6]
             rows = conn.execute(
-                """SELECT i.id, v.title, concat_ws(' ', v.title, v.summary, v.body::text)
+                """SELECT i.id, v.title, concat_ws(' ', v.title, v.summary,
+                          (v.body - 'offer')::text), v.body->'offer'
                    FROM idea i JOIN idea_version v ON v.idea_id = i.id
                      AND v.version = i.current_version WHERE i.id = ANY(%s)""",
                 (chunk,),
             ).fetchall()
             items = [
-                {"ref": n, "idea_id": r[0], "title": r[1], "text": r[2]} for n, r in enumerate(rows)
+                {"ref": n, "idea_id": r[0], "title": r[1], "text": r[2], "offer": r[3]}
+                for n, r in enumerate(rows)
             ]
             key = base.job_prefix() + uuid.uuid4().hex
             with SetWorkflowID(f"{base.job_prefix()}plan-{key.removeprefix(base.job_prefix())}"):
@@ -188,6 +190,8 @@ def cmd_plan_ideas(args: argparse.Namespace) -> None:
                 if p is None:
                     counts["no_plan"] = counts.get("no_plan", 0) + 1
                     continue
+                # Every machine the offer names is checked too (same as in a run).
+                p = eg.with_offer_equipment(reg, p, it.get("offer"))
                 check = eq.check_plan(reg, ctx, p)
                 eq.store_plan(
                     conn, rt.business, reg, idea_id=it["idea_id"], plan=p, check=check,
