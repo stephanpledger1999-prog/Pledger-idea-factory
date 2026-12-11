@@ -229,6 +229,19 @@ def test_area_edit_then_arrange_save_and_reopen(
     assert tight.status_code == 409, tight.text
     _cap(0)
 
+    # Undoing the lead edit falls back to the nearest accepted ancestor, skipping an
+    # ancestor edit that was itself undone.
+    run3 = _post(c, f"/api/studio/designs/{design}/area-edit", {**spec, "version_id": v2["id"]})
+    out = _cli(db_url, fake_cli, "studio-pass", f"--pass={run3['pass_id']}", "--by=Stephan")
+    assert out.returncode == 0, out.stdout + out.stderr
+    v3 = _ver(c.get(f"/api/studio/designs/{design}").json(), 3)
+    url3 = f"/api/studio/designs/{design}/versions/{v3['id']}/decide"
+    _post(c, url3, {"decision": "accept"})
+    _post(c, f"/api/studio/designs/{design}/lead", {"version_id": v3["id"]})
+    _post(c, url, {"decision": "undo"})
+    d = _post(c, url3, {"decision": "undo"})
+    assert d["lead_version_id"] == v1["id"]
+
     # The original artwork is still there, unchanged.
     assert _sha(source) == source_sha
     with psycopg.connect(db_url) as conn:

@@ -119,11 +119,14 @@ def _decode_png(data: str, what: str) -> Image.Image:
     return im
 
 
-def _tmp_png(ctx: Ctx, im: Image.Image, prefix: str) -> Path:
+def _tmp_png(ctx: Ctx, im: Image.Image, prefix: str, dpi: int | None = None) -> Path:
     tmp = asset_root(ctx) / "_tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     path = tmp / f"{prefix}-{uuidlib.uuid4().hex}.png"
-    im.save(path, format="PNG")
+    if dpi:  # print software reads the physical size from this
+        im.save(path, format="PNG", dpi=(dpi, dpi))
+    else:
+        im.save(path, format="PNG")
     return path
 
 
@@ -307,7 +310,7 @@ def _store_renders(
         (prod, "production_file", "print file"),
         (mock, "mockup", "product picture"),
     ):
-        path = _tmp_png(ctx, im, "arrange")
+        path = _tmp_png(ctx, im, "arrange", DPI if kind == "production_file" else None)
         try:
             stored = store_file(root, path)
         finally:

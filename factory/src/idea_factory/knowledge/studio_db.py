@@ -459,8 +459,22 @@ def decide_version(
             (art_id,),
         )
     if new != "accepted" and lead == version_id:
+        # The nearest accepted ancestor becomes the lead (an ancestor edit may itself have
+        # been undone or discarded); none left clears the lead.
+        anc = conn.execute(
+            """WITH RECURSIVE up(id, depth) AS (
+                   SELECT %s::uuid, 1
+                   UNION ALL
+                   SELECT v.parent_version_id, up.depth + 1
+                   FROM studio_version v JOIN up ON v.id = up.id
+                   WHERE v.parent_version_id IS NOT NULL AND up.depth < 500)
+               SELECT v.id FROM up JOIN studio_version v ON v.id = up.id
+               WHERE v.state = 'accepted' ORDER BY up.depth LIMIT 1""",
+            (parent,),
+        ).fetchone()
         conn.execute(
-            "UPDATE studio_design SET lead_version_id = %s WHERE id = %s", (parent, design_id)
+            "UPDATE studio_design SET lead_version_id = %s WHERE id = %s",
+            (anc[0] if anc else None, design_id),
         )
     conn.execute("UPDATE studio_design SET updated_at = now() WHERE id = %s", (design_id,))
     return str(new)
