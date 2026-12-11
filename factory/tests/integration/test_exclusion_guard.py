@@ -251,3 +251,27 @@ def test_adapt_refuses_artwork_matching_an_exclusion_scoped_to_its_mode(
     out = _cli(db_url, fake_cli, "adapt", str(arts[0]), "--product", "sticker:die_cut")
     assert out.returncode == EXIT_INCOMPLETE, out.stdout + out.stderr
     assert "strict exclusion" in out.stdout
+
+
+def test_strict_exclusion_added_to_a_soft_run_holds_its_unchecked_outputs(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    """A command that started with only soft exclusions skipped the visual check; a strict
+    exclusion added before it finishes holds its outputs (Codex follow-up on PR 17)."""
+    from idea_factory.generation.guard import CommandGuard
+
+    arts = _ready(db_url, fake_cli, art=1)
+    _global_exclude(db_url, keyword="zzzsoft", strength="soft")
+    with psycopg.connect(db_url, autocommit=True) as c:
+        g = CommandGuard.start(c, _business(c), "artwork", 1, "fine_art")
+        assert g.run_id is not None
+        assert not g.visual
+    _global_exclude(db_url, keyword="zzzstrict")
+    with psycopg.connect(db_url, autocommit=True) as c:
+        g.conn = c
+        held = g.finish({"status": "done"}, "artwork", [(arts[0], "a title", "plain text")])
+        assert held == [arts[0]]
+        assert c.execute("SELECT status FROM artwork WHERE id = %s", (arts[0],)).fetchone() == (
+            "quarantined",
+        )

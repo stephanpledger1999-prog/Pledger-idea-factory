@@ -139,7 +139,7 @@ export default function CommandCenter() {
           value={m ? `${m.distinct} / ${m.generated}` : "…"}
           hint={
             m
-              ? `${pct(m.distinctness_rate)} not near-duplicates (${m.similarity_model.startsWith("hashing") ? "word-overlap check, not semantic" : "semantic check"})`
+              ? `${pct(m.distinctness_rate)} not near-duplicates (${m.similarity_model.startsWith("hashing") ? "word-overlap check, not semantic" : "judged by the check in use when each idea was stored; earlier ones by word overlap"})`
               : undefined
           }
         />

@@ -132,8 +132,10 @@ def nearest(
     *,
     k: int,
     exclude: UUID | None = None,
+    active_only: bool = False,
 ) -> list[Neighbour]:
-    """Closest current-version embeddings of the same model, most similar first."""
+    """Closest current-version embeddings of the same model, most similar first.
+    `active_only` filters before the limit, so hidden ideas can't crowd out active ones."""
     # Same cast as the per-model HNSW index (search.ensure_vector_index), so it can be used.
     dims = sql.Literal(len(vec))
     query = sql.SQL(
@@ -141,11 +143,13 @@ def nearest(
            FROM embedding e
            JOIN idea i ON i.id = e.idea_id AND e.version = i.current_version
            WHERE e.business_id = %s AND e.model = %s AND e.idea_id IS DISTINCT FROM %s
+             AND (NOT %s OR i.status = 'active')
            ORDER BY (e.vec::vector({d})) <=> %s::vector({d}), e.idea_id
            LIMIT %s"""
     ).format(d=dims)
     rows = conn.execute(
-        query, (to_pgvector(vec), business_id, model, exclude, to_pgvector(vec), k)
+        query,
+        (to_pgvector(vec), business_id, model, exclude, active_only, to_pgvector(vec), k),
     ).fetchall()
     return [Neighbour(r[0], float(r[1]), r[2]) for r in rows]
 
