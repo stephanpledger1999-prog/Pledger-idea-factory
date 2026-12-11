@@ -224,3 +224,14 @@ def test_offer_machines_are_not_size_checked_against_another_products_size(
         f["kind"] == "size_unconfirmed" and "Tee" in f["message"] for f in got["findings"]
     ), got["findings"]
     assert got["status"] != "incompatible"
+
+    # A machine the plan's own steps use keeps the plan's size check
+    stepped = {**plan, "sequence": [*plan["sequence"], {"order": 2, "process": "heat_pressing",
+               "equipment": "xTool WonderPress", "materials": ["Cotton"]}]}  # fmt: skip
+    got = eq.check_plan(reg, ctx, with_offer_equipment(reg, stepped, offer))
+    assert any(f["kind"] == "too_large" for f in got["findings"]), got["findings"]
+    # An entry whose ref and name disagree covers only the machine the checker uses
+    odd = {"ref": f"model:{o1}", "name": "xTool WonderPress", "requirement": "required"}
+    mixed = {**plan, "primary_equipment": [odd]}
+    refs = [e["ref"] for e in with_offer_equipment(reg, mixed, offer)["supporting_equipment"]]
+    assert "xTool WonderPress" in refs

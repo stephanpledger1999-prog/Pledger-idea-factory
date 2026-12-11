@@ -346,6 +346,19 @@ def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> 
         got = reg.equipment(name)
         return got if got != (None, None) else name.strip().lower()
 
+    def ident(e: dict[str, Any]) -> set[Any]:
+        # The machine the checker will use: the ref first, the name only when the ref is
+        # unknown (so an entry can't cover a machine the check never looks at).
+        ref, nm = str(e.get("ref") or ""), str(e.get("name") or "")
+        for raw in (ref, nm):
+            got = reg.equipment(raw) if raw.strip() else (None, None)
+            if got != (None, None):
+                return {got}
+        return {x.strip().lower() for x in (ref, nm) if x.strip()}
+
+    # Machines the plan's own steps already use belong to the plan's product.
+    in_steps = {key(str(st.get("equipment"))) for st in plan.get("sequence") or []
+                if isinstance(st, dict) and str(st.get("equipment") or "").strip()}  # fmt: skip
     named: dict[Any, tuple[str, str]] = {}
     for item in offer.get("items") or []:
         for name in (item.get("equipment") or []) if isinstance(item, dict) else []:
@@ -360,8 +373,7 @@ def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> 
         entries = []
         for e in plan.get(role, []) or []:
             if isinstance(e, dict):
-                keys = {key(str(e.get("ref") or "")), key(str(e.get("name") or ""))}
-                hit = keys & set(named)
+                hit = ident(e) & set(named)
                 if hit:
                     seen |= hit
                     e = {**e, "requirement": "required"}
@@ -369,11 +381,11 @@ def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> 
         out[role] = entries
     for k, (name, item) in named.items():
         if k not in seen:
-            out["supporting_equipment"] = [
-                *out.get("supporting_equipment", []),
-                {"ref": name, "name": name[:120], "requirement": "required",
-                 "why": f"named in the offer for {item}", "offer_item": item or name},
-            ]  # fmt: skip
+            entry: dict[str, Any] = {"ref": name, "name": name[:120], "requirement": "required",
+                                     "why": f"named in the offer for {item}"}  # fmt: skip
+            if k not in in_steps:
+                entry["offer_item"] = item or name
+            out["supporting_equipment"] = [*out.get("supporting_equipment", []), entry]
     return out
 
 
