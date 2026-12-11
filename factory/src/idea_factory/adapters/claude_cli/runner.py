@@ -37,6 +37,7 @@ from idea_factory.adapters.claude_cli.events import (
     parse_line,
 )
 from idea_factory.adapters.claude_cli.gate import Gate, UsageGate
+from idea_factory.adapters.concurrency import CallLimit
 
 # Environment variables that would make the CLI bill an API account or route
 # elsewhere instead of using the subscription. Never passed to the child.
@@ -204,7 +205,7 @@ class ClaudeCliRunner:
     def __init__(self, cfg: ClaudeCliConfig, gate: Gate | None = None) -> None:
         self.cfg = cfg
         self.gate: Gate = gate or UsageGate()
-        self._sem = asyncio.Semaphore(cfg.max_concurrency)
+        self._sem = CallLimit(cfg.max_concurrency)
 
     async def run(self, req: ExecutionRequest) -> ExecutionOutcome:
         decision = self.gate.check()
@@ -214,7 +215,7 @@ class ClaudeCliRunner:
                 OutcomeStatus.GATE_CLOSED,
                 f"gate {decision.state}: {decision.reason}",
             )
-        async with self._sem:
+        async with self._sem.slot():
             decision = self.gate.check()  # may have closed while waiting
             if not decision.allowed:
                 return ExecutionOutcome(

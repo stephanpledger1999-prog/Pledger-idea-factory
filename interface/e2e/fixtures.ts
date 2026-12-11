@@ -7,6 +7,8 @@ export const test = base.extend<{ problems: string[] }>({
     page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
     page.on("response", (r) => {
       if (r.url().includes("/api/") && r.status() >= 400) problems.push(`${r.status()} ${r.request().method()} ${r.url()}`);
+      // Navigation segment files (Next 16 prefetch). A 404 here left pages blank until a reload.
+      if (/\/__next\.[^/]*\.txt/.test(r.url()) && r.status() >= 400) problems.push(`${r.status()} ${r.url()}`);
     });
     await use(problems);
     expect(problems, "no page errors or failed API calls").toEqual([]);

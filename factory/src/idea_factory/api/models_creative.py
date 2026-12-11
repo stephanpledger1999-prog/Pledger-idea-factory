@@ -46,6 +46,8 @@ class ProjectSummary(BaseModel):
     preview_asset_ids: list[UUID]
     updated_at: datetime
     created_at: datetime
+    # Set when a run made this collection and ended before adding any piece.
+    generation_failed: str | None = None
 
 
 class Member(BaseModel):
@@ -117,6 +119,8 @@ class RunSummary(BaseModel):
     conflicts: int
     created_at: datetime
     finished_at: datetime | None
+    failure_reason: str | None = None
+    heartbeat_at: datetime | None = None
 
 
 class Proposal(BaseModel):

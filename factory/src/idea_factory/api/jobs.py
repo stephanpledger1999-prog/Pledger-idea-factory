@@ -160,20 +160,92 @@ def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
     )
 
 
+INTERRUPTED_REASON = (
+    "Interrupted: {why} after {made} kept output(s) of {asked} asked. Saved outputs are "
+    "kept; starting it again makes only what is missing."
+)
+
+# A run that ended early: partial when it kept outputs, stopped otherwise. `%(why)s` etc.
+# are filled per call; only runs still marked running are touched.
+_SETTLE = """UPDATE generation_run r SET
+       status = CASE WHEN k.kept > 0 THEN 'partial' ELSE 'stopped' END,
+       finished_at = now(),
+       summary = r.summary || jsonb_build_object('interrupted', true, 'made_total', k.kept),
+       failure_reason = coalesce(r.failure_reason, format(%s, k.kept,
+                                 coalesce((r.config->>'quantity')::int, 0)))
+   FROM (SELECT g.id, (SELECT count(*) FROM generation_output o WHERE o.run_id = g.id
+                         AND o.state <> 'quarantined') AS kept
+         FROM generation_run g WHERE {where}) k
+   WHERE r.id = k.id AND r.status = 'running'
+   RETURNING r.id"""
+
+
+def _reason_format(why: str) -> str:
+    # format() placeholders for the kept and asked counts.
+    return INTERRUPTED_REASON.replace("%", "%%").format(why=why, made="%s", asked="%s")
+
+
 def reconcile_runs(conn: psycopg.Connection, job_id: str) -> int:
     """A generation run whose job ended before the run did: partial when it kept outputs,
     stopped otherwise, so it can be started again (and then makes only what is missing)."""
     cur = conn.execute(
-        """UPDATE generation_run r SET
-               status = CASE WHEN EXISTS (SELECT 1 FROM generation_output o
-                                          WHERE o.run_id = r.id AND o.state <> 'quarantined')
-                             THEN 'partial' ELSE 'stopped' END,
-               finished_at = now(),
-               summary = r.summary || '{"interrupted": true}'::jsonb
-           WHERE r.job_id = %s AND r.status = 'running'""",
-        (job_id,),
+        _SETTLE.format(where="g.job_id = %s AND g.status = 'running'"),
+        (_reason_format(f"its job {job_id} ended before the run finished"), job_id),
     )
-    return cur.rowcount
+    return len(cur.fetchall())
+
+
+def reconcile_abandoned_runs(
+    conn: psycopg.Connection,
+    environment: str,
+    live_jobs: set[str],
+    system_database_url: str | None = None,
+) -> list[str]:
+    """Settle runs left "running" by a worker that is gone (crash, kill, app restart).
+
+    A run is abandoned when its heartbeat (migration 0017; started_at for older runs) is
+    older than run_health.STALE_AFTER and no job this app is running owns it. Its job's
+    calls still reserved are released and calls in flight are marked uncertain, its
+    unfinished durable workflows are cancelled (so no later process resumes them), and
+    the run becomes partial or stopped with a reason a person can read. Saved outputs
+    stay; starting the run again makes only what is missing. Returns the settled run ids.
+    """
+    from idea_factory.generation.run_health import STALE_AFTER
+
+    rows = conn.execute(
+        """SELECT id, job_id, coalesce(started_at, created_at) FROM generation_run
+           WHERE status = 'running'
+             AND coalesce(heartbeat_at, started_at, created_at) < now() - %s""",
+        (STALE_AFTER,),
+    ).fetchall()
+    settled: list[str] = []
+    for run_id, job_id, started in rows:
+        if job_id and job_id in live_jobs:
+            continue  # its job is still running here; the job's own end settles it
+        if job_id and str(job_id).isalnum():
+            reconcile_interrupted(
+                conn,
+                environment,
+                str(job_id),
+                started - timedelta(seconds=5),
+                f"interrupted: job {job_id} stopped without finishing run {run_id}",
+            )
+            if system_database_url:
+                with contextlib.suppress(Exception):
+                    cancel_job_workflows(system_database_url, str(job_id))
+        cur = conn.execute(
+            _SETTLE.format(
+                where="g.id = %s AND g.status = 'running' AND "
+                "coalesce(g.heartbeat_at, g.started_at, g.created_at) < now() - %s"
+            ),
+            (
+                _reason_format("its worker stopped responding (crash, kill or app restart)"),
+                run_id,
+                STALE_AFTER,
+            ),
+        )
+        settled += [str(r[0]) for r in cur.fetchall()]
+    return settled
 
 
 @dataclass
@@ -476,6 +548,11 @@ class JobRunner:
         # Durable workflows first, so nothing recovers them; then the processes.
         self._cancel_workflows(run)
         terminate_tree(run.proc.pid)
+
+    def live_ids(self) -> set[str]:
+        """Jobs whose worker is still running."""
+        with self._lock:
+            return {r.id for r in self._runs.values() if r.exit_code is None}
 
     def list(self) -> list[Job]:
         with self._lock:

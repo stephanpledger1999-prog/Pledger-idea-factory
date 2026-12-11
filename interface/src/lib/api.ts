@@ -94,6 +94,7 @@ export type ProjectMember = S["Member"];
 export type CreativeProfile = S["Profile"];
 export type RuleView = S["RuleView"];
 export type RunSummary = S["RunSummary"];
+export type SchedulerState = S["SchedulerState"];
 export type RunDetail = S["RunDetail"];
 export type StartedRun = S["StartedRun"];
 export type Proposal = S["Proposal"];

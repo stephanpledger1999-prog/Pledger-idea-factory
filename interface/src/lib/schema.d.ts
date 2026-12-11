@@ -2066,6 +2066,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scheduler": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scheduler State */
+        get: operations["scheduler_state_api_scheduler_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -4933,6 +4950,8 @@ export interface components {
             description: string;
             /** Folder */
             folder: string | null;
+            /** Generation Failed */
+            generation_failed?: string | null;
             /**
              * Id
              * Format: uuid
@@ -4990,6 +5009,8 @@ export interface components {
             description: string;
             /** Folder */
             folder: string | null;
+            /** Generation Failed */
+            generation_failed?: string | null;
             /**
              * Id
              * Format: uuid
@@ -5359,8 +5380,12 @@ export interface components {
             created_at: string;
             /** Exploration */
             exploration: string;
+            /** Failure Reason */
+            failure_reason?: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** Heartbeat At */
+            heartbeat_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -5440,8 +5465,12 @@ export interface components {
             created_at: string;
             /** Exploration */
             exploration: string;
+            /** Failure Reason */
+            failure_reason?: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** Heartbeat At */
+            heartbeat_at?: string | null;
             /**
              * Id
              * Format: uuid
@@ -5484,6 +5513,25 @@ export interface components {
             description: string;
             /** Name */
             name: string;
+        };
+        /** SchedulerState */
+        SchedulerState: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval S */
+            interval_s: number;
+            /** Last Check At */
+            last_check_at: string | null;
+            /** Last Result */
+            last_result: string;
+            /** Last Started At */
+            last_started_at: string | null;
+            /** Last Started Job */
+            last_started_job: string | null;
+            /** Running */
+            running: boolean;
+            /** Settled Runs */
+            settled_runs: string[];
         };
         /** Screening */
         Screening: {
@@ -10062,6 +10110,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scheduler_state_api_scheduler_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulerState"];
                 };
             };
         };

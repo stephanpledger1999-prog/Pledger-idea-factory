@@ -25,6 +25,7 @@ from psycopg.types.json import Jsonb
 
 from idea_factory.generation import equipment_gen as eg
 from idea_factory.generation import screening as sc
+from idea_factory.generation.run_health import Heartbeat, call_errors, failure_reason
 from idea_factory.generation.runs import (
     AREA_ART_MODE,
     EXECUTORS,
@@ -1092,12 +1093,16 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
         ).fetchone()
         st.workspace_id = UUID(str(ws[0])) if ws else None
     rt.conn.execute(
-        "UPDATE generation_run SET status = 'running', started_at = now() WHERE id = %s", (run_id,)
+        """UPDATE generation_run SET status = 'running', started_at = now(),
+               heartbeat_at = now(), failure_reason = NULL WHERE id = %s""",
+        (run_id,),
     )
     try:
-        _execute(rt, st)
+        # The heartbeat tells the app this run's worker is alive (see run_health).
+        with Heartbeat(rt.conn, run_id):
+            _execute(rt, st)
     except Exception as exc:
-        st.summary["error"] = str(exc)[:500]
+        st.summary["error"] = (str(exc) or type(exc).__name__)[:500]
         _finish(rt, st, "failed")
         raise
     return st.summary
@@ -1383,7 +1388,10 @@ def _execute(rt: Runtime, st: RunState) -> None:
     resumed = sum(st.summary.get("resumed", {}).values())
     made = resumed + sum(int(s.get("made", 0)) for s in st.summary["slices"])
     asked = resumed + sum(int(s.get("count", 0)) for s in st.summary["slices"])
+    st.summary["made_total"] = made
+    st.summary["asked_total"] = asked
     if st.stopped:
+        st.summary["stopped"] = st.stopped
         status = "stopped" if made == 0 else "partial"
     elif made == 0:
         status = "failed"
@@ -1456,8 +1464,21 @@ def _brand_direction(rt: Runtime, brand_id: UUID) -> str:
 def _finish(rt: Runtime, st: RunState, status: str) -> None:
     st.summary["status"] = status
     st.summary["external_calls_estimate"] = rt.calls_used
+    reason = None
+    if status != "done":
+        row = rt.conn.execute(
+            "SELECT started_at FROM generation_run WHERE id = %s", (st.run_id,)
+        ).fetchone()
+        errors = call_errors(rt.conn, rt.env, rt.key_prefix, row[0] if row else None)
+        reason = failure_reason(status, st.summary, errors)
     rt.conn.execute(
         """UPDATE generation_run SET status = %s, summary = %s, finished_at = now(),
-               calls_used = %s WHERE id = %s""",
-        (status, Jsonb(json.loads(json.dumps(st.summary, default=str))), rt.calls_used, st.run_id),
+               calls_used = %s, failure_reason = %s WHERE id = %s""",
+        (
+            status,
+            Jsonb(json.loads(json.dumps(st.summary, default=str))),
+            rt.calls_used,
+            reason,
+            st.run_id,
+        ),
     )
