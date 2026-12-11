@@ -27,6 +27,7 @@ import {
   loadImage,
   outside,
   placeInto,
+  pngWithDpi,
   printFile,
   renderShowcase,
   textWidth,
@@ -381,11 +382,13 @@ export function ShowcaseEditor({ existing, onSaved, initialStep }: { existing: S
       const slug = (name.trim() || "showcase").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
       for (const s of ["front", "back"] as Side[]) {
         if (!sides[s].layers.length) continue;
-        const url = printFile(s, sides[s].layers, imgs, sides[s].ink, sides[s].swap).toDataURL("image/png");
+        const blob = pngWithDpi(printFile(s, sides[s].layers, imgs, sides[s].ink, sides[s].swap), DPI);
+        const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
         a.download = `${slug}-${s}-${sides[s].ink.replace("_", "-")}${sides[s].swap && isInk(sides[s].ink) ? "-swapped" : ""}-${DPI}dpi.png`;
         a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
       }
     });
 

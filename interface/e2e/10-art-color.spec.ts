@@ -57,7 +57,14 @@ async function samePixels(page: Page, a: string, b: string): Promise<number> {
   );
 }
 
-const asDataUrl = async (d: Download) => `data:image/png;base64,${readFileSync((await d.path())!).toString("base64")}`;
+/** The download as a data URL, after checking it says 300 dpi (pHYs, pixels per metre). */
+const asDataUrl = async (d: Download) => {
+  const buf = readFileSync((await d.path())!);
+  const at = buf.indexOf("pHYs");
+  expect(at, "print file carries its resolution").toBeGreaterThan(0);
+  expect(Math.round(buf.readUInt32BE(at + 4) * 0.0254)).toBe(300);
+  return `data:image/png;base64,${buf.toString("base64")}`;
+};
 
 async function exportBoth(page: Page): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
