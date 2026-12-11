@@ -27,7 +27,13 @@ import psycopg
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from idea_factory.api.jobs import JOBS, JobError, JobRunner, reconcile_abandoned_runs
+from idea_factory.api.jobs import (
+    JOBS,
+    JobError,
+    JobRunner,
+    active_operations,
+    reconcile_abandoned_runs,
+)
 from idea_factory.generation.schedule import anything_due
 from idea_factory.ops.controls import Mode, current_mode
 from idea_factory.ops.environment import current_environment
@@ -114,6 +120,11 @@ class Supervisor:
             return f"factory is {mode.value}: nothing started"
         if self.jobs.live_ids():
             return "a job is running: checking again later"
+        busy = active_operations(conn, env)
+        if busy:
+            # A run started by hand (or elsewhere) is calling a model: wait for it, as the
+            # Start buttons do, so the subscription never gets overlapping calls.
+            return f"{busy} AI call(s) in flight elsewhere: checking again later"
         row = conn.execute(
             "SELECT value FROM setting WHERE environment = %s AND key = 'slice.business_id'",
             (env,),

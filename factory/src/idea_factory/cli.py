@@ -219,6 +219,11 @@ def _guard_run(
         "WHERE id = %s",
         (job_prefix().removeprefix("job-").rstrip("-") or None, prep.run_id),
     )
+    # Liveness for the app's abandoned-run sweep (migration 0017). The beat stops counting
+    # once _close_guard_run settles the run, and ends with this process.
+    from idea_factory.generation.run_health import Heartbeat
+
+    Heartbeat(conn, prep.run_id).__enter__()
     _, eff = _run_constraints(conn, prep.run_id)
     strict = any(r["strength"] == "strict" for r in eff.excluded_roots()) or any(
         k["strength"] == "strict" for k in eff.keywords

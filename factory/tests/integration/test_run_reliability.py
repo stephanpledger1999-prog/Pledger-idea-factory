@@ -403,3 +403,38 @@ def test_run_due_records_nothing_while_paused(
         assert c.execute(
             "SELECT last_scheduled_run_at FROM generation_preset WHERE id = %s", (pid,)
         ).fetchone() == (None,)
+
+
+def test_direct_commands_beat_and_scheduler_waits_for_calls_elsewhere(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A command run by hand under exclusions is a recorded run: it keeps a heartbeat, so the
+    sweep never takes it for abandoned. And while any process has a call in flight, the
+    scheduler waits instead of starting overlapping calls."""
+    from idea_factory.api.jobs import JobRunner
+    from idea_factory.api.supervisor import Supervisor
+    from tests.integration.test_creative_projects import _global_exclude
+
+    _ready(db_url, fake_cli, art=0)
+    _global_exclude(db_url, slug="horror")
+    _job(db_url, fake_cli, None, "make-art", "--mode", "fine_art", "--count", "1")
+    with psycopg.connect(db_url, autocommit=True) as c:
+        beat = c.execute(
+            "SELECT heartbeat_at IS NOT NULL FROM generation_run ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+        assert beat == (True,)
+
+        _preset(c, "Hourly gym idea")
+        c.execute(
+            """INSERT INTO external_operation (environment, backend, category, workflow, state,
+                   reservation_usd, epoch_at_reserve, idempotency_key, armed_at)
+               VALUES ('development', 'claude_cli', 'subscription_usage', 'raw_discovery',
+                       'armed', 0, (SELECT epoch FROM control_state LIMIT 1), 'by-hand-1',
+                       now())"""
+        )
+    for k, v in _env(db_url, fake_cli, None).items():
+        monkeypatch.setenv(k, v)
+    sup = Supervisor(JobRunner(), db_url)
+    assert sup.tick() == "1 AI call(s) in flight elsewhere: checking again later"
