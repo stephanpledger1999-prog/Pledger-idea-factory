@@ -32,6 +32,7 @@ from idea_factory.api.jobs import (
     JobError,
     JobRunner,
     active_operations,
+    reconcile_abandoned_passes,
     reconcile_abandoned_runs,
 )
 from idea_factory.generation.schedule import anything_due
@@ -103,6 +104,7 @@ class Supervisor:
             )
             self.state.enabled = _setting(conn, env, "scheduler.enabled", True) is not False
             settled = reconcile_abandoned_runs(conn, env, self.jobs.live_ids(), self.url)
+            reconcile_abandoned_passes(conn, self.jobs.live_ids())
             if settled:
                 self.state.settled_runs = (settled + self.state.settled_runs)[:20]
             result = self._dispatch(conn, env)

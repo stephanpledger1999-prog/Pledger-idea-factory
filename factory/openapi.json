@@ -3097,6 +3097,98 @@
         "title": "ControlRequest",
         "type": "object"
       },
+      "Controls": {
+        "properties": {
+          "aspect": {
+            "default": "keep",
+            "enum": [
+              "keep",
+              "1:1",
+              "4:5",
+              "3:4",
+              "2:3",
+              "16:9"
+            ],
+            "title": "Aspect",
+            "type": "string"
+          },
+          "avoid": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Avoid",
+            "type": "string"
+          },
+          "background": {
+            "default": "keep",
+            "enum": [
+              "keep",
+              "transparent",
+              "black",
+              "white"
+            ],
+            "title": "Background",
+            "type": "string"
+          },
+          "change": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Change",
+            "type": "string"
+          },
+          "composition": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Composition",
+            "type": "string"
+          },
+          "enforce_palette": {
+            "default": false,
+            "title": "Enforce Palette",
+            "type": "boolean"
+          },
+          "keep": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Keep",
+            "type": "string"
+          },
+          "palette": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Palette",
+            "type": "string"
+          },
+          "palette_hex": {
+            "items": {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Palette Hex",
+            "type": "array"
+          },
+          "subject": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Subject",
+            "type": "string"
+          },
+          "texture": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Texture",
+            "type": "string"
+          },
+          "typography": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Typography",
+            "type": "string"
+          }
+        },
+        "title": "Controls",
+        "type": "object"
+      },
       "CostLine": {
         "properties": {
           "basis": {
@@ -3313,6 +3405,112 @@
           "decision"
         ],
         "title": "DecisionRequest",
+        "type": "object"
+      },
+      "DesignCreate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "brief": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Brief",
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "source_artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Artwork Id"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "DesignCreate",
+        "type": "object"
+      },
+      "DesignUpdate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "brief": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "archived"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "DesignUpdate",
         "type": "object"
       },
       "DevelopmentPaths": {
@@ -5251,10 +5449,24 @@
               "analyze",
               "expand_projects",
               "research_equipment",
-              "plan_ideas"
+              "plan_ideas",
+              "studio_pass",
+              "studio_mockup"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "layout_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Id"
           },
           "member_ids": {
             "items": {
@@ -5293,6 +5505,18 @@
               }
             ],
             "title": "Niche"
+          },
+          "pass_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass Id"
           },
           "products": {
             "items": {
@@ -5528,6 +5752,171 @@
           "created_at"
         ],
         "title": "LayerEvent",
+        "type": "object"
+      },
+      "LayoutCreate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "diameter_in": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "maximum": 6.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diameter In"
+          },
+          "equipment_model_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Equipment Model Ids",
+            "type": "array"
+          },
+          "height_in": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.5,
+                "maximum": 40.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height In"
+          },
+          "offset_x_in": {
+            "default": 0,
+            "maximum": 20.0,
+            "minimum": -20.0,
+            "title": "Offset X In",
+            "type": "number"
+          },
+          "offset_y_in": {
+            "default": 0.5,
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Offset Y In",
+            "type": "number"
+          },
+          "process": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Process",
+            "type": "string"
+          },
+          "product": {
+            "enum": [
+              "tee_back",
+              "hat_front",
+              "tumbler_wrap"
+            ],
+            "title": "Product",
+            "type": "string"
+          },
+          "remove_background": {
+            "default": true,
+            "title": "Remove Background",
+            "type": "boolean"
+          },
+          "repeat": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Repeat",
+            "type": "integer"
+          },
+          "scale": {
+            "default": 0.9,
+            "maximum": 1.0,
+            "minimum": 0.1,
+            "title": "Scale",
+            "type": "number"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "width_in": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.5,
+                "maximum": 40.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width In"
+          }
+        },
+        "required": [
+          "actor",
+          "version_id",
+          "product",
+          "process"
+        ],
+        "title": "LayoutCreate",
+        "type": "object"
+      },
+      "LayoutStatus": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "approved",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "LayoutStatus",
+        "type": "object"
+      },
+      "LeadPick": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "version_id"
+        ],
+        "title": "LeadPick",
         "type": "object"
       },
       "LoginRequest": {
@@ -6662,6 +7051,105 @@
           "count"
         ],
         "title": "OperationCount",
+        "type": "object"
+      },
+      "PassSpec": {
+        "properties": {
+          "action": {
+            "enum": [
+              "generate",
+              "refine",
+              "variation"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "backend": {
+            "const": "codex_cli",
+            "default": "codex_cli",
+            "title": "Backend",
+            "type": "string"
+          },
+          "base_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version Id"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "count": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "PassSpec",
+        "type": "object"
+      },
+      "PassStart": {
+        "properties": {
+          "action": {
+            "enum": [
+              "generate",
+              "refine",
+              "variation"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "backend": {
+            "const": "codex_cli",
+            "default": "codex_cli",
+            "title": "Backend",
+            "type": "string"
+          },
+          "base_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version Id"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/Controls"
+          },
+          "count": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "action"
+        ],
+        "title": "PassStart",
         "type": "object"
       },
       "PassphraseRequest": {
@@ -7846,6 +8334,139 @@
           "actor"
         ],
         "title": "RecheckIn",
+        "type": "object"
+      },
+      "RefCreate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "composition",
+              "subject",
+              "palette",
+              "typography",
+              "style"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "strength": {
+            "default": 60,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Strength",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "role"
+        ],
+        "title": "RefCreate",
+        "type": "object"
+      },
+      "RefUpdate": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "composition",
+                  "subject",
+                  "palette",
+                  "typography",
+                  "style"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "strength": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strength"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "RefUpdate",
         "type": "object"
       },
       "Related": {
@@ -16701,6 +17322,803 @@
           }
         },
         "summary": "Status"
+      }
+    },
+    "/api/studio/capabilities": {
+      "get": {
+        "description": "Roles, format choices, products and what each image backend takes directly.",
+        "operationId": "capabilities_api_studio_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Capabilities Api Studio Capabilities Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capabilities"
+      }
+    },
+    "/api/studio/designs": {
+      "get": {
+        "operationId": "list_designs_api_studio_designs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Designs Api Studio Designs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Designs"
+      },
+      "post": {
+        "operationId": "create_design_api_studio_designs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Design Api Studio Designs Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Design"
+      }
+    },
+    "/api/studio/designs/{design_id}": {
+      "get": {
+        "operationId": "get_design_api_studio_designs__design_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Design Api Studio Designs  Design Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Design"
+      },
+      "put": {
+        "operationId": "update_design_api_studio_designs__design_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Design Api Studio Designs  Design Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Design"
+      }
+    },
+    "/api/studio/designs/{design_id}/layouts": {
+      "post": {
+        "description": "Place a version on a product's print area: a production file made locally from the\nuntouched version, plus size checks against the chosen machines.",
+        "operationId": "create_layout_api_studio_designs__design_id__layouts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Layout Api Studio Designs  Design Id  Layouts Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Layout"
+      }
+    },
+    "/api/studio/designs/{design_id}/lead": {
+      "post": {
+        "description": "The lead design: the version layouts and follow-up work start from by default.",
+        "operationId": "pick_lead_api_studio_designs__design_id__lead_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pick Lead Api Studio Designs  Design Id  Lead Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pick Lead"
+      }
+    },
+    "/api/studio/designs/{design_id}/passes": {
+      "post": {
+        "description": "Record the pass exactly as previewed, then run it (one step at a time app-wide).",
+        "operationId": "start_pass_api_studio_designs__design_id__passes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Pass Api Studio Designs  Design Id  Passes Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Pass"
+      }
+    },
+    "/api/studio/designs/{design_id}/preview": {
+      "post": {
+        "description": "The exact instruction(s) a pass would send, and how each control is applied.\nNothing is recorded or sent.",
+        "operationId": "preview_pass_api_studio_designs__design_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Preview Pass Api Studio Designs  Design Id  Preview Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Pass"
+      }
+    },
+    "/api/studio/designs/{design_id}/references": {
+      "post": {
+        "description": "Use library art (its master image) or an existing image as a reference.",
+        "operationId": "add_reference_api_studio_designs__design_id__references_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Reference Api Studio Designs  Design Id  References Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Reference"
+      }
+    },
+    "/api/studio/designs/{design_id}/references/upload": {
+      "post": {
+        "description": "An image from your computer as a reference. Re-encoded as PNG (metadata dropped).\nIts rights are unknown, so versions made with it need a rights review.",
+        "operationId": "upload_reference_api_studio_designs__design_id__references_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": true,
+            "schema": {
+              "maxLength": 60,
+              "minLength": 1,
+              "title": "Actor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "composition",
+                "subject",
+                "palette",
+                "typography",
+                "style"
+              ],
+              "title": "Role",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "strength",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "maximum": 100,
+              "minimum": 0,
+              "title": "Strength",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 300,
+              "title": "Note",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {},
+            "image/png": {},
+            "image/webp": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Upload Reference Api Studio Designs  Design Id  References Upload Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Reference"
+      }
+    },
+    "/api/studio/layouts/{layout_id}/mockup": {
+      "post": {
+        "description": "A product mockup of the layout (one image call), stored apart from the art.",
+        "operationId": "layout_mockup_api_studio_layouts__layout_id__mockup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "layout_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Layout Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Layout Mockup Api Studio Layouts  Layout Id  Mockup Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Layout Mockup"
+      }
+    },
+    "/api/studio/layouts/{layout_id}/status": {
+      "post": {
+        "operationId": "layout_status_api_studio_layouts__layout_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "layout_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Layout Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Layout Status Api Studio Layouts  Layout Id  Status Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Layout Status"
+      }
+    },
+    "/api/studio/passes/{pass_id}/run": {
+      "post": {
+        "description": "Start a pass that was recorded but could not start (another step was running).",
+        "operationId": "run_recorded_pass_api_studio_passes__pass_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pass_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pass Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Recorded Pass Api Studio Passes  Pass Id  Run Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Recorded Pass"
+      }
+    },
+    "/api/studio/products/{product}": {
+      "get": {
+        "description": "Dimensions, placement and processes for a product, matched against My Equipment\n(owned, planned, future and outsourced machines). Nothing is assumed owned.",
+        "operationId": "product_options_api_studio_products__product__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tee_back",
+                "hat_front",
+                "tumbler_wrap"
+              ],
+              "title": "Product",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Product Options Api Studio Products  Product  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Product Options"
+      }
+    },
+    "/api/studio/references/{ref_id}": {
+      "put": {
+        "operationId": "update_reference_api_studio_references__ref_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ref Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Reference Api Studio References  Ref Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Reference"
       }
     },
     "/api/taxonomy": {

@@ -80,7 +80,14 @@ REASONING_WORKFLOWS = (
     "topic_discovery",
 )
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
-IMAGE_WORKFLOWS = (VISUAL, ART_RENDER, BRAND_RENDER, CHARACTER_RENDER, "colorway_render")
+IMAGE_WORKFLOWS = (
+    VISUAL,
+    ART_RENDER,
+    BRAND_RENDER,
+    CHARACTER_RENDER,
+    "colorway_render",
+    "studio_render",
+)
 IMAGE_BACKEND = "codex_cli"
 DEFAULT_STYLE = (
     "premium, clean product photography; brand palette black, charcoal and metallic "
@@ -2131,9 +2138,11 @@ def build_parser() -> argparse.ArgumentParser:
     from idea_factory.cli_creative import add_commands
     from idea_factory.cli_equipment import add_commands as add_equipment_commands
     from idea_factory.cli_semantic import add_commands as add_semantic_commands
+    from idea_factory.cli_studio import add_commands as add_studio_commands
 
     add_commands(sub, image_args)
     add_equipment_commands(sub, image_args)
+    add_studio_commands(sub, image_args)
     add_semantic_commands(sub)
     add_backup_commands(sub)
     return p

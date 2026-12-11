@@ -287,6 +287,11 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Badge tone={statusTone(d.status)}>{d.status}</Badge>
         <Badge>{pretty(d.mode)}</Badge>
         {d.brand_name && <Badge tone="gold">{d.brand_name}</Badge>}
+        {d.status !== "quarantined" && (
+          <Link href={`/studio?artwork=${d.id}`} className="text-xs text-gold hover:underline" title="Refine it in the Creative Studio; the original stays as it is">
+            Open in Studio
+          </Link>
+        )}
         <span className="text-xs text-mute">
           {d.width && d.height ? `${d.width}×${d.height}` : ""} {d.aspect_ratio ?? ""} · {d.provider} {d.model ?? ""} · {fullTime(d.created_at)}
         </span>
