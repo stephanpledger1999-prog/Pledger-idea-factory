@@ -42,7 +42,9 @@ def test_universe_cast_sheets_and_consistent_art(db_url: str, fake_cli) -> None:
     assert art.returncode == 0, art.stdout + art.stderr
     calls = json.loads(record.read_text())[2:]
     # The piece that shows Mara gets her sheet as a reference image; the other gets none.
-    with_refs = [c for c in calls if "-i" in c["argv"]]
+    # (Quality reviews also attach the finished image; only renders count here.)
+    renders = [c for c in calls if c["stdin"].startswith("$imagegen")]
+    with_refs = [c for c in renders if "-i" in c["argv"]]
     assert len(with_refs) == 1
     assert "character reference sheets" in with_refs[0]["stdin"]
     with psycopg.connect(db_url, autocommit=True) as c:

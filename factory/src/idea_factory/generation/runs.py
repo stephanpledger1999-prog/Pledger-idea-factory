@@ -28,7 +28,8 @@ from idea_factory.knowledge.taxonomy import Taxonomy
 OutputType = Literal[
     "ideas", "artwork", "product_concepts", "product_mockups", "apparel", "headwear",
     "fan_art", "anime", "characters", "universes", "brands", "brand_identities",
-    "collections", "business_opportunities", "mixed",
+    "collections", "business_opportunities", "mixed", "graphic_design", "merch_design",
+    "customization", "inventions",
 ]  # fmt: skip
 ExplorationMode = Literal[
     "unrestricted", "focused", "hybrid", "cross_domain", "project", "similarity", "experimental"
@@ -38,7 +39,7 @@ SLUG = r"^[a-z0-9][a-z0-9_]{0,79}$"
 OUTPUT_LABELS: dict[str, str] = {
     "ideas": "Text-based ideas",
     "artwork": "Standalone artwork",
-    "product_concepts": "Product concepts",
+    "product_concepts": "Merchandise product concepts",
     "product_mockups": "Product mockups",
     "apparel": "Apparel designs",
     "headwear": "Headwear designs",
@@ -51,11 +52,19 @@ OUTPUT_LABELS: dict[str, str] = {
     "collections": "Product collections",
     "business_opportunities": "Business opportunities",
     "mixed": "Mixed generation",
+    "graphic_design": "Graphic design (marks, emblems, lettering)",
+    "merch_design": "Merchandise designs",
+    "customization": "Product customization",
+    "inventions": "Physical product inventions",
 }
 # What each output type is made by: (executor, creative mode for caps, strategy or art mode)
 EXECUTORS: dict[str, tuple[str, str, str]] = {
     "ideas": ("ideas", "ideas", "rotate"),
-    "product_concepts": ("ideas", "ideas", "innovative_product"),
+    "product_concepts": ("ideas", "ideas", "design_product"),
+    "customization": ("ideas", "ideas", "gift_product"),
+    "inventions": ("ideas", "ideas", "innovative_product"),
+    "graphic_design": ("art", "graphic_design", "graphic_design"),
+    "merch_design": ("art", "merch_design", "merch_design"),
     "business_opportunities": ("ideas", "ideas", "new_opportunity"),
     "brands": ("ideas", "ideas", "brand_concept"),
     "product_mockups": ("mockups", "ideas", "signature_product"),
@@ -164,6 +173,17 @@ class GenerationConfig(BaseModel):
     brand_options: BrandOptions | None = None
     add_to_brand: bool = False  # tie outputs to brand_id (brand workspace generation)
     equipment: eg.EquipmentSelection | None = None  # Equipment Selection (ADR 0021)
+    # How much creative development happens around each image (ADR 0030).
+    quality_mode: Literal[
+        "quick", "balanced", "high_quality", "deep_exploration", "brand_consistent"
+    ] = "balanced"
+    direct_image: bool = False  # skip the concept stage: straight to images
+    # Creative DNA: steer concepts with the requester's (and the brand's or project's) taste;
+    # a third of the concepts stay free of it.
+    use_taste: bool = True
+
+    def art_quality(self) -> str:
+        return "quick" if self.direct_image else self.quality_mode
 
     @field_validator("output_types")
     @classmethod

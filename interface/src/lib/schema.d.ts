@@ -115,6 +115,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artwork/{artwork_id}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Artwork Quality */
+        get: operations["artwork_quality_api_artwork__artwork_id__quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artwork/{artwork_id}/similar": {
         parameters: {
             query?: never;
@@ -147,6 +164,31 @@ export interface paths {
         put?: never;
         /** Set Artwork Status */
         post: operations["set_artwork_status_api_artwork__artwork_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}/taste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artwork Taste
+         * @description What this person said they like or dislike about this piece, aspect by aspect.
+         */
+        get: operations["artwork_taste_api_artwork__artwork_id__taste_get"];
+        put?: never;
+        /**
+         * Give Taste
+         * @description A person likes or dislikes one aspect of a piece (Creative DNA). 'clear' takes it
+         *     back. Personal taste only: it never counts as evidence of demand.
+         */
+        post: operations["give_taste_api_artwork__artwork_id__taste_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -332,6 +374,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Benchmarks */
+        get: operations["benchmarks_api_benchmarks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/benchmarks/{benchmark_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Benchmark Report
+         * @description Every metric per arm (overall and per category). Shown only after voting.
+         */
+        get: operations["benchmark_report_api_benchmarks__benchmark_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/benchmarks/{benchmark_id}/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Blind Pair */
+        get: operations["blind_pair_api_benchmarks__benchmark_id__pair_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/benchmarks/{benchmark_id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Blind Vote
+         * @description Record a blind preference and return the next pair.
+         */
+        post: operations["blind_vote_api_benchmarks__benchmark_id__vote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brands": {
         parameters: {
             query?: never;
@@ -470,6 +586,83 @@ export interface paths {
         put?: never;
         /** Control */
         post: operations["control_api_control_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/repetition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repetition
+         * @description How often recent artwork repeats earlier artwork, level by level (oldest first).
+         */
+        get: operations["repetition_api_creative_repetition_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Strategies */
+        get: operations["strategies_api_creative_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/strategies/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Strategy
+         * @description A person activates (or retires) a strategy the factory proposed.
+         */
+        post: operations["decide_strategy_api_creative_strategies__name__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/taste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Taste Profile
+         * @description A Creative DNA profile: a person's, a brand's or a project's.
+         */
+        get: operations["taste_profile_api_creative_taste_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3573,6 +3766,15 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** ArtworkTaste */
+        ArtworkTaste: {
+            /** Aspects */
+            aspects: {
+                [key: string]: string;
+            };
+            /** Marks */
+            marks: components["schemas"]["TasteMark"][];
+        };
         /**
          * ArtworkVersion
          * @description A colour version of this artwork (a child with relation 'colorway').
@@ -3833,6 +4035,69 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+        };
+        /** BenchmarkSummary */
+        BenchmarkSummary: {
+            /** Categories */
+            categories: string[];
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Engine Mode */
+            engine_mode: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Per Arm */
+            per_arm: number;
+            /** Pieces */
+            pieces: number;
+            /** Status */
+            status: string;
+            /** Votes */
+            votes: number;
+        };
+        /**
+         * BlindPair
+         * @description Two pieces of one category, sides shuffled; which system made which is hidden.
+         */
+        BlindPair: {
+            /** Category */
+            category: string;
+            /** Category Label */
+            category_label: string;
+            /** Left Asset */
+            left_asset: string;
+            /** Left Id */
+            left_id: string;
+            /** Remaining */
+            remaining: number;
+            /** Right Asset */
+            right_asset: string;
+            /** Right Id */
+            right_id: string;
+        };
+        /** BlindVote */
+        BlindVote: {
+            /** Actor */
+            actor: string;
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "left" | "right" | "tie";
+            /**
+             * Left Id
+             * Format: uuid
+             */
+            left_id: string;
+            /**
+             * Right Id
+             * Format: uuid
+             */
+            right_id: string;
         };
         /** BrandCollection */
         BrandCollection: {
@@ -4711,6 +4976,11 @@ export interface components {
              */
             creative_freedom: number;
             /**
+             * Direct Image
+             * @default false
+             */
+            direct_image: boolean;
+            /**
              * Direction
              * @default
              */
@@ -4764,7 +5034,7 @@ export interface components {
              *       "ideas"
              *     ]
              */
-            output_types: ("ideas" | "artwork" | "product_concepts" | "product_mockups" | "apparel" | "headwear" | "fan_art" | "anime" | "characters" | "universes" | "brands" | "brand_identities" | "collections" | "business_opportunities" | "mixed")[];
+            output_types: ("ideas" | "artwork" | "product_concepts" | "product_mockups" | "apparel" | "headwear" | "fan_art" | "anime" | "characters" | "universes" | "brands" | "brand_identities" | "collections" | "business_opportunities" | "mixed" | "graphic_design" | "merch_design" | "customization" | "inventions")[];
             /** Palette */
             palette?: string[];
             /**
@@ -4775,6 +5045,12 @@ export interface components {
             project_assignment: "project_default" | "auto" | "review" | "none";
             /** Project Id */
             project_id?: string | null;
+            /**
+             * Quality Mode
+             * @default balanced
+             * @enum {string}
+             */
+            quality_mode: "quick" | "balanced" | "high_quality" | "deep_exploration" | "brand_consistent";
             /**
              * Quantity
              * @default 6
@@ -4803,6 +5079,11 @@ export interface components {
              * @default true
              */
             use_project_profile: boolean;
+            /**
+             * Use Taste
+             * @default true
+             */
+            use_taste: boolean;
             /**
              * Visual Check
              * @default auto
@@ -5108,7 +5389,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -5126,6 +5407,12 @@ export interface components {
             pass_id?: string | null;
             /** Products */
             products?: string[];
+            /**
+             * Quality
+             * @default balanced
+             * @enum {string}
+             */
+            quality: "quick" | "balanced" | "high_quality" | "deep_exploration" | "brand_consistent";
             /** Redraw */
             redraw?: ("dark_tee" | "one_color_white" | "one_color_black" | "two_color")[];
             /** Research Id */
@@ -6226,6 +6513,35 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** QualityView */
+        QualityView: {
+            /** Concept */
+            concept: {
+                [key: string]: unknown;
+            } | null;
+            /** Criteria */
+            criteria: {
+                [key: string]: string;
+            };
+            /** Note */
+            note: string;
+            /** Parent */
+            parent: {
+                [key: string]: unknown;
+            } | null;
+            /** Revisions */
+            revisions: {
+                [key: string]: unknown;
+            }[];
+            /** Technical */
+            technical: {
+                [key: string]: unknown;
+            } | null;
+            /** Visual Quality */
+            visual_quality: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** Quarantined */
         Quarantined: {
             /**
@@ -6445,6 +6761,23 @@ export interface components {
             actor: string;
             /** Member Ids */
             member_ids: string[];
+        };
+        /** Repetition */
+        Repetition: {
+            /** Concept Or Composition Repeats */
+            concept_or_composition_repeats: number;
+            /** Distinct Concepts */
+            distinct_concepts: number;
+            /** Pieces */
+            pieces: number;
+            /** Quality Modes */
+            quality_modes: {
+                [key: string]: string;
+            };
+            /** Repeat Rate */
+            repeat_rate: {
+                [key: string]: number;
+            };
         };
         /** ResearchIn */
         ResearchIn: {
@@ -7117,6 +7450,34 @@ export interface components {
             /** Unsorted */
             unsorted: number;
         };
+        /** StrategyDecision */
+        StrategyDecision: {
+            /** Actor */
+            actor: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "retired";
+        };
+        /** StrategyView */
+        StrategyView: {
+            /** Label */
+            label: string;
+            /** Method */
+            method: string;
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "builtin" | "discovered";
+            /** Status */
+            status: string;
+            /** Used 30D */
+            used_30d: number;
+        };
         /** SubjectProfile */
         SubjectProfile: {
             /**
@@ -7187,6 +7548,58 @@ export interface components {
             };
             /** Unread Notifications */
             unread_notifications: number;
+        };
+        /** TasteFeedback */
+        TasteFeedback: {
+            /** Actor */
+            actor: string;
+            /**
+             * Aspect
+             * @enum {string}
+             */
+            aspect: "style" | "subject" | "composition" | "typography" | "slogan" | "palette" | "meaning" | "emotional_impact" | "product_suitability" | "brand_potential";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "like" | "dislike" | "clear";
+        };
+        /** TasteMark */
+        TasteMark: {
+            /** Aspect */
+            aspect: string;
+            /** Value */
+            value: string;
+            /** Verdict */
+            verdict: string;
+        };
+        /** TasteProfile */
+        TasteProfile: {
+            /** Aspects */
+            aspects: {
+                [key: string]: {
+                    [key: string]: unknown[][];
+                };
+            };
+            /** Enough */
+            enough: boolean;
+            /** Labels */
+            labels: {
+                [key: string]: string;
+            };
+            /** Note */
+            note: string;
+            /** Notes */
+            notes: string[];
+            /** Signals */
+            signals: number;
         };
         /** TaxonomyView */
         TaxonomyView: {
@@ -7695,6 +8108,37 @@ export interface operations {
             };
         };
     };
+    artwork_quality_api_artwork__artwork_id__quality_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     similar_artwork_api_artwork__artwork_id__similar_get: {
         parameters: {
             query?: {
@@ -7752,6 +8196,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtworkDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artwork_taste_api_artwork__artwork_id__taste_get: {
+        parameters: {
+            query: {
+                actor: string;
+            };
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkTaste"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_taste_api_artwork__artwork_id__taste_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TasteFeedback"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkTaste"];
                 };
             };
             /** @description Validation Error */
@@ -8063,6 +8575,127 @@ export interface operations {
             };
         };
     };
+    benchmarks_api_benchmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkSummary"][];
+                };
+            };
+        };
+    };
+    benchmark_report_api_benchmarks__benchmark_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                benchmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    blind_pair_api_benchmarks__benchmark_id__pair_get: {
+        parameters: {
+            query: {
+                actor: string;
+            };
+            header?: never;
+            path: {
+                benchmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlindPair"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    blind_vote_api_benchmarks__benchmark_id__vote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                benchmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlindVote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlindPair"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_brands_api_brands_get: {
         parameters: {
             query?: never;
@@ -8290,6 +8923,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repetition_api_creative_repetition_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repetition"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    strategies_api_creative_strategies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyView"][];
+                };
+            };
+        };
+    };
+    decide_strategy_api_creative_strategies__name__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    taste_profile_api_creative_taste_get: {
+        parameters: {
+            query?: {
+                actor?: string | null;
+                brand_id?: string | null;
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteProfile"];
                 };
             };
             /** @description Validation Error */

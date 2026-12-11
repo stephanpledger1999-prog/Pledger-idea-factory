@@ -1489,7 +1489,7 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         targets.append((body.universe_id, "universe"))
     if body.kind == "edit_asset":
         targets.append((body.asset_id, "image"))
-    if body.kind in ("adapt", "versions"):
+    if body.kind in ("adapt", "versions", "review_art"):
         targets.append((body.artwork_id, "artwork"))
     if body.kind == "create_run":
         targets.append((body.run_id, "run"))

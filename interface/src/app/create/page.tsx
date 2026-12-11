@@ -10,6 +10,7 @@ import { useAction, useData, useOperator } from "@/lib/hooks";
 import { AreaPicker, PickSummary, type Inherited, type Picks } from "@/components/AreaPicker";
 import { EquipmentSelectionEditor } from "@/components/EquipmentSelection";
 import { Button, Card, ErrorBox, Loading, PageHeader, cx, input } from "@/components/ui";
+import { QUALITY_MODES } from "@/lib/quality";
 
 type Make = "artwork" | "product" | "collection" | "business";
 
@@ -53,7 +54,7 @@ const PRODUCT_KINDS: { key: "apparel" | "headwear" | "other"; label: string }[] 
 const EQUIPMENT_KINDS = new Set(["equipment_category", "equipment_type"]);
 
 /** What the run makes, from the plain choices on screen. */
-function outputsFor(make: Make, productKinds: string[], pictures: boolean): OutputType[] {
+function outputsFor(make: Make, productKinds: string[], pictures: boolean, mockups = false): OutputType[] {
   if (make === "artwork") return ["artwork"];
   if (make === "collection") return ["collections"];
   if (make === "business") return ["business_opportunities"];
@@ -61,7 +62,9 @@ function outputsFor(make: Make, productKinds: string[], pictures: boolean): Outp
   const out: OutputType[] = [];
   if (productKinds.includes("apparel")) out.push("apparel");
   if (productKinds.includes("headwear")) out.push("headwear");
-  if (productKinds.includes("other")) out.push("product_mockups");
+  // Other products get a design made for them; a picture of the product is separate.
+  if (productKinds.includes("other")) out.push("merch_design");
+  if (mockups) out.push("product_mockups");
   return out.length ? out : ["apparel"];
 }
 
@@ -131,6 +134,8 @@ function CreateForm() {
   const [projectId, setProjectId] = useState(params.get("project") ?? "");
   const [productKinds, setProductKinds] = useState<string[]>(["apparel"]);
   const [pictures, setPictures] = useState(true);
+  const [mockups, setMockups] = useState(false);
+  const [quality, setQuality] = useState<NonNullable<GenConfig["quality_mode"]>>("balanced");
   const [style, setStyle] = useState("");
   const [palette, setPalette] = useState("");
   const [equipment, setEquipment] = useState<EquipmentSelection | null>(null);
@@ -158,8 +163,9 @@ function CreateForm() {
     if (!choice) return {};
     const c: GenConfig = {
       ...adv,
-      output_types: outputsFor(choice.key, productKinds, pictures),
+      output_types: outputsFor(choice.key, productKinds, pictures, mockups),
       quantity,
+      quality_mode: quality,
       direction: [
         direction.trim(),
         choice.key === "product" && !pictures ? `Products: ${productKinds.map((k) => PRODUCT_KINDS.find((p) => p.key === k)?.label.toLowerCase()).join(", ")}.` : "",
@@ -176,7 +182,7 @@ function CreateForm() {
     if (styles.length) c.styles = styles;
     if (colours.length) c.palette = colours;
     return c;
-  }, [choice, direction, quantity, projectId, productKinds, pictures, style, palette, equipment, areas, adv]);
+  }, [choice, direction, quantity, projectId, productKinds, pictures, mockups, quality, style, palette, equipment, areas, adv]);
   const key = JSON.stringify([cfg, presetId]);
 
   useEffect(() => {
@@ -228,9 +234,10 @@ function CreateForm() {
     setAreas(pc.areas ?? []);
     setStyle((pc.styles ?? []).join(", "));
     setPalette((pc.palette ?? []).join(", "));
+    setQuality(pc.direct_image ? "quick" : (pc.quality_mode ?? "balanced"));
     // Everything else the preset saved (models, effort, visual check, call limits, …) rides
     // along as advanced settings. What to make, and the project, stay this page's choice.
-    const { output_types: _o, quantity: _q, direction: _d, exploration: _x, areas: _a, equipment: _e, project_id: _p, styles: _s, palette: _c, brand_options: _b, ...rest } = pc;
+    const { output_types: _o, quantity: _q, direction: _d, exploration: _x, areas: _a, equipment: _e, project_id: _p, styles: _s, palette: _c, brand_options: _b, quality_mode: _qm, direct_image: _di, ...rest } = pc;
     setAdv(rest);
   };
   const project = projects.data?.find((p) => p.id === projectId) ?? null;
@@ -338,6 +345,30 @@ function CreateForm() {
                     Colours <span className="text-xs text-mute">(optional)</span>
                     <input value={palette} onChange={(e) => setPalette(e.target.value)} placeholder="black, bone white" className={`${input} mt-1 w-full`} />
                   </label>
+                </div>
+              )}
+
+              {(choice.key === "artwork" || choice.key === "collection" || (choice.key === "product" && pictures)) && (
+                <div className="grid gap-4 sm:grid-cols-2" data-testid="quality-mode">
+                  <label className="block text-sm">
+                    How much care per piece
+                    <select value={quality} onChange={(e) => setQuality(e.target.value as typeof quality)} className={`${input} mt-1 w-full`} aria-label="Quality mode">
+                      {QUALITY_MODES.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-xs text-mute">{QUALITY_MODES.find((m) => m.value === quality)?.hint}</span>
+                  </label>
+                  {choice.key === "product" && (
+                    <label className="flex items-start gap-2 pt-6 text-sm">
+                      <input type="checkbox" checked={mockups} onChange={(e) => setMockups(e.target.checked)} className="mt-1" />
+                      <span>
+                        Also make product pictures <span className="text-xs text-mute">(a mockup of the product, separate from the design itself)</span>
+                      </span>
+                    </label>
+                  )}
                 </div>
               )}
 

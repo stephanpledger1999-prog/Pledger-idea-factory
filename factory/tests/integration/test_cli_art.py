@@ -27,7 +27,11 @@ def test_make_art_records_independent_artwork(db_url: str, fake_cli) -> None:  #
     assert out.returncode == 0, out.stdout + out.stderr
     assert "2 made" in out.stdout
     calls = json.loads(record.read_text())
-    assert all("Portrait orientation" in c["stdin"] for c in calls)
+    renders = [c for c in calls if c["stdin"].startswith("$imagegen")]
+    assert len(renders) == 2
+    assert all("Portrait orientation" in c["stdin"] for c in renders)
+    # Balanced mode looks at every finished image (the quality review).
+    assert sum(c["stdin"].startswith("VISUAL QUALITY REVIEW") for c in calls) == 2
     with psycopg.connect(db_url, autocommit=True) as c:
         rows = c.execute(
             """SELECT w.idea_id IS NULL, w.mode, w.ip_basis, w.commercial_status,

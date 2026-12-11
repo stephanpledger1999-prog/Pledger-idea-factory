@@ -5,6 +5,7 @@ import { get, send, type Settings } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Button, Card, ErrorBox, Loading, PageHeader, input } from "@/components/ui";
 import { ModesCard } from "@/components/Modes";
+import { CreativeDnaCard } from "@/components/Quality";
 import { SignInCard } from "@/components/SignIn";
 import { SimilarityCard } from "@/components/Similarity";
 
@@ -76,6 +77,7 @@ export default function SettingsPage() {
           <textarea value={profile} onChange={(e) => setProfile(e.target.value)} rows={8} className={`${input} w-full`} />
         </Card>
         <SignInCard />
+        <CreativeDnaCard />
         <ModesCard />
         <SimilarityCard />
         <Card title="Where things live">

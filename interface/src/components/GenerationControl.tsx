@@ -6,6 +6,7 @@ import { get, send, type AreaPick, type Capabilities, type GenConfig, type Keywo
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { AreaPicker, PickSummary, type Inherited, type Picks } from "@/components/AreaPicker";
 import { Badge, Button, ErrorBox, cx, input } from "@/components/ui";
+import { QUALITY_MODES } from "@/lib/quality";
 import { EquipmentPreview, EquipmentSelectionEditor } from "@/components/EquipmentSelection";
 
 // Equipment categories and types live in the same taxonomy (so exclusions inherit the same
@@ -15,8 +16,10 @@ const EQUIPMENT_KINDS = new Set(["equipment_category", "equipment_type"]);
 export const OUTPUT_TYPES: { value: OutputType; label: string; image?: boolean }[] = [
   { value: "ideas", label: "Text ideas" },
   { value: "artwork", label: "Standalone artwork", image: true },
-  { value: "product_concepts", label: "Product concepts" },
-  { value: "product_mockups", label: "Product mockups", image: true },
+  { value: "graphic_design", label: "Graphic designs", image: true },
+  { value: "merch_design", label: "Merchandise designs", image: true },
+  { value: "product_concepts", label: "Merchandise product concepts" },
+  { value: "product_mockups", label: "Product mockups (pictures of a product)", image: true },
   { value: "apparel", label: "Apparel designs", image: true },
   { value: "headwear", label: "Headwear designs", image: true },
   { value: "fan_art", label: "Fan art (exploration only)", image: true },
@@ -27,6 +30,8 @@ export const OUTPUT_TYPES: { value: OutputType; label: string; image?: boolean }
   { value: "brand_identities", label: "Visual brand identities", image: true },
   { value: "collections", label: "Product / apparel collections", image: true },
   { value: "business_opportunities", label: "Business opportunities" },
+  { value: "customization", label: "Product customization ideas" },
+  { value: "inventions", label: "New physical products (inventions)" },
   { value: "mixed", label: "Mixed (ideas, artwork, apparel)", image: true },
 ];
 
@@ -228,6 +233,35 @@ export function GenerationControl({
         </label>
         <span className="text-[11px] text-mute">{EXPLORATION.find((x) => x.value === cfg.exploration)?.hint}</span>
       </div>
+      {images && (
+        <div className="flex flex-wrap items-end gap-3" data-testid="quality-mode">
+          <label className="text-xs text-mute">
+            Quality
+            <select
+              value={cfg.direct_image ? "quick" : (cfg.quality_mode ?? "balanced")}
+              onChange={(e) => update({ quality_mode: e.target.value as GenConfig["quality_mode"], direct_image: false })}
+              className={`${input} ml-1`}
+              aria-label="Quality mode"
+              disabled={cfg.direct_image ?? false}
+            >
+              {QUALITY_MODES.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1 text-xs text-mute" title="Skip the written ideas and the review; draw images right away">
+            <input type="checkbox" checked={cfg.direct_image ?? false} onChange={(e) => update({ direct_image: e.target.checked })} />
+            Straight to images
+          </label>
+          <label className="flex items-center gap-1 text-xs text-mute" title="Steer about two thirds of the ideas with your likes and dislikes; the rest explore freely">
+            <input type="checkbox" checked={cfg.use_taste ?? true} onChange={(e) => update({ use_taste: e.target.checked })} />
+            Use my Creative DNA
+          </label>
+          <span className="text-[11px] text-mute">{QUALITY_MODES.find((m) => m.value === (cfg.direct_image ? "quick" : (cfg.quality_mode ?? "balanced")))?.hint}</span>
+        </div>
+      )}
       <textarea
         value={cfg.direction ?? ""}
         onChange={(e) => update({ direction: e.target.value })}

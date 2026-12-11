@@ -17,6 +17,7 @@ const PLACES: { href: string; title: string; body: string; counters: string[] }[
   { href: "/topics", title: "Art topics", body: "Topics the artwork explores.", counters: ["topics"] },
   { href: "/themes", title: "Categories", body: "How ideas are grouped.", counters: ["themes"] },
   { href: "/graph", title: "Idea map", body: "How ideas relate to each other.", counters: [] },
+  { href: "/benchmark", title: "Design benchmark", body: "Old prompts against the new creative engine: judge pairs blind, then see the numbers.", counters: [] },
 ];
 
 /** The Library: everything made so far, in one place to start from. */

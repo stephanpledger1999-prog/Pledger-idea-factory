@@ -33,6 +33,7 @@ export const PAGES: [path: string, heading: string, place: string, tab: string |
   ["/topics", "Art Topics", "Library", "Art topics"],
   ["/themes", "Categories", "Library", "Categories"],
   ["/graph", "Idea Graph", "Library", "Idea map"],
+  ["/benchmark", "Design benchmark", "Library", "Design benchmark"],
   ["/notifications", "Notification Center", "Notifications", null],
   ["/settings", "Settings", "Settings", "General"],
   ["/control", "Factory controls", "Settings", "Factory controls and scheduler"],
