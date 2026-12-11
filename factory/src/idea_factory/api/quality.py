@@ -198,8 +198,9 @@ class ArtworkTaste(BaseModel):
 def _marks(ctx: Any, artwork_id: UUID, actor: str) -> ArtworkTaste:
     rows = ctx.conn.execute(
         """SELECT DISTINCT ON (aspect) aspect, verdict, value FROM creative_feedback
-           WHERE artwork_id = %s AND actor = %s ORDER BY aspect, created_at DESC""",
-        (artwork_id, actor),
+           WHERE artwork_id = %s AND actor = %s AND business_id = %s
+           ORDER BY aspect, created_at DESC""",
+        (artwork_id, actor, ctx.business_id),
     ).fetchall()
     return ArtworkTaste(
         aspects=taste.ASPECTS,

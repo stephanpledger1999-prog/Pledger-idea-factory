@@ -104,7 +104,12 @@ def _background(img: Image.Image) -> dict[str, Any]:
 
 
 def _contrast(img: Image.Image) -> float:
-    g = img.convert("L")
+    # Over white, as the engraving production file is made: hidden RGB under transparent
+    # pixels must not count.
+    rgba = img.convert("RGBA")
+    flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+    flat.alpha_composite(rgba)
+    g = flat.convert("L")
     g.thumbnail((256, 256))
     vals = [float(v) for v in cast(Any, g.get_flattened_data())]
     mean = sum(vals) / len(vals)

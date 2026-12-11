@@ -29,7 +29,9 @@ class QualityMode:
     brand_locked: bool = False
 
     def concept_count(self, pieces: int) -> int:
-        return max(6, min(20, pieces * self.concepts_per_piece))
+        # At most 20 per call to keep the concept call focused, but never fewer than the
+        # pieces asked for (a large direct request still gets one concept per piece).
+        return max(6, min(max(20, pieces), pieces * self.concepts_per_piece))
 
     def reasoning_calls(self) -> int:
         """Text calls per batch before rendering."""

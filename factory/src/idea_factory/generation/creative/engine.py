@@ -18,6 +18,7 @@ from dbos import DBOS
 from idea_factory.generation.creative import concepts as cc
 from idea_factory.generation.creative import director as dr
 from idea_factory.generation.creative import intents
+from idea_factory.generation.creative import legacy as old_prompts
 from idea_factory.generation.creative import modes as qm
 from idea_factory.generation.creative import niches as nm
 from idea_factory.generation.creative import strategies as cs
@@ -610,19 +611,27 @@ def review_inputs_step(art_id: str, asset_root: str, brand_id: str | None) -> di
     if row is None:
         return {"skip": True}
     brief = row[1] or {}
-    typ = brief.get("typography") or {}
     return {
         "skip": False,
         "path": str(Path(asset_root) / row[0]),
         "brief": brief,
         # None = unknown (a brief from before structured typography), not "no text".
-        "expected_text": None
-        if "typography" not in brief
-        else typ.get("text", "")
-        if isinstance(typ, dict)
-        else "",
+        "expected_text": _expected_text(brief),
         "brand": brand,
     }
+
+
+def _expected_text(brief: dict[str, Any]) -> str | None:
+    """The words a piece should carry: "" = none, None = unknown. Briefs from before
+    structured typography (and the benchmark's legacy arm) never recorded their words, so
+    a missing or null field there is unknown, not "no text"."""
+    typ = brief.get("typography")
+    if isinstance(typ, dict):
+        return str(typ.get("text") or "")
+    legacy = str(brief.get("prompt_version") or "").startswith(old_prompts.LEGACY_VERSION)
+    if "typography" not in brief or legacy:
+        return None
+    return ""
 
 
 @DBOS.step()

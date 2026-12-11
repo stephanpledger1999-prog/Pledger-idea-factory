@@ -268,3 +268,27 @@ def test_review_prompt_treats_missing_lettering_as_unknown() -> None:
     assert "should contain no text" not in old
     none = dr.prompt({"title": "New"}, expected_text="")
     assert "should contain no text" in none
+
+
+def test_engraving_contrast_ignores_hidden_colour_under_transparency(tmp_path: Path) -> None:
+    im = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+    im.paste((0, 0, 0, 255), (100, 100, 300, 300))
+    path = tmp_path / "mark.png"
+    im.save(path)
+    r = technical.check(path, ["engraved panel"], ["laser engraving"])
+    assert r["tonal_contrast"] > 55
+    assert r["processes"][0]["ok"], r["processes"]
+
+
+def test_unknown_lettering_in_legacy_and_old_briefs() -> None:
+    from idea_factory.generation.creative.engine import _expected_text
+
+    assert _expected_text({"typography": {"text": "LIFT"}}) == "LIFT"
+    assert _expected_text({"typography": None, "prompt_version": "creative-engine-v1/x"}) == ""
+    assert _expected_text({"typography": None, "prompt_version": "art-brief-v1"}) is None
+    assert _expected_text({"title": "old"}) is None
+
+
+def test_concept_pool_covers_large_direct_requests() -> None:
+    assert qm.get("balanced").concept_count(30) >= 30
+    assert qm.get("balanced").concept_count(4) <= 20
