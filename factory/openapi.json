@@ -550,6 +550,22 @@
             "title": "Actor",
             "type": "string"
           },
+          "art_color": {
+            "default": "original",
+            "enum": [
+              "original",
+              "grayscale",
+              "black_ink",
+              "white_ink"
+            ],
+            "title": "Art Color",
+            "type": "string"
+          },
+          "art_color_swap": {
+            "default": false,
+            "title": "Art Color Swap",
+            "type": "boolean"
+          },
           "layers": {
             "items": {
               "$ref": "#/components/schemas/Layer"
@@ -3360,6 +3376,79 @@
           "count"
         ],
         "title": "CollectionFacet",
+        "type": "object"
+      },
+      "ColorwaySave": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "back_ink": {
+            "default": "original",
+            "enum": [
+              "original",
+              "grayscale",
+              "black_ink",
+              "white_ink"
+            ],
+            "title": "Back Ink",
+            "type": "string"
+          },
+          "back_ink_swap": {
+            "default": false,
+            "title": "Back Ink Swap",
+            "type": "boolean"
+          },
+          "color": {
+            "enum": [
+              "washed_black",
+              "charcoal",
+              "gray"
+            ],
+            "title": "Color",
+            "type": "string"
+          },
+          "front_ink": {
+            "default": "original",
+            "enum": [
+              "original",
+              "grayscale",
+              "black_ink",
+              "white_ink"
+            ],
+            "title": "Front Ink",
+            "type": "string"
+          },
+          "front_ink_swap": {
+            "default": false,
+            "title": "Front Ink Swap",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "print_look": {
+            "default": "soft_wash",
+            "enum": [
+              "clean",
+              "soft_wash"
+            ],
+            "title": "Print Look",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "color"
+        ],
+        "title": "ColorwaySave",
         "type": "object"
       },
       "ControlEvent": {
@@ -11028,6 +11117,22 @@
       },
       "SideSave": {
         "properties": {
+          "ink": {
+            "default": "original",
+            "enum": [
+              "original",
+              "grayscale",
+              "black_ink",
+              "white_ink"
+            ],
+            "title": "Ink",
+            "type": "string"
+          },
+          "ink_swap": {
+            "default": false,
+            "title": "Ink Swap",
+            "type": "boolean"
+          },
           "layers": {
             "items": {
               "$ref": "#/components/schemas/ShowLayer"
@@ -19484,6 +19589,69 @@
           }
         },
         "summary": "Capabilities"
+      }
+    },
+    "/api/studio/colorways": {
+      "get": {
+        "description": "Saved colorways (shirt colour, print look, each side's Artwork Color), newest first.",
+        "operationId": "list_colorways_api_studio_colorways_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Colorways Api Studio Colorways Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Colorways"
+      },
+      "post": {
+        "description": "Save a reusable colorway. Saving the same name again replaces its settings.",
+        "operationId": "save_colorway_api_studio_colorways_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColorwaySave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Colorway Api Studio Colorways Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Colorway"
       }
     },
     "/api/studio/designs": {
