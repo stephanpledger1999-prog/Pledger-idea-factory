@@ -197,3 +197,42 @@ def test_cut_pieces_keep_their_artwork_for_rights(
         }
         assert _art_ids(ctx, design, doc) == [art_id]  # type: ignore[arg-type]
         assert _art_ids(ctx, design, {"objects": []}) == []  # type: ignore[arg-type]
+
+
+def test_same_pixels_saved_twice_are_two_versions_and_cut_uploads_count(
+    studio: tuple[TestClient, Path, Path, list[UUID]],  # noqa: F811
+    db_url: str,
+) -> None:
+    c, _root, _record, _started = studio
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        (art_id, w, h) = conn.execute(  # type: ignore[misc]
+            "SELECT id, width, height FROM artwork"
+        ).fetchone()
+    design = str(_post(c, "/api/studio/designs", {"source_artwork_id": str(art_id)})["id"])
+    v1 = c.get(f"/api/studio/designs/{design}").json()["versions"][0]
+    # A cut-out taken from an uploaded image: it says "cut", but its pixels are an upload.
+    doc = {
+        "objects": [
+            {
+                "type": "Image",
+                "src": _png((20, 20), (0, 0, 255, 255)),
+                "layerSource": "cut",
+                "layerUpload": True,
+            }
+        ]
+    }
+    body = {
+        "name": "Same twice",
+        "width": w,
+        "height": h,
+        "base_version_id": v1["id"],
+        "document": doc,
+        "flat_png": _png((w, h), (0, 0, 255, 255)),
+    }
+    first = _post(c, f"/api/studio/designs/{design}/layered", body)
+    second = _post(c, f"/api/studio/designs/{design}/layered", body)
+    assert first["version_id"] != second["version_id"]
+    v = next(x for x in second["design"]["versions"] if x["id"] == second["version_id"])
+    assert v["checks"]["layered_doc_id"] == second["id"]
+    assert v["checks"]["uploaded_images"] == 1
+    assert v["commercial_status"] in ("needs_rights_review", "blocked")

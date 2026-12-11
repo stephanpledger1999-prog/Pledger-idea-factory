@@ -29,9 +29,11 @@ type Obj = F.FabricObject & {
   layerLocked?: boolean;
   /** The design artwork these pixels came from (kept through cut-outs, for rights). */
   layerArt?: string;
+  /** Pixels from an uploaded file (kept through cut-outs, so rights review still applies). */
+  layerUpload?: boolean;
 };
 
-const PROPS = ["layerId", "layerName", "layerSource", "lockRatio", "layerLocked", "layerArt"];
+const PROPS = ["layerId", "layerName", "layerSource", "lockRatio", "layerLocked", "layerArt", "layerUpload"];
 const FONTS = ["Impact", "Arial Black", "Arial", "Georgia", "Times New Roman", "Courier New", "Trebuchet MS", "Verdana"];
 const MAX_HISTORY = 40;
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -147,6 +149,7 @@ export function LayerEditor({
     Object.assign(o, extra);
     if (!o.layerId) o.layerId = uid();
     if (o.lockRatio === undefined) o.lockRatio = true;
+    if (o.layerSource === "upload") o.layerUpload = true;
     applyRules(o);
     return o;
   };
@@ -509,7 +512,7 @@ export function LayerEditor({
     const piece = (await fabric.FabricImage.fromURL(preview.cut)) as Obj;
     piece.set({ angle: img.angle, scaleX: img.scaleX, scaleY: img.scaleY, flipX: img.flipX, flipY: img.flipY, skewX: img.skewX, skewY: img.skewY, originX: "center", originY: "center", left: center.x, top: center.y });
     const n = objects().filter((o) => o.layerSource === "cut").length + 1;
-    prepare(piece, { layerName: `Cut-out ${n}`, layerSource: "cut", layerArt: (img as Obj).layerArt });
+    prepare(piece, { layerName: `Cut-out ${n}`, layerSource: "cut", layerArt: (img as Obj).layerArt, layerUpload: (img as Obj).layerUpload });
     fc.insertAt(fc.getObjects().indexOf(img) + 1, piece);
     fc.setActiveObject(piece);
     fc.requestRenderAll();

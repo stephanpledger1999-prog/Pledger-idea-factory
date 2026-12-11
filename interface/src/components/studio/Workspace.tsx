@@ -1279,7 +1279,16 @@ export function DesignWorkspace({ id, initialStep, initialLayout, initialLayered
             />
           </div>
           {editMode === "area" && (
-            <AreaEditor design={design} version={work} onChanged={onChanged} reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
+            <AreaEditor
+              design={design}
+              version={work}
+              onChanged={(next) => {
+                // An AI change becomes the new starting point: the layer editor opens it,
+                // not a layered document saved from the artwork before it.
+                setLayeredDoc(null);
+                onChanged(next);
+              }}
+              reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
           )}
         </>
       ) : step === "place" ? null : (

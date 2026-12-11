@@ -130,7 +130,11 @@ def _clean_document(
                     out[k] = src(v)
                 elif k == "layerSource" and isinstance(v, str):
                     out[k] = v[:20]
-                    if v == "upload":
+                    if v == "upload" and node.get("layerUpload") is not True:
+                        uploads += 1
+                elif k == "layerUpload":
+                    out[k] = v is True
+                    if v is True:
                         uploads += 1
                 else:
                     out[k] = walk(v)
@@ -292,6 +296,7 @@ def _record_flat(
             license_terms="Edited by hand in the Studio from the design's own versions"
             + ("; includes uploaded images (rights to check)." if uploads else "."),
             commercial_status=a.get("commercial_status"),
+            dedupe=False,  # every save is a new version, even with pixels seen before
         ),
     )
     hidden = sum(
