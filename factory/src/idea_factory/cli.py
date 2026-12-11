@@ -240,12 +240,18 @@ def _source_ok(
     return True
 
 
-def _finish_guard(guard: Any, result: dict[str, Any], kind: str, items: list[Any]) -> None:
+def _finish_guard(
+    guard: Any,
+    result: dict[str, Any],
+    kind: str,
+    items: list[Any],
+    extra: dict[str, list[Any]] | None = None,
+) -> None:
     """Close the command's run, or check its outputs if exclusions appeared meanwhile."""
     if guard.run_id is not None:
         guard.close(result)
         return
-    held = guard.hold_late(kind, items)
+    held = guard.hold_late(kind, items, extra)
     for h in held:
         print(f"held (exclusion added while this ran): {h}")
 
@@ -1424,6 +1430,9 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
             [(UUID(result["brand_id"]), result.get("name", ""), "")]
             if result.get("brand_id")
             else [],
+            # Its logos and product art are artwork rows of their own: holding the brand
+            # does not hide them, so they are checked too.
+            {"artwork": _artwork_items(conn, result.get("logos", []) + result.get("products", []))},
         )
         print(json.dumps(result, indent=1))
         if result["status"] != "done":

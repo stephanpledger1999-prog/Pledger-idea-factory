@@ -163,12 +163,19 @@ class CommandGuard:
 
     # Single-call commands --------------------------------------------------------------
 
-    def hold_late(self, kind: str, items: list[tuple[UUID, str, str]]) -> list[UUID]:
+    def hold_late(
+        self,
+        kind: str,
+        items: list[tuple[UUID, str, str]],
+        extra: dict[str, list[tuple[UUID, str, str]]] | None = None,
+    ) -> list[UUID]:
         """After a single-call command that started without exclusions: if exclusions are
         active now, check what it made. A strict one holds every output (the semantic and
         visual checks never ran on it); a soft one holds only keyword matches.
-        `items` are (id, title, text). Returns the ids held."""
-        if self.run_id is not None or not items:
+        `items` are (id, title, text) of `kind`; `extra` adds outputs of other kinds (a
+        brand's logos and product artwork). Returns the ids held."""
+        groups = [(kind, items), *(extra or {}).items()]
+        if self.run_id is not None or not any(g for _, g in groups):
             return []
         if not active_exclusions(self.conn, self.business, self.mode):
             return []
@@ -183,7 +190,9 @@ class CommandGuard:
             k["keyword"] for k in eff.keywords if k["strength"] == "strict"
         ]
         held: list[UUID] = []
-        for item_id, title, text in items:
+        for item_kind, item_id, title, text in (
+            (k, *item) for k, group in groups for item in group
+        ):
             hits = cs.keyword_hits(tax, eff, f"{title} {text}")
             if strict:
                 rule = {"rule": strict[0], "strength": "strict", "late": True}
@@ -196,7 +205,7 @@ class CommandGuard:
                 detail = f"matches {_label(hits[0])} (exclusion added while this ran)"
             else:
                 continue
-            _hold(self.conn, self.business, run, kind, item_id, title, rule, detail)
+            _hold(self.conn, self.business, run, item_kind, item_id, title, rule, detail)
             held.append(item_id)
         self.close({"status": "done" if not held else "excluded", "held": [str(h) for h in held]})
         return held

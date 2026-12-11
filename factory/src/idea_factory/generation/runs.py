@@ -834,6 +834,11 @@ def live_exclusions(
         cfg = GenerationConfig.model_validate(config or {})
         modes = set(modes_for(cfg))
         project_id, brand_id = scope_ids(conn, cfg)
+        if "artwork" in cfg.expanded_types():
+            # Artwork slices also run in the art modes of the included areas (slice_modes),
+            # so exclusions added later to those modes apply too.
+            tax = taxo.load(conn, business, include_retired=True)
+            modes |= set(slice_modes(cfg, resolve(tax, recorded)))
     except (ValueError, TypeError):
         modes, project_id, brand_id = set(), None, None
     modes |= {r.scope_ref for r in recorded if r.scope == "mode"}

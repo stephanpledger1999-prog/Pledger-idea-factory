@@ -36,3 +36,22 @@ def test_soft_exclusion_made_strict_is_applied(monkeypatch: pytest.MonkeyPatch) 
 def test_already_recorded_exclusion_is_not_added_again(monkeypatch: pytest.MonkeyPatch) -> None:
     exc = Rule(scope="global", effect="exclude", keyword="skull", id="r3")
     assert _live(monkeypatch, [exc], [exc]) == []
+
+
+def test_art_modes_of_included_areas_are_queried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A focused artwork run also runs in the art modes of its included areas, so a later
+    exclusion on such a mode is looked up (Codex finding on PR 17)."""
+    seen: dict[str, Any] = {}
+
+    def stored(*a: Any, **k: Any) -> list[Rule]:
+        seen.update(k)
+        return []
+
+    monkeypatch.setattr(runs, "stored_rules", stored)
+    monkeypatch.setattr(runs, "scope_ids", lambda *a, **k: (None, None))
+    monkeypatch.setattr(runs.taxo, "load", lambda *a, **k: None)
+    monkeypatch.setattr(runs, "resolve", lambda *a, **k: None)
+    monkeypatch.setattr(runs, "slice_modes", lambda *a, **k: ["fine_art"])
+    conn: Any = None
+    runs.live_exclusions(conn, uuid4(), [], {"output_types": ["artwork"]})
+    assert "fine_art" in seen["mode_names"]
