@@ -132,8 +132,8 @@ class Supervisor:
         return result
 
     def _dispatch(self, conn: psycopg.Connection, env: str) -> str:
-        if not self.state.enabled:
-            return "scheduler switched off (setting scheduler.enabled)"
+        # Runs someone started by hand while another job ran are dispatched even with the
+        # scheduler switched off: the person asked for them, the scheduler only times them.
         mode = current_mode(conn, env)[0]
         if mode is not Mode.RUNNING:
             return f"factory is {mode.value}: nothing started"
@@ -154,6 +154,8 @@ class Supervisor:
         waiting = self._start_waiting_run(conn, UUID(str(row[0])))
         if waiting:
             return waiting
+        if not self.state.enabled:
+            return "scheduler switched off (setting scheduler.enabled)"
         due = anything_due(conn, UUID(str(row[0])))
         if not due:
             return "nothing due"
@@ -171,7 +173,8 @@ class Supervisor:
     def _start_waiting_run(self, conn: psycopg.Connection, business: UUID) -> str | None:
         """Start the oldest run waiting in line, if any. Returns what happened."""
         row = conn.execute(
-            """SELECT id, config, action, requested_by FROM generation_run
+            """SELECT id, config, action,
+                      coalesce(summary -> 'waiting' ->> 'by', requested_by) FROM generation_run
                WHERE business_id = %s AND status IN ('queued', 'partial', 'stopped')
                  AND summary ? 'waiting'
                ORDER BY summary -> 'waiting' ->> 'since', created_at LIMIT 1""",

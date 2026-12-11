@@ -223,6 +223,12 @@ function CreateForm() {
     if (pc.quantity) setQuantity(pc.quantity);
     if (pc.equipment) setEquipment(pc.equipment as EquipmentSelection);
     if (pc.areas) setAreas(pc.areas);
+    setStyle((pc.styles ?? []).join(", "));
+    setPalette((pc.palette ?? []).join(", "));
+    // Everything else the preset saved (models, effort, visual check, call limits, …) rides
+    // along as advanced settings. What to make, and the project, stay this page's choice.
+    const { output_types: _o, quantity: _q, direction: _d, exploration: _x, areas: _a, equipment: _e, project_id: _p, styles: _s, palette: _c, ...rest } = pc;
+    setAdv(rest);
   };
   const project = projects.data?.find((p) => p.id === projectId) ?? null;
   const areaList = (taxonomy.data?.areas ?? []).filter((a) => !EQUIPMENT_KINDS.has(a.kind) && a.slug !== "equipment");

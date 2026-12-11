@@ -361,6 +361,7 @@ class _FakeJobs:
 
         self.argv = argv
         self.what = what
+        self.actor = actor
         return Job(
             id="abc123abc123", kind=kind, count=count, actor=actor, state="running",
             started_at=datetime.now(UTC), finished_at=None, exit_code=None, log_tail=[],

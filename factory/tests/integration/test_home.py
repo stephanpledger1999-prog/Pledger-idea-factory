@@ -96,7 +96,18 @@ def test_run_started_while_busy_waits_with_the_real_reason_then_starts_itself(
         for i in recent
     )
 
-    # The artwork run ends: the app's supervisor starts the waiting run by itself.
+    # The artwork run ends: the app's supervisor starts the waiting run by itself, even with
+    # the scheduler switched off (someone asked for this run), and credits whoever queued it.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE generation_run SET requested_by = 'Stephan', "
+            "summary = jsonb_set(summary, '{waiting,by}', '\"Dani\"') WHERE id = %s",
+            (run_id,),
+        )
+        conn.execute(
+            "INSERT INTO setting (environment, key, value, updated_by) VALUES "
+            "('development', 'scheduler.enabled', 'false', 'test')"
+        )
     free = _FakeJobs()
     free.busy_reason = lambda: None  # type: ignore[attr-defined]
     free.live_ids = lambda: set()  # type: ignore[attr-defined]
@@ -107,11 +118,15 @@ def test_run_started_while_busy_waits_with_the_real_reason_then_starts_itself(
     assert f"started the waiting business idea run {run_id}" in result
     assert free.argv[:3] == ["create", "--run", run_id]
     assert free.what == "business idea run"  # type: ignore[attr-defined]
+    assert free.actor == "Dani"  # type: ignore[attr-defined]
+    assert sup.tick() == "scheduler switched off (setting scheduler.enabled)"
     with psycopg.connect(db_url) as conn:
         (waiting,) = conn.execute(  # type: ignore[misc]
             "SELECT summary ? 'waiting' FROM generation_run WHERE id = %s", (run_id,)
         ).fetchone()
     assert waiting is False
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("DELETE FROM setting WHERE key = 'scheduler.enabled'")
 
 
 def test_recent_work_and_project_layouts(
