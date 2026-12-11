@@ -55,6 +55,9 @@ function isText(o: F.FabricObject | null | undefined): o is F.IText {
 function applyRules(o: Obj) {
   const locked = o.lockRatio !== false;
   o.setControlsVisibility({ ml: !locked, mr: !locked, mt: !locked, mb: !locked });
+  // Clear parts of an image (a cut-out's surroundings) don't catch clicks meant for the
+  // layer underneath.
+  if ((o.type ?? "").toLowerCase() === "image") o.perPixelTargetFind = true;
   o.lockSkewingX = true;
   o.lockSkewingY = true;
   const hold = Boolean(o.layerLocked);
@@ -181,7 +184,7 @@ export function LayerEditor({
         const fabric = await import("fabric");
         if (disposed || !elRef.current) return;
         fabRef.current = fabric;
-        fc = new fabric.Canvas(elRef.current, { preserveObjectStacking: true, uniformScaling: true, uniScaleKey: null, backgroundColor: "" });
+        fc = new fabric.Canvas(elRef.current, { preserveObjectStacking: true, uniformScaling: true, uniScaleKey: null, backgroundColor: "", targetFindTolerance: 4 });
         fcRef.current = fc;
         let size: { w: number; h: number };
         if (docId) {
@@ -267,10 +270,19 @@ export function LayerEditor({
     syncSelection();
     record();
   };
+  /** Keep text no wider than the artwork, so its side handles stay within reach. */
+  const fitWidth = (o: Obj) => {
+    if (!doc) return;
+    const max = doc.w * 0.9;
+    const w = o.getScaledWidth();
+    if (w <= max) return;
+    const k = max / w;
+    o.set({ scaleX: (o.scaleX ?? 1) * k, scaleY: (o.scaleY ?? 1) * k });
+  };
   const addText = () => {
     const fabric = fabRef.current!;
     if (!doc) return;
-    const t = new fabric.IText("YOUR TEXT", { fontFamily: "Arial Black", fontSize: Math.round(doc.h * 0.08), fill: "#ffffff", stroke: "#141414", strokeWidth: 0, paintFirst: "stroke" });
+    const t = new fabric.IText("YOUR TEXT", { fontFamily: "Arial Black", fontSize: Math.round(Math.min(doc.w, doc.h) * 0.08), fill: "#ffffff", stroke: "#141414", strokeWidth: 0, paintFirst: "stroke" });
     t.set({ left: doc.w / 2, top: doc.h * 0.85, originX: "center", originY: "center" });
     prepare(t as Obj, { layerName: "Text", layerSource: "text" });
     fcRef.current!.add(t);
@@ -392,6 +404,7 @@ export function LayerEditor({
     if (!selected || !isText(selected)) return;
     selected.set(p);
     if ("text" in p) (selected as Obj).layerName = `Text: ${String(p.text).slice(0, 24)}`;
+    if ("text" in p || "fontFamily" in p || "fontWeight" in p || "charSpacing" in p) fitWidth(selected);
     selected.setCoords();
     fcRef.current!.requestRenderAll();
     record();
