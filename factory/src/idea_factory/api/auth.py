@@ -25,17 +25,16 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Annotated, Any
+from typing import Any
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from psycopg.types.json import Jsonb
 
 from idea_factory.api import models as m
-from idea_factory.api.context import DEFAULT_OPERATORS, Ctx, database_url, open_ctx
+from idea_factory.api.context import DB, DEFAULT_OPERATORS, Ctx, database_url
 from idea_factory.ops.environment import current_environment
 
-DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api/auth")
 
 COOKIE = "factory_session"

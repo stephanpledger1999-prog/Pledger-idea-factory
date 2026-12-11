@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 import psycopg
 from psycopg import sql
@@ -78,7 +78,7 @@ def _server_major(conn: psycopg.Connection) -> int:
 
 
 def _check_version(tool: str, server_major: int) -> None:
-    out = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+    out = subprocess.run(  # noqa: S603  # fixed argument list, no shell
         [tool, "--version"], capture_output=True, text=True
     ).stdout
     digits = "".join(ch if ch.isdigit() or ch == "." else " " for ch in out).split()
@@ -88,6 +88,100 @@ def _check_version(tool: str, server_major: int) -> None:
             f"{tool} is PostgreSQL {major}, the server is {server_major}: set FACTORY_PG_BIN "
             f"to the PostgreSQL {server_major} bin folder"
         )
+
+
+DOCKER_ENV = "FACTORY_PG_DOCKER"
+
+
+def _docker() -> str | None:
+    """FACTORY_PG_DOCKER names the container that runs PostgreSQL (for example
+    `idea-factory-db`). Its own pg_dump/pg_restore are used, so the tools always match the
+    server and nothing has to be installed on the computer."""
+    name = os.environ.get(DOCKER_ENV, "").strip()
+    if not name:
+        return None
+    if not name.replace("-", "").replace("_", "").replace(".", "").isalnum():
+        raise BackupError(f"{DOCKER_ENV} must be a container name")
+    if not shutil.which("docker"):
+        raise BackupError(f"{DOCKER_ENV} is set but docker is not on PATH")
+    return name
+
+
+def _password(url: str) -> str | None:
+    """The URL's password, percent-decoded (`p%40ss` is the password `p@ss`)."""
+    password = urlsplit(url).password
+    return unquote(password) if password else None
+
+
+def _dbname(url: str) -> str:
+    return unquote(urlsplit(url).path.lstrip("/"))
+
+
+def _in_container(container: str, url: str, tool: str) -> list[str]:
+    """`docker exec` of `tool` inside the container, connecting over its local socket
+    as the URL's user (password passed through the environment, never the command line)."""
+    user = urlsplit(url).username
+    cmd = ["docker", "exec", "-i"]
+    if _password(url):
+        cmd += ["-e", "PGPASSWORD"]
+    return [*cmd, container, tool, "--username", unquote(user) if user else "postgres"]
+
+
+def _pg_env(url: str) -> dict[str, str]:
+    env = dict(os.environ)
+    password = _password(url)
+    if password:
+        env["PGPASSWORD"] = password
+    return env
+
+
+def _dump(url: str, snapshot: str, dest: Path, server_major: int) -> None:
+    done: subprocess.CompletedProcess[Any]
+    container = _docker()
+    if container:
+        db = _dbname(url)
+        with dest.open("wb") as f:
+            done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
+                [*_in_container(container, url, "pg_dump"), "--format=custom",
+                 f"--snapshot={snapshot}", "--dbname", db],
+                stdout=f, stderr=subprocess.PIPE, env=_pg_env(url),
+            )  # fmt: skip
+        err = done.stderr.decode(errors="replace")
+    else:
+        pg_dump = _tool("pg_dump", server_major)
+        _check_version(pg_dump, server_major)
+        done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
+            [pg_dump, "--format=custom", f"--snapshot={snapshot}",
+             "--file", str(dest), "--dbname", url],
+            capture_output=True, text=True,
+        )  # fmt: skip
+        err = done.stderr
+    if done.returncode != 0:
+        raise BackupError(f"pg_dump failed: {err.strip()[:500]}")
+
+
+def _restore(target: str, dump: Path, server_major: int) -> None:
+    done: subprocess.CompletedProcess[Any]
+    container = _docker()
+    if container:
+        db = _dbname(target)
+        with dump.open("rb") as f:
+            done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
+                [*_in_container(container, target, "pg_restore"), "--exit-on-error",
+                 "--dbname", db],
+                stdin=f, capture_output=True, env=_pg_env(target),
+            )  # fmt: skip
+        err = done.stderr.decode(errors="replace")
+    else:
+        pg_restore = _tool("pg_restore", server_major)
+        _check_version(pg_restore, server_major)
+        done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
+            [pg_restore, "--exit-on-error", "--dbname", target, str(dump)],
+            capture_output=True, text=True,
+        )  # fmt: skip
+        err = done.stderr
+    if done.returncode != 0:
+        raise BackupError(f"pg_restore failed: {err.strip()[:500]}")
 
 
 def _sha256(path: Path) -> str:
@@ -171,8 +265,8 @@ def backup(url: str, asset_root: Path, out: Path) -> BackupResult:
         # pg_dump reads the same exported snapshot as the digests below, so work that
         # commits during the backup can't make the manifest and the dump disagree.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        pg_dump = _tool("pg_dump", _server_major(conn))
-        _check_version(pg_dump, _server_major(conn))
+        if not _docker():  # fail before any work when the tools are missing
+            _check_version(_tool("pg_dump", _server_major(conn)), _server_major(conn))
         snap = conn.execute("SELECT pg_export_snapshot()").fetchone()
         if snap is None:
             raise BackupError("could not export a snapshot")
@@ -181,16 +275,7 @@ def backup(url: str, asset_root: Path, out: Path) -> BackupResult:
         assets = conn.execute(
             "SELECT storage_path, sha256, bytes FROM asset ORDER BY storage_path"
         ).fetchall()
-        done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
-            [
-                pg_dump, "--format=custom", f"--snapshot={snap[0]}",
-                "--file", str(out / DUMP), "--dbname", url,
-            ],
-            capture_output=True,
-            text=True,
-        )  # fmt: skip
-        if done.returncode != 0:
-            raise BackupError(f"pg_dump failed: {done.stderr.strip()[:500]}")
+        _dump(url, snap[0], out / DUMP, _server_major(conn))
     files: list[dict[str, Any]] = []
     missing: list[str] = []
     seen: set[str] = set()
@@ -288,14 +373,15 @@ def verify(
         raise BackupError(f"{folder} is not an Idea Factory backup")
     if not scratch.replace("_", "").isalnum():
         raise BackupError("the scratch database name may use letters, digits and _ only")
-    source_db = urlsplit(url).path.lstrip("/")
+    source_db = _dbname(url)
     if scratch == source_db:
         raise BackupError("the scratch database must not be the live database")
     target = _with_db(url, scratch)
     result = VerifyResult(restored_into=scratch, kept=keep)
     with psycopg.connect(url, autocommit=True) as admin:
-        pg_restore = _tool("pg_restore", _server_major(admin))
-        _check_version(pg_restore, _server_major(admin))
+        major = _server_major(admin)
+        if not _docker():
+            _check_version(_tool("pg_restore", major), major)
         exists = admin.execute(
             "SELECT 1 FROM pg_database WHERE datname = %s", (scratch,)
         ).fetchone()
@@ -309,20 +395,8 @@ def verify(
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(scratch)))
     try:
         started = time.monotonic()
-        done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
-            [
-                pg_restore,
-                "--exit-on-error",
-                "--dbname",
-                target,
-                str(folder / DUMP),
-            ],
-            capture_output=True,
-            text=True,
-        )
+        _restore(target, folder / DUMP, major)
         result.restore_seconds = round(time.monotonic() - started, 2)
-        if done.returncode != 0:
-            raise BackupError(f"pg_restore failed: {done.stderr.strip()[:500]}")
         with psycopg.connect(target, autocommit=True) as conn:
             result.migrations_match = _migrations(conn) == manifest["migrations"]
             restored = table_digests(conn)

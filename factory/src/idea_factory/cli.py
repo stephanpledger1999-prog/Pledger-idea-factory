@@ -248,10 +248,7 @@ def _finish_guard(
     extra: dict[str, list[Any]] | None = None,
 ) -> None:
     """Close the command's run, or check its outputs if exclusions appeared meanwhile."""
-    if guard.run_id is not None:
-        guard.close(result)
-        return
-    held = guard.hold_late(kind, items, extra)
+    held = guard.finish(result, kind, items, extra)
     for h in held:
         print(f"held (exclusion added while this ran): {h}")
 

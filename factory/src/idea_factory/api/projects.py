@@ -18,16 +18,15 @@ from typing import Annotated, Any
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
 from idea_factory.api import models_creative as mc
-from idea_factory.api.context import Ctx, open_ctx
+from idea_factory.api.context import DB, Ctx
 from idea_factory.api.routes import asset_root
 from idea_factory.knowledge import projects as pj
 
-DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
 UPLOAD_SUFFIX = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}

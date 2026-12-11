@@ -11,12 +11,11 @@ from collections import defaultdict
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from idea_factory.api import models as m
-from idea_factory.api.context import Ctx, open_ctx
+from idea_factory.api.context import DB, Ctx
 
-DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
 Layer = Literal["raw", "qualified", "developed", "human_review", "production"]

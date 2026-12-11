@@ -30,15 +30,14 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from idea_factory.api.context import Ctx, database_url, open_ctx
+from idea_factory.api.context import DB, Ctx, database_url, open_ctx
 
-DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
 PRIORITIES = ["low", "normal", "high", "critical"]

@@ -12,17 +12,16 @@ read `creative_mode`.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 
 from idea_factory.api import models as m
 from idea_factory.api.artwork import _summary
-from idea_factory.api.context import Ctx, database_url, open_ctx
+from idea_factory.api.context import DB, database_url
 
-DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
 # Complete literal queries: every request value is a bound parameter.

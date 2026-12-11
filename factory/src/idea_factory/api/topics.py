@@ -10,13 +10,12 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from idea_factory.api import models as m
-from idea_factory.api.context import Ctx, open_ctx
+from idea_factory.api.context import DB
 from idea_factory.generation.topics import pick, score
 
-DB = Annotated[Ctx, Depends(open_ctx)]
 router = APIRouter(prefix="/api")
 
 DEFAULT_NICHE = "gym_apparel"

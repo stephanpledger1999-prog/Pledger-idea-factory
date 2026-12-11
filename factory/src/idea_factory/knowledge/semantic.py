@@ -286,8 +286,8 @@ def duplicate_candidates(
     out: list[dict[str, Any]] = []
     for idea_id, vec_text, _ in rows:
         vec = [float(x) for x in vec_text.strip("[]").split(",")]
-        for n in nearest(conn, business, model, vec, k=5, exclude=idea_id):
-            if n.status != "active" or n.similarity < cut:
+        for n in nearest(conn, business, model, vec, k=5, exclude=idea_id, active_only=True):
+            if n.similarity < cut:
                 continue
             key = (min(idea_id, n.idea_id), max(idea_id, n.idea_id))
             if key in seen:

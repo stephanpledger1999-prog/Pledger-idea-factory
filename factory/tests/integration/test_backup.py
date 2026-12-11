@@ -155,3 +155,40 @@ def test_refuses_to_overwrite_an_existing_database(
     finally:
         with psycopg.connect(db_url, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE IF EXISTS "{other}"')
+
+
+def test_backup_through_the_database_container(
+    db_url: str, conn: psycopg.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FACTORY_PG_DOCKER runs pg_dump/pg_restore inside the database container (the PC has
+    no PostgreSQL client tools). A stand-in `docker` runs them here the same way: dump on
+    stdout, restore from stdin, connecting as the URL's user."""
+    from urllib.parse import urlsplit
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "docker"
+    fake.write_text(
+        "#!/bin/sh\n"
+        '[ "$1" = exec ] || exit 2\n'
+        "shift; shift\n"  # exec -i
+        'if [ "$1" = -e ]; then shift; shift; fi\n'
+        "shift\n"  # container
+        'tool="$1"; shift\n'
+        'pg16="/usr/lib/postgresql/16/bin/$tool"\n'
+        'if [ -x "$pg16" ]; then tool="$pg16"; fi\n'
+        'exec "$tool" "$@"\n'
+    )
+    fake.chmod(0o755)
+    parts = urlsplit(db_url)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{__import__('os').environ['PATH']}")
+    monkeypatch.setenv("PGHOST", parts.hostname or "127.0.0.1")
+    monkeypatch.setenv("PGPORT", str(parts.port or 5432))
+    monkeypatch.setenv(bk.DOCKER_ENV, "idea-factory-db")
+
+    root = tmp_path / "assets"
+    _seed(conn, root, tmp_path)
+    r = bk.backup(db_url, root, tmp_path / "b7")
+    assert r.files == 2
+    v = bk.verify(db_url, tmp_path / "b7", scratch=f"if_restore_{uuid.uuid4().hex[:8]}")
+    assert v.ok, v.as_dict()

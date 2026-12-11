@@ -181,6 +181,39 @@ class CommandGuard:
             return []
         self._record()
         self.late = True
+        return self._check_late(groups, unchecked_strict=True)
+
+    def finish(
+        self,
+        result: dict[str, Any],
+        kind: str,
+        items: list[tuple[UUID, str, str]],
+        extra: dict[str, list[tuple[UUID, str, str]]] | None = None,
+    ) -> list[UUID]:
+        """End a single-call command. Without a run: `hold_late`. With one that started
+        without a strict exclusion (so its outputs skipped the visual check), a strict
+        exclusion added meanwhile holds every output; otherwise the run just closes."""
+        if self.run_id is None:
+            return self.hold_late(kind, items, extra)
+        groups = [(kind, items), *(extra or {}).items()]
+        if not self.visual and any(g for _, g in groups):
+            from idea_factory.generation.runs import run_constraints
+
+            _, eff = run_constraints(self.conn, UUID(self.run_id))
+            if any(r["strength"] == "strict" for r in eff.excluded_roots()) or any(
+                k["strength"] == "strict" for k in eff.keywords
+            ):
+                return self._check_late(groups, unchecked_strict=True, result=result)
+        self.close(result)
+        return []
+
+    def _check_late(
+        self,
+        groups: list[tuple[str, list[tuple[UUID, str, str]]]],
+        *,
+        unchecked_strict: bool,
+        result: dict[str, Any] | None = None,
+    ) -> list[UUID]:
         assert self.run_id is not None  # noqa: S101
         from idea_factory.generation.runs import run_constraints
 
@@ -194,7 +227,7 @@ class CommandGuard:
             (k, *item) for k, group in groups for item in group
         ):
             hits = cs.keyword_hits(tax, eff, f"{title} {text}")
-            if strict:
+            if strict and unchecked_strict:
                 rule = {"rule": strict[0], "strength": "strict", "late": True}
                 detail = (
                     "a strict exclusion was added while this command ran, after its checks; "
@@ -207,7 +240,12 @@ class CommandGuard:
                 continue
             _hold(self.conn, self.business, run, item_kind, item_id, title, rule, detail)
             held.append(item_id)
-        self.close({"status": "done" if not held else "excluded", "held": [str(h) for h in held]})
+        summary = dict(result or {})
+        if held:
+            summary.update(status="excluded", held=[str(h) for h in held])
+        else:
+            summary.setdefault("status", "done")
+        self.close(summary)
         return held
 
 
