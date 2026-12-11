@@ -141,3 +141,27 @@ def test_strict_business_runs_hold_ideas_whose_offer_needs_other_equipment(
     # The offers name a rotary and a heat press that are not registered or selected
     assert states, (out.stdout, summary)
     assert {s[0] for s in states} == {"quarantined"}, summary
+
+
+def test_offer_equipment_listed_as_optional_becomes_required(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    from idea_factory.generation.equipment_gen import with_offer_equipment
+
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        o1 = _o1(c)
+        reg = eq.load(c, _business(c))
+    plan = {
+        "primary_equipment": [{"ref": f"model:{o1}", "name": "O1", "requirement": "required"}],
+        "supporting_equipment": [
+            {"ref": "heat press", "name": "Heat press", "requirement": "optional"}
+        ],
+    }
+    offer = {"items": [{"item": "Tee", "design": "x", "equipment": ["heat press", "O1 Omni"]},
+                       {"item": "Mug", "design": "y", "equipment": ["Mug press"]}]}  # fmt: skip
+    got = with_offer_equipment(reg, plan, offer)
+    assert got["supporting_equipment"][0]["requirement"] == "required"
+    assert [e["ref"] for e in got["supporting_equipment"]] == ["heat press", "Mug press"]
+    assert len(got["primary_equipment"]) == 1

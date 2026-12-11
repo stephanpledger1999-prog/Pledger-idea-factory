@@ -333,32 +333,46 @@ def plan_prompt(
 
 
 def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> dict[str, Any]:
-    """Add every machine or add-on an idea's offer names to its plan as required
-    supporting equipment (unless the plan already lists it), so the deterministic check
-    covers all the products the idea says it sells."""
+    """Make every machine or add-on an idea's offer names required in its plan: entries
+    the plan already lists are promoted to required, missing ones are added as required
+    supporting equipment. The deterministic check then covers all the products the idea
+    says it sells."""
     if not isinstance(offer, dict):
         return plan
-    listed = [*plan.get("primary_equipment", []), *plan.get("supporting_equipment", [])]
 
     def key(name: str) -> Any:
         got = reg.equipment(name)
         return got if got != (None, None) else name.strip().lower()
 
-    have = {key(str(e.get("ref") or e.get("name") or "")) for e in listed if isinstance(e, dict)}
-    have |= {key(str(e.get("name") or "")) for e in listed if isinstance(e, dict)}
-    extra = []
+    named: dict[Any, tuple[str, str]] = {}
     for item in offer.get("items") or []:
         for name in (item.get("equipment") or []) if isinstance(item, dict) else []:
             name = str(name).strip()[:160]
-            if name and key(name) not in have:
-                have.add(key(name))
-                why = f"named in the offer for {str(item.get('item', ''))[:80]}"
-                extra.append(
-                    {"ref": name, "name": name[:120], "requirement": "required", "why": why}
-                )
-    if not extra:
+            if name:
+                named.setdefault(key(name), (name, str(item.get("item", ""))[:80]))
+    if not named:
         return plan
-    return {**plan, "supporting_equipment": [*plan.get("supporting_equipment", []), *extra]}
+    out = {**plan}
+    seen: set[Any] = set()
+    for role in ("primary_equipment", "supporting_equipment"):
+        entries = []
+        for e in plan.get(role, []) or []:
+            if isinstance(e, dict):
+                keys = {key(str(e.get("ref") or "")), key(str(e.get("name") or ""))}
+                hit = keys & set(named)
+                if hit:
+                    seen |= hit
+                    e = {**e, "requirement": "required"}
+            entries.append(e)
+        out[role] = entries
+    for k, (name, item) in named.items():
+        if k not in seen:
+            out["supporting_equipment"] = [
+                *out.get("supporting_equipment", []),
+                {"ref": name, "name": name[:120], "requirement": "required",
+                 "why": f"named in the offer for {item}"},
+            ]  # fmt: skip
+    return out
 
 
 def parse_plans(data: Any) -> dict[int, dict[str, Any]]:
