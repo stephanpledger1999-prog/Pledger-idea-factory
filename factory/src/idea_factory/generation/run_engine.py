@@ -1217,6 +1217,11 @@ def _review_unreviewed(rt: Runtime, st: RunState) -> None:
             (st.run_id,),
         )
     ]
+    # Within the run's call budget; what does not fit waits for the next resume.
+    room = st.cfg.max_external_calls - rt.calls_used
+    if room < len(ids):
+        st.summary["reviews_owed"] = len(ids) - max(0, room)
+        ids = ids[: max(0, room)]
     if not ids:
         return
     key, wf = _key(rt, "run-review")

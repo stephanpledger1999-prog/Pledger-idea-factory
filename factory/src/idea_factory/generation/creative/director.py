@@ -73,8 +73,10 @@ class Review(BaseModel):
     summary: str = Field(default="", max_length=600)
 
 
-def prompt(brief: dict[str, Any], *, expected_text: str, brand: str = "") -> str:
-    """The analysis instruction (the image is attached)."""
+def prompt(brief: dict[str, Any], *, expected_text: str | None, brand: str = "") -> str:
+    """The analysis instruction (the image is attached). `expected_text` None means the
+    brief predates structured lettering: the intended words are unknown, so the original
+    render instructions go along and no "no text" rule is imposed."""
     b = {
         k: brief.get(k)
         for k in (
@@ -84,11 +86,17 @@ def prompt(brief: dict[str, Any], *, expected_text: str, brand: str = "") -> str
         )
         if brief.get(k)
     }  # fmt: skip
+    if expected_text is None and brief.get("render_prompt"):
+        b["render_prompt"] = brief["render_prompt"]
     text_line = (
         f'The intended text is exactly: "{expected_text}". Read every word in the image and '
         "compare letter by letter."
         if expected_text
         else "The piece should contain no text; report any text you see."
+        if expected_text is not None
+        else "The brief does not record its lettering separately: take any intended words "
+        "from its render_prompt, check them letter by letter, and do not penalise text the "
+        "brief asked for."
     )
     return (
         "VISUAL QUALITY REVIEW. Look carefully at the attached image as a demanding art "
@@ -159,7 +167,7 @@ def refinement(review: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def refine_instruction(edit: dict[str, Any], expected_text: str) -> str:
+def refine_instruction(edit: dict[str, Any], expected_text: str | None) -> str:
     keep = (
         f' Keep the lettering exactly "{expected_text}".'
         if expected_text and edit["scope"] != "typography"

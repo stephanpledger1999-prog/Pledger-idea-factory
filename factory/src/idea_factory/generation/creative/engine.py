@@ -615,7 +615,12 @@ def review_inputs_step(art_id: str, asset_root: str, brand_id: str | None) -> di
         "skip": False,
         "path": str(Path(asset_root) / row[0]),
         "brief": brief,
-        "expected_text": typ.get("text", "") if isinstance(typ, dict) else "",
+        # None = unknown (a brief from before structured typography), not "no text".
+        "expected_text": None
+        if "typography" not in brief
+        else typ.get("text", "")
+        if isinstance(typ, dict)
+        else "",
         "brand": brand,
     }
 

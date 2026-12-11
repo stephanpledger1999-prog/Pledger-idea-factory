@@ -259,3 +259,12 @@ def test_art_estimate_counts_a_look_at_every_refinement() -> None:
         1 + hq.refine
     )
     assert art_calls(4, "quick", True) - art_calls(4, "quick", False) == 4
+
+
+def test_review_prompt_treats_missing_lettering_as_unknown() -> None:
+    old = dr.prompt({"title": "Old", "render_prompt": 'Bold "LIFT" across the top'},
+                    expected_text=None)  # fmt: skip
+    assert "LIFT" in old
+    assert "should contain no text" not in old
+    none = dr.prompt({"title": "New"}, expected_text="")
+    assert "should contain no text" in none
