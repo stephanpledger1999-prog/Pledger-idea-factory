@@ -252,8 +252,11 @@ _SOURCE_SQL = {
 }
 
 
-def check_source(conn: psycopg.Connection, kind: str, item_id: UUID, *, action: str) -> None:
-    """Refuse to build on a held source, or on one that matches a strict exclusion now.
+def check_source(
+    conn: psycopg.Connection, kind: str, item_id: UUID, *, action: str, mode: str | None = None
+) -> None:
+    """Refuse to build on a held source, or on one that matches a strict exclusion now
+    (global, or scoped to `mode`, the creative mode the command works in).
     Raises Blocked with the reason; records the finding."""
     row = conn.execute(_SOURCE_SQL[kind], (item_id,)).fetchone()
     if row is None:
@@ -261,11 +264,12 @@ def check_source(conn: psycopg.Connection, kind: str, item_id: UUID, *, action: 
     business, title, text, held = row
     if held:
         raise Blocked(f"{title!r} is held by an exclusion; release it first to {action}")
-    if not active_exclusions(conn, business, None):
+    if not active_exclusions(conn, business, mode):
         return
     from idea_factory.generation.runs import GenerationConfig, resolve_config
 
-    tax, _, eff = resolve_config(conn, business, GenerationConfig.model_validate({}))
+    cfg = GenerationConfig.model_validate({"mode_name": mode} if mode else {})
+    tax, _, eff = resolve_config(conn, business, cfg)
     strict = [h for h in cs.keyword_hits(tax, eff, text or "") if h["strength"] == "strict"]
     if not strict:
         return

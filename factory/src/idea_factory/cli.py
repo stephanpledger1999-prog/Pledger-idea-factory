@@ -213,23 +213,27 @@ def _guard(
         sys.exit(EXIT_INCOMPLETE)
 
 
-def _check_source(conn: psycopg.Connection, kind: str, item_id: UUID, action: str) -> None:
+def _check_source(
+    conn: psycopg.Connection, kind: str, item_id: UUID, action: str, mode: str | None = None
+) -> None:
     """Refuse a held source, or one that matches a strict exclusion now (ADR 0023)."""
     from idea_factory.generation.guard import Blocked, check_source
 
     try:
-        check_source(conn, kind, item_id, action=action)
+        check_source(conn, kind, item_id, action=action, mode=mode)
     except Blocked as e:
         print(f"Not running: {e}.")
         sys.exit(EXIT_INCOMPLETE)
 
 
-def _source_ok(conn: psycopg.Connection, kind: str, item_id: UUID, action: str) -> bool:
+def _source_ok(
+    conn: psycopg.Connection, kind: str, item_id: UUID, action: str, mode: str | None = None
+) -> bool:
     """Like _check_source, for batch commands: report and skip instead of exiting."""
     from idea_factory.generation.guard import Blocked, check_source
 
     try:
-        check_source(conn, kind, item_id, action=action)
+        check_source(conn, kind, item_id, action=action, mode=mode)
     except Blocked as e:
         print(f"skipped: {e}")
         return False
@@ -477,10 +481,11 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 # The first exclusion appeared while this command ran: what it already
                 # stored is checked now, before anything more is made.
                 print("An exclusion was added during this run; checking earlier ideas.")
-                if not screen(unscreened, decision.target):
+                checked = screen(unscreened, decision.target)
+                unscreened = []  # screened, or held by the check when it could not finish
+                if not checked:
                     stopped_early = True
                     break
-                unscreened = []
             recent = [
                 r[0]
                 for r in conn.execute(
@@ -531,7 +536,9 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 print("Stopping this run; the work can be resumed later.")
                 stopped_early = True
                 break
-        if not stopped_early and unscreened and guard.refresh():
+        # Also when the run stopped early (usage limit, pause, failure): ideas stored before
+        # an exclusion appeared are never left active unchecked.
+        if unscreened and (guard.run_id is not None or guard.refresh()):
             print("An exclusion was added during this run; checking its ideas.")
             target = last_target or resolve(conn, env, WORKFLOW, lambda b: True).target
             if target is None or not screen(unscreened, target):
@@ -788,7 +795,7 @@ def cmd_visualize(args: argparse.Namespace) -> None:
         made = 0
         for n, idea_id in enumerate(ids, start=1):
             print(f"[{n}/{len(ids)}] idea {idea_id}")
-            if not _source_ok(conn, "idea", idea_id, "make a visual for it"):
+            if not _source_ok(conn, "idea", idea_id, "make a visual for it", "ideas"):
                 continue
             ok = _run_visual(
                 conn,
@@ -964,7 +971,7 @@ def cmd_develop(args: argparse.Namespace) -> None:
     done = 0
     try:
         for idea in candidates(conn, business, args.limit):
-            if not _source_ok(conn, "idea", UUID(str(idea["idea_id"])), "develop it"):
+            if not _source_ok(conn, "idea", UUID(str(idea["idea_id"])), "develop it", "ideas"):
                 continue
             decision = resolve(conn, env, DEVELOP, lambda b: gate.check().allowed)
             if decision.target is None:
@@ -1225,7 +1232,7 @@ def cmd_versions(args: argparse.Namespace) -> None:
         if row is None:
             sys.exit("no such artwork")
         business, rel, title, status = row
-        _check_source(conn, "artwork", art_id, "make versions of it")
+        _check_source(conn, "artwork", art_id, "make versions of it", "adaptation")
         master = root / rel
         if not master.exists():
             sys.exit(f"master file missing: {master}")
@@ -1521,7 +1528,7 @@ def cmd_adapt(args: argparse.Namespace) -> None:
         if row is None:
             sys.exit("no such artwork")
         business, title, master_id, rel, terms, status = row
-        _check_source(conn, "artwork", art_id, "adapt it")
+        _check_source(conn, "artwork", art_id, "adapt it", "adaptation")
         # Each product makes a production row, plus a mockup row with --mockup.
         per = 2 if args.mockup else 1
         room = _mode_room(conn, current_environment(), "adaptation", business, len(products) * per)

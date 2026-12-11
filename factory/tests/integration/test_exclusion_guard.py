@@ -227,3 +227,27 @@ def test_guard_records_a_run_when_the_first_exclusion_appears_mid_command(
         g2 = CommandGuard.start(c, business, "artwork", 1, "fine_art")
         assert g2.run_id is not None
         assert g2.visual
+
+
+def test_adapt_refuses_artwork_matching_an_exclusion_scoped_to_its_mode(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    """An exclusion that applies only in the adaptation mode stops `adapt` and `versions`."""
+    arts = _ready(db_url, fake_cli, art=1)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        title = c.execute("SELECT title FROM artwork WHERE id = %s", (arts[0],)).fetchone()[0]  # type: ignore[index]
+        word = max(title.split(), key=len).strip(".,:;!?\"'").lower()
+        biz = c.execute("SELECT value FROM setting WHERE key = 'slice.business_id'").fetchone()
+        assert biz is not None
+        c.execute("SELECT set_config('app.person', 'Stephan', false)")
+        c.execute(
+            """INSERT INTO area_rule (business_id, scope, scope_ref, effect, keyword, strength,
+                   created_by, created_by_kind, updated_by)
+               VALUES (%s, 'mode', 'adaptation', 'exclude', %s, 'strict', 'Stephan',
+                       'person', 'Stephan')""",
+            (UUID(biz[0]), word),
+        )
+    out = _cli(db_url, fake_cli, "adapt", str(arts[0]), "--product", "sticker:die_cut")
+    assert out.returncode == EXIT_INCOMPLETE, out.stdout + out.stderr
+    assert "strict exclusion" in out.stdout
