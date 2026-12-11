@@ -344,7 +344,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
             return (
               <div key={purpose} className="mt-2">
                 <div className={cx("text-xs", purpose === "production" ? "text-ok" : "text-mute")}>
-                  {purpose === "mockup" ? "Mockups (pictures of a product, not files to make it with)" : "Production files"}
+                  {purpose === "mockup" ? "Mockups (pictures of a product, not files to make it with)" : "Production drafts (checked automatically, not verified on a machine)"}
                 </div>
                 <div className="mt-1 grid grid-cols-3 gap-2">
                   {items.map((ad) => (
@@ -362,6 +362,15 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
                       <div className="truncate text-mute">
                         {ad.method} · {ad.status}
                       </div>
+                      {ad.readiness && (
+                        <div
+                          className={cx("truncate", ad.readiness === "print_candidate" ? "text-ok" : "text-warn")}
+                          title={ad.readiness_reasons.join("\n")}
+                          data-testid="adaptation-readiness"
+                        >
+                          {ad.readiness.replace("_", " ")}
+                        </div>
+                      )}
                     </a>
                   ))}
                 </div>

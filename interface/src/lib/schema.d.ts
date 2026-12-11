@@ -2609,6 +2609,13 @@ export interface components {
             product_kind: string;
             /** Purpose */
             purpose: string;
+            /** Readiness */
+            readiness?: string | null;
+            /**
+             * Readiness Reasons
+             * @default []
+             */
+            readiness_reasons: string[];
             /** Status */
             status: string;
         };

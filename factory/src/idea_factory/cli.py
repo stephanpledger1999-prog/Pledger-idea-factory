@@ -1572,7 +1572,9 @@ def cmd_adapt(args: argparse.Namespace) -> None:
             fit = next(o for o in ops if o["op"] in ("fit", "fill_crop"))
             warn = "  (upscaled: check sharpness)" if fit["upscaled"] else ""
             dpi = fit["effective_dpi"]
+            verdict = next(o for o in ops if o["op"] == "readiness")
             print(f"production  {product:<24} {dpi} dpi{warn}  {root / stored.relpath}")
+            print(f"            {verdict['level'].replace('_', ' ')}: {verdict['reasons'][0]}")
         conn.commit()
     if status != "cleared":
         print(f"Note: this artwork is {status}; production files are not a sales clearance.")

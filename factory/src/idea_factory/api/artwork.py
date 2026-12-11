@@ -322,10 +322,15 @@ def _detail(ctx: Ctx, artwork_id: UUID) -> m.ArtworkDetail:
                 purpose=r[5],
                 status=r[6],
                 created_at=r[7],
+                readiness=(r[8] or {}).get("level"),
+                readiness_reasons=list((r[8] or {}).get("reasons") or []),
             )
             for r in conn.execute(
                 """SELECT id, asset_id, product_kind, placement, method, purpose, status,
-                          created_at FROM product_adaptation WHERE artwork_id = %s
+                          created_at,
+                          (SELECT o FROM jsonb_array_elements(operations) o
+                           WHERE o->>'op' = 'readiness' LIMIT 1)
+                   FROM product_adaptation WHERE artwork_id = %s
                    ORDER BY created_at""",
                 (artwork_id,),
             )

@@ -665,6 +665,25 @@
             "title": "Purpose",
             "type": "string"
           },
+          "readiness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readiness"
+          },
+          "readiness_reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Readiness Reasons",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"

@@ -674,6 +674,10 @@ class ArtworkAdaptation(BaseModel):
     purpose: str
     status: str
     created_at: datetime
+    # Rule-based verdict recorded with the file (adaptation.readiness); None for files
+    # made before it existed.
+    readiness: str | None = None
+    readiness_reasons: list[str] = []
 
 
 class ArtworkLink(BaseModel):
