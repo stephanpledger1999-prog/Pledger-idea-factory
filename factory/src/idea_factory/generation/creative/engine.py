@@ -554,12 +554,14 @@ def link_concept_step(concept_id: str, art_id: str) -> None:
 
 
 @DBOS.step()
-def refine_allowed_step(business_id: str, environment: str, mode: str) -> bool:
-    """Whether the mode's daily and weekly caps leave room for one more artwork."""
+def refine_allowed_step(business_id: str, environment: str, mode: str, reserve: int = 0) -> bool:
+    """Whether the mode's caps leave room for one more artwork after `reserve` originals
+    of this batch that are still to be rendered."""
     from idea_factory.knowledge import modes
 
+    want = 1 + reserve
     with _db() as conn:
-        return modes.allowance(conn, environment, mode, UUID(business_id), 1).allowed >= 1
+        return modes.allowance(conn, environment, mode, UUID(business_id), want).allowed >= want
 
 
 @DBOS.step()

@@ -784,7 +784,11 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                     )
                 stop = None
                 if quality.director and entry.get("state") != "quarantined":
-                    stop = _review_and_refine(req, art_id, brief, n, quality, entry, summary, dr)
+                    # Originals still to render keep their room under the mode's caps.
+                    outstanding = max(0, min(req.count, len(briefs)) - n - 1)
+                    stop = _review_and_refine(
+                        req, art_id, brief, n, quality, entry, summary, dr, outstanding
+                    )
                 summary["artworks"].append(entry)
                 if stop:
                     summary["status"] = stop
@@ -813,6 +817,7 @@ def _review_and_refine(
     entry: dict[str, Any],
     summary: dict[str, Any],
     dr: Any,
+    outstanding: int = 0,
 ) -> str | None:
     """Vision review, then at most `quality.refine` targeted fixes of a whole-image,
     lettering or colour problem. The original is always kept; a fix is a new revision."""
@@ -830,7 +835,7 @@ def _review_and_refine(
         if edit is None:
             break
         # A fix is a new artwork of this mode: it needs room under the mode's caps.
-        if not engine.refine_allowed_step(req.business_id, req.environment, req.mode):
+        if not engine.refine_allowed_step(req.business_id, req.environment, req.mode, outstanding):
             entry.setdefault("refinements", []).append({"status": "mode_cap_reached"})
             break
         out = dispatch(
