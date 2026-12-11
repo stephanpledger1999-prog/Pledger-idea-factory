@@ -514,11 +514,12 @@ def update_showcase(showcase_id: UUID, body: ShowcaseSave, ctx: DB) -> dict[str,
     actor = ctx.actor(body.actor)
     _row(ctx, showcase_id)
     arts = _prepare(ctx, body)
+    # Every existing row counts, rejected ones too: a side that was emptied and is now
+    # back reuses its row, which already counts under the allowance.
     have = {
         r[0]
         for r in ctx.conn.execute(
-            """SELECT showcase_side FROM product_adaptation
-               WHERE showcase_id = %s AND status <> 'rejected'""",
+            """SELECT showcase_side FROM product_adaptation WHERE showcase_id = %s""",
             (showcase_id,),
         ).fetchall()
     }
