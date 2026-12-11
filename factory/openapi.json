@@ -6264,6 +6264,110 @@
         "title": "LayerEvent",
         "type": "object"
       },
+      "LayeredSave": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "flat_png": {
+            "maxLength": 41943040,
+            "minLength": 20,
+            "title": "Flat Png",
+            "type": "string"
+          },
+          "height": {
+            "maximum": 8000.0,
+            "minimum": 8.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "width": {
+            "maximum": 8000.0,
+            "minimum": 8.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "width",
+          "height",
+          "document",
+          "flat_png"
+        ],
+        "title": "LayeredSave",
+        "type": "object"
+      },
+      "LayeredStart": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "base_version_id": {
+            "format": "uuid",
+            "title": "Base Version Id",
+            "type": "string"
+          },
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "flat_png": {
+            "maxLength": 41943040,
+            "minLength": 20,
+            "title": "Flat Png",
+            "type": "string"
+          },
+          "height": {
+            "maximum": 8000.0,
+            "minimum": 8.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "width": {
+            "maximum": 8000.0,
+            "minimum": 8.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "width",
+          "height",
+          "document",
+          "flat_png",
+          "base_version_id"
+        ],
+        "title": "LayeredStart",
+        "type": "object"
+      },
       "LayoutCreate": {
         "properties": {
           "actor": {
@@ -19694,6 +19798,59 @@
         "summary": "Save Arrangement"
       }
     },
+    "/api/studio/designs/{design_id}/layered": {
+      "post": {
+        "description": "Save a new layered document and its flattened result as a new version.",
+        "operationId": "create_doc_api_studio_designs__design_id__layered_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayeredStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Doc Api Studio Designs  Design Id  Layered Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Doc"
+      }
+    },
     "/api/studio/designs/{design_id}/layouts": {
       "post": {
         "description": "Place a version on a product's print area: a production file made locally from the\nuntouched version, plus size checks against the chosen machines.",
@@ -20141,6 +20298,100 @@
           }
         },
         "summary": "Fonts"
+      }
+    },
+    "/api/studio/layered/{doc_id}": {
+      "get": {
+        "description": "A saved layered document, to reopen in the editor.",
+        "operationId": "get_doc_api_studio_layered__doc_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Doc Api Studio Layered  Doc Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Doc"
+      },
+      "put": {
+        "description": "Save changes: the document is replaced and the result is added as a new version\n(the earlier result stays, so nothing already placed on a product changes).",
+        "operationId": "update_doc_api_studio_layered__doc_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayeredSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Doc Api Studio Layered  Doc Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Doc"
       }
     },
     "/api/studio/layouts/{layout_id}/mockup": {

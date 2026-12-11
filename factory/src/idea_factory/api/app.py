@@ -44,6 +44,7 @@ from idea_factory.api.routes import router
 from idea_factory.api.showcase import router as showcase_router
 from idea_factory.api.studio import router as studio_router
 from idea_factory.api.studio_edit import router as studio_edit_router
+from idea_factory.api.studio_layers import router as studio_layers_router
 from idea_factory.api.supervisor import router as scheduler_router
 from idea_factory.api.topics import router as topics_router
 
@@ -195,6 +196,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
     app.include_router(studio_router)
     app.include_router(studio_edit_router)
     app.include_router(showcase_router)
+    app.include_router(studio_layers_router)
     app.include_router(quality_router)
     app.include_router(notifications_router)
     app.include_router(scheduler_router)

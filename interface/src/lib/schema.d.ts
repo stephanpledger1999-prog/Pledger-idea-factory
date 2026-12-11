@@ -2508,6 +2508,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/studio/designs/{design_id}/layered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Doc
+         * @description Save a new layered document and its flattened result as a new version.
+         */
+        post: operations["create_doc_api_studio_designs__design_id__layered_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/studio/designs/{design_id}/layouts": {
         parameters: {
             query?: never;
@@ -2661,6 +2681,31 @@ export interface paths {
         /** Fonts */
         get: operations["fonts_api_studio_fonts_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/layered/{doc_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Doc
+         * @description A saved layered document, to reopen in the editor.
+         */
+        get: operations["get_doc_api_studio_layered__doc_id__get"];
+        /**
+         * Update Doc
+         * @description Save changes: the document is replaced and the result is added as a new version
+         *     (the earlier result stays, so nothing already placed on a product changes).
+         */
+        put: operations["update_doc_api_studio_layered__doc_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5422,6 +5467,45 @@ export interface components {
             reason: string;
             /** To Layer */
             to_layer: string;
+        };
+        /** LayeredSave */
+        LayeredSave: {
+            /** Actor */
+            actor: string;
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Flat Png */
+            flat_png: string;
+            /** Height */
+            height: number;
+            /** Name */
+            name: string;
+            /** Width */
+            width: number;
+        };
+        /** LayeredStart */
+        LayeredStart: {
+            /** Actor */
+            actor: string;
+            /**
+             * Base Version Id
+             * Format: uuid
+             */
+            base_version_id: string;
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Flat Png */
+            flat_png: string;
+            /** Height */
+            height: number;
+            /** Name */
+            name: string;
+            /** Width */
+            width: number;
         };
         /** LayoutCreate */
         LayoutCreate: {
@@ -12596,6 +12680,43 @@ export interface operations {
             };
         };
     };
+    create_doc_api_studio_designs__design_id__layered_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LayeredStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_layout_api_studio_designs__design_id__layouts_post: {
         parameters: {
             query?: never;
@@ -12881,6 +13002,76 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    get_doc_api_studio_layered__doc_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_doc_api_studio_layered__doc_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LayeredSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

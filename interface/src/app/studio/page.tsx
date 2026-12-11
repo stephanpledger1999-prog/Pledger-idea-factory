@@ -14,6 +14,7 @@ function Studio() {
   const artwork = params.get("artwork");
   const step = params.get("step");
   const layout = params.get("layout");
+  const layered = params.get("layered");
   const project = params.get("project");
   // Old links (?asset=, notification batches) open the idea visuals review.
   const tab = params.get("tab") ?? (params.get("asset") || params.get("notification") ? "visuals" : "designs");
@@ -52,7 +53,7 @@ function Studio() {
       {tab === "visuals" ? (
         <IdeaVisuals />
       ) : design ? (
-        <DesignWorkspace key={`${design}-${step ?? ""}-${layout ?? ""}`} id={design} initialStep={step} initialLayout={layout} />
+        <DesignWorkspace key={`${design}-${step ?? ""}-${layout ?? ""}-${layered ?? ""}`} id={design} initialStep={step} initialLayout={layout} initialLayered={layered} />
       ) : (
         <DesignList initialArtwork={artwork} onOpen={(id) => {
             // Opened from an artwork's "Edit artwork" / "Place on product": go straight there,

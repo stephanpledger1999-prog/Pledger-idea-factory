@@ -79,7 +79,7 @@ export interface Version {
   artwork_id: string;
   parent_version_id: string | null;
   pass_id: string | null;
-  action: "source" | Action | "area_edit";
+  action: "source" | Action | "area_edit" | "layer_edit";
   label: string;
   checks: {
     palette?: PaletteCheck;
@@ -189,7 +189,27 @@ export interface Design {
   passes: PassSummary[];
   layouts: Layout[];
   arrangements: Arrangement[];
+  layered?: LayeredDoc[];
   max_refs: number;
+}
+
+/** A saved layered artwork document (ADR 0028); its latest save is a version. */
+export interface LayeredDoc {
+  id: string;
+  name: string;
+  base_version_id: string;
+  version_id: string;
+  width: number;
+  height: number;
+  layer_count: number;
+  saves: number;
+  created_by: string;
+  created_at: string;
+  updated_by: string;
+  updated_at: string;
+  version_number: number;
+  thumbnail: string;
+  artwork_id: string;
 }
 
 /** A layer on a product (inches; x, y are the centre, from the print area's top-left). */
