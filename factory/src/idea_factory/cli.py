@@ -2096,6 +2096,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--reason", default="resume")
     s.set_defaults(func=cmd_resume)
 
+    from idea_factory.cli_backup import add_commands as add_backup_commands
     from idea_factory.cli_creative import add_commands
     from idea_factory.cli_equipment import add_commands as add_equipment_commands
     from idea_factory.cli_semantic import add_commands as add_semantic_commands
@@ -2103,6 +2104,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_commands(sub, image_args)
     add_equipment_commands(sub, image_args)
     add_semantic_commands(sub)
+    add_backup_commands(sub)
     return p
 
 
