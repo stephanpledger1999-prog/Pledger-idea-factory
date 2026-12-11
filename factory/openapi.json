@@ -10430,6 +10430,206 @@
         "title": "SettingsUpdate",
         "type": "object"
       },
+      "ShowLayer": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "bold": {
+            "default": false,
+            "title": "Bold",
+            "type": "boolean"
+          },
+          "color": {
+            "default": "#ffffff",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "font": {
+            "default": "Arial Black",
+            "maxLength": 40,
+            "title": "Font",
+            "type": "string"
+          },
+          "h": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 60.0,
+            "title": "H",
+            "type": "number"
+          },
+          "id": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "italic": {
+            "default": false,
+            "title": "Italic",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "art",
+              "text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lock_aspect": {
+            "default": true,
+            "title": "Lock Aspect",
+            "type": "boolean"
+          },
+          "rotation": {
+            "default": 0,
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Rotation",
+            "type": "number"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Text",
+            "type": "string"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 60.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 80.0,
+            "minimum": -40.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 80.0,
+            "minimum": -40.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "ShowLayer",
+        "type": "object"
+      },
+      "ShowcaseSave": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "back": {
+            "$ref": "#/components/schemas/SideSave"
+          },
+          "color": {
+            "enum": [
+              "washed_black",
+              "charcoal",
+              "gray"
+            ],
+            "title": "Color",
+            "type": "string"
+          },
+          "front": {
+            "$ref": "#/components/schemas/SideSave"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "print_look": {
+            "default": "soft_wash",
+            "enum": [
+              "clean",
+              "soft_wash"
+            ],
+            "title": "Print Look",
+            "type": "string"
+          },
+          "showcase_png": {
+            "maxLength": 41943040,
+            "minLength": 20,
+            "title": "Showcase Png",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "color",
+          "front",
+          "back",
+          "showcase_png"
+        ],
+        "title": "ShowcaseSave",
+        "type": "object"
+      },
+      "SideSave": {
+        "properties": {
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/ShowLayer"
+            },
+            "maxItems": 20,
+            "title": "Layers",
+            "type": "array"
+          },
+          "placement": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Placement",
+            "type": "string"
+          },
+          "print_png": {
+            "anyOf": [
+              {
+                "maxLength": 41943040,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Png"
+          }
+        },
+        "title": "SideSave",
+        "type": "object"
+      },
       "Similarity": {
         "description": "How new ideas are checked against existing ones (ADR 0024).",
         "properties": {
@@ -19161,6 +19361,239 @@
           }
         },
         "summary": "Update Reference"
+      }
+    },
+    "/api/studio/showcase/artworks": {
+      "get": {
+        "description": "Saved artwork that can go on the shirt: Studio leads first, then the library.\nEdits waiting for a decision, and held, archived or turned-down art are left out.",
+        "operationId": "artworks_api_studio_showcase_artworks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Artworks Api Studio Showcase Artworks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Artworks"
+      }
+    },
+    "/api/studio/showcase/options": {
+      "get": {
+        "operationId": "options_api_studio_showcase_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Options Api Studio Showcase Options Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Options"
+      }
+    },
+    "/api/studio/showcases": {
+      "get": {
+        "operationId": "list_showcases_api_studio_showcases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Showcases Api Studio Showcases Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Showcases"
+      },
+      "post": {
+        "description": "Save a new front + back showcase: both layouts, their print files and the picture.",
+        "operationId": "save_showcase_api_studio_showcases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShowcaseSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Showcase Api Studio Showcases Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Showcase"
+      }
+    },
+    "/api/studio/showcases/{showcase_id}": {
+      "get": {
+        "operationId": "get_showcase_api_studio_showcases__showcase_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "showcase_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Showcase Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Showcase Api Studio Showcases  Showcase Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Showcase"
+      },
+      "put": {
+        "description": "Save changes to a showcase: new files, same showcase.",
+        "operationId": "update_showcase_api_studio_showcases__showcase_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "showcase_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Showcase Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShowcaseSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Showcase Api Studio Showcases  Showcase Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Showcase"
       }
     },
     "/api/taxonomy": {

@@ -38,6 +38,9 @@ function Studio() {
                 {name}
               </Link>
             ))}
+            <Link href="/showcase" className="rounded-md border border-line px-3 py-1.5 text-mute hover:text-gold" data-testid="studio-showcase">
+              Front + Back showcase
+            </Link>
           </div>
         }
       />

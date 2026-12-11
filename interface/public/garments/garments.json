@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "width": 1600,
+  "height": 1320,
+  "ppi": 40,
+  "cut": "oversized_drop_shoulder",
+  "front": {
+    "print_area": {
+      "x_in": 14.0,
+      "y_in": 6.2,
+      "width_in": 12.0,
+      "height_in": 14.0
+    }
+  },
+  "back": {
+    "print_area": {
+      "x_in": 14.0,
+      "y_in": 4.6,
+      "width_in": 12.0,
+      "height_in": 16.0
+    }
+  }
+}

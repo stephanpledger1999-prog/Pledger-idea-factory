@@ -2570,6 +2570,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/studio/showcase/artworks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artworks
+         * @description Saved artwork that can go on the shirt: Studio leads first, then the library.
+         *     Edits waiting for a decision, and held, archived or turned-down art are left out.
+         */
+        get: operations["artworks_api_studio_showcase_artworks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/showcase/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_studio_showcase_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/showcases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Showcases */
+        get: operations["list_showcases_api_studio_showcases_get"];
+        put?: never;
+        /**
+         * Save Showcase
+         * @description Save a new front + back showcase: both layouts, their print files and the picture.
+         */
+        post: operations["save_showcase_api_studio_showcases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/showcases/{showcase_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Showcase */
+        get: operations["get_showcase_api_studio_showcases__showcase_id__get"];
+        /**
+         * Update Showcase
+         * @description Save changes to a showcase: new files, same showcase.
+         */
+        put: operations["update_showcase_api_studio_showcases__showcase_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/taxonomy": {
         parameters: {
             query?: never;
@@ -6608,6 +6688,97 @@ export interface components {
             operators?: string[] | null;
             /** Review Capacity Per Week */
             review_capacity_per_week?: number | null;
+        };
+        /** ShowLayer */
+        ShowLayer: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /**
+             * Bold
+             * @default false
+             */
+            bold: boolean;
+            /**
+             * Color
+             * @default #ffffff
+             */
+            color: string;
+            /**
+             * Font
+             * @default Arial Black
+             */
+            font: string;
+            /** H */
+            h: number;
+            /** Id */
+            id: string;
+            /**
+             * Italic
+             * @default false
+             */
+            italic: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "art" | "text";
+            /**
+             * Lock Aspect
+             * @default true
+             */
+            lock_aspect: boolean;
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** ShowcaseSave */
+        ShowcaseSave: {
+            /** Actor */
+            actor: string;
+            back: components["schemas"]["SideSave"];
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "washed_black" | "charcoal" | "gray";
+            front: components["schemas"]["SideSave"];
+            /** Name */
+            name: string;
+            /**
+             * Print Look
+             * @default soft_wash
+             * @enum {string}
+             */
+            print_look: "clean" | "soft_wash";
+            /** Showcase Png */
+            showcase_png: string;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** SideSave */
+        SideSave: {
+            /** Layers */
+            layers?: components["schemas"]["ShowLayer"][];
+            /**
+             * Placement
+             * @default
+             */
+            placement: string;
+            /** Print Png */
+            print_png?: string | null;
         };
         /**
          * Similarity
@@ -12118,6 +12289,189 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RefUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artworks_api_studio_showcase_artworks_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_api_studio_showcase_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    list_showcases_api_studio_showcases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    save_showcase_api_studio_showcases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowcaseSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_showcase_api_studio_showcases__showcase_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showcase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_showcase_api_studio_showcases__showcase_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                showcase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowcaseSave"];
             };
         };
         responses: {
