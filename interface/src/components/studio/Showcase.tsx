@@ -265,7 +265,7 @@ function emptySides(): Sides {
   return { front: { placement: "center_chest", layers: [] }, back: { placement: "full_back", layers: [] } };
 }
 
-export function ShowcaseEditor({ existing, onSaved, initialStep }: { existing: Showcase | null; onSaved: (s: Showcase) => void; initialStep?: number }) {
+export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: { existing: Showcase | null; onSaved: (s: Showcase) => void; initialStep?: number; initialArt?: { side: Side; pick: ArtPick } }) {
   const { operator } = useOperator();
   const act = useAction();
   const [step, setStep] = useState(initialStep ?? (existing ? 3 : 0));
@@ -362,6 +362,12 @@ export function ShowcaseEditor({ existing, onSaved, initialStep }: { existing: S
     setLayers(side, layers);
     setSel({ side, id: cur?.id ?? fresh.id });
   };
+  // Opened from the Studio with an artwork for one side (?artwork=&side=): put it there.
+  useEffect(() => {
+    if (!initialArt) return;
+    pickArt(initialArt.side, initialArt.pick);
+    go(3);
+  }, []);
   const clearArt = (side: Side) => setLayers(side, sides[side].layers.filter((l) => l.kind !== "art"));
   const choosePlacement = (side: Side, key: string) => {
     const cur = mainArt(side);

@@ -9,6 +9,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Loading, cx, input, when } from "
 import { RunningJob, useJobs } from "@/components/Jobs";
 import { AreaEditor } from "@/components/studio/AreaEditor";
 import { Arranger } from "@/components/studio/Arranger";
+import { LayerEditor } from "@/components/studio/LayerEditor";
 import {
   ACTION_LABEL,
   EMPTY_CONTROLS,
@@ -1078,7 +1079,7 @@ function SavedLayouts({
   );
 }
 
-export function DesignWorkspace({ id, initialStep, initialLayout }: { id: string; initialStep?: string | null; initialLayout?: string | null }) {
+export function DesignWorkspace({ id, initialStep, initialLayout, initialLayered }: { id: string; initialStep?: string | null; initialLayout?: string | null; initialLayered?: string | null }) {
   const d = useData(() => get<Design>(`/studio/designs/${id}`), [id], 0);
   const caps = useData(() => get<StudioCapabilities>("/studio/capabilities"), []);
   const { operator } = useOperator();
@@ -1087,7 +1088,7 @@ export function DesignWorkspace({ id, initialStep, initialLayout }: { id: string
   const [compare, setCompare] = useState<string | null>(null);
   const [tool, setTool] = useState<Action | "product">("refine");
   // Links can open a step directly ("Edit artwork", "Place on product", a saved layout).
-  const [step, setStep] = useState<Step>(initialLayout ? "place" : STEPS.some(([k]) => k === initialStep) ? (initialStep as Step) : "choose");
+  const [step, setStep] = useState<Step>(initialLayout ? "place" : initialLayered || initialStep === "layers" || initialStep === "area" ? "edit" : STEPS.some(([k]) => k === initialStep) ? (initialStep as Step) : "choose");
   const [placeOpened, setPlaceOpened] = useState(false);
   const [placeDirty, setPlaceDirty] = useState(false);
   const [savedN, setSavedN] = useState(0); // a fresh editor after each save: new baseline
@@ -1097,6 +1098,8 @@ export function DesignWorkspace({ id, initialStep, initialLayout }: { id: string
     if (step === "edit") void d.reload();
   }, [step]);
   const [arrangement, setArrangement] = useState<string | null>(initialLayout ?? null);
+  const [editMode, setEditMode] = useState<"layers" | "area">(initialLayered || initialStep === "layers" ? "layers" : initialStep === "area" ? "area" : "layers");
+  const [layeredDoc, setLayeredDoc] = useState<string | null>(initialLayered ?? null);
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const design = d.data?.id === id ? d.data : null;
   const passRunning = design?.passes.some((p) => p.status === "running");
@@ -1238,7 +1241,45 @@ export function DesignWorkspace({ id, initialStep, initialLayout }: { id: string
       ) : step === "choose" ? (
         <ChooseStep design={design} version={work} onSelect={setSelected} onChanged={onChanged} onEdit={() => setStep("edit")} onPlace={() => setStep("place")} />
       ) : step === "edit" ? (
-        <AreaEditor design={design} version={work} onChanged={onChanged} reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-1 text-sm" role="tablist" aria-label="How to edit">
+            {(
+              [
+                ["layers", "Edit layers: move, stretch, cut out, add text"],
+                ["area", "Change an area with AI"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={editMode === k}
+                onClick={() => setEditMode(k)}
+                className={cx("rounded-md border px-3 py-1.5", editMode === k ? "border-gold bg-coal text-gold" : "border-line text-mute hover:text-gold")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {editMode === "layers" ? (
+            <LayerEditor
+              design={design}
+              version={work}
+              docId={layeredDoc}
+              onOpen={setLayeredDoc}
+              onSaved={(next, vid, docId) => {
+                d.setData(next);
+                setSelected(vid);
+                setLayeredDoc(docId);
+              }}
+              onPlace={() => {
+                setArrangement(null);
+                setStep("place");
+              }}
+            />
+          ) : (
+            <AreaEditor design={design} version={work} onChanged={onChanged} reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
+          )}
+        </>
       ) : step === "place" ? null : (
         <>
           {placeDirty && (
