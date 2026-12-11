@@ -803,7 +803,7 @@ def idea_plans(idea_id: UUID, ctx: DB) -> dict[str, Any]:
            ORDER BY p.version DESC""",
         (idea_id, ctx.business_id),
     ).fetchall()
-    return {
+    out: dict[str, Any] = {
         "plans": [
             {
                 "id": str(r[0]),
@@ -822,6 +822,19 @@ def idea_plans(idea_id: UUID, ctx: DB) -> dict[str, Any]:
         "note": "Plans are a model's draft (times and costs are estimates). The status is "
         "the factory's deterministic check against the registry.",
     }
+    # A plan checked compatible (and any authorization on it) goes stale when equipment
+    # leaves My Equipment, a safety or material rule changes, or a machine is excluded:
+    # check those plans again now and say so, instead of showing the old verdict.
+    for p, r in zip(out["plans"], rows, strict=True):
+        p["current_status"] = p["status"]
+        p["stale"] = False
+        if r[6] != "compatible_verified":
+            continue
+        reg, ectx = _current_context(ctx, r[2])
+        now = eq.check_plan(reg, ectx, r[4])["status"]
+        p["current_status"] = now
+        p["stale"] = now != "compatible_verified"
+    return out
 
 
 class RecheckIn(Acting):

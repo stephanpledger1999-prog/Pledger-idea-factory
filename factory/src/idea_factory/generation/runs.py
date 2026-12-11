@@ -789,12 +789,77 @@ def create_run(
 
 
 def run_rules(conn: psycopg.Connection, run_id: UUID) -> tuple[UUID, list[Rule]]:
+    """The rules recorded when the run started, plus every persistent exclusion for its
+    scopes that is active now but was not in that record (ADR 0023: tighten only).
+
+    An exclusion a person adds while a run is under way applies to everything the run has
+    not checked yet; one lifted meanwhile keeps applying until the run ends. Nothing in a
+    stored configuration can lift the added ones: exceptions only lift exclusions of the
+    same or a lower scope, and persistent scopes outrank preset and run settings."""
     row = conn.execute(
-        "SELECT business_id, resolved FROM generation_run WHERE id = %s", (run_id,)
+        "SELECT business_id, resolved, config FROM generation_run WHERE id = %s", (run_id,)
     ).fetchone()
     if row is None:
         raise ValueError(f"no run {run_id}")
-    return row[0], [Rule(**r) for r in (row[1] or {}).get("rules", [])]
+    business = row[0]
+    recorded = [Rule(**r) for r in (row[1] or {}).get("rules", [])]
+    added = live_exclusions(conn, business, recorded, row[2])
+    if added:
+        # Recorded into the run, so lifting them later does not relax it.
+        conn.execute(
+            """UPDATE generation_run SET resolved = jsonb_set(
+                   jsonb_set(coalesce(resolved, '{}'), '{rules}',
+                             coalesce(resolved->'rules', '[]') || %s),
+                   '{added_during_run}', coalesce(resolved->'added_during_run', '[]') || %s)
+               WHERE id = %s""",
+            (
+                Jsonb([asdict(r) for r in added]),
+                Jsonb(
+                    [
+                        {"rule": r.label(), "scope": r.scope, "at": datetime.now(UTC).isoformat()}
+                        for r in added
+                    ]
+                ),
+                run_id,
+            ),
+        )
+    return business, recorded + added
+
+
+def live_exclusions(
+    conn: psycopg.Connection, business: UUID, recorded: list[Rule], config: Any
+) -> list[Rule]:
+    """Persistent exclusions for a run's scopes that its recorded rules don't have yet."""
+    try:
+        cfg = GenerationConfig.model_validate(config or {})
+        modes = set(modes_for(cfg))
+        project_id, brand_id = scope_ids(conn, cfg)
+    except (ValueError, TypeError):
+        modes, project_id, brand_id = set(), None, None
+    modes |= {r.scope_ref for r in recorded if r.scope == "mode"}
+    for r in recorded:
+        try:
+            if r.scope == "project" and project_id is None:
+                project_id = UUID(r.scope_ref)
+            if r.scope == "brand" and brand_id is None:
+                brand_id = UUID(r.scope_ref)
+        except ValueError:
+            continue
+    known = {r.id for r in recorded if r.id} | {
+        (r.scope, r.scope_ref, r.area, (r.keyword or "").lower())
+        for r in recorded
+        if r.effect == "exclude"
+    }
+    now = stored_rules(
+        conn, business, project_id=project_id, mode_names=sorted(modes), brand_id=brand_id
+    )
+    return [
+        r
+        for r in now
+        if r.effect == "exclude"
+        and r.id not in known
+        and (r.scope, r.scope_ref, r.area, (r.keyword or "").lower()) not in known
+    ]
 
 
 def run_constraints(conn: psycopg.Connection, run_id: UUID) -> tuple[Taxonomy, Effective]:

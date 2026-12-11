@@ -221,6 +221,12 @@ def test_recheck_authorize_and_readiness_use_the_registry_as_it_is_now(
         assert row is not None
         plan_id = row[0]
         art = (_artwork(c, biz[0], "Fox at dusk"),)
+    # The plan list says the old verdict is stale (P2S is not in My Equipment now)
+    shown = client.get(f"/api/equipment/plans/{idea_id}").json()["plans"]
+    stale = next(p for p in shown if p["id"] == str(plan_id))
+    assert stale["status"] == "compatible_verified"
+    assert stale["stale"] is True
+    assert stale["current_status"] != "compatible_verified"
     # Authorization checks again: P2S isn't in My Equipment now
     r = client.post(f"/api/equipment/plans/{plan_id}/authorize", json={"actor": "Stephan"},
                     headers=H)  # fmt: skip

@@ -218,3 +218,76 @@ def test_removed_operators_cannot_sign_in(
         auth.CONFIG.clear()
         assert d.get("/api/status").status_code == 401
         assert d.post("/api/auth/login", headers=H, json=login).status_code == 401
+
+
+TS = "desktop-0dh5b96.tail1234.ts.net"
+
+
+def _phone(tmp_path: Path) -> TestClient:
+    from idea_factory.api.app import allowed_hosts
+
+    return TestClient(
+        create_app(ui_dir=tmp_path / "no-ui", hosts=allowed_hosts(TS)), base_url=f"https://{TS}"
+    )
+
+
+def test_remote_access_is_refused_until_sign_in_is_on(
+    client: TestClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    with _phone(tmp_path) as phone:
+        r = phone.get("/api/ideas")
+        assert r.status_code == 403
+        assert r.json()["remote_needs_sign_in"] is True
+        assert phone.get("/api/status").status_code == 403
+        assert phone.get("/api/notifications/summary").status_code == 403
+        # The first passphrase can only be set on the factory computer itself.
+        body = {"actor": "Stephan", "operator": "Stephan", "passphrase": PASS}
+        assert phone.post("/api/auth/passphrase", headers=H, json=body).status_code == 403
+        assert phone.post("/api/auth/login", headers=H, json=body).status_code == 403
+        # The app can still tell the phone why.
+        assert phone.get("/api/auth/status").status_code == 200
+    # A request through a local proxy (tailscale serve adds forwarding headers) counts as
+    # remote even when it claims this computer's own name.
+    fwd = {"X-Forwarded-For": "100.64.0.7"}
+    assert client.get("/api/ideas", headers=fwd).status_code == 403
+    assert client.get("/api/ideas", headers={"Tailscale-User-Login": "x@y"}).status_code == 403
+    assert client.get("/api/ideas").status_code == 200  # this computer, sign-in off
+    _turn_on(client)
+    with _phone(tmp_path) as phone:
+        assert phone.get("/api/ideas").status_code == 401
+        good = {"operator": "Stephan", "passphrase": PASS}
+        assert phone.post("/api/auth/login", headers=H, json=good).status_code == 200
+        assert phone.get("/api/ideas").status_code == 200
+
+
+def test_sign_in_lock_survives_a_restart_and_reset_lifts_it(
+    client: TestClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    _turn_on(client)
+    bad = {"operator": "Stephan", "passphrase": "wrong passphrase"}
+    for _ in range(5):
+        assert client.post("/api/auth/login", headers=H, json=bad).status_code == 401
+    # A fresh app (as after a restart) still sees the lock: it is kept in the database.
+    with _other(tmp_path) as restarted:
+        good = {"operator": "Stephan", "passphrase": PASS}
+        r = restarted.post("/api/auth/login", headers=H, json=good)
+        assert r.status_code == 429, r.text
+    # Guessing other names shares one counter instead of growing the record.
+    for name in ("mallory", "eve", "trent"):
+        restarted_body = {"operator": name, "passphrase": "x" * 12}
+        client.post("/api/auth/login", headers=H, json=restarted_body)
+    import psycopg
+
+    from idea_factory.api.context import database_url
+
+    with psycopg.connect(database_url(), autocommit=True) as c:
+        stored = c.execute(
+            "SELECT value FROM setting WHERE key = %s", (auth.Throttle.KEY,)
+        ).fetchone()[0]  # type: ignore[index]
+    assert set(stored) == {"Stephan", auth.Throttle.UNKNOWN}
+    cli.main(["signin-reset", "--operator", "Dani", "--by", "Stephan at the PC"])
+    with _other(tmp_path) as again:
+        good = {"operator": "Stephan", "passphrase": PASS}
+        assert again.post("/api/auth/login", headers=H, json=good).status_code == 200

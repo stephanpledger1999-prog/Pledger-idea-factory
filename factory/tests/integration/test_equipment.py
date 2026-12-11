@@ -800,3 +800,63 @@ def test_restrictions_types_and_conditions_bind_every_plan(
         anything = eq.check_plan(reg, empty, _plan(f"model:{p2s}", ["laser_engraving"],
                                                    ["Hardwood"]))  # fmt: skip
         assert anything["status"] == "outside_selection"
+
+
+def test_overlapping_restrictions_at_two_scopes_keep_the_shared_equipment(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    """Regression (ADR 0023 audit): an area included at two persistent scopes was kept
+    only under the higher scope, so the lower scope's restriction lost it and the two
+    restrictions looked disjoint; every unit then fell outside one of them."""
+    from idea_factory.generation.runs import GenerationConfig, preview
+
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        biz = _business(c)
+        c.execute("SELECT set_config('app.person', 'Stephan', false)")
+        for scope, ref, slug in (
+            ("global", "", "dtf_printing"),
+            ("global", "", "heat_transfer"),
+            ("mode", "ideas", "dtf_printing"),
+            ("mode", "ideas", "embroidery_equipment"),
+        ):
+            c.execute(
+                """INSERT INTO area_rule (business_id, scope, scope_ref, effect, area_id,
+                       strength, created_by, created_by_kind, updated_by)
+                   VALUES (%s, %s, %s, 'include',
+                           (SELECT id FROM creative_area WHERE slug = %s), 'strict',
+                           'Stephan', 'person', 'Stephan')""",
+                (biz, scope, ref, slug),
+            )
+        cfg = GenerationConfig.model_validate(
+            {
+                "output_types": ["ideas"],
+                "quantity": 2,
+                "equipment": {
+                    "strategy": "individual",
+                    "picks": [{"kind": "type", "ref": "dtf_printer"}],
+                },
+            }
+        )
+        pv = preview(c, biz, cfg, None, None)
+        restr = {r["scope"]: set(r["types"]) for r in pv["equipment"]["restrictions"]}
+        assert "dtf_printer" in restr["global"]
+        assert "dtf_printer" in restr["mode"]
+        assert not pv["blocked"], pv["conflicts"]
+        assert [u["key"] for u in pv["equipment"]["units"]] == ["type:dtf_printer"]
+        # Equipment only one scope allows is still refused.
+        cfg2 = cfg.model_copy(
+            update={
+                "equipment": cfg.equipment.model_copy(  # type: ignore[union-attr]
+                    update={"picks": [eq_pick("type", "multi_needle_embroidery")]}
+                )
+            }
+        )
+        assert preview(c, biz, cfg2, None, None)["blocked"]
+
+
+def eq_pick(kind: str, ref: str) -> Any:
+    from idea_factory.generation.equipment_gen import EquipmentPick
+
+    return EquipmentPick.model_validate({"kind": kind, "ref": ref})

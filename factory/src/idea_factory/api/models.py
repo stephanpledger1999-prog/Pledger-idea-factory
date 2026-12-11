@@ -852,6 +852,8 @@ class AuthStatus(BaseModel):
     operator: str | None
     operators: list[str]
     with_passphrase: list[str]
+    # This request came from another device (phone access); refused until sign-in is on.
+    remote: bool = False
 
 
 class LoginRequest(BaseModel):

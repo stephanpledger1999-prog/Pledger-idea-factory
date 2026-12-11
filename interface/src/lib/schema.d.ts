@@ -3023,6 +3023,11 @@ export interface components {
             operator: string | null;
             /** Operators */
             operators: string[];
+            /**
+             * Remote
+             * @default false
+             */
+            remote: boolean;
             /** With Passphrase */
             with_passphrase: string[];
         };

@@ -1936,6 +1936,11 @@
             "title": "Operators",
             "type": "array"
           },
+          "remote": {
+            "default": false,
+            "title": "Remote",
+            "type": "boolean"
+          },
           "with_passphrase": {
             "items": {
               "type": "string"

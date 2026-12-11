@@ -193,6 +193,9 @@ export interface Plan {
   created_by: string;
   created_at: string;
   authorized_by: string | null;
+  /** The check run again now; differs from `status` when equipment or rules changed. */
+  current_status: string;
+  stale: boolean;
 }
 
 export const EVIDENCE_LABEL: Record<Evidence, string> = {
