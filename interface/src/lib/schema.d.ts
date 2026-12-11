@@ -2217,6 +2217,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/studio/colorways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Colorways
+         * @description Saved colorways (shirt colour, print look, each side's Artwork Color), newest first.
+         */
+        get: operations["list_colorways_api_studio_colorways_get"];
+        put?: never;
+        /**
+         * Save Colorway
+         * @description Save a reusable colorway. Saving the same name again replaces its settings.
+         */
+        post: operations["save_colorway_api_studio_colorways_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/studio/designs": {
         parameters: {
             query?: never;
@@ -3100,6 +3124,17 @@ export interface components {
         ArrangementSave: {
             /** Actor */
             actor: string;
+            /**
+             * Art Color
+             * @default original
+             * @enum {string}
+             */
+            art_color: "original" | "grayscale" | "black_ink" | "white_ink";
+            /**
+             * Art Color Swap
+             * @default false
+             */
+            art_color_swap: boolean;
             /** Layers */
             layers: components["schemas"]["Layer"][];
             /** Mockup Png */
@@ -4054,6 +4089,46 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** ColorwaySave */
+        ColorwaySave: {
+            /** Actor */
+            actor: string;
+            /**
+             * Back Ink
+             * @default original
+             * @enum {string}
+             */
+            back_ink: "original" | "grayscale" | "black_ink" | "white_ink";
+            /**
+             * Back Ink Swap
+             * @default false
+             */
+            back_ink_swap: boolean;
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "washed_black" | "charcoal" | "gray";
+            /**
+             * Front Ink
+             * @default original
+             * @enum {string}
+             */
+            front_ink: "original" | "grayscale" | "black_ink" | "white_ink";
+            /**
+             * Front Ink Swap
+             * @default false
+             */
+            front_ink_swap: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Print Look
+             * @default soft_wash
+             * @enum {string}
+             */
+            print_look: "clean" | "soft_wash";
         };
         /** ControlEvent */
         ControlEvent: {
@@ -6770,6 +6845,17 @@ export interface components {
         };
         /** SideSave */
         SideSave: {
+            /**
+             * Ink
+             * @default original
+             * @enum {string}
+             */
+            ink: "original" | "grayscale" | "black_ink" | "white_ink";
+            /**
+             * Ink Swap
+             * @default false
+             */
+            ink_swap: boolean;
             /** Layers */
             layers?: components["schemas"]["ShowLayer"][];
             /**
@@ -11602,6 +11688,63 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    list_colorways_api_studio_colorways_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    save_colorway_api_studio_colorways_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ColorwaySave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

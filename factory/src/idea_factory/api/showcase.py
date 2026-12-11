@@ -34,6 +34,7 @@ from idea_factory.api.studio_edit import (
     _tmp_png,
     m_json,
 )
+from idea_factory.knowledge.art_color import ART_COLORS, ArtColor, check_print
 
 router = APIRouter(prefix="/api/studio")
 
@@ -85,6 +86,10 @@ class ShowLayer(BaseModel):
 class SideSave(BaseModel):
     layers: list[ShowLayer] = Field(default_factory=list, max_length=20)
     placement: str = Field(default="", max_length=40)
+    # Artwork Color for everything on this side (ADR 0029); the print file must match it.
+    ink: ArtColor = "original"
+    # Black/White Ink on shaded art: put the ink on the other tone.
+    ink_swap: bool = False
     print_png: str | None = Field(default=None, max_length=MAX_B64)
 
 
@@ -110,6 +115,7 @@ def options() -> dict[str, Any]:
         "area_note": AREA_NOTE,
         "fonts": list(FONTS),
         "dpi": DPI,
+        "art_colors": [{"key": k, "name": v} for k, v in ART_COLORS.items()],
     }
 
 
@@ -311,6 +317,9 @@ def _store(
             )
         if im.mode != "RGBA":
             notes.append(f"{side} print file has no transparency")
+        wrong = check_print(im, sb.ink)
+        if wrong:
+            raise HTTPException(422, f"Not saving: {wrong} ({side}).")
         files.append((side, im, "production_file"))
     show = _decode_png(body.showcase_png, "showcase picture")
     if not (
@@ -372,6 +381,7 @@ def _adaptations(
     arts: dict[str, list[UUID]],
     ids: dict[str, UUID | None],
     actor: str,
+    inks: dict[str, str],
 ) -> None:
     """Each print file is a production adaptation and the picture a mockup adaptation of
     the art on it (the most restrictive rights win), so they show with the art and count
@@ -402,6 +412,7 @@ def _adaptations(
                 "side": side,
                 "artworks": [str(a) for a in art_ids],
                 "lettering_only": side in ("front", "back") and not arts[side],
+                "art_color": inks.get(side, inks),
             }
         ]
         if side in existing:
@@ -447,12 +458,21 @@ def _prepare(ctx: Ctx, body: ShowcaseSave) -> dict[str, list[UUID]]:
     return arts
 
 
+def _inks(body: ShowcaseSave) -> dict[str, str]:
+    def one(sb: SideSave) -> str:
+        return f"{sb.ink} (swapped)" if sb.ink_swap and sb.ink.endswith("_ink") else sb.ink
+
+    return {"front": one(body.front), "back": one(body.back)}
+
+
 def _sides(body: ShowcaseSave) -> tuple[Any, Any]:
     return tuple(
         m_json(
             {
                 "print_area": AREAS[s],
                 "placement": getattr(body, s).placement,
+                "ink": getattr(body, s).ink,
+                "ink_swap": getattr(body, s).ink_swap,
                 "layers": [la.model_dump(mode="json") for la in getattr(body, s).layers],
             }
         )
@@ -496,12 +516,18 @@ def save_showcase(body: ShowcaseSave, ctx: DB) -> dict[str, Any]:
         ),
     ).fetchone()
     assert row is not None  # noqa: S101
-    _adaptations(ctx, row[0], arts, ids, actor)
+    _adaptations(ctx, row[0], arts, ids, actor, _inks(body))
     ctx.audit(
         actor,
         "studio.showcase_saved",
         str(row[0]),
-        {"color": body.color, "front": len(body.front.layers), "back": len(body.back.layers)},
+        {
+            "color": body.color,
+            "front": len(body.front.layers),
+            "back": len(body.back.layers),
+            "front_ink": body.front.ink,
+            "back_ink": body.back.ink,
+        },
     )
     return _row(ctx, row[0])
 
@@ -552,11 +578,91 @@ def update_showcase(showcase_id: UUID, body: ShowcaseSave, ctx: DB) -> dict[str,
             showcase_id,
         ),
     )
-    _adaptations(ctx, showcase_id, arts, ids, actor)
+    _adaptations(ctx, showcase_id, arts, ids, actor, _inks(body))
     ctx.audit(
         actor,
         "studio.showcase_updated",
         str(showcase_id),
-        {"front": len(body.front.layers), "back": len(body.back.layers)},
+        {
+            "front": len(body.front.layers),
+            "back": len(body.back.layers),
+            "front_ink": body.front.ink,
+            "back_ink": body.back.ink,
+        },
     )
     return _row(ctx, showcase_id)
+
+
+# ---- colorways (ADR 0029) ----------------------------------------------------------------
+
+
+class ColorwaySave(m.Acting):
+    name: str = Field(min_length=1, max_length=80)
+    color: Color
+    print_look: Literal["clean", "soft_wash"] = "soft_wash"
+    front_ink: ArtColor = "original"
+    back_ink: ArtColor = "original"
+    front_ink_swap: bool = False
+    back_ink_swap: bool = False
+
+
+_CW_KEYS = (
+    "id",
+    "name",
+    "color",
+    "print_look",
+    "front_ink",
+    "back_ink",
+    "front_ink_swap",
+    "back_ink_swap",
+    "created_by",
+    "created_at",
+)
+_CW_COLS = ", ".join(_CW_KEYS)
+
+
+@router.get("/colorways")
+def list_colorways(ctx: DB) -> list[dict[str, Any]]:
+    """Saved colorways (shirt colour, print look, each side's Artwork Color), newest first."""
+    rows = ctx.conn.execute(
+        f"""SELECT {_CW_COLS} FROM studio_colorway WHERE business_id = %s
+            ORDER BY created_at DESC LIMIT 200""",  # noqa: S608 - fixed column list
+        (ctx.business_id,),
+    ).fetchall()
+    return [dict(zip(_CW_KEYS, r, strict=True)) for r in rows]
+
+
+@router.post("/colorways")
+def save_colorway(body: ColorwaySave, ctx: DB) -> dict[str, Any]:
+    """Save a reusable colorway. Saving the same name again replaces its settings."""
+    actor = ctx.actor(body.actor)
+    row = ctx.conn.execute(
+        f"""INSERT INTO studio_colorway (business_id, name, color, print_look, front_ink,
+                back_ink, front_ink_swap, back_ink_swap, created_by)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (business_id, lower(name)) DO UPDATE SET name = EXCLUDED.name,
+                color = EXCLUDED.color, print_look = EXCLUDED.print_look,
+                front_ink = EXCLUDED.front_ink, back_ink = EXCLUDED.back_ink,
+                front_ink_swap = EXCLUDED.front_ink_swap, back_ink_swap = EXCLUDED.back_ink_swap,
+                created_by = EXCLUDED.created_by, created_at = now()
+            RETURNING {_CW_COLS}""",  # noqa: S608 - fixed column list
+        (
+            ctx.business_id,
+            body.name.strip(),
+            body.color,
+            body.print_look,
+            body.front_ink,
+            body.back_ink,
+            body.front_ink_swap,
+            body.back_ink_swap,
+            actor,
+        ),
+    ).fetchone()
+    assert row is not None  # noqa: S101
+    ctx.audit(
+        actor,
+        "studio.colorway_saved",
+        str(row[0]),
+        {"color": body.color, "front_ink": body.front_ink, "back_ink": body.back_ink},
+    )
+    return dict(zip(_CW_KEYS, row, strict=True))

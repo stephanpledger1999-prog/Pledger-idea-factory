@@ -329,7 +329,8 @@ def _layouts(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
 def _arrangements(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
     rows = ctx.conn.execute(
         """SELECT id, product, name, print_area, layers, warnings, production_asset_id,
-                  mockup_asset_id, created_by, created_at, updated_by, updated_at, product_color
+                  mockup_asset_id, created_by, created_at, updated_by, updated_at, product_color,
+                  art_color, art_color_swap
            FROM studio_arrangement WHERE design_id = %s ORDER BY updated_at DESC""",
         (design_id,),
     ).fetchall()
@@ -347,6 +348,8 @@ def _arrangements(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
         "updated_by",
         "updated_at",
         "product_color",
+        "art_color",
+        "art_color_swap",
     )
     return [dict(zip(keys, r, strict=True)) for r in rows]
 

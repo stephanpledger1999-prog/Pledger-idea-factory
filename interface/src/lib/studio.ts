@@ -1,6 +1,8 @@
 /** Creative Studio workspace types (factory/src/idea_factory/api/studio.py, ADR 0025).
  *  The endpoints return plain objects; these types mirror them. */
 
+import type { ArtColor } from "@/lib/artColor";
+
 export type Role = "composition" | "subject" | "palette" | "typography" | "style";
 export type Action = "generate" | "refine" | "variation";
 export type ProductKey = "tee_back" | "hat_front" | "tumbler_wrap";
@@ -216,6 +218,8 @@ export interface Arrangement {
   name: string;
   print_area: { width_in: number; height_in: number };
   product_color: string;
+  art_color?: ArtColor;
+  art_color_swap?: boolean;
   layers: ArrLayer[];
   warnings: string[];
   production_asset_id: string | null;

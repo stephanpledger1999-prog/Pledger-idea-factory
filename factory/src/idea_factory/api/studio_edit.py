@@ -33,6 +33,7 @@ from idea_factory.api.routes import asset_root
 from idea_factory.api.studio import ProductKey, _design_or_404, get_design
 from idea_factory.knowledge import studio as st
 from idea_factory.knowledge import studio_db as sdb
+from idea_factory.knowledge.art_color import ArtColor, check_print
 
 router = APIRouter(prefix="/api/studio")
 
@@ -95,6 +96,9 @@ class ArrangementSave(m.Acting):
     name: str = Field(min_length=1, max_length=120)
     print_area: PrintArea
     product_color: str = Field(default="#141414", pattern=r"^#[0-9a-fA-F]{6}$")
+    # Artwork Color for the whole layout (ADR 0029); the print file must match it.
+    art_color: ArtColor = "original"
+    art_color_swap: bool = False
     layers: list[Layer] = Field(min_length=1, max_length=20)
     warnings: list[str] = Field(default_factory=list, max_length=40)
     production_png: str = Field(min_length=20, max_length=MAX_B64)
@@ -303,6 +307,9 @@ def _store_renders(
         )
     if prod.mode != "RGBA":
         notes.append("print file has no transparency")
+    wrong = check_print(prod, body.art_color)
+    if wrong:
+        raise HTTPException(422, f"Not saving: {wrong}.")
     mock = _decode_png(body.mockup_png, "product picture")
     root = asset_root(ctx)
     ids: list[UUID] = []
@@ -358,7 +365,15 @@ def _save_adaptations(
     """The print file and picture as production and mockup adaptations of the artwork, so
     they show with the art and count under the adaptation mode's caps."""
     p = st.PRODUCTS[body.product]
-    ops = [{"op": "arrange", "layers": len(body.layers), "artworks": [str(a) for a in arts]}]
+    ops = [
+        {
+            "op": "arrange",
+            "layers": len(body.layers),
+            "artworks": [str(a) for a in arts],
+            "art_color": body.art_color,
+            "art_color_swap": body.art_color_swap,
+        }
+    ]
     art = _rights_art(ctx, arts)
     existing = ctx.conn.execute(
         "SELECT id, purpose FROM product_adaptation WHERE arrangement_id = %s", (arrangement,)
@@ -418,8 +433,8 @@ def save_arrangement(design_id: UUID, body: ArrangementSave, ctx: DB) -> dict[st
     row = ctx.conn.execute(
         """INSERT INTO studio_arrangement (business_id, design_id, product, name, print_area,
                layers, warnings, production_asset_id, mockup_asset_id, created_by, updated_by,
-               product_color)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+               product_color, art_color, art_color_swap)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (
             ctx.business_id,
             design_id,
@@ -433,6 +448,8 @@ def save_arrangement(design_id: UUID, body: ArrangementSave, ctx: DB) -> dict[st
             actor,
             actor,
             body.product_color.lower(),
+            body.art_color,
+            body.art_color_swap,
         ),
     ).fetchone()
     assert row is not None  # noqa: S101
@@ -465,7 +482,8 @@ def update_arrangement(arrangement_id: UUID, body: ArrangementSave, ctx: DB) -> 
     ctx.conn.execute(
         """UPDATE studio_arrangement SET name = %s, print_area = %s, layers = %s, warnings = %s,
                production_asset_id = %s, mockup_asset_id = %s, updated_by = %s,
-               product_color = %s, updated_at = now()
+               product_color = %s, art_color = %s, art_color_swap = %s,
+               updated_at = now()
            WHERE id = %s""",
         (
             body.name.strip(),
@@ -476,6 +494,8 @@ def update_arrangement(arrangement_id: UUID, body: ArrangementSave, ctx: DB) -> 
             mock,
             actor,
             body.product_color.lower(),
+            body.art_color,
+            body.art_color_swap,
             arrangement_id,
         ),
     )
