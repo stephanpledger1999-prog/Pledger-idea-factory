@@ -219,10 +219,11 @@ function CreateForm() {
     const p = presets.data?.find((x) => x.id === id);
     if (!p) return;
     const pc = p.config as GenConfig;
-    if (pc.direction) setDirection(pc.direction);
-    if (pc.quantity) setQuantity(pc.quantity);
-    if (pc.equipment) setEquipment(pc.equipment as EquipmentSelection);
-    if (pc.areas) setAreas(pc.areas);
+    // A preset replaces the form: empty values in it clear what was there before.
+    setDirection(pc.direction ?? "");
+    setQuantity(pc.quantity ?? 4);
+    setEquipment((pc.equipment as EquipmentSelection | null | undefined) ?? null);
+    setAreas(pc.areas ?? []);
     setStyle((pc.styles ?? []).join(", "));
     setPalette((pc.palette ?? []).join(", "));
     // Everything else the preset saved (models, effort, visual check, call limits, …) rides
