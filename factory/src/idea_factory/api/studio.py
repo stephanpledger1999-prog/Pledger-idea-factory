@@ -515,7 +515,7 @@ async def upload_reference(
             if im.width * im.height > 40_000_000:
                 raise HTTPException(413, "image too large (over 40 megapixels)")
             clean = im.convert("RGBA")
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
         raise HTTPException(422, "that file is not an image this app can read") from None
     root = asset_root(ctx)
     tmp = root / "_tmp"

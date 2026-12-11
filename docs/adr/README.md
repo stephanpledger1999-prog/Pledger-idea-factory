@@ -30,3 +30,4 @@ An Accepted record is a design commitment, not evidence that it works.
 | [0022](0022-notifications-and-new-content-tracking.md) | Notifications, new-content counters and per-person read state | Accepted; live use pending |
 | [0023](0023-exclusion-guard-and-remote-sign-in.md) | One exclusion guard for every generation entry point, tighten-only policy for mid-run changes, sign-in before remote access | Accepted; live check pending |
 | [0024](0024-local-semantic-similarity-backups-and-file-readiness.md) | Local semantic and image similarity with calibration, owned backups with restore check, production-file readiness | Accepted; PC calibration and drill pending |
+| [0025](0025-creative-studio-visual-workspace.md) | Creative Studio visual workspace: designs, versions, Keep/Change/Avoid passes, references with role and strength, product layouts on planned equipment | Accepted; PC acceptance run pending |
