@@ -17,6 +17,7 @@ from idea_factory.knowledge.embeddings import (
     EmbedderUnavailable,
     active_model,
     get_embedder,
+    method,
     thresholds_for,
 )
 from idea_factory.ops.environment import current_environment
@@ -42,8 +43,9 @@ def cmd_embeddings(args: argparse.Namespace) -> None:
                 have, total = sem.coverage(conn, business, model)
                 print(f"Embedded {n} ideas with {model}; covers {have} of {total} active ideas.")
             elif args.action == "use":
-                sem.use(conn, env, business, model, args.by)
-                print(f"{model} is now the active model for new ideas and search.")
+                how = args.method or ("lexical" if model == DEFAULT_MODEL else "semantic")
+                sem.set_method(conn, env, business, how, model, args.by)
+                print(_describe(conn, env))
             elif args.action.startswith("artwork"):
                 _artwork(conn, business, args)
             elif args.action in ("duplicates", "relate"):
@@ -94,8 +96,17 @@ def _artwork(conn: Any, business: Any, args: argparse.Namespace) -> None:
             print(f"{m.similarity:.3f}  {m.artwork_id}  {m.title}{rel}")
 
 
+def _describe(conn: Any, env: str) -> str:
+    how = method(conn, env)
+    if how == "lexical":
+        return f"New ideas are checked by word overlap ({DEFAULT_MODEL})."
+    both = f" and by word overlap ({DEFAULT_MODEL})" if how == "both" else ""
+    return f"New ideas are checked by meaning ({active_model(conn, env)}){both}."
+
+
 def _status(conn: Any, env: str, business: Any) -> None:
-    print(f"Active model: {active_model(conn, env)}")
+    print(f"Active model: {active_model(conn, env)} (method: {method(conn, env)})")
+    print(_describe(conn, env))
     for name in [DEFAULT_MODEL, *SEMANTIC_MODELS]:
         have, total = sem.coverage(conn, business, name)
         t = thresholds_for(conn, env, name)
@@ -136,6 +147,11 @@ def add_commands(sub: Any) -> None:
     s.add_argument("--artwork", help="artwork id (artwork-similar)")
     s.add_argument("--assets", help="asset root (default: the shared setting)")
     s.add_argument("--model", help=f"default {SEMANTIC_DEFAULT}; also {DEFAULT_MODEL}")
+    s.add_argument(
+        "--method",
+        choices=sem.METHODS,
+        help="use: lexical (word overlap), semantic (the --model), or both together",
+    )
     s.add_argument("--benchmark", help="labelled pairs JSON (default: the built-in one)")
     s.add_argument("--limit", type=int, default=500)
     s.add_argument("--dry-run", action="store_true", help="calibrate without saving")

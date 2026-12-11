@@ -2122,6 +2122,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/similarity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Similarity */
+        get: operations["get_similarity_api_similarity_get"];
+        /**
+         * Put Similarity
+         * @description Choose word overlap, a semantic model, or both for checking new ideas.
+         */
+        put: operations["put_similarity_api_similarity_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/status": {
         parameters: {
             query?: never;
@@ -5685,6 +5706,56 @@ export interface components {
             operators?: string[] | null;
             /** Review Capacity Per Week */
             review_capacity_per_week?: number | null;
+        };
+        /**
+         * Similarity
+         * @description How new ideas are checked against existing ones (ADR 0024).
+         */
+        Similarity: {
+            /** Active Model */
+            active_model: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "lexical" | "semantic" | "both";
+            /** Models */
+            models: components["schemas"]["SimilarityModel"][];
+        };
+        /** SimilarityModel */
+        SimilarityModel: {
+            /** Active Ideas */
+            active_ideas: number;
+            /** Calibrated */
+            calibrated: boolean;
+            /** Covered */
+            covered: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "lexical" | "semantic";
+            /**
+             * Marks Duplicates
+             * @default false
+             */
+            marks_duplicates: boolean;
+            /** Name */
+            name: string;
+            /** Ranking Accuracy */
+            ranking_accuracy?: number | null;
+        };
+        /** SimilarityUpdate */
+        SimilarityUpdate: {
+            /** Actor */
+            actor: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "lexical" | "semantic" | "both";
+            /** Model */
+            model?: string | null;
         };
         /** SpecChanges */
         SpecChanges: {
@@ -10280,6 +10351,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Settings"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_similarity_api_similarity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Similarity"];
+                };
+            };
+        };
+    };
+    put_similarity_api_similarity_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimilarityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Similarity"];
+                };
+            };
+            /** @description The model is not ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

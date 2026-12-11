@@ -15,6 +15,8 @@ Similarity used a lexical hashing embedder (`hashing-v1-512`), and its statistic
 5. **Owned backups**: `backup --out DIR [--check]` writes `pg_dump` output taken from the same snapshot as a manifest of per-table row counts and content digests, plus a copy of every asset file with its sha256. `restore-check DIR` restores into a scratch database and compares migrations, every table row for row, all foreign keys and every file hash, and reports missing or damaged files instead of passing them.
 6. **Readiness verdict on production files**: every adaptation records `reference_only`, `needs_checks` or `print_candidate` with reasons (embroidery needs digitizing, vinyl a vector cut path, screen print separations, laser a material test, low effective dpi, automatic background removal, crop share). Every verdict ends with "Not verified on a machine or material". The app calls them production drafts.
 
+Addendum (2026-12-11, Stephan: "allow both model methods"): the check is a choice of three, set in Settings > Idea similarity or `embeddings use --method lexical|semantic|both`. **Both** links each new idea with the active semantic model first, then runs the hashing model's own pass, so word-for-word copies are still marked near-duplicates (the semantic model never marks any while its duplicate precision is under 90%). A pair keeps one similarity edge, from whichever check found it first. Search always combines keyword search with the semantic model when one is active.
+
 ## Limits
 - The benchmark is small and written by Claude, not by Stephan or Dani; thresholds should be re-calibrated with pairs they label.
 - No vectorizing, colour separation, embroidery digitizing or stitch files are produced.

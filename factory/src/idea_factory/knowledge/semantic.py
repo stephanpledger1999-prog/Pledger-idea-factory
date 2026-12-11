@@ -28,6 +28,8 @@ from psycopg.types.json import Jsonb
 
 from idea_factory.knowledge.embeddings import (
     ACTIVE_KEY,
+    COMBINE_KEY,
+    DEFAULT_MODEL,
     THRESHOLDS_KEY,
     Embedder,
     Thresholds,
@@ -260,6 +262,34 @@ def use(conn: psycopg.Connection, env: str, business: UUID, model: str, by: str)
             f"`embeddings backfill --model {model}` first"
         )
     _put(conn, env, ACTIVE_KEY, model, by)
+
+
+METHODS = ("lexical", "semantic", "both")
+
+
+def set_method(
+    conn: psycopg.Connection, env: str, business: UUID, method: str, model: str, by: str
+) -> None:
+    """Choose the similarity checks new ideas go through: word overlap only ("lexical"),
+    a calibrated semantic model ("semantic"), or both together ("both"). Searches use the
+    semantic model whenever one is active, next to keyword search."""
+    if method not in METHODS:
+        raise ValueError(f"method must be one of {', '.join(METHODS)}")
+    with conn.transaction():
+        if method == "lexical":
+            _put(conn, env, ACTIVE_KEY, DEFAULT_MODEL, by)
+        else:
+            if model == DEFAULT_MODEL:
+                raise NotReady("pick a semantic model for the meaning-based check")
+            if method == "both":
+                have, total = coverage(conn, business, DEFAULT_MODEL)
+                if total and have < total:
+                    raise NotReady(
+                        f"{DEFAULT_MODEL} covers {have} of {total} active ideas; run "
+                        f"`embeddings backfill --model {DEFAULT_MODEL}` first"
+                    )
+            use(conn, env, business, model, by)
+        _put(conn, env, COMBINE_KEY, method == "both", by)
 
 
 def duplicate_candidates(

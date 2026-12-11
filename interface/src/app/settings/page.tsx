@@ -6,6 +6,7 @@ import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Button, Card, ErrorBox, Loading, PageHeader, input } from "@/components/ui";
 import { ModesCard } from "@/components/Modes";
 import { SignInCard } from "@/components/SignIn";
+import { SimilarityCard } from "@/components/Similarity";
 
 export default function SettingsPage() {
   const s = useData(() => get<Settings>("/settings"));
@@ -76,6 +77,7 @@ export default function SettingsPage() {
         </Card>
         <SignInCard />
         <ModesCard />
+        <SimilarityCard />
         <Card title="Where things live">
           <p className="text-sm text-mute">
             Image store: <code className="text-text">{d.asset_root}</code>

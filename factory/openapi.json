@@ -9284,6 +9284,128 @@
         "title": "SettingsUpdate",
         "type": "object"
       },
+      "Similarity": {
+        "description": "How new ideas are checked against existing ones (ADR 0024).",
+        "properties": {
+          "active_model": {
+            "title": "Active Model",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "lexical",
+              "semantic",
+              "both"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarityModel"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "method",
+          "active_model",
+          "models"
+        ],
+        "title": "Similarity",
+        "type": "object"
+      },
+      "SimilarityModel": {
+        "properties": {
+          "active_ideas": {
+            "title": "Active Ideas",
+            "type": "integer"
+          },
+          "calibrated": {
+            "title": "Calibrated",
+            "type": "boolean"
+          },
+          "covered": {
+            "title": "Covered",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "lexical",
+              "semantic"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "marks_duplicates": {
+            "default": false,
+            "title": "Marks Duplicates",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ranking_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Accuracy"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "covered",
+          "active_ideas",
+          "calibrated"
+        ],
+        "title": "SimilarityModel",
+        "type": "object"
+      },
+      "SimilarityUpdate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "lexical",
+              "semantic",
+              "both"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "required": [
+          "actor",
+          "method"
+        ],
+        "title": "SimilarityUpdate",
+        "type": "object"
+      },
       "SpecChanges": {
         "properties": {
           "actor": {
@@ -16683,6 +16805,64 @@
           }
         },
         "summary": "Put Settings"
+      }
+    },
+    "/api/similarity": {
+      "get": {
+        "operationId": "get_similarity_api_similarity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Similarity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Similarity"
+      },
+      "put": {
+        "description": "Choose word overlap, a semantic model, or both for checking new ideas.",
+        "operationId": "put_similarity_api_similarity_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarityUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Similarity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The model is not ready"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Similarity"
       }
     },
     "/api/status": {
