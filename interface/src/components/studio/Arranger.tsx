@@ -184,7 +184,8 @@ export function Arranger({
   );
   const [layers, setLayers] = useState<ArrLayer[]>(initial);
   const [sel, setSel] = useState<string | null>(initial[0]?.id ?? null);
-  const [color, setColor] = useState(scene.colors[0]!.hex);
+  const reopened = existing && existing.product === productKey ? existing : null;
+  const [color, setColor] = useState(reopened?.product_color ?? scene.colors[0]!.hex);
   const [name, setName] = useState(existing?.name ?? `${design.title}: ${product.name.toLowerCase()} ${product.placement}`);
   const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false });
   const history = useRef<ArrLayer[][]>([]);
@@ -198,7 +199,7 @@ export function Arranger({
     setSel(initial[0]?.id ?? null);
     history.current = [];
     future.current = [];
-    setColor(sceneFor(product).colors[0]!.hex);
+    setColor(reopened?.product_color ?? sceneFor(product).colors[0]!.hex);
     if (!existing) setName(`${design.title}: ${product.name.toLowerCase()} ${product.placement}`);
   }, [initial]);
 
@@ -390,6 +391,7 @@ export function Arranger({
         product: productKey,
         name,
         print_area: { width_in: W, height_in: H },
+        product_color: color,
         layers,
         warnings,
         production_png: prod.toDataURL("image/png"),

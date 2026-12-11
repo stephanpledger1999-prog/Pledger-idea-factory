@@ -94,6 +94,7 @@ class ArrangementSave(m.Acting):
     product: ProductKey
     name: str = Field(min_length=1, max_length=120)
     print_area: PrintArea
+    product_color: str = Field(default="#141414", pattern=r"^#[0-9a-fA-F]{6}$")
     layers: list[Layer] = Field(min_length=1, max_length=20)
     warnings: list[str] = Field(default_factory=list, max_length=40)
     production_png: str = Field(min_length=20, max_length=MAX_B64)
@@ -401,8 +402,9 @@ def save_arrangement(design_id: UUID, body: ArrangementSave, ctx: DB) -> dict[st
     prod, mock, notes = _store_renders(ctx, body, actor, _master_of(ctx, arts[0]))
     row = ctx.conn.execute(
         """INSERT INTO studio_arrangement (business_id, design_id, product, name, print_area,
-               layers, warnings, production_asset_id, mockup_asset_id, created_by, updated_by)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+               layers, warnings, production_asset_id, mockup_asset_id, created_by, updated_by,
+               product_color)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (
             ctx.business_id,
             design_id,
@@ -415,6 +417,7 @@ def save_arrangement(design_id: UUID, body: ArrangementSave, ctx: DB) -> dict[st
             mock,
             actor,
             actor,
+            body.product_color.lower(),
         ),
     ).fetchone()
     assert row is not None  # noqa: S101
@@ -447,7 +450,7 @@ def update_arrangement(arrangement_id: UUID, body: ArrangementSave, ctx: DB) -> 
     ctx.conn.execute(
         """UPDATE studio_arrangement SET name = %s, print_area = %s, layers = %s, warnings = %s,
                production_asset_id = %s, mockup_asset_id = %s, updated_by = %s,
-               updated_at = now()
+               product_color = %s, updated_at = now()
            WHERE id = %s""",
         (
             body.name.strip(),
@@ -457,6 +460,7 @@ def update_arrangement(arrangement_id: UUID, body: ArrangementSave, ctx: DB) -> 
             prod,
             mock,
             actor,
+            body.product_color.lower(),
             arrangement_id,
         ),
     )

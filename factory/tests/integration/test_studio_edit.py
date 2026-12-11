@@ -169,6 +169,7 @@ def test_area_edit_then_arrange_save_and_reopen(
         "layers": [art, text],
         "production_png": _b64(prod),
         "mockup_png": _b64(mock),
+        "product_color": "#EFE9DC",
     }
     saved = _post(c, f"/api/studio/designs/{design}/arrangements", body)
     arr = saved["design"]["arrangements"][0]
@@ -177,10 +178,11 @@ def test_area_edit_then_arrange_save_and_reopen(
     assert arr["layers"][1]["text"] == "EST. 2026"
     reopened = c.get(f"/api/studio/designs/{design}").json()["arrangements"][0]
     assert reopened["layers"] == arr["layers"]
+    assert reopened["product_color"] == "#efe9dc"
     moved = {**text, "x": 4.5, "y": 14.2}
     up = c.put(
         f"/api/studio/arrangements/{arr['id']}",
-        json={"actor": "Stephan", **body, "layers": [art, moved]},
+        json={"actor": "Stephan", **body, "layers": [art, moved], "product_color": "#141414"},
         headers=H,
     )
     assert up.status_code == 200, up.text
@@ -188,6 +190,7 @@ def test_area_edit_then_arrange_save_and_reopen(
     assert len(again) == 1
     assert again[0]["layers"][1]["x"] == 4.5
     assert again[0]["layers"][0] == arr["layers"][0]
+    assert again[0]["product_color"] == "#141414"
     with psycopg.connect(db_url) as conn:
         kinds = conn.execute(
             "SELECT purpose FROM product_adaptation WHERE arrangement_id = %s ORDER BY purpose",

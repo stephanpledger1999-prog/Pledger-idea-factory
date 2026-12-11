@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import re
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -308,7 +309,8 @@ def palette_check(path: Path, colors: list[str], tolerance: float = 48.0) -> dic
     """How much of the visible art is within `tolerance` (RGB distance) of the palette."""
     pal = [_rgb(h) for h in colors]
     with Image.open(path) as im:
-        small = im.convert("RGBA").resize((128, 128))
+        # Nearest-neighbour sampling: no blended colours that the image doesn't contain.
+        small = im.convert("RGBA").resize((128, 128), Image.Resampling.NEAREST)
     visible: list[tuple[int, int, int]] = [
         (px[0], px[1], px[2])
         for px in small.get_flattened_data()
@@ -351,7 +353,7 @@ def snap_to_palette(path: Path, colors: list[str], out_dir: Path) -> Path:
         data.append((*cache[key], 255 if a >= 128 else 0))
     rgba.putdata(data)
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"{path.stem[:16]}-palette.png"
+    target = out_dir / f"{path.stem[:16]}-palette-{uuid.uuid4().hex[:12]}.png"
     rgba.save(target, "PNG", optimize=True)
     return target
 
@@ -727,7 +729,7 @@ def render_layout(
         }
     )
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"layout-{art.stem[:12]}-{W}x{H}.png"
+    target = out_dir / f"layout-{art.stem[:12]}-{W}x{H}-{uuid.uuid4().hex[:12]}.png"
     canvas.save(target, "PNG", dpi=(DPI, DPI), optimize=True)
     ops.append({"op": "export", "format": "PNG", "dpi": DPI, "inches": [width_in, height_in]})
     return target, ops

@@ -102,7 +102,7 @@ class LayoutCreate(m.Acting):
     version_id: UUID
     product: ProductKey
     process: str = Field(min_length=1, max_length=40)
-    equipment_model_ids: list[UUID] = Field(default_factory=list, max_length=6)
+    equipment_model_ids: list[UUID] = Field(default_factory=list, max_length=24)
     width_in: float | None = Field(default=None, gt=0.5, le=40)
     height_in: float | None = Field(default=None, gt=0.5, le=40)
     diameter_in: float | None = Field(default=None, gt=1, le=6)
@@ -212,7 +212,7 @@ def create_design(body: DesignCreate, ctx: DB) -> dict[str, Any]:
         assert row is not None  # noqa: S101
         if row[2] == "quarantined":
             raise HTTPException(409, "this artwork is held by an exclusion; release it first")
-        title = title or row[0]
+        title = title or str(row[0]).strip()[:120].rstrip()
         mode = row[1]
     elif not body.brief.strip():
         raise HTTPException(422, "start from an artwork or write a brief")
@@ -329,7 +329,7 @@ def _layouts(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
 def _arrangements(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
     rows = ctx.conn.execute(
         """SELECT id, product, name, print_area, layers, warnings, production_asset_id,
-                  mockup_asset_id, created_by, created_at, updated_by, updated_at
+                  mockup_asset_id, created_by, created_at, updated_by, updated_at, product_color
            FROM studio_arrangement WHERE design_id = %s ORDER BY updated_at DESC""",
         (design_id,),
     ).fetchall()
@@ -346,6 +346,7 @@ def _arrangements(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
         "created_at",
         "updated_by",
         "updated_at",
+        "product_color",
     )
     return [dict(zip(keys, r, strict=True)) for r in rows]
 

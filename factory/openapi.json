@@ -583,6 +583,12 @@
             "title": "Product",
             "type": "string"
           },
+          "product_color": {
+            "default": "#141414",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Product Color",
+            "type": "string"
+          },
           "production_png": {
             "maxLength": 41943040,
             "minLength": 20,
@@ -6076,7 +6082,7 @@
               "format": "uuid",
               "type": "string"
             },
-            "maxItems": 6,
+            "maxItems": 24,
             "title": "Equipment Model Ids",
             "type": "array"
           },

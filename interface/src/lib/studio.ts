@@ -215,6 +215,7 @@ export interface Arrangement {
   product: ProductKey;
   name: string;
   print_area: { width_in: number; height_in: number };
+  product_color: string;
   layers: ArrLayer[];
   warnings: string[];
   production_asset_id: string | null;

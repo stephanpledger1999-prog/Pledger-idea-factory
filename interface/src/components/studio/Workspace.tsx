@@ -1268,6 +1268,15 @@ function RunRecorded({ id, onDone }: { id: string; onDone: () => void }) {
   const { operator } = useOperator();
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
+  // Follow the started job: the pass may still read "ready" on the first reload.
+  const [myJob, setMyJob] = useState<string | null>(null);
+  const jobs = useJobs(myJob ? 3000 : 60000);
+  const ended = myJob ? jobs.data?.find((j) => j.id === myJob && j.state !== "running") : undefined;
+  useEffect(() => {
+    if (!ended) return;
+    setMyJob(null);
+    onDone();
+  }, [ended?.id]);
   return (
     <>
       <Button
@@ -1276,8 +1285,9 @@ function RunRecorded({ id, onDone }: { id: string; onDone: () => void }) {
         disabled={!operator || act.busy}
         onClick={() =>
           act.run(async () => {
-            const r = await send<{ message: string }>("POST", `/studio/passes/${id}/run`, { actor: operator });
+            const r = await send<{ message: string; job?: Job | null }>("POST", `/studio/passes/${id}/run`, { actor: operator });
             setMsg(r.message);
+            if (r.job) setMyJob(r.job.id);
             onDone();
           })
         }

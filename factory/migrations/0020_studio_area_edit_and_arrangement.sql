@@ -39,6 +39,8 @@ CREATE TABLE studio_arrangement (
                         CHECK (product IN ('tee_back', 'hat_front', 'tumbler_wrap')),
     name                text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
     print_area          jsonb NOT NULL,   -- {width_in, height_in}
+    product_color       text NOT NULL DEFAULT '#141414'
+                        CHECK (product_color ~ '^#[0-9a-fA-F]{6}$'),
     layers              jsonb NOT NULL CHECK (jsonb_typeof(layers) = 'array'),
     warnings            jsonb NOT NULL DEFAULT '[]',
     production_asset_id uuid REFERENCES asset(id),   -- print file at 300 dpi

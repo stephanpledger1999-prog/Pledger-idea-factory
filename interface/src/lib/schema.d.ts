@@ -2994,6 +2994,11 @@ export interface components {
              * @enum {string}
              */
             product: "tee_back" | "hat_front" | "tumbler_wrap";
+            /**
+             * Product Color
+             * @default #141414
+             */
+            product_color: string;
             /** Production Png */
             production_png: string;
             /** Warnings */
