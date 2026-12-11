@@ -24,7 +24,10 @@ from psycopg import sql
 
 from idea_factory.knowledge.embeddings import EmbedderUnavailable, model_cache_dir, to_pgvector
 
-IMAGE_MODEL = "local-clip-vit-b-32"
+# "-flat": transparent art is flattened onto mid-grey first (see `_flatten`). Vectors
+# stored under the earlier name read only the colour channels and are ignored.
+IMAGE_MODEL = "local-clip-vit-b-32-flat"
+BACKDROP = (128, 128, 128)
 _MODEL_ID = "Qdrant/clip-ViT-B-32-vision"
 DIMS = 512
 SAME_PICTURE = 0.95  # provisional
@@ -47,12 +50,33 @@ class ImageEmbedder:
                 self._model = ImageEmbedding(_MODEL_ID, cache_dir=model_cache_dir())
             except Exception as exc:  # any download or load failure
                 raise EmbedderUnavailable(f"{_MODEL_ID} could not be loaded: {exc}") from exc
+        import tempfile
+
         out = []
-        for v in self._model.embed([str(p) for p in paths]):
+        with tempfile.TemporaryDirectory() as tmp:
+            flat = [_flatten(p, Path(tmp) / f"{i}.png") for i, p in enumerate(paths)]
+            vectors = list(self._model.embed([str(p) for p in flat]))
+        for v in vectors:
             row = [float(x) for x in v]
             norm = sum(x * x for x in row) ** 0.5 or 1.0
             out.append([x / norm for x in row])
         return out
+
+
+def _flatten(src: Path, dest: Path) -> Path:
+    """The picture as a person sees it. Ink separations and colour versions are
+    transparent PNGs whose colour channels are one flat ink colour, with the design only in
+    the alpha channel; read without alpha every white-ink file looks the same. Mid-grey
+    keeps both white and black ink visible."""
+    from PIL import Image
+
+    with Image.open(src) as im:
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            base = Image.new("RGBA", rgba.size, (*BACKDROP, 255))
+            Image.alpha_composite(base, rgba).convert("RGB").save(dest)
+            return dest
+    return src
 
 
 _EMBEDDER = ImageEmbedder()

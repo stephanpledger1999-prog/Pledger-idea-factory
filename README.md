@@ -31,7 +31,8 @@ uv run python -m idea_factory.cli backup --out D:\FactoryBackups --check   # dum
 uv run python -m idea_factory.cli restore-check D:\FactoryBackups\factory-backup-<date>
 ```
 
-`--check` restores the copy into a scratch database and compares every table, foreign key and file
+When PostgreSQL runs in Docker (as on the factory PC), set `FACTORY_PG_DOCKER=idea-factory-db`
+so the container's own tools are used; nothing needs installing. `--check` restores the copy into a scratch database and compares every table, foreign key and file
 hash; it prints PASSED or FAILED with the numbers. Needs the PostgreSQL client tools on PATH or
 `FACTORY_PG_BIN` set to PostgreSQL's `bin` folder. Put the folder somewhere that is not only this PC.
 
