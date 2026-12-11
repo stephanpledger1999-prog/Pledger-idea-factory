@@ -113,7 +113,14 @@ def prepare_pass(
         ).fetchone()
         if ok is None:
             raise ValueError("that version is not part of this design")
-    if action == "refine" and not (clean["change"] or any(clean[k] for k in st.TEXT_FIELDS)):
+    changes = (
+        clean["change"]
+        or any(clean[k] for k in st.TEXT_FIELDS)
+        or clean["palette_hex"]
+        or clean["aspect"] != "keep"
+        or clean["background"] != "keep"
+    )
+    if action == "refine" and not changes:
         raise ValueError("say what to change (Change, or one of the creative controls)")
     if action == "generate" and not (d["brief"].strip() or clean["subject"] or has_start):
         raise ValueError("a brief or a subject is needed to generate from a brief")
@@ -263,6 +270,10 @@ def inherited(
                 art["commercial_status"] = "needs_rights_review"
         if basis and IP_RANK[basis] > IP_RANK.get(art["ip_basis"], 0):
             art["ip_basis"] = basis
+    # Resolve the status after combining every source: fan art stays exploration only
+    # (ADR 0018) whatever a parent or an uploaded reference said, unless something is blocked.
+    if art["ip_basis"] == "fan_art" and art["commercial_status"] != "blocked":
+        art["commercial_status"] = "exploration_only"
     return art
 
 

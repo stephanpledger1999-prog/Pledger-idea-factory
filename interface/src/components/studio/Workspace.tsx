@@ -351,6 +351,14 @@ function Layouts({ design, onChanged }: { design: Design; onChanged: (d: Design)
   const act = useAction();
   const jobs = useJobs(5000);
   const running = jobs.data?.find((j) => j.state === "running");
+  // When a mockup job this page started ends, load the design again so the mockup shows.
+  const [myJob, setMyJob] = useState<string | null>(null);
+  const ended = myJob ? jobs.data?.find((j) => j.id === myJob && j.state !== "running") : undefined;
+  useEffect(() => {
+    if (!ended) return;
+    setMyJob(null);
+    void get<Design>(`/studio/designs/${design.id}`).then(onChanged, () => undefined);
+  }, [ended?.id]);
   if (design.layouts.length === 0) return null;
   return (
     <Card title="Product layouts" right={<span className="text-[11px] text-mute">Kept apart from the art; the art is never changed</span>}>
@@ -403,6 +411,7 @@ function Layouts({ design, onChanged }: { design: Design; onChanged: (d: Design)
                   onClick={() =>
                     act.run(async () => {
                       const r = await send<{ job: Job }>("POST", `/studio/layouts/${l.id}/mockup`, { actor: operator });
+                      if (r.job) setMyJob(r.job.id);
                       void jobs.reload();
                       return r;
                     })

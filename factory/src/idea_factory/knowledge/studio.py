@@ -343,6 +343,9 @@ DPI = 300
 class ProcessStep:
     does: str
     types: tuple[str, ...]
+    # The step is the process itself (the print), so a machine of the right type must also
+    # list this process; support steps (pressing, curing) go by type.
+    specific: bool = False
 
 
 @dataclass(frozen=True)
@@ -361,6 +364,7 @@ PROCESSES: dict[str, ProcessInfo] = {
             ProcessStep(
                 "Print mirrored on DTF film with a white underbase",
                 ("flatbed_uv_printer", "dtf_printer"),
+                specific=True,
             ),
             ProcessStep("Powder and cure the film", ("dtf_curing_oven",)),
             ProcessStep(
@@ -375,7 +379,9 @@ PROCESSES: dict[str, ProcessInfo] = {
         "Direct to garment",
         (
             ProcessStep(
-                "Pretreat, then print on the garment tray", ("flatbed_uv_printer", "dtg_printer")
+                "Pretreat, then print on the garment tray",
+                ("flatbed_uv_printer", "dtg_printer"),
+                specific=True,
             ),
             ProcessStep(
                 "Heat-cure the print",
@@ -389,7 +395,9 @@ PROCESSES: dict[str, ProcessInfo] = {
         "UV DTF decal",
         (
             ProcessStep(
-                "Print the decal on UV DTF A film", ("flatbed_uv_printer", "uv_dtf_printer")
+                "Print the decal on UV DTF A film",
+                ("flatbed_uv_printer", "uv_dtf_printer"),
+                specific=True,
             ),
             ProcessStep("Laminate with B film", ("uv_dtf_laminator",)),
         ),
@@ -400,7 +408,9 @@ PROCESSES: dict[str, ProcessInfo] = {
         "UV printing (rotary)",
         (
             ProcessStep("Print around the item on the rotary", ("rotary_uv_printer",)),
-            ProcessStep("The rotary runs on the UV printer", ("flatbed_uv_printer",)),
+            ProcessStep(
+                "The rotary runs on the UV printer", ("flatbed_uv_printer",), specific=True
+            ),
         ),
         ("UV ink is not for food-contact surfaces: keep the print away from the lip.",),
     ),
@@ -424,7 +434,9 @@ PROCESSES: dict[str, ProcessInfo] = {
         "sublimation",
         "Sublimation",
         (
-            ProcessStep("Print mirrored on sublimation paper", ("sublimation_printer",)),
+            ProcessStep(
+                "Print mirrored on sublimation paper", ("sublimation_printer",), specific=True
+            ),
             ProcessStep("Wrap and press or bake the blank", ("tumbler_press", "mug_press")),
         ),
         ("Needs a sublimation-coated blank; colours shift until profiled.",),
@@ -582,11 +594,21 @@ def process_chain(process: str, machines: list[Any], holdings: list[Any]) -> lis
     held = {h.model_id: h for h in holdings if h.model_id}
     steps = []
     for st in info.steps:
-        found = [
-            {"id": m.id, "name": m.name, "capability_class": held[m.id].capability_class}
-            for m in machines
-            if m.id in held and m.type_slug in st.types and m.status != "retired"
-        ]
+        found = []
+        for m in machines:
+            if m.id not in held or m.type_slug not in st.types or m.status == "retired":
+                continue
+            known = list(getattr(m, "processes", None) or [])
+            if st.specific and known and process not in known:
+                continue  # the right kind of machine, but its maker lists other processes
+            found.append(
+                {
+                    "id": m.id,
+                    "name": m.name,
+                    "capability_class": held[m.id].capability_class,
+                    "process_unconfirmed": st.specific and not known,
+                }
+            )
         steps.append({"does": st.does, "types": list(st.types), "machines": found})
     return steps
 

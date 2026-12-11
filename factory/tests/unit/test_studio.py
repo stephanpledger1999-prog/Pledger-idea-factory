@@ -146,3 +146,26 @@ def test_render_layout_places_art_on_the_print_area(tmp_path: Path) -> None:
         assert im.size == (1200, 600)
         assert im.getpixel((0, 0))[3] == 0  # outside the art stays transparent
         assert im.getpixel((600, 75 + 150))[3] == 255
+
+
+def test_print_step_needs_a_machine_that_lists_the_process() -> None:
+    uv_only = SimpleNamespace(
+        id="uv",
+        name="UV flatbed",
+        type_slug="flatbed_uv_printer",
+        status="active",
+        processes=["uv_printing"],
+    )
+    unknown = SimpleNamespace(
+        id="un", name="Unlisted", type_slug="flatbed_uv_printer", status="active", processes=[]
+    )
+    holdings = [
+        SimpleNamespace(model_id="uv", capability_class="planned"),
+        SimpleNamespace(model_id="un", capability_class="planned"),
+    ]
+    chain = st.process_chain("dtf_transfer", [uv_only, unknown], holdings)
+    printers = chain[0]["machines"]
+    assert [m["name"] for m in printers] == ["Unlisted"]
+    assert printers[0]["process_unconfirmed"] is True
+    rotary = st.process_chain("uv_printing", [uv_only], holdings[:1])
+    assert rotary[1]["machines"][0]["process_unconfirmed"] is False

@@ -154,6 +154,7 @@ def _reconcile_with_env(job_id: str, started_at: datetime) -> str:
             f"interrupted: command center job {job_id} ended mid-call",
         )
         runs = reconcile_runs(conn, job_id)
+        reconcile_passes(conn, job_id)
     return (
         f"reconciled interrupted calls: {released} released, {uncertain} marked uncertain; "
         f"{runs} generation run(s) closed"
@@ -191,6 +192,44 @@ def reconcile_runs(conn: psycopg.Connection, job_id: str) -> int:
     cur = conn.execute(
         _SETTLE.format(where="g.job_id = %s AND g.status = 'running'"),
         (_reason_format(f"its job {job_id} ended before the run finished"), job_id),
+    )
+    return len(cur.fetchall())
+
+
+_SETTLE_PASSES = """UPDATE studio_pass p SET
+       status = CASE WHEN EXISTS (SELECT 1 FROM studio_version v WHERE v.pass_id = p.id)
+                     THEN 'partial' ELSE 'failed' END,
+       finished_at = now(),
+       result = p.result || jsonb_build_object('interrupted', true, 'reason', %s::text)
+   WHERE p.status = 'running' AND {where}
+   RETURNING p.id"""
+
+
+def reconcile_passes(conn: psycopg.Connection, job_id: str) -> int:
+    """A Studio pass whose job ended before it did: partial when it saved versions (they
+    stay), failed otherwise, so the workspace stops showing it as running."""
+    cur = conn.execute(
+        _SETTLE_PASSES.format(where="p.job_id = %s"),
+        (f"Interrupted: its job {job_id} ended before the pass finished.", job_id),
+    )
+    return len(cur.fetchall())
+
+
+def reconcile_abandoned_passes(conn: psycopg.Connection, live_jobs: set[str]) -> int:
+    """Passes an app job left running when it is gone (app restart, crash). Passes run from
+    the command line carry no job and are left alone."""
+    from idea_factory.generation.run_health import STALE_AFTER
+
+    cur = conn.execute(
+        _SETTLE_PASSES.format(
+            where="p.job_id IS NOT NULL AND NOT (p.job_id = ANY(%s)) "
+            "AND coalesce(p.started_at, p.created_at) < now() - %s"
+        ),
+        (
+            "Interrupted: its worker stopped (crash, cancel or app restart).",
+            list(live_jobs),
+            STALE_AFTER,
+        ),
     )
     return len(cur.fetchall())
 

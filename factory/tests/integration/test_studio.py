@@ -426,3 +426,102 @@ def test_pass_is_not_run_twice_and_held_art_is_refused(
     assert out.returncode != 0
     assert "Not running" in out.stdout
     assert len(json.loads(record.read_text())) == calls
+
+
+def test_review_fixes_format_only_fan_art_layout_gates_and_interrupted_pass(
+    studio: tuple[TestClient, Path, Path, list[UUID]],
+    db_url: str,
+) -> None:
+    from idea_factory.api.jobs import reconcile_abandoned_passes, reconcile_passes
+    from idea_factory.knowledge import studio_db
+
+    c, _, _, _ = studio
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        (art_id,) = conn.execute("SELECT id FROM artwork").fetchone()  # type: ignore[misc]
+    design = str(_post(c, "/api/studio/designs", {"source_artwork_id": str(art_id)})["id"])
+    v1 = c.get(f"/api/studio/designs/{design}").json()["versions"][0]
+
+    # A format-only or exact-palette refinement is a real change.
+    for controls in (
+        {"aspect": "1:1"},
+        {"background": "transparent"},
+        {"palette_hex": ["#000000", "#efe9dc"], "enforce_palette": True},
+    ):
+        r = c.post(
+            f"/api/studio/designs/{design}/preview",
+            json={"action": "refine", "base_version_id": v1["id"], "controls": controls},
+            headers=H,
+        )
+        assert r.status_code == 200, (controls, r.text)
+
+    # A fan-art reference keeps the result exploration only.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE artwork SET commercial_status = 'needs_rights_review' WHERE id = %s",
+            (art_id,),
+        )
+        conn.execute("CREATE TEMP TABLE fan AS SELECT * FROM artwork WHERE id = %s", (art_id,))
+        conn.execute(
+            "UPDATE fan SET id = gen_random_uuid(), title = 'Fan piece', ip_basis = 'fan_art', "
+            "commercial_status = 'exploration_only'"
+        )
+        fan = conn.execute("INSERT INTO artwork SELECT * FROM fan RETURNING id").fetchone()
+        assert fan is not None
+        art = studio_db.inherited(
+            conn,
+            studio_db.design(conn, UUID(design)),
+            art_id,
+            [{"artwork_id": str(fan[0]), "role": "style", "strength": 50}],
+            {},
+            "refine",
+        )
+        assert art["ip_basis"] == "fan_art"
+        assert art["commercial_status"] == "exploration_only"
+
+    # Apply to product obeys the adaptation mode switch.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("UPDATE creative_mode SET enabled = false WHERE name = 'adaptation'")
+    r = c.post(
+        f"/api/studio/designs/{design}/layouts",
+        json={
+            "actor": "Stephan",
+            "version_id": v1["id"],
+            "product": "tee_back",
+            "process": "dtf_transfer",
+        },
+        headers=H,
+    )
+    assert r.status_code == 409
+    assert "switched off" in r.json()["detail"]
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("UPDATE creative_mode SET enabled = true WHERE name = 'adaptation'")
+
+    # A pass whose job ended (or whose worker is gone) is settled, not left running.
+    rec = _post(
+        c,
+        f"/api/studio/designs/{design}/passes",
+        {"action": "refine", "base_version_id": v1["id"], "controls": {"change": "bolder"}},
+    )
+    rec2 = _post(
+        c,
+        f"/api/studio/designs/{design}/passes",
+        {"action": "refine", "base_version_id": v1["id"], "controls": {"change": "thinner"}},
+    )
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE studio_pass SET status = 'running', job_id = 'abc123abc123', "
+            "started_at = now() WHERE id = %s",
+            (rec["pass_id"],),
+        )
+        conn.execute(
+            "UPDATE studio_pass SET status = 'running', job_id = 'def456def456', "
+            "started_at = now() - interval '10 minutes' WHERE id = %s",
+            (rec2["pass_id"],),
+        )
+        assert reconcile_passes(conn, "abc123abc123") == 1
+        assert reconcile_abandoned_passes(conn, {"zzz"}) == 1
+        rows = conn.execute(
+            "SELECT status, result->>'interrupted' FROM studio_pass WHERE id = ANY(%s)",
+            ([UUID(rec["pass_id"]), UUID(rec2["pass_id"])],),
+        ).fetchall()
+        assert rows == [("failed", "true"), ("failed", "true")]

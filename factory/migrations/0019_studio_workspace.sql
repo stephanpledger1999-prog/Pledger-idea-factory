@@ -46,6 +46,7 @@ CREATE TABLE studio_pass (
     result          jsonb NOT NULL DEFAULT '{}',
     created_by      text NOT NULL,
     created_at      timestamptz NOT NULL DEFAULT now(),
+    job_id          text,             -- the app job running it, so its end can settle it
     started_at      timestamptz,
     finished_at     timestamptz,
     CHECK ((action = 'generate') OR base_version_id IS NOT NULL)

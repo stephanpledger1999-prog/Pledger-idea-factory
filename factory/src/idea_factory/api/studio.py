@@ -698,6 +698,21 @@ def product_options(product: ProductKey, ctx: DB) -> dict[str, Any]:
     }
 
 
+def _layout_allowed(ctx: Ctx, art_id: UUID) -> None:
+    """The same gates as `adapt`: the artwork must not match a strict exclusion now, and
+    the adaptation mode must be on with room under its caps (ADR 0019, ADR 0023)."""
+    from idea_factory.generation.guard import Blocked, check_source
+    from idea_factory.knowledge.modes import allowance
+
+    try:
+        check_source(ctx.conn, "artwork", art_id, action="make a product layout", mode="adaptation")
+    except Blocked as e:
+        raise HTTPException(409, f"Not making a layout: {e}") from e
+    a = allowance(ctx.conn, ctx.env, "adaptation", ctx.business_id, 1)
+    if a.allowed <= 0:
+        raise HTTPException(409, f"Not making a layout: {a.reason}")
+
+
 @router.post("/designs/{design_id}/layouts")
 def create_layout(design_id: UUID, body: LayoutCreate, ctx: DB) -> dict[str, Any]:
     """Place a version on a product's print area: a production file made locally from the
@@ -722,6 +737,7 @@ def create_layout(design_id: UUID, body: LayoutCreate, ctx: DB) -> dict[str, Any
     art_id, master_id, rel, status, title, terms = row
     if status == "quarantined":
         raise HTTPException(409, "that version is held by an exclusion")
+    _layout_allowed(ctx, art_id)
     reg = _registry(ctx)
     machines = []
     for mid in body.equipment_model_ids:

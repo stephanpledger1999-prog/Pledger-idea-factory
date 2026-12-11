@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -61,8 +62,9 @@ def cmd_studio_pass(args: argparse.Namespace) -> None:
         guard = base._guard(conn, business, "artwork", len(prompts), mode)
         exclusions = guard.direction()
         conn.execute(
-            "UPDATE studio_pass SET status = 'running', started_at = now() WHERE id = %s",
-            (pass_id,),
+            """UPDATE studio_pass SET status = 'running', started_at = now(), job_id = %s
+               WHERE id = %s""",
+            (os.environ.get(base.JOB_ID_ENV) or None, pass_id),
         )
         conn.commit()
         made: list[dict[str, Any]] = []
@@ -97,7 +99,10 @@ def cmd_studio_pass(args: argparse.Namespace) -> None:
                 "palette_hex": p["controls"].get("palette_hex") or [],
                 "enforce_palette": bool(p["controls"].get("enforce_palette")),
                 "run_id": guard.run_id,
-                "visual_check": bool(guard.visual),
+                # Any active exclusion, soft ones too, gets the image check: the person
+                # writes the instruction, so there is no brief screening before rendering,
+                # and soft exclusions still hold a result whose core subject they cover.
+                "visual_check": guard.run_id is not None,
             }
             with SetWorkflowID(f"{base.job_prefix()}studio-{key}"):
                 out = DBOS.start_workflow(studio_render, req).get_result()
