@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 
 BASE = "http://127.0.0.1:8766/api/equipment"
-H = {"Content-Type": "application/json", "X-Factory-Client": "setup-script"}
+H = {"Content-Type": "application/json", "X-Factory-Client": "command-center"}
 ACTOR = "Stephan"
 O1 = "https://www.xtool.com/pages/the-worlds-first-4-in-1-xtool-o1-omni-printer"
 O1B = "https://www.xtool.com/products/the-worlds-first-4-in-1-xtool-o1-omni-printer"
