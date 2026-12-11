@@ -416,6 +416,7 @@ def get_idea(idea_id: UUID, ctx: DB) -> m.IdeaDetail:
         title=row[1],
         summary=row[2],
         description=body.get("description"),
+        offer=_offer(body.get("offer")),
         lane=row[4],
         layer=row[5],
         status=row[6],
@@ -433,6 +434,13 @@ def get_idea(idea_id: UUID, ctx: DB) -> m.IdeaDetail:
         history=history,
         decisions=_decisions(ctx, idea_id=idea_id),
     )
+
+
+def _offer(raw: Any) -> m.OfferOut | None:
+    try:
+        return m.OfferOut.model_validate(raw) if isinstance(raw, dict) else None
+    except ValueError:
+        return None
 
 
 @router.post("/ideas/{idea_id}/feedback")

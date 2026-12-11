@@ -115,3 +115,8 @@ Newest first. Each entry: date, milestone, what changed, what was verified, what
 ## 2026-12-10: Real-time notifications and new-content tracking
 - Built (ADR 0022, migration 0015): DB triggers that announce only committed content, grouped and deduplicated notifications, per-person read state for Stephan and Dani, sidebar counters, bell, Notification Center with bulk read, grouping, summaries, preferences and follow/mute, "New" marks and filters on every library, live updates by Server-Sent Events.
 - Verified: 355 Python tests (15 for notifications) and 28 browser tests pass. Not yet verified live on Stephan's PC.
+
+## 2026-12-11: Business ideas on selected equipment
+- Business opportunities generated with equipment selected (any strategy except future/unrestricted exploration) use the new `equipment_business` strategy: sellable product lines, collections and services for a clear buyer, made only with the selected machines and add-ons; no invented tools. Each idea must include an `offer` (buyers, design direction, items with the design and the machine or add-on for each, optional services); ideas without one are rejected and retried. Facet value stays `new_opportunity` (no migration). Prompt version raw-discovery-v5.
+- Idea page shows "What we'd sell" and the idea's checked manufacturing plan.
+- scripts/equipment/add_xtool_o1_planned.py registers Stephan's planned xTool O1 Omni DT+UV Print and Press Deluxe setup (O1, OR1, LM1, RF1, WonderPress, Craft Oven Module) as Planned with sourced/estimate specs and the preset "xTool O1 Print and Press (planned)". Applied on the PC 2026-12-11.

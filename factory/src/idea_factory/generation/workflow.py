@@ -54,6 +54,9 @@ class DiscoveryRequest:
     embedder: str = "hashing-v1-512"
     strategy: str = "gift_product"
     overused_structures: list[str] = field(default_factory=list)
+    # Business concepts on selected equipment: every idea says what it sells and which
+    # machine makes each item.
+    offer: bool = False
 
 
 def build_payload(req: DiscoveryRequest) -> dict[str, Any]:
@@ -66,11 +69,12 @@ def build_payload(req: DiscoveryRequest) -> dict[str, Any]:
         existing_themes=tuple(req.existing_themes),
         strategy=req.strategy,
         overused_structures=tuple(req.overused_structures),
+        offer=req.offer,
     )
     return {
         "prompt": build_prompt(card),
         "system_prompt": SYSTEM_PROMPT,
-        "json_schema": batch_json_schema(req.count),
+        "json_schema": batch_json_schema(req.count, offer=req.offer),
         "model": req.model,
         "effort": req.effort,
         "workflow": WORKFLOW,
@@ -98,7 +102,9 @@ def handle_result(
             "usable": bool(seen[0]),
             "replayed": True,
         }
-    parsed = parse_batch(result.get("structured_output"), result.get("text"), max_items=req.count)
+    parsed = parse_batch(
+        result.get("structured_output"), result.get("text"), max_items=req.count, offer=req.offer
+    )
     origin = Origin(
         created_by=WORKFLOW,
         model=result.get("model") or req.model,

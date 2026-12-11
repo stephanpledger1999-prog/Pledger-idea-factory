@@ -4733,6 +4733,16 @@
             ],
             "title": "Model"
           },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OfferOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt_version": {
             "anyOf": [
               {
@@ -6447,6 +6457,67 @@
           "unread"
         ],
         "title": "NotificationPage",
+        "type": "object"
+      },
+      "OfferItemOut": {
+        "properties": {
+          "design": {
+            "title": "Design",
+            "type": "string"
+          },
+          "equipment": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Equipment",
+            "type": "array"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "design",
+          "equipment"
+        ],
+        "title": "OfferItemOut",
+        "type": "object"
+      },
+      "OfferOut": {
+        "description": "What a business concept sells (ideas made for selected equipment).",
+        "properties": {
+          "buyers": {
+            "title": "Buyers",
+            "type": "string"
+          },
+          "design_direction": {
+            "title": "Design Direction",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OfferItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "services": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Services",
+            "type": "array"
+          }
+        },
+        "required": [
+          "buyers",
+          "design_direction",
+          "items"
+        ],
+        "title": "OfferOut",
         "type": "object"
       },
       "Operation": {

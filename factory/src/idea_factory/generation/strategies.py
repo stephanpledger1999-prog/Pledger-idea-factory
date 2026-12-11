@@ -17,6 +17,12 @@ class Strategy:
     name: str
     label: str
     guidance: str
+    # Facet value recorded on ideas (when it differs from the name).
+    facet: str | None = None
+
+    @property
+    def facet_value(self) -> str:
+        return self.facet or self.name
 
 
 STRATEGIES: dict[str, Strategy] = {
@@ -107,10 +113,23 @@ STRATEGIES: dict[str, Strategy] = {
             "partnership format, licensing play or market a creative manufacturer could "
             "enter. Describe how it makes money.",
         ),
+        Strategy(
+            "equipment_business",
+            "Business lines on the selected equipment",
+            "A business concept the shop could sell now with the selected equipment: a "
+            "design-led product line, coordinated collection or service for a clear buyer "
+            "(for example a powerlifting gym merch line with original artwork on tees and "
+            "custom tumblers, or a wedding collection with coordinated acrylic signs and UV "
+            "DTF favors). Every item must be made with the selected machines and add-ons, "
+            "within their stated capabilities. Do not invent new tools, machines or "
+            "manufacturing processes, and do not depend on equipment that is not listed.",
+            facet="new_opportunity",
+        ),
     ]
 }
 
-DEFAULT_ROTATION = tuple(STRATEGIES)
+# Strategies that need context (such as selected equipment) stay out of the rotation.
+DEFAULT_ROTATION = tuple(k for k in STRATEGIES if k != "equipment_business")
 
 
 def get(name: str) -> Strategy:

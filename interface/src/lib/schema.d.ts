@@ -4075,6 +4075,7 @@ export interface components {
             layer: string;
             /** Model */
             model: string | null;
+            offer?: components["schemas"]["OfferOut"] | null;
             /** Prompt Version */
             prompt_version: string | null;
             /** Related */
@@ -4663,6 +4664,32 @@ export interface components {
             items: components["schemas"]["Notification"][];
             /** Unread */
             unread: number;
+        };
+        /** OfferItemOut */
+        OfferItemOut: {
+            /** Design */
+            design: string;
+            /** Equipment */
+            equipment: string[];
+            /** Item */
+            item: string;
+        };
+        /**
+         * OfferOut
+         * @description What a business concept sells (ideas made for selected equipment).
+         */
+        OfferOut: {
+            /** Buyers */
+            buyers: string;
+            /** Design Direction */
+            design_direction: string;
+            /** Items */
+            items: components["schemas"]["OfferItemOut"][];
+            /**
+             * Services
+             * @default []
+             */
+            services: string[];
         };
         /** Operation */
         Operation: {

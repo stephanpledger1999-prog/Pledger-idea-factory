@@ -346,6 +346,22 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
     return {"held": held, "statuses": statuses, "status": status}
 
 
+def equipment_strategy(st: RunState, sl: Slice, how: str) -> str:
+    """Business opportunities generated for selected equipment become sellable business
+    lines on that equipment (buyers, designs, items and the machine for each), instead of
+    open-ended business models. Exploring future or experimental equipment keeps the
+    open strategy."""
+    ctx = st.equipment
+    if (
+        sl.output_type == "business_opportunities"
+        and ctx.active
+        and ctx.units
+        and ctx.strategy not in ("future", "unrestricted")
+    ):
+        return "equipment_business"
+    return how
+
+
 def run_ideas(
     rt: Runtime, st: RunState, sl: Slice, direction: str, strategy: str, lane: str
 ) -> dict[str, Any]:
@@ -396,6 +412,7 @@ def run_ideas(
             "strategy": strat,
             "overused_structures": overused(rt.conn, rt.business),
             "max_parse_attempts": attempts,
+            "offer": strat == "equipment_business",
         }
         result = _start(raw_discovery, req, wf)
         rt.calls_used += len(result.get("attempts", []))
@@ -1277,6 +1294,9 @@ def _execute(rt: Runtime, st: RunState) -> None:
             cfg.exploration, ["established", "adjacent", "experimental"][n % 3]
         )
         if executor == "ideas":
+            how = equipment_strategy(st, sl, how)
+            if how == "equipment_business":
+                entry["strategy"] = how
             res = run_ideas(rt, st, sl, direction, how, lane)
             entry.update(made=len(res["made"]), excluded=res["excluded"], status=res["status"])
             if res.get("plans"):

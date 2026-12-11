@@ -458,6 +458,27 @@ elif scenario.startswith("idea_batch:"):
             item["description"] = f"{item['description']} " + " ".join(
                 f"{salt}{k}" for k in range(30)
             )
+    if "Also give `offer`" in stdin:
+        # Business concepts on selected equipment: say what is sold and what makes it.
+        batch_path.with_suffix(".offer_prompt").write_text(stdin)
+        for item in answer.get("ideas", []):
+            item["offer"] = {
+                "buyers": "Powerlifting gym members and coaches who want gear for meets.",
+                "design_direction": "Original bold barbell artwork, black and gold, heavy type.",
+                "items": [
+                    {
+                        "item": "Meet-day tee",
+                        "design": "Front plate graphic",
+                        "equipment": ["xTool O1 Omni DT+UV", "xTool WonderPress"],
+                    },
+                    {
+                        "item": "Custom tumbler",
+                        "design": "Wrap-around club crest",
+                        "equipment": ["xTool O1 Omni DT+UV", "xTool OR1 Rotary"],
+                    },
+                ],
+                "services": ["Team orders for meets"],
+            }
     result(structured=answer)
 elif scenario == "success_structured":
     init()

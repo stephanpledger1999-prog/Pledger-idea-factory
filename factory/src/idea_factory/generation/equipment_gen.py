@@ -205,6 +205,11 @@ def direction(
             "For each concept say which equipment is primary and which is supporting, and "
             "never use a material the equipment must NEVER use."
         )
+        if units and ctx.strategy not in ("future", "unrestricted"):
+            parts.append(
+                "Stay within what this equipment can do. Do not invent new tools, machines "
+                "or processes, and do not rely on equipment that is not listed here."
+            )
     return "\n".join(p for p in parts if p)
 
 
