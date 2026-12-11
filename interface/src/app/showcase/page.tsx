@@ -13,8 +13,9 @@ function Existing({ id, saved }: Readonly<{ id: string; saved: boolean }>) {
   const router = useRouter();
   const s = useData(() => get<Showcase>(`/studio/showcases/${id}`), [id]);
   if (s.error) return <ErrorBox error={s.error} />;
-  if (!s.data) return <Loading />;
-  return <ShowcaseEditor key={id} existing={s.data} initialStep={saved ? 5 : 3} onSaved={(r) => (r.id === id ? s.setData(r) : router.replace(`/showcase?id=${r.id}&saved=1`))} />;
+  // While another showcase loads, the previous one's data is still held: wait for this one.
+  if (s.data?.id !== id) return <Loading />;
+  return <ShowcaseEditor key={s.data.id} existing={s.data} initialStep={saved ? 5 : 3} onSaved={(r) => (r.id === id ? s.setData(r) : router.replace(`/showcase?id=${r.id}&saved=1`))} />;
 }
 
 function Page() {
