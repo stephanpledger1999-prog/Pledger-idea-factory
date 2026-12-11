@@ -8,6 +8,7 @@ is the visual quality review), and a high artistic score never implies readiness
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -62,7 +63,9 @@ _MATCH_ORDER = (
 def _size_for(app: str) -> tuple[str, tuple[float, float]] | None:
     low = app.lower()
     for key in _MATCH_ORDER:
-        if key in low:
+        # Whole words ("sign" never matches "design"); "engrav" is a stem on purpose.
+        pattern = rf"\b{re.escape(key)}" + ("" if key == "engrav" else r"(?:s|es)?\b")
+        if re.search(pattern, low):
             return key, PRINT_SIZES[key]
     return None
 

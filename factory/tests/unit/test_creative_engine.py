@@ -305,3 +305,10 @@ def test_full_bleed_resolution_uses_fill(tmp_path: Path) -> None:
 def test_exclusions_never_pick_a_niche() -> None:
     d = "Botanical study of ferns\nSTRICT EXCLUSIONS. Never create anything in: anime."
     assert niches.detect([], "nature", d, "artwork") == []
+
+
+def test_product_words_match_whole_words(tmp_path: Path) -> None:
+    path = tmp_path / "d.png"
+    Image.new("RGB", (3600, 4200), (40, 40, 40)).save(path)
+    r = technical.check(path, ["T-shirt design", "poster design", "engraved slate"])
+    assert [s["area_in"] for s in r["print_sizes"]] == [[12.0, 14.0], [18.0, 24.0], [8.0, 10.0]]
