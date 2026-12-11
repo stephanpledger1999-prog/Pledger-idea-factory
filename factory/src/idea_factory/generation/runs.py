@@ -845,21 +845,17 @@ def live_exclusions(
                 brand_id = UUID(r.scope_ref)
         except ValueError:
             continue
-    known = {r.id for r in recorded if r.id} | {
-        (r.scope, r.scope_ref, r.area, (r.keyword or "").lower())
-        for r in recorded
-        if r.effect == "exclude"
-    }
+
+    # Compare content, not ids: an upsert keeps a rule's id when a person turns an
+    # inclusion into an exclusion or makes a soft exclusion strict, and that must count.
+    def key(r: Rule) -> tuple[str, str, str | None, str, str]:
+        return (r.scope, r.scope_ref, r.area, (r.keyword or "").lower(), r.strength)
+
+    known = {key(r) for r in recorded if r.effect == "exclude"}
     now = stored_rules(
         conn, business, project_id=project_id, mode_names=sorted(modes), brand_id=brand_id
     )
-    return [
-        r
-        for r in now
-        if r.effect == "exclude"
-        and r.id not in known
-        and (r.scope, r.scope_ref, r.area, (r.keyword or "").lower()) not in known
-    ]
+    return [r for r in now if r.effect == "exclude" and key(r) not in known]
 
 
 def run_constraints(conn: psycopg.Connection, run_id: UUID) -> tuple[Taxonomy, Effective]:

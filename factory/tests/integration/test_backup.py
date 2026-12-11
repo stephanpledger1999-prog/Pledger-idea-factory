@@ -132,3 +132,26 @@ def test_manifest_paths_cannot_leave_the_backup(
     v = bk.verify(db_url, folder, scratch=f"if_restore_{uuid.uuid4().hex[:8]}")
     assert not v.ok
     assert any("leaves the backup folder" in p for p in v.file_problems)
+
+
+def test_refuses_to_overwrite_an_existing_database(
+    db_url: str, conn: psycopg.Connection, tmp_path: Path
+) -> None:
+    root = tmp_path / "assets"
+    _seed(conn, root, tmp_path)
+    bk.backup(db_url, root, tmp_path / "b6")
+    other = f"if_other_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{other}"')
+    try:
+        with pytest.raises(bk.BackupError, match="already exists"):
+            bk.verify(db_url, tmp_path / "b6", scratch=other)
+        with psycopg.connect(db_url, autocommit=True) as admin:
+            still = admin.execute(
+                "SELECT count(*) FROM pg_database WHERE datname = %s", (other,)
+            ).fetchone()
+        assert still == (1,)
+        assert bk.verify(db_url, tmp_path / "b6", scratch=other, replace=True).ok
+    finally:
+        with psycopg.connect(db_url, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{other}"')

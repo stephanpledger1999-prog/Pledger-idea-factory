@@ -94,7 +94,9 @@ class CommandGuard:
         cfg = GenerationConfig.model_validate(
             {
                 "output_types": [self.output_type],
-                "quantity": self.count,
+                # The run engine caps one run at 40; a direct command makes its total in
+                # batches, so record a valid quantity (the summary has the real counts).
+                "quantity": min(self.count, 40),
                 "mode_name": self.mode,
                 "auto_categorize": False,
             }

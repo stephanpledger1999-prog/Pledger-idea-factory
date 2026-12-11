@@ -42,9 +42,9 @@ def cmd_backup(args: argparse.Namespace) -> None:
         _check(r.folder, args.scratch, keep=False)
 
 
-def _check(folder: Path, scratch: str, *, keep: bool) -> None:
+def _check(folder: Path, scratch: str, *, keep: bool, replace: bool = False) -> None:
     try:
-        r = bk.verify(_url(), folder, scratch=scratch, keep=keep)
+        r = bk.verify(_url(), folder, scratch=scratch, keep=keep, replace=replace)
     except bk.BackupError as e:
         print(f"Restore check failed: {e}")
         sys.exit(EXIT_INCOMPLETE)
@@ -55,7 +55,7 @@ def _check(folder: Path, scratch: str, *, keep: bool) -> None:
 
 
 def cmd_restore_check(args: argparse.Namespace) -> None:
-    _check(Path(args.folder), args.scratch, keep=args.keep)
+    _check(Path(args.folder), args.scratch, keep=args.keep, replace=args.replace)
 
 
 def add_commands(sub: Any) -> None:
@@ -71,4 +71,5 @@ def add_commands(sub: Any) -> None:
     s.add_argument("folder")
     s.add_argument("--scratch", default="idea_factory_restore_check")
     s.add_argument("--keep", action="store_true", help="keep the scratch database")
+    s.add_argument("--replace", action="store_true", help="drop an existing scratch database first")
     s.set_defaults(func=cmd_restore_check)

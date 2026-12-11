@@ -329,6 +329,11 @@ def relate(
         vec = [float(x) for x in vec_text.strip("[]").split(",")]
         for n in nearest(conn, business, model, vec, k=thresholds.neighbours, exclude=idea_id):
             older = made.get(n.idea_id)
+            if older is None:  # a neighbour outside the newest `limit` ideas
+                row = conn.execute(
+                    "SELECT created_at FROM idea WHERE id = %s", (n.idea_id,)
+                ).fetchone()
+                older = made[n.idea_id] = row[0] if row else None
             if older is None or older >= created or n.status != "active":
                 continue
             if n.similarity >= thresholds.variant:

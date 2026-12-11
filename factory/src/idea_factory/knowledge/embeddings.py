@@ -336,5 +336,10 @@ def active_embedder(conn: psycopg.Connection, env: str) -> tuple[Embedder, Thres
     name = active_model(conn, env)
     t = thresholds_for(conn, env, name)
     if t is None:
-        name, t = DEFAULT_MODEL, Thresholds()
-    return get_embedder(name), t
+        return get_embedder(DEFAULT_MODEL), Thresholds()
+    emb = get_embedder(name)
+    try:
+        emb.embed(["warm up"])  # model files or runtime may be missing on this computer
+    except EmbedderUnavailable:
+        return get_embedder(DEFAULT_MODEL), Thresholds()
+    return emb, t

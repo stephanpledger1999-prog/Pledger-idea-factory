@@ -48,10 +48,19 @@ class BackupError(RuntimeError):
     """The backup or the check could not be done."""
 
 
-def _tool(name: str) -> str:
-    """pg_dump/pg_restore from FACTORY_PG_BIN (a PostgreSQL bin folder) or PATH."""
-    folder = os.environ.get("FACTORY_PG_BIN")
-    if folder:
+def _tool(name: str, server_major: int | None = None) -> str:
+    """pg_dump/pg_restore from FACTORY_PG_BIN (a PostgreSQL bin folder), else the copy
+    installed for the server's major version, else PATH.
+
+    A newer client writes settings an older server rejects (pg_dump 17 emits
+    `transaction_timeout`, unknown to PostgreSQL 16), so the server's own version wins."""
+    folders = [os.environ.get("FACTORY_PG_BIN", "")]
+    if server_major:
+        folders += [
+            f"/usr/lib/postgresql/{server_major}/bin",
+            f"C:/Program Files/PostgreSQL/{server_major}/bin",
+        ]
+    for folder in filter(None, folders):
         for candidate in (Path(folder) / name, Path(folder) / f"{name}.exe"):
             if candidate.exists():
                 return str(candidate)
@@ -62,6 +71,23 @@ def _tool(name: str) -> str:
             "to PostgreSQL's bin folder"
         )
     return found
+
+
+def _server_major(conn: psycopg.Connection) -> int:
+    return conn.info.server_version // 10000
+
+
+def _check_version(tool: str, server_major: int) -> None:
+    out = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+        [tool, "--version"], capture_output=True, text=True
+    ).stdout
+    digits = "".join(ch if ch.isdigit() or ch == "." else " " for ch in out).split()
+    major = int(digits[0].split(".")[0]) if digits else 0
+    if major != server_major:
+        raise BackupError(
+            f"{tool} is PostgreSQL {major}, the server is {server_major}: set FACTORY_PG_BIN "
+            f"to the PostgreSQL {server_major} bin folder"
+        )
 
 
 def _sha256(path: Path) -> str:
@@ -145,6 +171,8 @@ def backup(url: str, asset_root: Path, out: Path) -> BackupResult:
         # pg_dump reads the same exported snapshot as the digests below, so work that
         # commits during the backup can't make the manifest and the dump disagree.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        pg_dump = _tool("pg_dump", _server_major(conn))
+        _check_version(pg_dump, _server_major(conn))
         snap = conn.execute("SELECT pg_export_snapshot()").fetchone()
         if snap is None:
             raise BackupError("could not export a snapshot")
@@ -155,7 +183,7 @@ def backup(url: str, asset_root: Path, out: Path) -> BackupResult:
         ).fetchall()
         done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
             [
-                _tool("pg_dump"), "--format=custom", f"--snapshot={snap[0]}",
+                pg_dump, "--format=custom", f"--snapshot={snap[0]}",
                 "--file", str(out / DUMP), "--dbname", url,
             ],
             capture_output=True,
@@ -246,9 +274,15 @@ def _with_db(url: str, name: str) -> str:
 
 
 def verify(
-    url: str, folder: Path, *, scratch: str = "idea_factory_restore_check", keep: bool = False
+    url: str,
+    folder: Path,
+    *,
+    scratch: str = "idea_factory_restore_check",
+    keep: bool = False,
+    replace: bool = False,
 ) -> VerifyResult:
-    """Restore `folder` into a new database `scratch` and compare it with the manifest."""
+    """Restore `folder` into a new database `scratch` and compare it with the manifest.
+    Refuses when `scratch` already exists, unless `replace` (it would be dropped)."""
     manifest = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
     if manifest.get("format") != FORMAT:
         raise BackupError(f"{folder} is not an Idea Factory backup")
@@ -260,13 +294,24 @@ def verify(
     target = _with_db(url, scratch)
     result = VerifyResult(restored_into=scratch, kept=keep)
     with psycopg.connect(url, autocommit=True) as admin:
-        admin.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(scratch)))
+        pg_restore = _tool("pg_restore", _server_major(admin))
+        _check_version(pg_restore, _server_major(admin))
+        exists = admin.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (scratch,)
+        ).fetchone()
+        if exists and not replace:
+            raise BackupError(
+                f"database {scratch} already exists; choose another --scratch name, or "
+                "--replace to drop it (only if it is a previous restore check)"
+            )
+        if exists:
+            admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(scratch)))
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(scratch)))
     try:
         started = time.monotonic()
         done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
             [
-                _tool("pg_restore"),
+                pg_restore,
                 "--exit-on-error",
                 "--dbname",
                 target,
