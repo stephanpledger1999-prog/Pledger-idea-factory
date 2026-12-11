@@ -51,6 +51,8 @@ export async function navigate(page: import("@playwright/test").Page, place: str
 
 /** A locator's box once the page has stopped moving (counts and headers load late). */
 export async function settledBox(page: Page, locator: Locator) {
+  // Centre it, so strokes near its lower edge are not below the window.
+  await locator.evaluate((el) => el.scrollIntoView({ block: "center" }));
   let box = (await locator.boundingBox())!;
   await expect(async () => {
     const before = box;
