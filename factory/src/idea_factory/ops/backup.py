@@ -72,6 +72,14 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _inside(base: Path, rel: str) -> Path | None:
+    """`base/rel` if it stays inside `base`, else None. Paths come from the database or a
+    manifest file, so `..` or an absolute path must never reach outside the folder."""
+    root = base.resolve()
+    candidate = (root / rel).resolve()
+    return candidate if candidate.is_relative_to(root) and candidate != root else None
+
+
 def _tables(conn: psycopg.Connection) -> list[str]:
     return [
         r[0]
@@ -162,11 +170,11 @@ def backup(url: str, asset_root: Path, out: Path) -> BackupResult:
         if storage_path in seen:
             continue
         seen.add(storage_path)
-        src = (asset_root / storage_path).resolve()
-        if not src.is_relative_to(asset_root.resolve()) or not src.is_file():
+        src = _inside(asset_root, storage_path)
+        dest = _inside(out / ASSETS, storage_path)
+        if src is None or dest is None or not src.is_file():
             missing.append(storage_path)
             continue
-        dest = out / ASSETS / storage_path
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
         files.append(
@@ -303,9 +311,11 @@ def verify(
             if entry is None or entry["recorded_sha256"] != digest:
                 result.asset_rows_without_file.append(storage_path)
         for entry in manifest["files"]:
-            path = folder / ASSETS / entry["path"]
+            path = _inside(folder / ASSETS, str(entry["path"]))
             result.files_checked += 1
-            if not path.is_file():
+            if path is None:
+                result.file_problems.append(f"{entry['path']}: path leaves the backup folder")
+            elif not path.is_file():
                 result.file_problems.append(f"{entry['path']}: missing from the backup")
             elif _sha256(path) != entry["sha256"]:
                 result.file_problems.append(f"{entry['path']}: changed since the backup")

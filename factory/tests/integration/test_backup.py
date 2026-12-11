@@ -117,3 +117,18 @@ def test_refuses_to_use_the_live_database_as_scratch(db_url: str, tmp_path: Path
     live = db_url.rsplit("/", 1)[1]
     with pytest.raises(bk.BackupError):
         bk.verify(db_url, folder, scratch=live)
+
+
+def test_manifest_paths_cannot_leave_the_backup(
+    db_url: str, conn: psycopg.Connection, tmp_path: Path
+) -> None:
+    root = tmp_path / "assets"
+    _seed(conn, root, tmp_path)
+    folder = tmp_path / "b5"
+    bk.backup(db_url, root, folder)
+    manifest = json.loads((folder / bk.MANIFEST).read_text())
+    manifest["files"][0]["path"] = "../../outside.png"
+    (folder / bk.MANIFEST).write_text(json.dumps(manifest))
+    v = bk.verify(db_url, folder, scratch=f"if_restore_{uuid.uuid4().hex[:8]}")
+    assert not v.ok
+    assert any("leaves the backup folder" in p for p in v.file_problems)
