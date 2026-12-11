@@ -123,6 +123,9 @@ class ArtworkInput:
     provider_ref: str | None = None
     license_terms: str = ""
     commercial_status: str | None = None  # e.g. inherited by a version; never 'cleared'
+    # False when every call is a new piece of work even with the same pixels (hand-made
+    # layered saves have no operation id to tell a retry from a deliberate new save).
+    dedupe: bool = True
 
 
 def record_artwork(
@@ -139,12 +142,16 @@ def record_artwork(
 def _record_artwork(
     conn: psycopg.Connection, root: Path, master: StoredFile, art: ArtworkInput
 ) -> UUID:
-    existing = conn.execute(
-        """SELECT w.id FROM artwork w JOIN asset a ON a.id = w.master_asset_id
-           WHERE a.sha256 = %s AND a.operation_id IS NOT DISTINCT FROM %s
-             AND w.parent_artwork_id IS NOT DISTINCT FROM %s""",
-        (master.sha256, art.operation_id, art.parent_artwork_id),
-    ).fetchone()
+    existing = (
+        conn.execute(
+            """SELECT w.id FROM artwork w JOIN asset a ON a.id = w.master_asset_id
+               WHERE a.sha256 = %s AND a.operation_id IS NOT DISTINCT FROM %s
+                 AND w.parent_artwork_id IS NOT DISTINCT FROM %s""",
+            (master.sha256, art.operation_id, art.parent_artwork_id),
+        ).fetchone()
+        if art.dedupe
+        else None
+    )
     if existing is not None:
         return existing[0]  # type: ignore[no-any-return]
     lineage = AssetLineage(

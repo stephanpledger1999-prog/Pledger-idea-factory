@@ -326,6 +326,12 @@ def _layouts(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
     ]
 
 
+def layered_docs(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
+    from idea_factory.api.studio_layers import list_docs
+
+    return list_docs(ctx, design_id)
+
+
 def _arrangements(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
     rows = ctx.conn.execute(
         """SELECT id, product, name, print_area, layers, warnings, production_asset_id,
@@ -424,6 +430,7 @@ def get_design(design_id: UUID, ctx: DB) -> dict[str, Any]:
         "passes": _passes(ctx, design_id),
         "layouts": _layouts(ctx, design_id),
         "arrangements": _arrangements(ctx, design_id),
+        "layered": layered_docs(ctx, design_id),
         "max_refs": sdb.MAX_REFS,
     }
 
