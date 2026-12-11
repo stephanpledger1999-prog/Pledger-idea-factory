@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 import psycopg
 from psycopg import sql
@@ -107,19 +107,29 @@ def _docker() -> str | None:
     return name
 
 
+def _password(url: str) -> str | None:
+    """The URL's password, percent-decoded (`p%40ss` is the password `p@ss`)."""
+    password = urlsplit(url).password
+    return unquote(password) if password else None
+
+
+def _dbname(url: str) -> str:
+    return unquote(urlsplit(url).path.lstrip("/"))
+
+
 def _in_container(container: str, url: str, tool: str) -> list[str]:
     """`docker exec` of `tool` inside the container, connecting over its local socket
     as the URL's user (password passed through the environment, never the command line)."""
-    parts = urlsplit(url)
+    user = urlsplit(url).username
     cmd = ["docker", "exec", "-i"]
-    if parts.password:
+    if _password(url):
         cmd += ["-e", "PGPASSWORD"]
-    return [*cmd, container, tool, "--username", parts.username or "postgres"]
+    return [*cmd, container, tool, "--username", unquote(user) if user else "postgres"]
 
 
 def _pg_env(url: str) -> dict[str, str]:
     env = dict(os.environ)
-    password = urlsplit(url).password
+    password = _password(url)
     if password:
         env["PGPASSWORD"] = password
     return env
@@ -129,7 +139,7 @@ def _dump(url: str, snapshot: str, dest: Path, server_major: int) -> None:
     done: subprocess.CompletedProcess[Any]
     container = _docker()
     if container:
-        db = urlsplit(url).path.lstrip("/")
+        db = _dbname(url)
         with dest.open("wb") as f:
             done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
                 [*_in_container(container, url, "pg_dump"), "--format=custom",
@@ -154,7 +164,7 @@ def _restore(target: str, dump: Path, server_major: int) -> None:
     done: subprocess.CompletedProcess[Any]
     container = _docker()
     if container:
-        db = urlsplit(target).path.lstrip("/")
+        db = _dbname(target)
         with dump.open("rb") as f:
             done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
                 [*_in_container(container, target, "pg_restore"), "--exit-on-error",
@@ -363,7 +373,7 @@ def verify(
         raise BackupError(f"{folder} is not an Idea Factory backup")
     if not scratch.replace("_", "").isalnum():
         raise BackupError("the scratch database name may use letters, digits and _ only")
-    source_db = urlsplit(url).path.lstrip("/")
+    source_db = _dbname(url)
     if scratch == source_db:
         raise BackupError("the scratch database must not be the live database")
     target = _with_db(url, scratch)
