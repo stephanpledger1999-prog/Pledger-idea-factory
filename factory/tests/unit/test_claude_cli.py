@@ -313,3 +313,43 @@ def test_weekly_window_over_headroom_suspends(tmp_path: Path) -> None:
     decision = runner.gate.check()
     assert decision.state is GateState.SUSPENDED_UNTIL
     assert "seven_day" in decision.reason
+
+
+# Regression (run 2691e2fd, 2026-12-10): the evaluator failed with "Semaphore ... is bound
+# to a different event loop". DBOS runs each call in a worker thread with its own
+# asyncio.run() loop; the runner's limit must hold across those threads and loops.
+def test_concurrency_limit_holds_across_threads_and_event_loops(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    binary, _ = make_cli(tmp_path, "hang")
+    cfg = ClaudeCliConfig(binary=binary, timeout_s=0.8, cancel_grace_s=0.3, max_concurrency=1)
+    runner = ClaudeCliRunner(cfg)
+    results: list[object] = []
+    peak = 0
+
+    def call() -> None:
+        try:
+            results.append(asyncio.run(runner.run(request())).status)
+        except Exception as exc:  # noqa: BLE001 - the old asyncio.Semaphore raised here
+            results.append(exc)
+
+    def watch() -> None:
+        nonlocal peak
+        while any(t.is_alive() for t in threads):
+            peak = max(peak, runner._sem.in_use)
+            time.sleep(0.01)
+
+    threads = [threading.Thread(target=call, daemon=True) for _ in range(3)]
+    start = time.monotonic()
+    for t in threads:
+        t.start()
+    watcher = threading.Thread(target=watch)
+    watcher.start()
+    for t in threads:
+        t.join(30)
+    watcher.join(5)
+    assert not any(t.is_alive() for t in threads), "a call never finished"
+    assert results == [OutcomeStatus.TIMED_OUT] * 3
+    assert peak == 1
+    assert time.monotonic() - start >= 2.4  # one at a time, not in parallel

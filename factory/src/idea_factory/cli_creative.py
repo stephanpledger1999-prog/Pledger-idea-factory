@@ -25,6 +25,8 @@ from typing import Any
 from uuid import UUID
 
 from idea_factory import cli as base
+from idea_factory.generation import schedule as sched
+from idea_factory.ops.controls import Mode, current_mode
 from idea_factory.ops.environment import current_environment
 from idea_factory.ops.routing import resolve
 
@@ -267,18 +269,6 @@ def cmd_suggest_exclusions(args: argparse.Namespace) -> None:
         print(f"{suggest_exclusions(conn, base._business(conn))} new suggestion(s)")
 
 
-def _project_due(conn: Any, project_id: UUID, schedule: str | None) -> bool:
-    """A project's own schedule (daily, or weekly when unset): due once that long has passed
-    since its last autonomous run, however often the scheduler calls `run-due`."""
-    every = "1 day" if schedule == "daily" else "7 days"
-    row = conn.execute(
-        """SELECT 1 FROM generation_run WHERE project_id = %s AND origin = 'autonomous'
-             AND created_at > now() - %s::interval LIMIT 1""",
-        (project_id, every),
-    ).fetchone()
-    return row is None
-
-
 def _autonomy_runs(conn: Any, business: UUID, by: str, *, due_only: bool = False) -> list[UUID]:
     """Record one complementary run per project with autonomous generation switched on,
     within its weekly limit. Gaps come from the project's profile. `due_only` (run-due)
@@ -286,25 +276,14 @@ def _autonomy_runs(conn: Any, business: UUID, by: str, *, due_only: bool = False
     from idea_factory.generation.runs import action_config, create_run
 
     out: list[UUID] = []
-    rows = conn.execute(
-        """SELECT id, name, autonomy FROM collection WHERE business_id = %s
-           AND status = 'active' AND (autonomy->>'enabled')::boolean""",
-        (business,),
-    ).fetchall()
-    for pid, name, autonomy in rows:
+    for pid, name, autonomy in sched.autonomy_projects(conn, business):
         weekly = int(autonomy.get("weekly_limit", 6))
         per_run = int(autonomy.get("per_run", 2))
-        made = conn.execute(
-            """SELECT count(*) FROM generation_output o JOIN generation_run r ON r.id = o.run_id
-               WHERE r.project_id = %s AND r.origin = 'autonomous'
-                 AND o.created_at > now() - interval '7 days'""",
-            (pid,),
-        ).fetchone()
-        room = max(0, weekly - int(made[0] if made else 0))
+        room = sched.project_room(conn, pid, weekly)
         if room <= 0:
             print(f"{name}: weekly limit reached")
             continue
-        if due_only and not _project_due(conn, pid, autonomy.get("schedule")):
+        if due_only and not sched.project_due(conn, pid, autonomy.get("schedule")):
             print(f"{name}: not due yet ({autonomy.get('schedule') or 'weekly'})")
             continue
         outputs = autonomy.get("outputs") or ["artwork"]
@@ -383,22 +362,25 @@ def cmd_expand_projects(args: argparse.Namespace) -> None:
 
 
 def cmd_run_due(args: argparse.Namespace) -> None:
-    """Presets whose authorized schedule is due, plus project autonomy. This command does
-    nothing on a timer by itself: a scheduler (Task Scheduler on the PC) has to call it."""
+    """Presets whose authorized schedule is due, plus project autonomy. The app's scheduler
+    (api/supervisor.py) calls this as a job when something is due; Task Scheduler can too.
+    Nothing is recorded while the factory is paused or stopped: the schedule stays due and
+    runs once the factory is resumed."""
     from idea_factory.generation.runs import GenerationConfig, create_run
 
+    env = current_environment()
     conn = base._conn()
+    mode = current_mode(conn, env)[0]
+    if mode is not Mode.RUNNING:
+        print(f"Nothing started: the factory is {mode.value}.")
+        conn.close()
+        return
     business = base._business(conn)
-    due = conn.execute(
-        """SELECT id, name, config, action FROM generation_preset WHERE business_id = %s
-           AND schedule_enabled AND schedule_authorized_by IS NOT NULL
-           AND (last_scheduled_run_at IS NULL OR last_scheduled_run_at <= now() - CASE schedule
-                WHEN 'hourly' THEN interval '1 hour' WHEN 'daily' THEN interval '1 day'
-                ELSE interval '7 days' END)""",
-        (business,),
-    ).fetchall()
     ids: list[UUID] = []
-    for pid, name, config, action in due:
+    for pid, name, config, action in sched.due_presets(conn, business):
+        if not sched.claim_preset(conn, pid):
+            print(f"preset {name}: already started by another scheduler")
+            continue
         cfg = GenerationConfig.model_validate(config)
         prep = create_run(
             conn,
@@ -409,9 +391,6 @@ def cmd_run_due(args: argparse.Namespace) -> None:
             preset_cfg=cfg,
             action=action,
             origin="schedule",
-        )
-        conn.execute(
-            "UPDATE generation_preset SET last_scheduled_run_at = now() WHERE id = %s", (pid,)
         )
         print(f"preset {name}: run {prep.run_id} {prep.status}")
         if prep.status == "queued":

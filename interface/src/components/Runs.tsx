@@ -23,6 +23,11 @@ export function RunList({ runs, empty = "No runs yet." }: { runs: RunSummary[]; 
             {r.conflicts ? ` · ${r.conflicts} conflict${r.conflicts > 1 ? "s" : ""}` : ""} · {r.exploration}
             {r.preset_name ? ` · preset ${r.preset_name}` : ""} · {r.requested_by} {when(r.created_at)}
           </span>
+          {r.failure_reason && (
+            <span className="w-full text-xs text-warn" data-testid="run-failure-reason">
+              {r.failure_reason}
+            </span>
+          )}
         </li>
       ))}
     </ul>

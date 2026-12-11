@@ -219,6 +219,11 @@ def _guard_run(
         "WHERE id = %s",
         (job_prefix().removeprefix("job-").rstrip("-") or None, prep.run_id),
     )
+    # Liveness for the app's abandoned-run sweep (migration 0017). The beat stops counting
+    # once _close_guard_run settles the run, and ends with this process.
+    from idea_factory.generation.run_health import Heartbeat
+
+    Heartbeat(conn, prep.run_id).__enter__()
     _, eff = _run_constraints(conn, prep.run_id)
     strict = any(r["strength"] == "strict" for r in eff.excluded_roots()) or any(
         k["strength"] == "strict" for k in eff.keywords
@@ -618,6 +623,21 @@ def _launch_images(
     return gate
 
 
+def dbos_executor_id() -> str:
+    """The DBOS executor a process runs as; DBOS.launch() recovers only that executor's
+    unfinished workflows.
+
+    A command center job is its own executor (`job-<id>`). With the shared default every
+    job recovered every earlier job's unfinished workflows and ran them in the background
+    of unrelated work: an abandoned brand run's calls kept coming back in later runs and
+    competed for the backend's call limit (runs 31d6a1dc and 2691e2fd, 2026-12-10). A
+    job's leftovers are settled by the app instead (api/jobs.py reconcile_abandoned_runs).
+    A run started by hand keeps the default, so running the command again resumes it.
+    """
+    job = os.environ.get(JOB_ID_ENV, "")
+    return f"job-{job}" if job.isalnum() else "local"
+
+
 def _launch_dbos(url: str) -> None:
     from dbos import DBOS, DBOSConfig
 
@@ -628,6 +648,7 @@ def _launch_dbos(url: str) -> None:
         "application_version": "slice-1",
         "system_database_url": url.replace("postgresql://", "postgresql+psycopg://", 1),
         "log_level": "WARNING",
+        "executor_id": dbos_executor_id(),
     }
     DBOS(config=config)
     dispatch.setup_dispatch(url)

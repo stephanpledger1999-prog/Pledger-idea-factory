@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { get, send, type IdeaPage, type Metrics, type Status } from "@/lib/api";
+import { get, send, type IdeaPage, type Metrics, type SchedulerState, type Status } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import {
   Badge,
@@ -21,6 +21,20 @@ import { RunPanel } from "@/components/Jobs";
 
 function pct(x: number) {
   return `${Math.round(x * 100)}%`;
+}
+
+/** The app's scheduler: starts due schedules by itself and settles abandoned runs. */
+function SchedulerLine() {
+  const sched = useData(() => get<SchedulerState>("/scheduler"), [], 15000);
+  const st = sched.data;
+  if (!st) return null;
+  return (
+    <p className="mt-2 text-xs text-mute" data-testid="scheduler-state">
+      Scheduler: {st.running ? (st.enabled ? `on, checks every ${st.interval_s} s` : "switched off") : "not running"}
+      {st.last_check_at ? ` · last check ${when(st.last_check_at)}: ${st.last_result}` : ` · ${st.last_result}`}
+      {st.settled_runs.length > 0 ? ` · ${st.settled_runs.length} abandoned run(s) settled since the app started` : ""}
+    </p>
+  );
 }
 
 export default function CommandCenter() {
@@ -80,6 +94,7 @@ export default function CommandCenter() {
           {s.operations_active > 0 && (
             <p className="mt-2 text-xs text-warn">{s.operations_active} AI call(s) reserved or in flight right now.</p>
           )}
+          <SchedulerLine />
 
           <div className="gold-rule my-5 opacity-30" />
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-gold">Run the factory</h3>
