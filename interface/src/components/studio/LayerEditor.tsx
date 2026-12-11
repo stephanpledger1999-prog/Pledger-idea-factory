@@ -171,7 +171,7 @@ export function LayerEditor({
     setTool("select");
     setSelIds([]);
     setReady(false);
-    (async () => {
+    void (async () => {
       try {
         const fabric = await import("fabric");
         if (disposed || !elRef.current) return;
