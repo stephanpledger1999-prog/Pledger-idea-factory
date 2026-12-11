@@ -198,7 +198,10 @@ function VersionList({
 }) {
   return (
     <ul className="space-y-1">
-      {ordered(design.versions.filter((v) => v.state !== "discarded")).map(({ v, depth }) => (
+      {ordered(design.versions)
+        // Walk the whole tree first so children of a discarded edit stay reachable.
+        .filter(({ v }) => v.state !== "discarded")
+        .map(({ v, depth }) => (
         <li key={v.id} style={{ paddingLeft: depth * 12 }}>
           <div
             className={cx(

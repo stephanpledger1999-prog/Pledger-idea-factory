@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import re
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -211,6 +212,22 @@ def test_area_edit_then_arrange_save_and_reopen(
         headers=H,
     )
     assert bad.status_code == 422
+
+    # A layout stores two adaptations, so one left under the cap is not enough.
+    def _cap(limit: int) -> str:
+        r = c.post(
+            "/api/modes/adaptation", headers=H, json={"daily_limit": limit, "actor": "Stephan"}
+        )
+        assert r.status_code == 200, r.text
+        return str({x["name"]: x for x in r.json()}["adaptation"]["allowance"])
+
+    made = int(re.search(r"(\d+)/1000 today", _cap(1000)).group(1))  # type: ignore[union-attr]
+    _cap(made + 1)
+    tight = c.post(
+        f"/api/studio/designs/{design}/arrangements", json={"actor": "Stephan", **body}, headers=H
+    )
+    assert tight.status_code == 409, tight.text
+    _cap(0)
 
     # The original artwork is still there, unchanged.
     assert _sha(source) == source_sha

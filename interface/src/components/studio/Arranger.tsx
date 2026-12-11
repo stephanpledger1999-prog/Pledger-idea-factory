@@ -384,6 +384,10 @@ export function Arranger({
       mc.restore();
       mc.save();
       mc.translate(scene.ox * px, scene.oy * px);
+      // Show only what prints: clip to the print area, like the print file.
+      mc.beginPath();
+      mc.rect(0, 0, W * px, H * px);
+      mc.clip();
       drawLayers(mc, layers, imgs, px);
       mc.restore();
       const body = {

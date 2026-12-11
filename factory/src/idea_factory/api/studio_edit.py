@@ -396,9 +396,10 @@ def save_arrangement(design_id: UUID, body: ArrangementSave, ctx: DB) -> dict[st
     actor = ctx.actor(body.actor)
     _design_or_404(ctx, design_id)
     arts = _check_layers(ctx, design_id, body)
-    a = allowance(ctx.conn, ctx.env, "adaptation", ctx.business_id, 1)
-    if a.allowed <= 0:
-        raise HTTPException(409, f"Not saving: {a.reason}")
+    # A layout stores two adaptations (print file + product picture); both count.
+    a = allowance(ctx.conn, ctx.env, "adaptation", ctx.business_id, 2)
+    if a.allowed < 2:
+        raise HTTPException(409, f"Not saving: a layout needs room for 2 adaptations ({a.reason})")
     prod, mock, notes = _store_renders(ctx, body, actor, _master_of(ctx, arts[0]))
     row = ctx.conn.execute(
         """INSERT INTO studio_arrangement (business_id, design_id, product, name, print_area,
