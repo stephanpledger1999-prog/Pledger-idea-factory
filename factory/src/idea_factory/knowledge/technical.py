@@ -200,14 +200,22 @@ def processes_for(applications: list[str], method_hint: str = "") -> list[str]:
     out: list[str] = []
     if "screen" in method_hint.lower():
         out.append("screen print")
+
+    def has(low: str, *words: str) -> bool:
+        # Whole words; "embroider" and "engrav" are stems on purpose ("landscape" is no cap).
+        return any(
+            re.search(rf"\b{w}" + ("" if w in ("embroider", "engrav") else r"(?:s|es)?\b"), low)
+            for w in words
+        )
+
     for app in applications:
         low = app.lower()
-        if any(k in low for k in ("cap", "hat", "beanie", "patch", "embroider")):
+        if has(low, "cap", "hat", "beanie", "patch", "embroider"):
             out.append("embroidery")
-        elif "engrav" in low or "panel" in low:
+        elif has(low, "engrav", "panel"):
             out.append("laser engraving")
-        elif any(k in low for k in ("tumbler", "mug", "sticker", "sign")):
+        elif has(low, "tumbler", "mug", "sticker", "sign"):
             out.append("uv print")
-        elif any(k in low for k in ("tee", "shirt", "hoodie", "back", "front", "sleeve")):
+        elif has(low, "tee", "shirt", "hoodie", "back", "front", "sleeve"):
             out.append("dtf")
     return list(dict.fromkeys(out))

@@ -479,9 +479,12 @@ def select(
         for c in concepts
     ]
     keep = [x for x in scored if (reviews.get(x[0]["ref"]) or {}).get("verdict") != "drop"]
-    pool = keep if len(keep) >= count else scored
-    chosen: list[dict[str, Any]] = []
     limit = min(count, reserve_within or count)
+    # Dropped concepts come back only if the kept ones cannot fill the rendered picks;
+    # otherwise they can at most be spares, after every kept concept.
+    pool = keep if len(keep) >= limit else scored
+    spares = [x for x in scored if x not in keep] if pool is keep else []
+    chosen: list[dict[str, Any]] = []
     explore_min = 0 if explore_from is None or limit < 2 else max(1, round(limit / 3))
 
     def exploring(c: dict[str, Any]) -> bool:
@@ -507,6 +510,8 @@ def select(
         info = {**best_info, "value": round(best_val, 3), "exploration": exploring(best)}
         chosen.append({**best, "selection": info})
         pool = [x for x in pool if x[0]["ref"] != best["ref"]]
+        if not pool and spares and len(chosen) < count:
+            pool, spares = spares, []
     return chosen
 
 

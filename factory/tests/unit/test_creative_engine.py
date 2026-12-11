@@ -329,3 +329,26 @@ def test_screened_brief_text_includes_lettering() -> None:
         }
     )  # fmt: skip
     assert "NO DAYS OFF" in brief_text(b)
+
+
+def test_process_inference_matches_whole_words() -> None:
+    assert technical.processes_for(["landscape poster"]) == []
+    assert technical.processes_for(["embroidered cap"]) == ["embroidery"]
+
+
+def test_dropped_concepts_only_fill_spares() -> None:
+    def c(ref: int, fp: str) -> dict[str, object]:
+        return {"ref": ref, "fingerprint": {"concept": fp}, "slogan": None}
+
+    concepts = [c(0, "a"), c(1, "b"), c(2, "c")]
+
+    def rv(verdict: str, v: int) -> dict[str, object]:
+        keys = ["originality", "emotional_impact", "message_clarity", "visual_potential",
+                "commercial_appeal", "brief_fit"]  # fmt: skip
+        return {"verdict": verdict, "scores": {**dict.fromkeys(keys, v), "cliche_risk": 0}}
+
+    reviews = {0: rv("develop", 6), 1: rv("develop", 6), 2: rv("drop", 10)}
+    picked = cc.select(
+        concepts, reviews, 3, similarity=lambda a, b: {}, library=[], reserve_within=2
+    )
+    assert [p["ref"] for p in picked][:2] == [0, 1]
