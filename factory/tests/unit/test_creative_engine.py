@@ -207,7 +207,7 @@ def test_creative_dna_keeps_a_third_for_exploration() -> None:
 def test_an_opaque_rgba_file_with_a_busy_background_still_needs_removal(tmp_path: Path) -> None:
     import random
 
-    rnd = random.Random(3)
+    rnd = random.Random(3)  # noqa: S311 - test noise, not security
     im = Image.new("RGBA", (400, 400), (0, 0, 0, 255))
     px = im.load()
     assert px is not None
@@ -216,10 +216,27 @@ def test_an_opaque_rgba_file_with_a_busy_background_still_needs_removal(tmp_path
             px[x, y] = (rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), 255)
     path = tmp_path / "opaque.png"
     im.save(path)
-    r = technical.check(path, ["poster"])
-    assert r["has_alpha"] and r["transparent_share"] < 0.01
+    r = technical.check(path, ["tee back print"])
+    assert r["has_alpha"]
+    assert r["transparent_share"] < 0.01
     assert not r["background"]["plain"]
     assert any("background removal" in i for i in r["issues"])
+    # A full-scene poster keeps its background.
+    assert not any("background removal" in i for i in technical.check(path, ["poster"])["issues"])
+
+
+def test_specific_placements_win_over_garment_words(tmp_path: Path) -> None:
+    path = tmp_path / "cap.png"
+    Image.new("RGBA", (1200, 675), (0, 0, 0, 0)).save(path)
+    r = technical.check(path, ["cap front", "t-shirt left chest"])
+    assert [s["area_in"] for s in r["print_sizes"]] == [[4.0, 2.25], [4.0, 4.0]]
+    assert r["print_sizes"][0]["dpi"] == 300
+
+
+def test_niche_keywords_match_whole_words() -> None:
+    assert niches.detect([], "nature", "A landscape that shows mountains", "artwork") == []
+    assert niches.detect([], "nature", "a cap with a wolf", "artwork") == ["headwear"]
+    assert "engraving" in niches.detect([], "nature", "engraved slate", "artwork")
 
 
 def test_alternatives_repeat_the_original_brief() -> None:
@@ -236,7 +253,8 @@ def test_art_estimate_counts_a_look_at_every_refinement() -> None:
     from idea_factory.generation.run_engine import art_calls
 
     hq = qm.get("high_quality")
-    assert hq.director and hq.refine >= 1
+    assert hq.director
+    assert hq.refine >= 1
     assert art_calls(4, "high_quality", True) - art_calls(4, "high_quality", False) == 4 * (
         1 + hq.refine
     )

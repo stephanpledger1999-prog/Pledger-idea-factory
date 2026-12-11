@@ -36,6 +36,8 @@ PRINT_SIZES: dict[str, tuple[float, float]] = {
     "panel": (8.0, 10.0),
     "sign": (12.0, 18.0),
 }
+# Applications printed as a whole picture, background included.
+FULL_SCENE = {"poster", "canvas", "sign"}
 # Process -> (max practical colours or None, needs high tonal contrast)
 PROCESSES: dict[str, tuple[int | None, bool]] = {
     "dtf": (None, False),
@@ -46,11 +48,20 @@ PROCESSES: dict[str, tuple[int | None, bool]] = {
 }
 
 
+# Small products first: "cap front" is a cap, not a tee front; "shirt left chest" is a
+# chest print. Larger garment placements come last.
+_MATCH_ORDER = (
+    "cap", "hat", "beanie", "patch", "sticker", "mug", "tumbler", "chest", "sleeve",
+    "engrav", "panel", "sign", "poster", "canvas",
+    "back", "full front", "front", "tee", "shirt", "hoodie",
+)  # fmt: skip
+
+
 def _size_for(app: str) -> tuple[str, tuple[float, float]] | None:
     low = app.lower()
-    for key, size in PRINT_SIZES.items():
+    for key in _MATCH_ORDER:
         if key in low:
-            return key, size
+            return key, PRINT_SIZES[key]
     return None
 
 
@@ -150,7 +161,12 @@ def check(
     ]
     issues += [n for p in proc for n in p["notes"]]
     # Measured, not declared: an RGBA file with every pixel opaque has no transparency.
-    if transparent < 0.01 and not bg["plain"]:
+    # Only cut-out uses (garment prints, caps, stickers, engraving...) need an isolated
+    # graphic; a full-scene poster or canvas keeps its background.
+    cutout = any(
+        (hit := _size_for(a)) is not None and hit[0] not in FULL_SCENE for a in applications or []
+    )
+    if cutout and transparent < 0.01 and not bg["plain"]:
         issues.append("no transparency and a busy background: needs background removal by hand")
     return {
         "width": w,

@@ -125,8 +125,19 @@ def profile(
         where.append("brand_id = %s")
         params.append(brand_id)
     if project_id:
-        where.append("project_id = %s")
-        params.append(project_id)
+        # Tagged with the project, or about a piece that belongs to it (a member of the
+        # project, or made by one of its runs): the buttons on an artwork page know no
+        # project, so membership decides.
+        where.append(
+            """(project_id = %s OR artwork_id IN (
+                   SELECT m.artwork_id FROM collection_member m
+                    WHERE m.collection_id = %s AND m.artwork_id IS NOT NULL
+                   UNION
+                   SELECT o.artwork_id FROM generation_output o
+                     JOIN generation_run r ON r.id = o.run_id
+                    WHERE r.project_id = %s AND o.artwork_id IS NOT NULL))"""
+        )
+        params += [project_id, project_id, project_id]
     rows = conn.execute(
         f"""SELECT aspect, verdict, value, note FROM creative_feedback
             WHERE {" AND ".join(where)} ORDER BY created_at DESC LIMIT %s""",  # noqa: S608

@@ -140,9 +140,20 @@ _KEYWORDS: dict[str, tuple[str, ...]] = {
     "anime": ("anime", "manga"),
     "faith": ("christian", "faith", "biblical", "scripture", "church", "bible"),
     "luxury": ("luxury", "premium"),
-    "headwear": ("headwear", "hat", "cap ", "caps", "beanie", "snapback"),
+    "headwear": ("headwear", "hat", "cap", "beanie", "snapback"),
     "engraving": ("engrav", "laser art"),
 }
+# Stems match any word they start ("engraved", "powerlifting"); the rest match whole words
+# (plurals allowed), so "hat" never matches inside "that".
+_STEMS = {"powerlift", "bodybuild", "engrav", "lifting", "fitness"}
+
+
+def _mentions(text: str, word: str) -> bool:
+    w = re.escape(word)
+    pattern = rf"\b{w}" if word in _STEMS else rf"\b{w}(?:s|es)?\b"
+    return re.search(pattern, text) is not None
+
+
 _AREA_NICHE = {
     "gym_apparel": "gym", "original_anime": "anime", "manga": "anime",
     "christian_art": "faith", "luxury": "luxury", "headwear": "headwear",
@@ -165,9 +176,9 @@ def detect(areas: list[str], mode: str, direction: str, output_type: str = "") -
         found.append(by_mode)
     if output_type == "headwear" and "headwear" not in found:
         found.append("headwear")
-    low = f" {direction.lower()} "
+    low = direction.lower()
     for key, words in _KEYWORDS.items():
-        if key not in found and any(w in low for w in words):
+        if key not in found and any(_mentions(low, w) for w in words):
             found.append(key)
     return found
 

@@ -40,6 +40,21 @@ def test_creative_dna_feedback_and_profile(client: TestClient, setup_db: UUID, d
     assert "not a measure of what customers will buy" in p["note"]
     # Dani's taste is separate.
     assert client.get("/api/creative/taste", params={"actor": "Dani"}).json()["signals"] == 0
+    # Feedback on a piece in a project counts toward that project's Creative DNA, though
+    # the buttons send no project.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        proj = conn.execute(
+            """INSERT INTO collection (business_id, name, concept, created_by, kind)
+               VALUES (%s, 'P', 'p', 'Stephan', 'project') RETURNING id""",
+            (setup_db,),
+        ).fetchone()[0]  # type: ignore[index]
+        conn.execute(
+            "INSERT INTO collection_member (collection_id, business_id, artwork_id) "
+            "VALUES (%s, %s, %s)",
+            (proj, setup_db, art),
+        )
+    pp = client.get("/api/creative/taste", params={"project_id": str(proj)}).json()
+    assert pp["aspects"]["style"]["like"] == [["woodcut", 1]]
     q = client.get(f"/api/artwork/{art}/quality").json()
     assert q["visual_quality"] is None
     assert "separately" in q["note"]

@@ -252,6 +252,12 @@ def directed_schema(n: int) -> dict[str, Any]:
     }
 
 
+def _at_least(text: str, n: int, more: str) -> str:
+    """`text`, or `text` plus `more` when it is shorter than the brief allows."""
+    text = text.strip()
+    return text if len(text) >= n else f"{text} {more}".strip()
+
+
 def fallback_brief(c: dict[str, Any], aspect: str) -> dict[str, Any]:
     """A brief written locally from a concept when art direction failed for it."""
     slogan = (c.get("slogan") or {}).get("text", "") if c["typography_role"] != "none" else ""
@@ -268,9 +274,9 @@ def fallback_brief(c: dict[str, Any], aspect: str) -> dict[str, Any]:
         render += f' Lettering reads "{slogan}".'
     return {
         "title": c["title"],
-        "description": f"{c['core_idea']} {c['message']}"[:800],
+        "description": _at_least(f"{c['core_idea']} {c['message']}", 30, c["visual_idea"])[:800],
         "style": c["style_direction"][:80],
-        "subject": c["fingerprint"]["subject"][:120] or c["title"],
+        "subject": _at_least(c["fingerprint"]["subject"], 3, c["title"])[:120],
         "mood": c["emotional_objective"][:80],
         "palette": palette,
         "composition": c["visual_idea"][:400],
@@ -322,7 +328,14 @@ def directed_step(
         b = by_ref.get(c["ref"])
         source = "direction"
         if b is None:
-            b = ArtBrief.model_validate(fallback_brief(c, aspect)).model_dump()
+            try:
+                b = ArtBrief.model_validate(fallback_brief(c, aspect)).model_dump()
+            except ValidationError as exc:
+                # One unusable concept never aborts the batch.
+                rejected.append(
+                    {"concept_ref": c["ref"], "error": str(exc.errors(include_url=False))[:400]}
+                )
+                continue
             source = "concept_fallback"
         slogan = (c.get("slogan") or {}).get("text", "") if c["typography_role"] != "none" else ""
         typ = dict(b.get("typography") or {})
