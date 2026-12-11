@@ -1111,7 +1111,10 @@ export function DesignWorkspace({ id, initialStep, initialLayout, initialLayered
   }, [passRunning]);
   useEffect(() => {
     if (design && (!selected || !design.versions.some((v) => v.id === selected && v.state !== "discarded"))) {
-      setSelected(design.lead_version_id ?? design.versions.filter((v) => v.state === "accepted").at(-1)?.id ?? null);
+      // Opened on a saved layered document: work on the version it last saved.
+      const opened = initialLayered ? design.layered?.find((l) => l.id === initialLayered) : undefined;
+      const start = opened && design.versions.some((v) => v.id === opened.version_id && v.state === "accepted") ? opened.version_id : null;
+      setSelected(start ?? design.lead_version_id ?? design.versions.filter((v) => v.state === "accepted").at(-1)?.id ?? null);
     }
   }, [design?.id, design?.versions.length, design?.lead_version_id]);
   const byId = useMemo(() => new Map(design?.versions.map((v) => [v.id, v]) ?? []), [design]);
@@ -1266,7 +1269,12 @@ export function DesignWorkspace({ id, initialStep, initialLayout, initialLayered
               design={design}
               version={work}
               docId={layeredDoc}
-              onOpen={setLayeredDoc}
+              onOpen={(docId) => {
+                setLayeredDoc(docId);
+                // The AI tab and the later steps then work on the reopened composition.
+                const opened = design.layered?.find((l) => l.id === docId);
+                if (opened && byId.get(opened.version_id)?.state === "accepted") setSelected(opened.version_id);
+              }}
               onSaved={(next, vid, docId) => {
                 d.setData(next);
                 setSelected(vid);
