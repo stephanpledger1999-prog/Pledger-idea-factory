@@ -1091,6 +1091,8 @@ export function DesignWorkspace({ id }: { id: string }) {
   const [savedN, setSavedN] = useState(0); // a fresh editor after each save: new baseline
   useEffect(() => {
     if (step === "place") setPlaceOpened(true);
+    // An edit started earlier may have finished while another step was showing.
+    if (step === "edit") void d.reload();
   }, [step]);
   const [arrangement, setArrangement] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null);

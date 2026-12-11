@@ -146,7 +146,11 @@ def composite(
     steps.append({"op": "fit", "detail": fit_note})
     soft = mask.filter(ImageFilter.GaussianBlur(FEATHER_PX)) if FEATHER_PX else mask
     alpha = ImageChops.multiply(soft, mask)  # never above zero outside the selection
-    out = Image.composite(gen, orig, alpha)
+    # Blend in premultiplied alpha so a soft edge over transparent pixels does not pick up
+    # their hidden colour (no dark fringes), then take every pixel outside the selection
+    # straight from the original (the premultiplied round trip is not exact).
+    blended = Image.composite(gen.convert("RGBa"), orig.convert("RGBa"), alpha).convert("RGBA")
+    out = Image.composite(blended, orig, mask)
     steps.append({"op": "composite", "feather_px": FEATHER_PX})
     outside = ImageOps.invert(mask)
     diff = ImageChops.difference(out, orig)

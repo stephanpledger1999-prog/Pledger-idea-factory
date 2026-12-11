@@ -93,3 +93,19 @@ def test_transparent_art_keeps_its_transparency(tmp_path: Path) -> None:
         result = im.convert("RGBA")
     assert result.getpixel((0, 0))[3] == 0
     assert result.getpixel((150, 60))[3] == 255
+
+
+def test_soft_edge_over_transparency_has_no_dark_fringe(tmp_path: Path) -> None:
+    art = tmp_path / "clear.png"
+    Image.new("RGBA", (200, 120), (0, 0, 0, 0)).save(art)
+    mask = sa.load_mask(_mask(tmp_path, (50, 30, 150, 90)), (200, 120))
+    gen = tmp_path / "white.png"
+    Image.new("RGBA", (200, 120), (255, 255, 255, 255)).save(gen)
+    out, checks = sa.composite(art, gen, mask, tmp_path, knock_out_bg=False)
+    assert checks["outside_unchanged"] is True
+    with Image.open(out) as im:
+        result = im.convert("RGBA")
+    edge = [result.getpixel((50 + i, 60)) for i in range(4)]
+    partial = [p for p in edge if 0 < p[3] < 255]
+    assert partial, edge  # the edge is feathered
+    assert all(min(p[:3]) >= 250 for p in partial), edge  # white, not grey
