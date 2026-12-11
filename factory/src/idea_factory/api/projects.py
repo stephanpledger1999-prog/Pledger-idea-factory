@@ -27,7 +27,7 @@ from idea_factory.api.context import Ctx, open_ctx
 from idea_factory.api.routes import asset_root
 from idea_factory.knowledge import projects as pj
 
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api")
 
 UPLOAD_SUFFIX = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}

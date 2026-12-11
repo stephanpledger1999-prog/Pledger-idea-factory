@@ -16,7 +16,7 @@ from idea_factory.api import models as m
 from idea_factory.api.context import Ctx, open_ctx
 from idea_factory.generation.topics import pick, score
 
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api")
 
 DEFAULT_NICHE = "gym_apparel"

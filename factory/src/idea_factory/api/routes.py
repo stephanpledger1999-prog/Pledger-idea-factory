@@ -43,7 +43,7 @@ from idea_factory.ops.usage_gate import PgUsageGate
 # Backends whose model is chosen by the tool itself (Codex's built-in image generator).
 FIXED_MODEL_BACKENDS = frozenset({"codex_cli"})
 LAYERS = [layer.value for layer in Layer]
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 
 router = APIRouter(prefix="/api")
 

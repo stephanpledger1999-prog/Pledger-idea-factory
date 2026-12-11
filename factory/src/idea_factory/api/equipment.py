@@ -29,7 +29,7 @@ from idea_factory.knowledge import taxonomy as taxo
 from idea_factory.knowledge.equipment_seed import SPEC_FIELDS
 from idea_factory.ops.controls import Mode, current_mode
 
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api/equipment")
 
 Evidence = Literal["verified", "sourced", "estimate", "assumption", "ai_generated", "unknown"]

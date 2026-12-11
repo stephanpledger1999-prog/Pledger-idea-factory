@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 
 from idea_factory.api.context import Ctx, database_url, open_ctx
 
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api")
 
 PRIORITIES = ["low", "normal", "high", "critical"]

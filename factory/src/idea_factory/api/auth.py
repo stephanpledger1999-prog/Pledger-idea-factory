@@ -35,7 +35,7 @@ from idea_factory.api import models as m
 from idea_factory.api.context import DEFAULT_OPERATORS, Ctx, database_url, open_ctx
 from idea_factory.ops.environment import current_environment
 
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api/auth")
 
 COOKIE = "factory_session"

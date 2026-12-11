@@ -18,7 +18,7 @@ from idea_factory.api import models as m
 from idea_factory.api import notifications as nf
 from idea_factory.api.context import Ctx, open_ctx
 
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api")
 
 # Quarantined work (it broke an exclusion) is kept but shown only on the Quarantine page.

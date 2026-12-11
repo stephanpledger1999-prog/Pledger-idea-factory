@@ -22,7 +22,7 @@ from idea_factory.api import models as m
 from idea_factory.api.artwork import _summary
 from idea_factory.api.context import Ctx, database_url, open_ctx
 
-DB = Annotated[Ctx, Depends(open_ctx)]
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api")
 
 # Complete literal queries: every request value is a bound parameter.
