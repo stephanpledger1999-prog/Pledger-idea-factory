@@ -47,3 +47,31 @@ def test_without_configuration_only_this_computer_is_served(tmp_path: Path) -> N
     with TestClient(app, base_url="http://127.0.0.1") as c:
         assert c.get("/").status_code == 503
         assert c.get("/", headers={"Host": TS}).status_code == 403
+
+
+def test_navigation_segment_files_are_served(tmp_path: Path) -> None:
+    """Regression: Next 16 asks for /logs/__next.logs.__PAGE__.txt while the export stores
+    logs/__next.logs/__PAGE__.txt. A 404 there left the main panel blank after in-app
+    navigation (Brand Incubator, Activity Log)."""
+    ui = tmp_path / "out"
+    (ui / "_next").mkdir(parents=True)
+    (ui / "index.html").write_text("home")
+    (ui / "404.html").write_text("missing")
+    (ui / "__next.__PAGE__.txt").write_text("root page")
+    (ui / "logs" / "__next.logs").mkdir(parents=True)
+    (ui / "logs" / "__next.logs" / "__PAGE__.txt").write_text("logs page")
+    (ui / "logs" / "__next._tree.txt").write_text("logs tree")
+    (ui / "ideas" / "view" / "__next.ideas" / "view").mkdir(parents=True)
+    (ui / "ideas" / "view" / "__next.ideas" / "view" / "__PAGE__.txt").write_text("view page")
+    with TestClient(create_app(ui_dir=ui), base_url="http://127.0.0.1") as c:
+        for url, body in [
+            ("/logs/__next.logs.__PAGE__.txt?_rsc=x", "logs page"),
+            ("/__next.__PAGE__.txt", "root page"),
+            ("/logs/__next._tree.txt", "logs tree"),
+            ("/ideas/view/__next.ideas.view.__PAGE__.txt", "view page"),
+        ]:
+            r = c.get(url)
+            assert (r.status_code, r.text) == (200, body), url
+        assert c.get("/logs/__next.brands.__PAGE__.txt").status_code == 404
+        assert c.get("/logs/__next..txt").status_code == 404
+        assert c.get("/__next.x/../../etc.txt").status_code == 404

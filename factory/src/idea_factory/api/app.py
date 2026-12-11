@@ -39,6 +39,7 @@ from idea_factory.api.graph import router as graph_router
 from idea_factory.api.notifications import router as notifications_router
 from idea_factory.api.projects import router as projects_router
 from idea_factory.api.routes import router
+from idea_factory.api.supervisor import router as scheduler_router
 from idea_factory.api.topics import router as topics_router
 
 CLIENT_HEADER = "x-factory-client"
@@ -94,6 +95,25 @@ def is_remote(request: Request, host: str) -> bool:
 
 def default_ui_dir() -> Path:
     return Path(__file__).resolve().parents[4] / "interface" / "out"
+
+
+def segment_file(path: str) -> str | None:
+    """Where the static export keeps a client-navigation segment file.
+
+    Next 16 prefetches each page's segment as `/logs/__next.logs.__PAGE__.txt`, but the
+    export writes it as `logs/__next.logs/__PAGE__.txt` (static hosts are expected to map
+    one to the other). Answering those requests with the 404 page left the router with a
+    failed segment, which showed as a blank main panel on in-app navigation until a full
+    reload (Brand Incubator, Activity Log, 2026-12-10).
+    """
+    head, _, name = path.rpartition("/")
+    if not name.startswith("__next.") or not name.endswith(".txt"):
+        return None
+    parts = name.removeprefix("__next.").removesuffix(".txt").split(".")
+    if len(parts) < 2 or any(not p for p in parts):
+        return None
+    nested = f"__next.{parts[0]}/" + "/".join(parts[1:]) + ".txt"
+    return f"{head}/{nested}" if head else nested
 
 
 def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) -> FastAPI:
@@ -167,6 +187,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
     app.include_router(generation_router)
     app.include_router(equipment_router)
     app.include_router(notifications_router)
+    app.include_router(scheduler_router)
 
     ui = ui_dir if ui_dir is not None else Path(os.environ.get("FACTORY_UI_DIR", default_ui_dir()))
     if (ui / "index.html").is_file():
@@ -181,6 +202,9 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
             candidates = (
                 ("index.html",) if not path else (path, f"{path}.html", f"{path}/index.html")
             )
+            segment = segment_file(path)
+            if segment:
+                candidates = (segment, *candidates)
             for candidate in candidates:
                 target = (root / candidate).resolve()
                 if target.is_relative_to(root) and target.is_file():

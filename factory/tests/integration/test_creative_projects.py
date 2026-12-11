@@ -1019,7 +1019,7 @@ def test_restarted_collection_runs_finish_the_same_collection(
 
 
 def test_run_due_honours_each_projects_own_schedule(db_url: str, fake_cli: Path) -> None:  # noqa: F811
-    from idea_factory.cli_creative import _project_due
+    from idea_factory.generation.schedule import project_due as _project_due
 
     _ready(db_url, fake_cli, art=0)
 

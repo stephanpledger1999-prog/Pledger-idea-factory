@@ -44,7 +44,11 @@ SELECT c.id, c.name, c.kind, c.description, c.folder, c.status, c.intake,
              FROM collection_member m JOIN artwork w ON w.id = m.artwork_id
              WHERE m.collection_id = c.id AND m.state = 'member'
              ORDER BY (w.id = c.cover_artwork_id) DESC, m.position LIMIT 4),
-       c.updated_at, c.created_at, c.autonomy, c.cover_artwork_id
+       c.updated_at, c.created_at, c.autonomy, c.cover_artwork_id,
+       (SELECT coalesce(r.failure_reason, 'The run that made it ended ' || r.status || '.')
+          FROM generation_run r
+          WHERE c.created_by = 'run ' || r.id::text
+            AND r.status IN ('failed', 'stopped', 'partial', 'blocked') LIMIT 1)
 FROM collection c LEFT JOIN brand b ON b.id = c.brand_id
 """
 
@@ -67,6 +71,11 @@ def _summary(r: tuple[Any, ...]) -> mc.ProjectSummary:
         preview_asset_ids=[x for x in (r[13] or []) if x],
         updated_at=r[14],
         created_at=r[15],
+        generation_failed=(
+            f"Generation failed: no pieces were made. {r[18]}"
+            if r[18] and int(r[11]) == 0 and int(r[12]) == 0
+            else None
+        ),
     )
 
 
@@ -207,7 +216,8 @@ def run_summaries(ctx: Ctx, where: str, params: list[object]) -> list[mc.RunSumm
                       AND o.state <> 'quarantined'),
                    (SELECT count(*) FROM generation_output o WHERE o.run_id = r.id
                       AND o.state = 'quarantined'),
-                   jsonb_array_length(r.conflicts), r.created_at, r.finished_at
+                   jsonb_array_length(r.conflicts), r.created_at, r.finished_at,
+                   r.failure_reason, r.heartbeat_at
             FROM generation_run r LEFT JOIN generation_preset p ON p.id = r.preset_id
             WHERE r.business_id = %s AND {where}
             ORDER BY r.created_at DESC LIMIT 50""",  # noqa: S608 - fixed fragments
@@ -232,6 +242,8 @@ def run_summaries(ctx: Ctx, where: str, params: list[object]) -> list[mc.RunSumm
             conflicts=int(r[12]),
             created_at=r[13],
             finished_at=r[14],
+            failure_reason=r[15],
+            heartbeat_at=r[16],
         )
         for r in rows
     ]

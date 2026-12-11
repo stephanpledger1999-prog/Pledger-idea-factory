@@ -69,6 +69,7 @@ class CommandGuard:
     visual: bool = False
     late: bool = False  # the run was recorded after the command had started
     started_with: list[str] = field(default_factory=list)
+    heartbeat: Any = None  # run_health.Heartbeat while the run is marked running
 
     @classmethod
     def start(
@@ -107,6 +108,11 @@ class CommandGuard:
             (self.job_id, prep.run_id),
         )
         self.run_id = str(prep.run_id)
+        # Liveness for the app's abandoned-run sweep (migration 0017, run_health): without
+        # it a recorded command run is settled as abandoned after STALE_AFTER.
+        from idea_factory.generation.run_health import Heartbeat
+
+        self.heartbeat = Heartbeat(self.conn, prep.run_id).__enter__()
         _, eff = run_constraints(self.conn, prep.run_id)
         self.visual = any(r["strength"] == "strict" for r in eff.excluded_roots()) or any(
             k["strength"] == "strict" for k in eff.keywords
@@ -149,6 +155,9 @@ class CommandGuard:
                WHERE id = %s""",
             (status, Jsonb(json.loads(json.dumps(result, default=str))), UUID(self.run_id)),
         )
+        if self.heartbeat is not None:
+            self.heartbeat.__exit__(None, None, None)
+            self.heartbeat = None
 
     # Single-call commands --------------------------------------------------------------
 

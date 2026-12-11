@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from idea_factory.adapters.claude_cli.gate import Gate, UsageGate
+from idea_factory.adapters.concurrency import CallLimit
 
 FORBIDDEN_ENV = frozenset(
     {
@@ -203,7 +204,7 @@ class CodexRunner:
     def __init__(self, cfg: CodexConfig, gate: Gate | None = None) -> None:
         self.cfg = cfg
         self.gate: Gate = gate or UsageGate()
-        self._sem = asyncio.Semaphore(cfg.max_concurrency)
+        self._sem = CallLimit(cfg.max_concurrency)
 
     async def login_mode(self) -> str:
         """`codex login status` text; checked before every run (cheap, local)."""
@@ -232,7 +233,7 @@ class CodexRunner:
                 CodexStatus.NOT_SUBSCRIPTION,
                 f"refused: Codex login status is {status[:120]!r}",
             )
-        async with self._sem:
+        async with self._sem.slot():
             return await self._run_process(req)
 
     async def _run_process(self, req: ImageRequest) -> ImageOutcome:

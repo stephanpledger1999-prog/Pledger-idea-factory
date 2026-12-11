@@ -67,6 +67,11 @@ function ProjectTile({ p, isNew }: { p: ProjectSummary; isNew: boolean }) {
             {p.member_count} items · {when(p.updated_at)}
           </span>
         </div>
+        {p.generation_failed && (
+          <p className="line-clamp-3 text-[11px] text-bad" data-testid="generation-failed">
+            {p.generation_failed}
+          </p>
+        )}
         {p.description && <p className="line-clamp-2 text-[11px] text-mute">{p.description}</p>}
       </div>
     </Link>
@@ -502,6 +507,11 @@ function Detail({ id }: { id: string }) {
         }
       />
       <ErrorBox error={act.error} />
+      {d.generation_failed && (
+        <div className="mb-4 rounded-md border border-bad/50 bg-bad/10 px-3 py-2 text-sm text-bad" data-testid="generation-failed">
+          {d.generation_failed}
+        </div>
+      )}
       <div className="grid gap-4 xl:grid-cols-[1fr_460px]">
         <div className="space-y-4">
           {pending.length > 0 && (

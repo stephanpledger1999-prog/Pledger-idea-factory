@@ -31,6 +31,11 @@ function RunView({ id }: { id: string }) {
           </>
         )}
       </div>
+      {r.failure_reason && (
+        <p className="mt-2 rounded border border-warn/60 px-2 py-1 text-xs text-warn" data-testid="run-failure-reason">
+          {r.failure_reason}
+        </p>
+      )}
       <ErrorBox error={act.error} />
       {["queued", "partial", "stopped"].includes(r.status) && (
         <Button
