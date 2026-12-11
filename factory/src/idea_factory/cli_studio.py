@@ -56,6 +56,24 @@ def cmd_studio_pass(args: argparse.Namespace) -> None:
                 base._check_source(conn, "artwork", UUID(r["artwork_id"]), "use it as a reference")
             else:
                 base._check_source(conn, "asset", UUID(r["asset_id"]), "use it as a reference")
+        area: dict[str, Any] = {}
+        if p["action"] == "area_edit":
+            # Image 2: the same artwork with the selection highlighted (Codex takes no mask).
+            from PIL import Image
+
+            from idea_factory.knowledge import studio_area as sa
+
+            original = Path(p["input_images"][0])
+            with Image.open(original) as im:
+                size = im.size
+            mask = sa.load_mask(Path(p["mask_path"]), size)
+            shown = sa.highlight(original, mask, Path(args.assets) / "_tmp")
+            p["input_images"] = [str(original), str(shown)]
+            area = {
+                "original_path": str(original),
+                "mask_path": p["mask_path"],
+                "knock_out_patch": sa.has_transparency(original),
+            }
         mode = p["art"]["mode"]
         count = base._mode_room(conn, env, mode, business, len(p["prompts"]))
         prompts = p["prompts"][:count]
@@ -103,6 +121,7 @@ def cmd_studio_pass(args: argparse.Namespace) -> None:
                 # writes the instruction, so there is no brief screening before rendering,
                 # and soft exclusions still hold a result whose core subject they cover.
                 "visual_check": guard.run_id is not None,
+                **area,
             }
             with SetWorkflowID(f"{base.job_prefix()}studio-{key}"):
                 out = DBOS.start_workflow(studio_render, req).get_result()
@@ -114,6 +133,8 @@ def cmd_studio_pass(args: argparse.Namespace) -> None:
                 print(f"output {i} not made: {out['status']} {out.get('detail') or ''}")
                 if out["status"] != "no_image":
                     break
+        if area:
+            Path(p["input_images"][1]).unlink(missing_ok=True)
         items = base._artwork_items(conn, [{"id": m["artwork_id"]} for m in made])
         result = {
             "status": "done" if made and not problems else "partial",

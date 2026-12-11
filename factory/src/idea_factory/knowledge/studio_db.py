@@ -108,11 +108,13 @@ def prepare_pass(
         raise ValueError("choose the version to start from")
     if has_start:
         ok = conn.execute(
-            "SELECT 1 FROM studio_version WHERE id = %s AND design_id = %s",
+            "SELECT state FROM studio_version WHERE id = %s AND design_id = %s",
             (base_version_id, design_id),
         ).fetchone()
         if ok is None:
             raise ValueError("that version is not part of this design")
+        if ok[0] != "accepted":
+            raise ValueError("accept or discard the proposed edit before working from it")
     changes = (
         clean["change"]
         or any(clean[k] for k in st.TEXT_FIELDS)
@@ -155,12 +157,17 @@ def prepare_pass(
 
 
 def record_pass(
-    conn: psycopg.Connection, business: UUID, design_id: UUID, prep: dict[str, Any], by: str
+    conn: psycopg.Connection,
+    business: UUID,
+    design_id: UUID,
+    prep: dict[str, Any],
+    by: str,
+    mask_asset_id: UUID | None = None,
 ) -> UUID:
     row = conn.execute(
         """INSERT INTO studio_pass (business_id, design_id, action, base_version_id, controls,
-               refs, backend, model, capabilities, prompts, created_by)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+               refs, backend, model, capabilities, prompts, created_by, mask_asset_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (
             business,
             design_id,
@@ -173,6 +180,7 @@ def record_pass(
             Jsonb(prep["capabilities"]),
             Jsonb(prep["prompts"]),
             by,
+            mask_asset_id,
         ),
     ).fetchone()
     assert row is not None  # noqa: S101
@@ -223,7 +231,11 @@ def inherited(
             # A clearance never carries over; a block does.
             "commercial_status": None if r[10] == "cleared" else r[10],
             "parent_artwork_id": str(base_art),
-            "relation": {"refine": "revision", "variation": "variation"}.get(action, "derived"),
+            "relation": {
+                "refine": "revision",
+                "area_edit": "revision",
+                "variation": "variation",
+            }.get(action, "derived"),
         }
     else:
         subject = controls.get("subject") or d["brief"][:200] or d["title"]
@@ -281,8 +293,9 @@ def pass_inputs(conn: psycopg.Connection, root: Path, pass_id: UUID) -> dict[str
     """What the command line needs to run a recorded pass."""
     row = conn.execute(
         """SELECT p.design_id, p.action, p.base_version_id, p.controls, p.refs, p.backend,
-                  p.prompts, p.status, p.business_id, v.artwork_id
+                  p.prompts, p.status, p.business_id, v.artwork_id, m.storage_path
            FROM studio_pass p LEFT JOIN studio_version v ON v.id = p.base_version_id
+           LEFT JOIN asset m ON m.id = p.mask_asset_id
            WHERE p.id = %s""",
         (pass_id,),
     ).fetchone()
@@ -299,6 +312,7 @@ def pass_inputs(conn: psycopg.Connection, root: Path, pass_id: UUID) -> dict[str
         status,
         business,
         base_art,
+        mask_rel,
     ) = row
     d = design(conn, design_id)
     start_art = base_art if base_art is not None else None
@@ -312,7 +326,8 @@ def pass_inputs(conn: psycopg.Connection, root: Path, pass_id: UUID) -> dict[str
         if a is None:
             raise LookupError(f"reference image {r['asset_id']} is missing")
         images.append(str(root / a[0]))
-    missing = [p for p in images if not Path(p).exists()]
+    mask_path = str(root / mask_rel) if mask_rel else None
+    missing = [p for p in [*images, *([mask_path] if mask_path else [])] if not Path(p).exists()]
     if missing:
         raise LookupError(f"files missing from the asset store: {', '.join(missing)}")
     parent_art = start_art if start_art is not None else d["source_artwork_id"]
@@ -328,5 +343,124 @@ def pass_inputs(conn: psycopg.Connection, root: Path, pass_id: UUID) -> dict[str
         "backend": backend,
         "prompts": prompts,
         "input_images": images,
+        "mask_path": mask_path,
         "art": inherited(conn, d, parent_art, refs, controls, action),
     }
+
+
+# ---- edit part of an artwork (ADR 0026) -------------------------------------------------------
+
+
+def version_master(conn: psycopg.Connection, root: Path, design_id: UUID, version_id: UUID) -> Path:
+    row = conn.execute(
+        """SELECT v.artwork_id, v.state, w.status FROM studio_version v
+           JOIN artwork w ON w.id = v.artwork_id WHERE v.id = %s AND v.design_id = %s""",
+        (version_id, design_id),
+    ).fetchone()
+    if row is None:
+        raise ValueError("that version is not part of this design")
+    if row[1] != "accepted":
+        raise ValueError("accept or discard the proposed edit first; edit an accepted version")
+    if row[2] == "quarantined":
+        raise ValueError("that version is held by an exclusion")
+    return _master(conn, root, row[0])
+
+
+def prepare_area_edit(
+    conn: psycopg.Connection,
+    root: Path,
+    design_id: UUID,
+    version_id: UUID,
+    mask_file: Path,
+    change: str,
+    keep: str = "",
+    avoid: str = "",
+    backend: str = "codex_cli",
+) -> dict[str, Any]:
+    """Everything an area edit will send, without sending it."""
+    from PIL import Image
+
+    from idea_factory.knowledge import studio_area as sa
+
+    d = design(conn, design_id)
+    if d["status"] != "active":
+        raise ValueError("this design is archived")
+    master = version_master(conn, root, design_id, version_id)
+    with Image.open(master) as im:
+        size = im.size
+    mask = sa.load_mask(mask_file, size)
+    share = sa.check_selection(mask)
+    clean = {
+        "change": change.strip()[: sa.MAX_TEXT],
+        "keep": keep.strip()[: sa.MAX_TEXT],
+        "avoid": avoid.strip()[: sa.MAX_TEXT],
+    }
+    prompt = sa.compile_area_instruction(clean["change"], clean["keep"], clean["avoid"])
+    b = st.CAPABILITIES[backend]
+    box = sa.bbox(mask)
+    return {
+        "action": "area_edit",
+        "base_version_id": str(version_id),
+        "controls": clean,
+        "refs": [],
+        "prompts": [prompt],
+        "backend": backend,
+        "backend_label": b.label,
+        "model": b.model,
+        "capabilities": st.capabilities(backend, area=True),
+        "count": 1,
+        "selection": {
+            "share": round(share, 4),
+            "bbox": list(box) if box else None,
+            "width": size[0],
+            "height": size[1],
+        },
+    }
+
+
+def decide_version(
+    conn: psycopg.Connection, design_id: UUID, version_id: UUID, decision: str, by: str
+) -> str:
+    """Accept or discard a proposed area edit, or undo an accepted one (back to proposed).
+    Returns the new state. A discarded edit's artwork is marked rejected, never deleted."""
+    row = conn.execute(
+        """SELECT v.state, v.action, v.artwork_id, v.parent_version_id, d.lead_version_id
+           FROM studio_version v JOIN studio_design d ON d.id = v.design_id
+           WHERE v.id = %s AND v.design_id = %s FOR UPDATE OF v""",
+        (version_id, design_id),
+    ).fetchone()
+    if row is None:
+        raise LookupError("that version is not part of this design")
+    state, action, art_id, parent, lead = row
+    if action != "area_edit":
+        raise ValueError("only area edits are accepted or discarded")
+    moves = {
+        ("accept", "proposed"): "accepted",
+        ("discard", "proposed"): "discarded",
+        ("undo", "accepted"): "proposed",
+        ("undo", "discarded"): "proposed",
+    }
+    new = moves.get((decision, state))
+    if new is None:
+        raise ValueError(f"this edit is {state}; it can't be {decision}ed")
+    conn.execute(
+        """UPDATE studio_version SET state = %s, decided_by = %s, decided_at = now()
+           WHERE id = %s""",
+        (new, by, version_id),
+    )
+    if new == "discarded":
+        conn.execute(
+            "UPDATE artwork SET status = 'rejected' WHERE id = %s AND status = 'draft'",
+            (art_id,),
+        )
+    elif state == "discarded":
+        conn.execute(
+            "UPDATE artwork SET status = 'draft' WHERE id = %s AND status = 'rejected'",
+            (art_id,),
+        )
+    if new != "accepted" and lead == version_id:
+        conn.execute(
+            "UPDATE studio_design SET lead_version_id = %s WHERE id = %s", (parent, design_id)
+        )
+    conn.execute("UPDATE studio_design SET updated_at = now() WHERE id = %s", (design_id,))
+    return str(new)

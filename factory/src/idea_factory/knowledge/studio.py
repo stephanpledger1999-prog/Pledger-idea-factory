@@ -106,6 +106,29 @@ CONTROL_LABELS = {
     "keep_change_avoid": "Keep / Change / Avoid",
     "count": "Number of outputs",
     "seed": "Seed (repeatable result)",
+    "selection": "Selected area (mask)",
+    "outside_selection": "Pixels outside the selection",
+    "lettering": "New lettering inside the area",
+}
+
+# How an area edit is carried out on each backend (ADR 0026).
+AREA_CONTROLS: dict[str, dict[str, tuple[str, str]]] = {
+    "codex_cli": {
+        "starting_version": (DIRECT, "attached as image 1"),
+        "selection": (
+            LOCAL,
+            "Codex takes no mask: it sees the area highlighted in image 2, and its result "
+            "is composited through your mask here",
+        ),
+        "outside_selection": (
+            LOCAL,
+            "copied from the original after the edit, so they cannot change; checked "
+            "pixel for pixel",
+        ),
+        "keep_change_avoid": (PROMPT, "written into the instruction as rules"),
+        "lettering": (PROMPT, "asked for; spelling and font are not guaranteed"),
+        "seed": (UNSUPPORTED, "Codex has no seed; two runs never match exactly"),
+    },
 }
 
 
@@ -149,13 +172,12 @@ CAPABILITIES: dict[str, Backend] = {
 }
 
 
-def capabilities(backend: str) -> dict[str, dict[str, str]]:
+def capabilities(backend: str, *, area: bool = False) -> dict[str, dict[str, str]]:
     b = CAPABILITIES.get(backend)
     if b is None:
         raise ValueError(f"no capability profile for backend {backend!r}")
-    return {
-        k: {"label": CONTROL_LABELS[k], "how": v[0], "note": v[1]} for k, v in b.controls.items()
-    }
+    controls = AREA_CONTROLS[backend] if area else b.controls
+    return {k: {"label": CONTROL_LABELS[k], "how": v[0], "note": v[1]} for k, v in controls.items()}
 
 
 # ---- the instruction ---------------------------------------------------------------------

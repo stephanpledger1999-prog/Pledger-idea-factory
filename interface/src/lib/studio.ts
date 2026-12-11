@@ -79,9 +79,17 @@ export interface Version {
   artwork_id: string;
   parent_version_id: string | null;
   pass_id: string | null;
-  action: "source" | Action;
+  action: "source" | Action | "area_edit";
   label: string;
-  checks: { palette?: PaletteCheck; palette_before?: PaletteCheck; local_steps?: { op: string }[] };
+  checks: {
+    palette?: PaletteCheck;
+    palette_before?: PaletteCheck;
+    local_steps?: { op: string; detail?: string }[];
+    selection_share?: number;
+    outside_unchanged?: boolean;
+    outside_changed_pixels?: number;
+    inside_changed_share?: number;
+  };
   created_by: string;
   created_at: string;
   title: string;
@@ -98,6 +106,11 @@ export interface Version {
   instruction: string | null;
   backend: string | null;
   model: string | null;
+  /** proposed: an area edit waiting for a decision; discarded: turned down (kept, hidden). */
+  state: "proposed" | "accepted" | "discarded";
+  decided_by: string | null;
+  decided_at: string | null;
+  mask: string | null;
 }
 
 export interface Reference {
@@ -113,7 +126,7 @@ export interface Reference {
 
 export interface PassSummary {
   id: string;
-  action: Action;
+  action: Action | "area_edit";
   base_version_id: string | null;
   status: "ready" | "running" | "done" | "partial" | "failed";
   problems: string[];
@@ -175,7 +188,50 @@ export interface Design {
   references: Reference[];
   passes: PassSummary[];
   layouts: Layout[];
+  arrangements: Arrangement[];
   max_refs: number;
+}
+
+/** A layer on a product (inches; x, y are the centre, from the print area's top-left). */
+export interface ArrLayer {
+  id: string;
+  kind: "art" | "text";
+  version_id?: string | null;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+  lock_aspect: boolean;
+  text: string;
+  font: string;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+}
+
+export interface Arrangement {
+  id: string;
+  product: ProductKey;
+  name: string;
+  print_area: { width_in: number; height_in: number };
+  layers: ArrLayer[];
+  warnings: string[];
+  production_asset_id: string | null;
+  mockup_asset_id: string | null;
+  created_by: string;
+  created_at: string;
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface AreaPreview {
+  prompts: string[];
+  capabilities: Record<string, Capability>;
+  backend_label: string;
+  model: string;
+  note: string;
+  selection: { share: number; bbox: number[] | null; width: number; height: number };
 }
 
 export interface Preview {
@@ -230,7 +286,8 @@ export const EMPTY_CONTROLS: Controls = {
   avoid: "",
 };
 
-export const ACTION_LABEL: Record<Action | "product", string> = {
+export const ACTION_LABEL: Record<Action | "product" | "area_edit", string> = {
+  area_edit: "Edit part of the artwork",
   generate: "Generate from brief",
   refine: "Refine this version",
   variation: "Create variations",

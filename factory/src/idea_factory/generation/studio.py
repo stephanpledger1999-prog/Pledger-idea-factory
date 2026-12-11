@@ -51,6 +51,10 @@ class StudioRender:
     enforce_palette: bool = False
     run_id: str | None = None
     visual_check: bool = False
+    # Area edit (ADR 0026): composite the result onto this original through this mask.
+    original_path: str | None = None
+    mask_path: str | None = None
+    knock_out_patch: bool = False
 
 
 def _post_process(req: StudioRender, path: Path) -> tuple[Path, dict[str, Any]]:
@@ -59,6 +63,18 @@ def _post_process(req: StudioRender, path: Path) -> tuple[Path, dict[str, Any]]:
     from idea_factory.knowledge.studio import palette_check, snap_to_palette
 
     tmp = Path(req.asset_root) / "_tmp"
+    if req.action == "area_edit":
+        from PIL import Image
+
+        from idea_factory.knowledge import studio_area as sa
+
+        if not (req.original_path and req.mask_path):
+            raise ValueError("an area edit needs its original and its mask")
+        original = Path(req.original_path)
+        with Image.open(original) as im:
+            size = im.size
+        mask = sa.load_mask(Path(req.mask_path), size)
+        return sa.composite(original, path, mask, tmp, knock_out_bg=req.knock_out_patch)
     checks: dict[str, Any] = {"local_steps": []}
     current = path
     if req.background == "transparent":
@@ -94,7 +110,12 @@ def record_studio_step(
         final.unlink(missing_ok=True)
     checks["raw_sha256"] = raw.sha256
     a = req.art
-    label = {"generate": "generated", "refine": "refined", "variation": "variation"}[req.action]
+    label = {
+        "generate": "generated",
+        "refine": "refined",
+        "variation": "variation",
+        "area_edit": "area edit",
+    }[req.action]
     if req.variation is not None:
         label += f" {req.variation}"
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
@@ -150,6 +171,7 @@ def record_studio_step(
             label=label,
             checks=checks,
             created_by=req.created_by,
+            state="proposed" if req.action == "area_edit" else "accepted",
         )
     return {"artwork_id": str(art_id), "version_id": str(version), "title": a["title"]}
 
@@ -166,6 +188,7 @@ def record_version_row(
     label: str,
     checks: dict[str, Any],
     created_by: str,
+    state: str = "accepted",
 ) -> UUID:
     """Add a version with the design's next number (idempotent per artwork)."""
     with conn.transaction():
@@ -178,8 +201,8 @@ def record_version_row(
             return UUID(str(found[0]))
         row = conn.execute(
             """INSERT INTO studio_version (business_id, design_id, number, artwork_id,
-                   parent_version_id, pass_id, action, label, checks, created_by)
-               SELECT %s, %s, coalesce(max(number), 0) + 1, %s, %s, %s, %s, %s, %s, %s
+                   parent_version_id, pass_id, action, label, checks, created_by, state)
+               SELECT %s, %s, coalesce(max(number), 0) + 1, %s, %s, %s, %s, %s, %s, %s, %s
                FROM studio_version WHERE design_id = %s
                RETURNING id""",
             (
@@ -192,6 +215,7 @@ def record_version_row(
                 label,
                 Jsonb(checks),
                 created_by,
+                state,
                 design,
             ),
         ).fetchone()

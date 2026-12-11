@@ -2139,6 +2139,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/studio/arrangements/{arrangement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Arrangement
+         * @description Save changes to a layout (same product): new files, same layout.
+         */
+        put: operations["update_arrangement_api_studio_arrangements__arrangement_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/studio/capabilities": {
         parameters: {
             query?: never;
@@ -2189,6 +2209,68 @@ export interface paths {
         /** Update Design */
         put: operations["update_design_api_studio_designs__design_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/designs/{design_id}/area-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Area Edit
+         * @description Store the selection, record the edit as a pass and run it (one image call). The
+         *     result comes back as a proposed version to accept or discard.
+         */
+        post: operations["start_area_edit_api_studio_designs__design_id__area_edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/designs/{design_id}/area-edit/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Area Edit
+         * @description The instruction an area edit would send and how each part is carried out.
+         *     Nothing is recorded or sent.
+         */
+        post: operations["preview_area_edit_api_studio_designs__design_id__area_edit_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/designs/{design_id}/arrangements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Arrangement
+         * @description Save a new product layout: its layers, print file and product picture.
+         */
+        post: operations["save_arrangement_api_studio_designs__design_id__arrangements_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2312,6 +2394,43 @@ export interface paths {
          *     Its rights are unknown, so versions made with it need a rights review.
          */
         post: operations["upload_reference_api_studio_designs__design_id__references_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/designs/{design_id}/versions/{version_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description Accept or discard a proposed area edit; undo puts a decided edit back to proposed.
+         */
+        post: operations["decide_api_studio_designs__design_id__versions__version_id__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studio/fonts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fonts */
+        get: operations["fonts_api_studio_fonts_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2739,6 +2858,64 @@ export interface components {
              */
             text_only: boolean;
         };
+        /** AreaEditSpec */
+        AreaEditSpec: {
+            /**
+             * Avoid
+             * @default
+             */
+            avoid: string;
+            /**
+             * Backend
+             * @default codex_cli
+             * @constant
+             */
+            backend: "codex_cli";
+            /** Change */
+            change: string;
+            /**
+             * Keep
+             * @default
+             */
+            keep: string;
+            /** Mask Png */
+            mask_png: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /** AreaEditStart */
+        AreaEditStart: {
+            /** Actor */
+            actor: string;
+            /**
+             * Avoid
+             * @default
+             */
+            avoid: string;
+            /**
+             * Backend
+             * @default codex_cli
+             * @constant
+             */
+            backend: "codex_cli";
+            /** Change */
+            change: string;
+            /**
+             * Keep
+             * @default
+             */
+            keep: string;
+            /** Mask Png */
+            mask_png: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
         /** AreaPick */
         AreaPick: {
             /** Area */
@@ -2800,6 +2977,27 @@ export interface components {
             status: string;
             /** Synonyms */
             synonyms: string[];
+        };
+        /** ArrangementSave */
+        ArrangementSave: {
+            /** Actor */
+            actor: string;
+            /** Layers */
+            layers: components["schemas"]["Layer"][];
+            /** Mockup Png */
+            mockup_png: string;
+            /** Name */
+            name: string;
+            print_area: components["schemas"]["PrintArea"];
+            /**
+             * Product
+             * @enum {string}
+             */
+            product: "tee_back" | "hat_front" | "tumbler_wrap";
+            /** Production Png */
+            production_png: string;
+            /** Warnings */
+            warnings?: string[];
         };
         /** ArtTopic */
         ArtTopic: {
@@ -3885,7 +4083,17 @@ export interface components {
             weekly_limit: number;
         };
         /** Decision */
-        Decision: {
+        "Decision-Input": {
+            /** Actor */
+            actor: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accept" | "discard" | "undo";
+        };
+        /** Decision */
+        "Decision-Output": {
             /** Actor */
             actor: string;
             /**
@@ -4467,7 +4675,7 @@ export interface components {
              */
             created_at: string;
             /** Decisions */
-            decisions: components["schemas"]["Decision"][];
+            decisions: components["schemas"]["Decision-Output"][];
             /** Description */
             description: string | null;
             /** Duplicate Of */
@@ -4728,6 +4936,61 @@ export interface components {
             state: string;
             /** Workflow */
             workflow: string;
+        };
+        /** Layer */
+        Layer: {
+            /**
+             * Bold
+             * @default false
+             */
+            bold: boolean;
+            /**
+             * Color
+             * @default #ffffff
+             */
+            color: string;
+            /**
+             * Font
+             * @default Arial Black
+             */
+            font: string;
+            /** H */
+            h: number;
+            /** Id */
+            id: string;
+            /**
+             * Italic
+             * @default false
+             */
+            italic: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "art" | "text";
+            /**
+             * Lock Aspect
+             * @default true
+             */
+            lock_aspect: boolean;
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** Version Id */
+            version_id?: string | null;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** LayerEvent */
         LayerEvent: {
@@ -5444,6 +5707,13 @@ export interface components {
             /** Preset Id */
             preset_id?: string | null;
         };
+        /** PrintArea */
+        PrintArea: {
+            /** Height In */
+            height_in: number;
+            /** Width In */
+            width_in: number;
+        };
         /** ProductSpecOut */
         ProductSpecOut: {
             /** Height In */
@@ -5868,7 +6138,7 @@ export interface components {
             /** Capacity Per Week */
             capacity_per_week: number;
             /** Recent */
-            recent: components["schemas"]["Decision"][];
+            recent: components["schemas"]["Decision-Output"][];
             /** Waiting */
             waiting: components["schemas"]["ReviewItem"][];
         };
@@ -10835,6 +11105,43 @@ export interface operations {
             };
         };
     };
+    update_arrangement_api_studio_arrangements__arrangement_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                arrangement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArrangementSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     capabilities_api_studio_capabilities_get: {
         parameters: {
             query?: never;
@@ -10959,6 +11266,117 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DesignUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_area_edit_api_studio_designs__design_id__area_edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AreaEditStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_area_edit_api_studio_designs__design_id__area_edit_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AreaEditSpec"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_arrangement_api_studio_designs__design_id__arrangements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArrangementSave"];
             };
         };
         responses: {
@@ -11209,6 +11627,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_studio_designs__design_id__versions__version_id__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fonts_api_studio_fonts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

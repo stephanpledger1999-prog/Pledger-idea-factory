@@ -241,7 +241,8 @@ def _versions(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
         """SELECT v.id, v.number, v.artwork_id, v.parent_version_id, v.pass_id, v.action,
                   v.label, v.checks, v.created_by, v.created_at, w.title, w.master_asset_id,
                   w.thumbnail_asset_id, w.status, w.ip_basis, w.commercial_status, w.width,
-                  w.height, w.palette, p.controls, p.refs, p.prompts, p.backend, p.model
+                  w.height, w.palette, p.controls, p.refs, p.prompts, p.backend, p.model,
+                  v.state, v.decided_by, v.decided_at, p.mask_asset_id
            FROM studio_version v JOIN artwork w ON w.id = v.artwork_id
            LEFT JOIN studio_pass p ON p.id = v.pass_id
            WHERE v.design_id = %s ORDER BY v.number""",
@@ -280,6 +281,10 @@ def _versions(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
                 "instruction": prompts[(variation or 1) - 1] if prompts else None,
                 "backend": r[22],
                 "model": r[23],
+                "state": r[24],
+                "decided_by": r[25],
+                "decided_at": r[26],
+                "mask": r[27],
             }
         )
     return out
@@ -319,6 +324,30 @@ def _layouts(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
         }
         for r in rows
     ]
+
+
+def _arrangements(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
+    rows = ctx.conn.execute(
+        """SELECT id, product, name, print_area, layers, warnings, production_asset_id,
+                  mockup_asset_id, created_by, created_at, updated_by, updated_at
+           FROM studio_arrangement WHERE design_id = %s ORDER BY updated_at DESC""",
+        (design_id,),
+    ).fetchall()
+    keys = (
+        "id",
+        "product",
+        "name",
+        "print_area",
+        "layers",
+        "warnings",
+        "production_asset_id",
+        "mockup_asset_id",
+        "created_by",
+        "created_at",
+        "updated_by",
+        "updated_at",
+    )
+    return [dict(zip(keys, r, strict=True)) for r in rows]
 
 
 def _passes(ctx: Ctx, design_id: UUID) -> list[dict[str, Any]]:
@@ -390,6 +419,7 @@ def get_design(design_id: UUID, ctx: DB) -> dict[str, Any]:
         ],
         "passes": _passes(ctx, design_id),
         "layouts": _layouts(ctx, design_id),
+        "arrangements": _arrangements(ctx, design_id),
         "max_refs": sdb.MAX_REFS,
     }
 
@@ -414,7 +444,8 @@ def pick_lead(design_id: UUID, body: LeadPick, ctx: DB) -> dict[str, Any]:
     actor = ctx.actor(body.actor)
     _design_or_404(ctx, design_id)
     row = ctx.conn.execute(
-        """SELECT v.number, w.status FROM studio_version v JOIN artwork w ON w.id = v.artwork_id
+        """SELECT v.number, w.status, v.state FROM studio_version v
+           JOIN artwork w ON w.id = v.artwork_id
            WHERE v.id = %s AND v.design_id = %s""",
         (body.version_id, design_id),
     ).fetchone()
@@ -422,6 +453,8 @@ def pick_lead(design_id: UUID, body: LeadPick, ctx: DB) -> dict[str, Any]:
         raise HTTPException(404, "that version is not part of this design")
     if row[1] == "quarantined":
         raise HTTPException(409, "that version is held by an exclusion")
+    if row[2] != "accepted":
+        raise HTTPException(409, "accept this edit before making it the lead design")
     ctx.conn.execute(
         "UPDATE studio_design SET lead_version_id = %s, updated_at = now() WHERE id = %s",
         (body.version_id, design_id),
@@ -729,11 +762,11 @@ def create_layout(design_id: UUID, body: LayoutCreate, ctx: DB) -> dict[str, Any
                   a.license_terms
            FROM studio_version v JOIN artwork w ON w.id = v.artwork_id
            JOIN asset a ON a.id = w.master_asset_id
-           WHERE v.id = %s AND v.design_id = %s""",
+           WHERE v.id = %s AND v.design_id = %s AND v.state = 'accepted'""",
         (body.version_id, design_id),
     ).fetchone()
     if row is None:
-        raise HTTPException(404, "that version is not part of this design")
+        raise HTTPException(404, "that version is not an accepted version of this design")
     art_id, master_id, rel, status, title, terms = row
     if status == "quarantined":
         raise HTTPException(409, "that version is held by an exclusion")

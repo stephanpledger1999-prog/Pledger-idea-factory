@@ -304,6 +304,105 @@
         "title": "AnalyzeRequest",
         "type": "object"
       },
+      "AreaEditSpec": {
+        "properties": {
+          "avoid": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Avoid",
+            "type": "string"
+          },
+          "backend": {
+            "const": "codex_cli",
+            "default": "codex_cli",
+            "title": "Backend",
+            "type": "string"
+          },
+          "change": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Change",
+            "type": "string"
+          },
+          "keep": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Keep",
+            "type": "string"
+          },
+          "mask_png": {
+            "maxLength": 41943040,
+            "minLength": 20,
+            "title": "Mask Png",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "mask_png",
+          "change"
+        ],
+        "title": "AreaEditSpec",
+        "type": "object"
+      },
+      "AreaEditStart": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "avoid": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Avoid",
+            "type": "string"
+          },
+          "backend": {
+            "const": "codex_cli",
+            "default": "codex_cli",
+            "title": "Backend",
+            "type": "string"
+          },
+          "change": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Change",
+            "type": "string"
+          },
+          "keep": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Keep",
+            "type": "string"
+          },
+          "mask_png": {
+            "maxLength": 41943040,
+            "minLength": 20,
+            "title": "Mask Png",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "version_id",
+          "mask_png",
+          "change"
+        ],
+        "title": "AreaEditStart",
+        "type": "object"
+      },
       "AreaPick": {
         "additionalProperties": false,
         "properties": {
@@ -441,6 +540,74 @@
           "assigned"
         ],
         "title": "AreaView",
+        "type": "object"
+      },
+      "ArrangementSave": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/Layer"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Layers",
+            "type": "array"
+          },
+          "mockup_png": {
+            "maxLength": 41943040,
+            "minLength": 20,
+            "title": "Mockup Png",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "print_area": {
+            "$ref": "#/components/schemas/PrintArea"
+          },
+          "product": {
+            "enum": [
+              "tee_back",
+              "hat_front",
+              "tumbler_wrap"
+            ],
+            "title": "Product",
+            "type": "string"
+          },
+          "production_png": {
+            "maxLength": 41943040,
+            "minLength": 20,
+            "title": "Production Png",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor",
+          "product",
+          "name",
+          "print_area",
+          "layers",
+          "production_png",
+          "mockup_png"
+        ],
+        "title": "ArrangementSave",
         "type": "object"
       },
       "ArtTopic": {
@@ -3347,7 +3514,32 @@
         "title": "CreativeMode",
         "type": "object"
       },
-      "Decision": {
+      "Decision-Input": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "accept",
+              "discard",
+              "undo"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "decision"
+        ],
+        "title": "Decision",
+        "type": "object"
+      },
+      "Decision-Output": {
         "properties": {
           "actor": {
             "title": "Actor",
@@ -4879,7 +5071,7 @@
           },
           "decisions": {
             "items": {
-              "$ref": "#/components/schemas/Decision"
+              "$ref": "#/components/schemas/Decision-Output"
             },
             "title": "Decisions",
             "type": "array"
@@ -5711,6 +5903,110 @@
           "seconds_ago"
         ],
         "title": "LastCall",
+        "type": "object"
+      },
+      "Layer": {
+        "properties": {
+          "bold": {
+            "default": false,
+            "title": "Bold",
+            "type": "boolean"
+          },
+          "color": {
+            "default": "#ffffff",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "font": {
+            "default": "Arial Black",
+            "maxLength": 40,
+            "title": "Font",
+            "type": "string"
+          },
+          "h": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 60.0,
+            "title": "H",
+            "type": "number"
+          },
+          "id": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "italic": {
+            "default": false,
+            "title": "Italic",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "art",
+              "text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lock_aspect": {
+            "default": true,
+            "title": "Lock Aspect",
+            "type": "boolean"
+          },
+          "rotation": {
+            "default": 0,
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Rotation",
+            "type": "number"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Text",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 60.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 80.0,
+            "minimum": -40.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 80.0,
+            "minimum": -40.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "Layer",
         "type": "object"
       },
       "LayerEvent": {
@@ -7590,6 +7886,28 @@
         "title": "PreviewRequest",
         "type": "object"
       },
+      "PrintArea": {
+        "properties": {
+          "height_in": {
+            "exclusiveMinimum": 0.5,
+            "maximum": 40.0,
+            "title": "Height In",
+            "type": "number"
+          },
+          "width_in": {
+            "exclusiveMinimum": 0.5,
+            "maximum": 40.0,
+            "title": "Width In",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width_in",
+          "height_in"
+        ],
+        "title": "PrintArea",
+        "type": "object"
+      },
       "ProductSpecOut": {
         "properties": {
           "height_in": {
@@ -8800,7 +9118,7 @@
           },
           "recent": {
             "items": {
-              "$ref": "#/components/schemas/Decision"
+              "$ref": "#/components/schemas/Decision-Output"
             },
             "title": "Recent",
             "type": "array"
@@ -17324,6 +17642,59 @@
         "summary": "Status"
       }
     },
+    "/api/studio/arrangements/{arrangement_id}": {
+      "put": {
+        "description": "Save changes to a layout (same product): new files, same layout.",
+        "operationId": "update_arrangement_api_studio_arrangements__arrangement_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "arrangement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Arrangement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrangementSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Arrangement Api Studio Arrangements  Arrangement Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Arrangement"
+      }
+    },
     "/api/studio/capabilities": {
       "get": {
         "description": "Roles, format choices, products and what each image backend takes directly.",
@@ -17496,6 +17867,165 @@
           }
         },
         "summary": "Update Design"
+      }
+    },
+    "/api/studio/designs/{design_id}/area-edit": {
+      "post": {
+        "description": "Store the selection, record the edit as a pass and run it (one image call). The\nresult comes back as a proposed version to accept or discard.",
+        "operationId": "start_area_edit_api_studio_designs__design_id__area_edit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AreaEditStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Start Area Edit Api Studio Designs  Design Id  Area Edit Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Area Edit"
+      }
+    },
+    "/api/studio/designs/{design_id}/area-edit/preview": {
+      "post": {
+        "description": "The instruction an area edit would send and how each part is carried out.\nNothing is recorded or sent.",
+        "operationId": "preview_area_edit_api_studio_designs__design_id__area_edit_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AreaEditSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Preview Area Edit Api Studio Designs  Design Id  Area Edit Preview Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Area Edit"
+      }
+    },
+    "/api/studio/designs/{design_id}/arrangements": {
+      "post": {
+        "description": "Save a new product layout: its layers, print file and product picture.",
+        "operationId": "save_arrangement_api_studio_designs__design_id__arrangements_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrangementSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Arrangement Api Studio Designs  Design Id  Arrangements Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Arrangement"
       }
     },
     "/api/studio/designs/{design_id}/layouts": {
@@ -17862,6 +18392,89 @@
           }
         },
         "summary": "Upload Reference"
+      }
+    },
+    "/api/studio/designs/{design_id}/versions/{version_id}/decide": {
+      "post": {
+        "description": "Accept or discard a proposed area edit; undo puts a decided edit back to proposed.",
+        "operationId": "decide_api_studio_designs__design_id__versions__version_id__decide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Decide Api Studio Designs  Design Id  Versions  Version Id  Decide Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide"
+      }
+    },
+    "/api/studio/fonts": {
+      "get": {
+        "operationId": "fonts_api_studio_fonts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Fonts Api Studio Fonts Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Fonts"
       }
     },
     "/api/studio/layouts/{layout_id}/mockup": {
