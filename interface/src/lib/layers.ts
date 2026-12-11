@@ -211,31 +211,37 @@ export function fillGap(c: CutResult, mode: GapFill, color: string, original: Ca
     known[q] = 1;
     order.push(q);
   }
-  // Soften the fill (two small box blurs over the filled pixels only).
-  for (let pass = 0; pass < 2; pass++) {
-    const copy = new Uint8ClampedArray(bd);
-    for (const q of order) {
+  // Smooth the fill: relax every filled pixel towards the average of its neighbours
+  // (a harmonic fill, edges held fixed). The onion peel alone leaves streaks along the
+  // directions it grew in; sweeping forwards and backwards in turn removes them.
+  // Bounded work (this runs on the UI thread while previewing): about four million pixel
+  // visits in all, so a big lasso gets fewer sweeps instead of freezing the editor.
+  const iterations = Math.max(4, Math.min(160, Math.round(Math.sqrt(order.length) * 2), Math.floor(4_000_000 / Math.max(1, order.length))));
+  for (let it = 0; it < iterations; it++) {
+    const forward = it % 2 === 0;
+    for (let k = 0; k < order.length; k++) {
+      const q = order[forward ? k : order.length - 1 - k]!;
       const x = q % BW;
       const y = (q / BW) | 0;
       let r = 0, g = 0, b = 0, n = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const sx = x + dx;
-          const sy = y + dy;
-          if (sx < 0 || sy < 0 || sx >= BW || sy >= BH) continue;
-          const i = (sy * BW + sx) * 4;
-          if (copy[i + 3]! === 0) continue;
-          r += copy[i]!;
-          g += copy[i + 1]!;
-          b += copy[i + 2]!;
-          n++;
-        }
+      for (const o of nb) {
+        const s2 = q + o;
+        if (s2 < 0 || s2 >= known.length) continue;
+        const sx = s2 % BW;
+        const sy = (s2 / BW) | 0;
+        if (Math.abs(sx - x) > 1 || Math.abs(sy - y) > 1) continue;
+        const i2 = s2 * 4;
+        if (bd[i2 + 3]! === 0) continue;
+        r += bd[i2]!;
+        g += bd[i2 + 1]!;
+        b += bd[i2 + 2]!;
+        n++;
       }
       if (n) {
-        const i = q * 4;
-        bd[i] = r / n;
-        bd[i + 1] = g / n;
-        bd[i + 2] = b / n;
+        const i2 = q * 4;
+        bd[i2] = r / n;
+        bd[i2 + 1] = g / n;
+        bd[i2 + 2] = b / n;
       }
     }
   }
