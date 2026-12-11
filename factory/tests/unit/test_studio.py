@@ -65,7 +65,9 @@ def test_capabilities_say_how_each_control_is_applied() -> None:
     assert hows["reference_roles"] == "prompt"
     assert hows["palette_exact"] == "local"
     assert hows["seed"] == "unsupported"
-    assert set(hows) == set(st.CONTROL_LABELS)
+    area = st.capabilities("codex_cli", area=True)
+    assert area["selection"]["how"] == "local"
+    assert set(hows) | set(area) == set(st.CONTROL_LABELS)
     with pytest.raises(ValueError, match="no capability profile"):
         st.capabilities("nope")
 

@@ -6,12 +6,15 @@ import { assetUrl, get, send, type ArtworkPage, type Job } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, cx, input, when } from "@/components/ui";
 import { RunningJob, useJobs } from "@/components/Jobs";
+import { AreaEditor } from "@/components/studio/AreaEditor";
+import { Arranger } from "@/components/studio/Arranger";
 import {
   ACTION_LABEL,
   EMPTY_CONTROLS,
   HOW_LABEL,
   uploadReference,
   type Action,
+  type Arrangement,
   type Controls,
   type Design,
   type How,
@@ -26,6 +29,7 @@ import {
 } from "@/lib/studio";
 
 const pretty = (s: string) => s.replaceAll("_", " ");
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const label = "text-[11px] uppercase tracking-[0.14em] text-gold";
 
 function howTone(h: How) {
@@ -194,7 +198,10 @@ function VersionList({
 }) {
   return (
     <ul className="space-y-1">
-      {ordered(design.versions).map(({ v, depth }) => (
+      {ordered(design.versions)
+        // Walk the whole tree first so children of a discarded edit stay reachable.
+        .filter(({ v }) => v.state !== "discarded")
+        .map(({ v, depth }) => (
         <li key={v.id} style={{ paddingLeft: depth * 12 }}>
           <div
             className={cx(
@@ -210,6 +217,7 @@ function VersionList({
                 </span>
                 <span className="flex flex-wrap gap-1">
                   {v.id === design.lead_version_id && <Badge tone="gold">lead</Badge>}
+                  {v.state === "proposed" && <Badge tone="warn">proposed edit</Badge>}
                   {v.status === "quarantined" && <Badge tone="bad">held</Badge>}
                   {v.checks.palette && (
                     <Badge tone={v.checks.palette.passes ? "ok" : "warn"}>
@@ -902,6 +910,173 @@ function ApplyToProduct({ design, caps, version, onDone }: { design: Design; cap
 
 // ---- the workspace --------------------------------------------------------------------------
 
+type Step = "choose" | "edit" | "place" | "save";
+const STEPS: [Step, string][] = [
+  ["choose", "Choose artwork"],
+  ["edit", "Edit artwork"],
+  ["place", "Place on product"],
+  ["save", "Save"],
+];
+
+function Stepper({ step, onStep }: { step: Step; onStep: (s: Step) => void }) {
+  const at = STEPS.findIndex(([k]) => k === step);
+  return (
+    <ol className="mb-4 flex flex-wrap items-center gap-1 text-sm" aria-label="Steps">
+      {STEPS.map(([k, name], i) => (
+        <li key={k} className="flex items-center gap-1">
+          <button
+            onClick={() => onStep(k)}
+            aria-current={k === step ? "step" : undefined}
+            className={cx(
+              "rounded-full border px-3 py-1.5 font-semibold transition",
+              k === step ? "border-gold bg-gold text-ink" : i < at ? "border-gold/60 text-gold" : "border-line text-mute hover:border-gold/60",
+            )}
+          >
+            {i + 1}. {name}
+          </button>
+          {i < STEPS.length - 1 && <span className="text-mute">→</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ChooseStep({
+  design,
+  version,
+  onSelect,
+  onChanged,
+  onEdit,
+  onPlace,
+}: {
+  design: Design;
+  version: Version;
+  onSelect: (id: string) => void;
+  onChanged: (d: Design) => void;
+  onEdit: () => void;
+  onPlace: () => void;
+}) {
+  const { operator } = useOperator();
+  const act = useAction();
+  const accepted = design.versions.filter((v) => v.state === "accepted");
+  const lead = version.id === design.lead_version_id;
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Card title={`Version ${version.number}${lead ? " · lead design" : ""}`}>
+        <Img id={version.image} alt={version.title} className="max-h-[62vh] w-full rounded-md" />
+        <div className="mt-3">
+          <VersionFacts v={version} design={design} />
+        </div>
+      </Card>
+      <div className="space-y-3">
+        <Card title="Which version?">
+          <div className="grid grid-cols-3 gap-2">
+            {accepted.map((v) => (
+              <button
+                key={v.id}
+                onClick={() => onSelect(v.id)}
+                className={cx("rounded-md border p-1 text-left text-[11px]", v.id === version.id ? "border-gold bg-coal" : "border-line hover:border-gold/60")}
+                title={v.label || v.action}
+              >
+                <Img id={v.thumbnail} alt={v.title} className="aspect-square w-full rounded" />
+                <span className="mt-1 flex items-center gap-1">
+                  v{v.number}
+                  {v.id === design.lead_version_id && <Badge tone="gold">lead</Badge>}
+                </span>
+              </button>
+            ))}
+          </div>
+          {design.source && (
+            <p className="mt-2 text-[11px] text-mute">
+              v1 is the original artwork. It is kept as its own reusable asset and never changed.
+            </p>
+          )}
+          <ErrorBox error={act.error} />
+          {!lead && (
+            <Button
+              small
+              tone="ghost"
+              disabled={!operator || act.busy || version.status === "quarantined"}
+              onClick={() => act.run(async () => onChanged(await send<Design>("POST", `/studio/designs/${design.id}/lead`, { actor: operator, version_id: version.id })))}
+            >
+              Make v{version.number} the lead design
+            </Button>
+          )}
+        </Card>
+        <Button tone="gold" disabled={version.status === "quarantined"} onClick={onEdit}>
+          Next: edit this artwork →
+        </Button>
+        <div>
+          <Button tone="ghost" disabled={version.status === "quarantined"} onClick={onPlace}>
+            Place it on a product as it is
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SavedLayouts({
+  design,
+  products,
+  justSaved,
+  onReopen,
+  onNew,
+}: {
+  design: Design;
+  products: StudioCapabilities["products"];
+  justSaved: string | null;
+  onReopen: (a: Arrangement) => void;
+  onNew: () => void;
+}) {
+  const name = (k: string) => {
+    const p = products.find((x) => x.key === k);
+    return p ? `${p.name} ${p.placement}` : k;
+  };
+  return (
+    <div className="space-y-3">
+      <Card title="Saved layouts" right={<Button tone="gold" onClick={onNew}>Place on another product</Button>}>
+        {design.arrangements.length === 0 ? (
+          <p className="text-sm text-mute">No layouts saved yet. Place the artwork on a product and save it.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {design.arrangements.map((a) => (
+              <div key={a.id} className={cx("rounded-md border p-2", a.id === justSaved ? "border-gold" : "border-line")} data-testid="saved-layout">
+                {a.mockup_asset_id && <img src={assetUrl(a.mockup_asset_id)} alt={`${a.name} on the product`} className="w-full rounded" />}
+                <p className="mt-2 text-sm font-semibold">{a.name}</p>
+                <p className="text-[11px] text-mute">
+                  {name(a.product)} · {a.layers.length} layers · saved by {a.updated_by}, {when(a.updated_at)}
+                  {a.id === justSaved && " · just saved"}
+                </p>
+                {a.warnings.length > 0 && <p className="mt-1 text-[11px] text-warn">{a.warnings.join(" ")}</p>}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button small onClick={() => onReopen(a)}>
+                    Reopen
+                  </Button>
+                  {a.production_asset_id && (
+                    <a className="self-center text-xs text-gold hover:underline" href={assetUrl(a.production_asset_id)} target="_blank" rel="noreferrer">
+                      Print file (300 dpi)
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {design.source && (
+          <p className="mt-3 text-xs text-mute">
+            The original artwork is unchanged and still in the{" "}
+            <Link href={`/artwork?id=${design.source.id}`} className="text-gold hover:underline">
+              Artwork Library
+            </Link>
+            .
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 export function DesignWorkspace({ id }: { id: string }) {
   const d = useData(() => get<Design>(`/studio/designs/${id}`), [id], 0);
   const caps = useData(() => get<StudioCapabilities>("/studio/capabilities"), []);
@@ -910,6 +1085,17 @@ export function DesignWorkspace({ id }: { id: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [compare, setCompare] = useState<string | null>(null);
   const [tool, setTool] = useState<Action | "product">("refine");
+  const [step, setStep] = useState<Step>("choose");
+  const [placeOpened, setPlaceOpened] = useState(false);
+  const [placeDirty, setPlaceDirty] = useState(false);
+  const [savedN, setSavedN] = useState(0); // a fresh editor after each save: new baseline
+  useEffect(() => {
+    if (step === "place") setPlaceOpened(true);
+    // An edit started earlier may have finished while another step was showing.
+    if (step === "edit") void d.reload();
+  }, [step]);
+  const [arrangement, setArrangement] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState<string | null>(null);
   const design = d.data?.id === id ? d.data : null;
   const passRunning = design?.passes.some((p) => p.status === "running");
   // Keep the page fresh while a pass runs (its versions appear as they are made).
@@ -919,43 +1105,25 @@ export function DesignWorkspace({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [passRunning]);
   useEffect(() => {
-    if (design && (!selected || !design.versions.some((v) => v.id === selected))) {
-      setSelected(design.lead_version_id ?? design.versions.at(-1)?.id ?? null);
+    if (design && (!selected || !design.versions.some((v) => v.id === selected && v.state !== "discarded"))) {
+      setSelected(design.lead_version_id ?? design.versions.filter((v) => v.state === "accepted").at(-1)?.id ?? null);
     }
-  }, [design?.id, design?.versions.length]);
+  }, [design?.id, design?.versions.length, design?.lead_version_id]);
   const byId = useMemo(() => new Map(design?.versions.map((v) => [v.id, v]) ?? []), [design]);
   if (!design || !caps.data) return d.error || caps.error ? <ErrorBox error={d.error ?? caps.error} /> : <Loading />;
   const sel = selected ? byId.get(selected) ?? null : null;
+  // The guided steps work on accepted versions; a proposed edit is shown inside Edit.
+  const work = sel && sel.state === "accepted" ? sel : byId.get(design.lead_version_id ?? "") ?? design.versions.find((v) => v.state === "accepted") ?? null;
   const cmp = compare && compare !== selected ? byId.get(compare) ?? null : null;
   const lastFailed = design.passes.find((p) => p.status === "failed" || p.status === "partial");
-  return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Link href="/studio" className="text-sm text-mute hover:text-gold">
-          ← All designs
-        </Link>
-        <h2 className="text-lg font-semibold">{design.title}</h2>
-        <Badge>{pretty(design.mode)}</Badge>
-        <span className="text-xs text-mute">
-          {design.versions.length} versions · {design.layouts.length} layouts
-        </span>
-        <Button
-          small
-          tone="ghost"
-          disabled={!operator || act.busy}
-          onClick={() =>
-            act.run(async () => d.setData(await send<Design>("PUT", `/studio/designs/${design.id}`, { actor: operator, status: design.status === "active" ? "archived" : "active" })))
-          }
-        >
-          {design.status === "active" ? "Archive design" : "Reopen design"}
-        </Button>
-      </div>
-      <ErrorBox error={act.error} />
-      {lastFailed && lastFailed.problems.length > 0 && (
-        <p className="mb-2 text-xs text-warn">
-          Last {lastFailed.action} pass ({lastFailed.status}): {lastFailed.problems.join("; ")}
-        </p>
-      )}
+  const existing = design.arrangements.find((a) => a.id === arrangement) ?? null;
+  const onChanged = (next: Design) => {
+    // A just-accepted edit becomes the version to keep working on.
+    const fresh = next.versions.find((v) => v.state === "accepted" && byId.get(v.id)?.state === "proposed");
+    d.setData(next);
+    if (fresh) setSelected(fresh.id);
+  };
+  const advanced = (
       <div className="grid gap-4 xl:grid-cols-[290px_minmax(0,1fr)_380px]">
         {/* Left: project artwork, references, versions */}
         <div className="space-y-3">
@@ -1030,6 +1198,95 @@ export function DesignWorkspace({ id }: { id: string }) {
           )}
         </div>
       </div>
+  );
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <Link href="/studio" className="text-sm text-mute hover:text-gold">
+          ← All designs
+        </Link>
+        <h2 className="text-lg font-semibold">{design.title}</h2>
+        <Badge>{pretty(design.mode)}</Badge>
+        <span className="text-xs text-mute">
+          {plural(design.versions.filter((v) => v.state === "accepted").length, "version")} · {plural(design.arrangements.length, "saved layout")}
+        </span>
+        <Button
+          small
+          tone="ghost"
+          disabled={!operator || act.busy}
+          onClick={() =>
+            act.run(async () => d.setData(await send<Design>("PUT", `/studio/designs/${design.id}`, { actor: operator, status: design.status === "active" ? "archived" : "active" })))
+          }
+        >
+          {design.status === "active" ? "Archive design" : "Reopen design"}
+        </Button>
+      </div>
+      <ErrorBox error={act.error} />
+      {lastFailed && lastFailed.problems.length > 0 && (
+        <p className="mb-2 text-xs text-warn">
+          Last {pretty(lastFailed.action)} pass ({lastFailed.status}): {lastFailed.problems.join("; ")}
+        </p>
+      )}
+      <Stepper step={step} onStep={setStep} />
+      {design.status !== "active" ? (
+        <Empty>This design is archived. Reopen it to work on it.</Empty>
+      ) : !work ? (
+        <Empty>No version to work on yet. Use the advanced tools below to generate one.</Empty>
+      ) : step === "choose" ? (
+        <ChooseStep design={design} version={work} onSelect={setSelected} onChanged={onChanged} onEdit={() => setStep("edit")} onPlace={() => setStep("place")} />
+      ) : step === "edit" ? (
+        <AreaEditor design={design} version={work} onChanged={onChanged} reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
+      ) : step === "place" ? null : (
+        <>
+          {placeDirty && (
+            <p className="mb-3 rounded-md border border-warn/60 p-2 text-sm text-warn" data-testid="unsaved-layout">
+              Your layout on the product has changes that are not saved yet.{" "}
+              <button className="font-semibold underline" onClick={() => setStep("place")}>
+                Back to the product to save them
+              </button>
+            </p>
+          )}
+          <SavedLayouts
+          design={design}
+          products={caps.data.products}
+          justSaved={justSaved}
+          onReopen={(a) => {
+            setArrangement(a.id);
+            setStep("place");
+          }}
+          onNew={() => {
+            setArrangement(null);
+            setStep("place");
+          }}
+        />
+        </>
+      )}
+      {/* Kept mounted after the first visit so a draft survives moving between steps. */}
+      {placeOpened && work && design.status === "active" && (
+        <div hidden={step !== "place"}>
+          <Arranger
+            key={`${existing?.id ?? "new"}-${work.id}-${savedN}`}
+            design={design}
+            products={caps.data.products}
+            version={work}
+            existing={existing}
+            onDirty={setPlaceDirty}
+            onSaved={(next, aid) => {
+              d.setData(next);
+              setSavedN((n) => n + 1);
+              setJustSaved(aid);
+              setArrangement(aid);
+              setStep("save");
+            }}
+          />
+        </div>
+      )}
+      <details className="mt-6 rounded-lg border border-line bg-panel/40 p-3" open={!work || undefined}>
+        <summary className="cursor-pointer text-sm font-semibold text-mute hover:text-gold">
+          Advanced: change the whole image, variations, references, print-ready layouts for planned equipment
+        </summary>
+        <div className="mt-3">{advanced}</div>
+      </details>
     </div>
   );
 }
@@ -1038,6 +1295,15 @@ function RunRecorded({ id, onDone }: { id: string; onDone: () => void }) {
   const { operator } = useOperator();
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
+  // Follow the started job: the pass may still read "ready" on the first reload.
+  const [myJob, setMyJob] = useState<string | null>(null);
+  const jobs = useJobs(myJob ? 3000 : 60000);
+  const ended = myJob ? jobs.data?.find((j) => j.id === myJob && j.state !== "running") : undefined;
+  useEffect(() => {
+    if (!ended) return;
+    setMyJob(null);
+    onDone();
+  }, [ended?.id]);
   return (
     <>
       <Button
@@ -1046,8 +1312,9 @@ function RunRecorded({ id, onDone }: { id: string; onDone: () => void }) {
         disabled={!operator || act.busy}
         onClick={() =>
           act.run(async () => {
-            const r = await send<{ message: string }>("POST", `/studio/passes/${id}/run`, { actor: operator });
+            const r = await send<{ message: string; job?: Job | null }>("POST", `/studio/passes/${id}/run`, { actor: operator });
             setMsg(r.message);
+            if (r.job) setMyJob(r.job.id);
             onDone();
           })
         }

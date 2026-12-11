@@ -11,10 +11,12 @@ test("Studio: design from artwork, reference, instruction preview and a tee layo
   await page.getByPlaceholder("Search the Artwork Library…").fill("Wolf");
   await page.getByRole("button", { name: "Wolf emblem" }).first().click();
   await expect(page).toHaveURL(/design=/);
+  await expect(page.getByRole("button", { name: "1. Choose artwork" })).toBeVisible();
+  await page.getByText("Advanced: change the whole image").click();
 
   // Three panels: original + references + versions, the preview, the controls.
   await expect(page.getByRole("heading", { name: "Original artwork" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Version 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Version 1", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lead design" })).toBeDisabled();
   for (const name of ["Generate from brief", "Refine this version", "Create variations", "Apply to product"]) {
     await expect(page.getByRole("button", { name })).toBeVisible();

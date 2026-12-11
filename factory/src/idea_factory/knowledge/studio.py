@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import re
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -106,6 +107,29 @@ CONTROL_LABELS = {
     "keep_change_avoid": "Keep / Change / Avoid",
     "count": "Number of outputs",
     "seed": "Seed (repeatable result)",
+    "selection": "Selected area (mask)",
+    "outside_selection": "Pixels outside the selection",
+    "lettering": "New lettering inside the area",
+}
+
+# How an area edit is carried out on each backend (ADR 0026).
+AREA_CONTROLS: dict[str, dict[str, tuple[str, str]]] = {
+    "codex_cli": {
+        "starting_version": (DIRECT, "attached as image 1"),
+        "selection": (
+            LOCAL,
+            "Codex takes no mask: it sees the area highlighted in image 2, and its result "
+            "is composited through your mask here",
+        ),
+        "outside_selection": (
+            LOCAL,
+            "copied from the original after the edit, so they cannot change; checked "
+            "pixel for pixel",
+        ),
+        "keep_change_avoid": (PROMPT, "written into the instruction as rules"),
+        "lettering": (PROMPT, "asked for; spelling and font are not guaranteed"),
+        "seed": (UNSUPPORTED, "Codex has no seed; two runs never match exactly"),
+    },
 }
 
 
@@ -149,13 +173,12 @@ CAPABILITIES: dict[str, Backend] = {
 }
 
 
-def capabilities(backend: str) -> dict[str, dict[str, str]]:
+def capabilities(backend: str, *, area: bool = False) -> dict[str, dict[str, str]]:
     b = CAPABILITIES.get(backend)
     if b is None:
         raise ValueError(f"no capability profile for backend {backend!r}")
-    return {
-        k: {"label": CONTROL_LABELS[k], "how": v[0], "note": v[1]} for k, v in b.controls.items()
-    }
+    controls = AREA_CONTROLS[backend] if area else b.controls
+    return {k: {"label": CONTROL_LABELS[k], "how": v[0], "note": v[1]} for k, v in controls.items()}
 
 
 # ---- the instruction ---------------------------------------------------------------------
@@ -286,7 +309,8 @@ def palette_check(path: Path, colors: list[str], tolerance: float = 48.0) -> dic
     """How much of the visible art is within `tolerance` (RGB distance) of the palette."""
     pal = [_rgb(h) for h in colors]
     with Image.open(path) as im:
-        small = im.convert("RGBA").resize((128, 128))
+        # Nearest-neighbour sampling: no blended colours that the image doesn't contain.
+        small = im.convert("RGBA").resize((128, 128), Image.Resampling.NEAREST)
     visible: list[tuple[int, int, int]] = [
         (px[0], px[1], px[2])
         for px in small.get_flattened_data()
@@ -329,7 +353,7 @@ def snap_to_palette(path: Path, colors: list[str], out_dir: Path) -> Path:
         data.append((*cache[key], 255 if a >= 128 else 0))
     rgba.putdata(data)
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"{path.stem[:16]}-palette.png"
+    target = out_dir / f"{path.stem[:16]}-palette-{uuid.uuid4().hex[:12]}.png"
     rgba.save(target, "PNG", optimize=True)
     return target
 
@@ -705,7 +729,7 @@ def render_layout(
         }
     )
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"layout-{art.stem[:12]}-{W}x{H}.png"
+    target = out_dir / f"layout-{art.stem[:12]}-{W}x{H}-{uuid.uuid4().hex[:12]}.png"
     canvas.save(target, "PNG", dpi=(DPI, DPI), optimize=True)
     ops.append({"op": "export", "format": "PNG", "dpi": DPI, "inches": [width_in, height_in]})
     return target, ops
