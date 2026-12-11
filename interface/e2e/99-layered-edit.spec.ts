@@ -57,6 +57,11 @@ test("Layers: move and stretch a slogan, cut part of the art to a new layer, sav
   expect(t2.scaleX).toBeGreaterThan(t2.scaleY * 1.2);
   expect(t2.scaleY).toBeCloseTo(t1.scaleY, 3);
 
+  // A look at the AI tab does not throw away unsaved layer work.
+  await page.getByRole("tab", { name: "Change an area with AI" }).click();
+  await page.getByRole("tab", { name: /Edit layers/ }).click();
+  await expect(list.locator("li")).toHaveCount(2);
+
   // Lasso part of the flat artwork onto its own layer, preview it, fill the gap.
   await list.getByRole("button", { name: /^Artwork v1/ }).click();
   await page.getByRole("button", { name: "Lasso → Cut to new layer" }).click();

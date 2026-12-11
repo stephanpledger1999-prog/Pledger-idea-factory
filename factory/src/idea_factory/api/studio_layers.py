@@ -175,14 +175,23 @@ def _clean_document(
 
 
 def _art_ids(ctx: Ctx, design_id: UUID, doc: dict[str, Any]) -> list[UUID]:
-    """Artworks of this design whose masters appear in the document (for rights)."""
-    ids = {UUID(x) for x in re.findall(r'"asset:([0-9a-fA-F-]{36})"', json.dumps(doc))}
-    if not ids:
+    """Artworks of this design that the document draws on (for rights): those whose
+    masters appear in it, and those named as a layer's origin (cut-outs and edited
+    pieces keep layerArt after their pixels stop pointing at the master)."""
+    text = json.dumps(doc)
+    masters = {UUID(x) for x in re.findall(r'"asset:([0-9a-fA-F-]{36})"', text)}
+    origins: set[UUID] = set()
+    for x in re.findall(r'"layerArt": "([^"]*)"', text):
+        try:
+            origins.add(UUID(x))
+        except ValueError:
+            continue
+    if not masters and not origins:
         return []
     rows = ctx.conn.execute(
         """SELECT DISTINCT w.id FROM studio_version v JOIN artwork w ON w.id = v.artwork_id
-           WHERE v.design_id = %s AND w.master_asset_id = ANY(%s)""",
-        (design_id, list(ids)),
+           WHERE v.design_id = %s AND (w.master_asset_id = ANY(%s) OR w.id = ANY(%s))""",
+        (design_id, list(masters), list(origins)),
     ).fetchall()
     return [r[0] for r in rows]
 

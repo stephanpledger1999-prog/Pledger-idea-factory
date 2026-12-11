@@ -1260,7 +1260,8 @@ export function DesignWorkspace({ id, initialStep, initialLayout, initialLayered
               </button>
             ))}
           </div>
-          {editMode === "layers" ? (
+          {/* Kept mounted while the AI tab is open, so unsaved layer work is not lost. */}
+          <div hidden={editMode !== "layers"}>
             <LayerEditor
               design={design}
               version={work}
@@ -1276,7 +1277,8 @@ export function DesignWorkspace({ id, initialStep, initialLayout, initialLayered
                 setStep("place");
               }}
             />
-          ) : (
+          </div>
+          {editMode === "area" && (
             <AreaEditor design={design} version={work} onChanged={onChanged} reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
           )}
         </>

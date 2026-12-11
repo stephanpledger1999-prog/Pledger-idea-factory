@@ -27,9 +27,11 @@ type Obj = F.FabricObject & {
   layerSource?: string;
   lockRatio?: boolean;
   layerLocked?: boolean;
+  /** The design artwork these pixels came from (kept through cut-outs, for rights). */
+  layerArt?: string;
 };
 
-const PROPS = ["layerId", "layerName", "layerSource", "lockRatio", "layerLocked"];
+const PROPS = ["layerId", "layerName", "layerSource", "lockRatio", "layerLocked", "layerArt"];
 const FONTS = ["Impact", "Arial Black", "Arial", "Georgia", "Times New Roman", "Courier New", "Trebuchet MS", "Verdana"];
 const MAX_HISTORY = 40;
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -188,7 +190,7 @@ export function LayerEditor({
           size = { w: version.width ?? 1024, h: version.height ?? 1024 };
           const img = await fabric.FabricImage.fromURL(assetUrl(version.image));
           img.set({ left: size.w / 2, top: size.h / 2, originX: "center", originY: "center" });
-          prepare(img as Obj, { layerName: `Artwork v${version.number}`, layerSource: "artwork" });
+          prepare(img as Obj, { layerName: `Artwork v${version.number}`, layerSource: "artwork", layerArt: version.artwork_id });
           fc.add(img);
         }
         if (disposed) return;
@@ -275,6 +277,7 @@ export function LayerEditor({
   };
   const addVersion = async (v: Version) => {
     const img = await fabRef.current!.FabricImage.fromURL(assetUrl(v.image));
+    (img as Obj).layerArt = v.artwork_id;
     place(img as Obj, `Artwork v${v.number}`, "artwork", 0.6);
   };
   const onImageFile = async (f: File) => {
@@ -506,7 +509,7 @@ export function LayerEditor({
     const piece = (await fabric.FabricImage.fromURL(preview.cut)) as Obj;
     piece.set({ angle: img.angle, scaleX: img.scaleX, scaleY: img.scaleY, flipX: img.flipX, flipY: img.flipY, skewX: img.skewX, skewY: img.skewY, originX: "center", originY: "center", left: center.x, top: center.y });
     const n = objects().filter((o) => o.layerSource === "cut").length + 1;
-    prepare(piece, { layerName: `Cut-out ${n}`, layerSource: "cut" });
+    prepare(piece, { layerName: `Cut-out ${n}`, layerSource: "cut", layerArt: (img as Obj).layerArt });
     fc.insertAt(fc.getObjects().indexOf(img) + 1, piece);
     fc.setActiveObject(piece);
     fc.requestRenderAll();

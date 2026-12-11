@@ -9,7 +9,7 @@ import base64
 import io
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -170,3 +170,30 @@ def test_uploaded_layer_needs_rights_review(
     v = next(x for x in saved["design"]["versions"] if x["id"] == saved["version_id"])
     assert v["checks"]["uploaded_images"] == 1
     assert v["commercial_status"] in ("needs_rights_review", "blocked")
+
+
+def test_cut_pieces_keep_their_artwork_for_rights(
+    studio: tuple[TestClient, Path, Path, list[UUID]],  # noqa: F811
+    db_url: str,
+) -> None:
+    """A cut-out's pixels no longer point at the master, so its layerArt still counts."""
+    from types import SimpleNamespace
+
+    from idea_factory.api.studio_layers import _art_ids
+
+    c, _root, _record, _started = studio
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        (art_id,) = conn.execute("SELECT id FROM artwork LIMIT 1").fetchone()  # type: ignore[misc]
+        design = UUID(
+            str(_post(c, "/api/studio/designs", {"source_artwork_id": str(art_id)})["id"])
+        )
+        ctx = SimpleNamespace(conn=conn)
+        doc = {
+            "objects": [
+                {"type": "Image", "src": "asset:" + str(uuid4()), "layerArt": str(art_id)},
+                {"type": "Image", "layerArt": "not-a-uuid"},
+                {"type": "Image", "layerArt": str(uuid4())},
+            ]
+        }
+        assert _art_ids(ctx, design, doc) == [art_id]  # type: ignore[arg-type]
+        assert _art_ids(ctx, design, {"objects": []}) == []  # type: ignore[arg-type]

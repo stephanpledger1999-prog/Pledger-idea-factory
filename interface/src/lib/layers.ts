@@ -239,13 +239,13 @@ export function fillGap(c: CutResult, mode: GapFill, color: string, original: Ca
       }
     }
   }
-  // Keep the art's own outline: the filled gap is only as opaque as the art was there.
+  // Keep the art's own outline: the filled gap is exactly as opaque as the art was there.
   for (const q of order) {
     const x = (q % BW) - pad - offX;
     const y = ((q / BW) | 0) - pad - offY;
     if (x < 0 || y < 0 || x >= w || y >= h) continue;
     const i = q * 4;
-    bd[i + 3] = Math.max(bd[i + 3]!, orig[(y * w + x) * 4 + 3]!);
+    bd[i + 3] = orig[(y * w + x) * 4 + 3]!;
   }
   oc.putImageData(big, Math.max(0, x0 - pad), Math.max(0, y0 - pad));
   return out;
