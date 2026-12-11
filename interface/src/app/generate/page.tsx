@@ -31,13 +31,18 @@ function RunView({ id }: { id: string }) {
           </>
         )}
       </div>
+      {r.waiting && (
+        <p className="mt-2 rounded border border-gold/60 px-2 py-1 text-xs text-gold" data-testid="run-waiting">
+          {r.waiting}. This run starts by itself when that ends.
+        </p>
+      )}
       {r.failure_reason && (
         <p className="mt-2 rounded border border-warn/60 px-2 py-1 text-xs text-warn" data-testid="run-failure-reason">
           {r.failure_reason}
         </p>
       )}
       <ErrorBox error={act.error} />
-      {["queued", "partial", "stopped"].includes(r.status) && (
+      {["queued", "partial", "stopped"].includes(r.status) && !r.waiting && (
         <Button
           small
           tone="gold"
@@ -145,16 +150,16 @@ function Generate() {
   return (
     <div>
       <PageHeader
-        title="Generation Control Center"
-        intro="Choose what the factory makes and what it explores, or leave everything open and let it explore on its own. Exclusions always apply."
+        title="Runs and all controls"
+        intro="Every run and its results, and every generation setting in one place. For a simpler start, use Create. Exclusions always apply."
         actions={
           <>
             <ReadButtons items={[]} section="areas" />
             <Link href="/exclusions" className="text-sm text-gold hover:underline">
               Exclusions and quarantine
             </Link>
-            <Link href="/projects" className="text-sm text-gold hover:underline">
-              Creative Projects
+            <Link href="/create" className="text-sm text-gold hover:underline">
+              Simple start (Create)
             </Link>
           </>
         }

@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, settledBox, test } from "./fixtures";
 
 // The guided Studio flow without any model call: choose artwork, select part of it with
 // the brush (undo, redo, erase), preview the area-edit instruction, then place the art and
@@ -20,7 +20,7 @@ test("Studio: select an area, then arrange art and text on a tee, save and reope
   await expect(canvas).toBeVisible();
   const share = page.getByTestId("selection-share");
   await expect(share).toHaveText("Nothing selected yet");
-  const box = (await canvas.boundingBox())!;
+  const box = await settledBox(page, canvas);
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.8);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8, { steps: 8 });

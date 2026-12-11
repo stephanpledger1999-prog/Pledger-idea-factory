@@ -3,7 +3,10 @@ import { expect, test } from "./fixtures";
 
 // The seed makes ideas and artwork with no person behind them, so they are new for both
 // Stephan and Dani. Each person keeps their own read state.
-const count = (page: Page, href: string) => page.locator(`aside a[href="${href}"] [aria-label$=" new"]`);
+// Counters on the tabs of the place being shown (Library: Ideas; Projects: All projects)...
+const count = (page: Page, href: string) => page.getByTestId("section-tabs").locator(`a[href="${href}"] [aria-label$=" new"]`);
+// ...and on the sidebar's five places, which add up their tabs.
+const sidebar = (page: Page, href: string) => page.locator(`aside a[href="${href}"] [aria-label$=" new"]`);
 
 async function as(page: Page, who: string) {
   await page.goto("/settings");
@@ -51,7 +54,7 @@ test("Dani's state is separate, and new content arrives live without a refresh",
   await as(dani, "Dani");
   await dani.goto("/projects");
   // Stephan reading everything doesn't touch Dani's counters.
-  await expect(count(dani, "/ideas")).toBeVisible();
+  await expect(sidebar(dani, "/library")).toBeVisible();
   const projectsBefore = (await count(dani, "/projects").count()) ? Number(await count(dani, "/projects").innerText()) : 0;
 
   // Stephan makes a project; Dani's sidebar counts it without reloading.
@@ -63,7 +66,7 @@ test("Dani's state is separate, and new content arrives live without a refresh",
   await expect(count(dani, "/projects")).toHaveText(String(projectsBefore + 1), { timeout: 20_000 });
   await expect(dani.getByText("Live counter e2e").first()).toBeVisible();
   // ...and it isn't "new" for Stephan, who made it.
-  await expect(count(page, "/projects")).toHaveCount(0);
+  await expect(sidebar(page, "/projects")).toHaveCount(0);
   await dani.close();
   void problems;
 });

@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from idea_factory.api.context import DB, Ctx, database_url
 from idea_factory.api.generation import _check_scope
-from idea_factory.api.jobs import JOBS, JobError, active_operations, command_args
+from idea_factory.api.jobs import JOBS, JobError, command_args, waiting_reason
 from idea_factory.api.models import Acting, JobRequest
 from idea_factory.api.routes import asset_root
 from idea_factory.generation import equipment_gen as eg
@@ -737,12 +737,13 @@ def _start(ctx: Ctx, req: JobRequest, actor: str, count: int) -> tuple[Any, str]
     mode, _ = current_mode(ctx.conn, ctx.env)
     if mode is not Mode.RUNNING:
         return None, f"Recorded, not started: the factory is {mode.value}."
-    if active_operations(ctx.conn, ctx.env):
-        return None, "Recorded, not started: another job is calling a model right now."
+    busy = waiting_reason(ctx.conn, ctx.env)
+    if busy:
+        return None, f"Saved, not started: {busy[0].lower()}{busy[1:]}. Start it again then."
     try:
         job = JOBS.start(req.kind, count, actor, command_args(req, actor, asset_root(ctx)))
     except JobError as exc:
-        return None, f"Recorded, not started: {exc}"
+        return None, f"Saved, not started: {str(exc)[0].lower()}{str(exc)[1:]}."
     return job, "Started."
 
 

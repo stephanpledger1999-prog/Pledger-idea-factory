@@ -67,6 +67,79 @@ def active_operations(conn: psycopg.Connection, environment: str) -> int:
     return int(row[0]) if row else 0
 
 
+# What each kind of job is, in the words the app uses for it ("Waiting for the current
+# artwork run to finish"). Generation runs say what they make (see run_what).
+JOB_WHAT: dict[str, str] = {
+    "generate": "idea run",
+    "visualize": "idea picture run",
+    "make_art": "artwork run",
+    "qualify": "idea scoring run",
+    "develop": "idea development run",
+    "send_to_review": "send-to-review step",
+    "incubate_brand": "brand run",
+    "create_universe": "universe run",
+    "edit_asset": "image edit",
+    "adapt": "product file run",
+    "versions": "colour version run",
+    "discover_topics": "art topic search",
+    "create_run": "generation run",
+    "analyze": "project analysis",
+    "expand_projects": "project expansion run",
+    "research_equipment": "equipment research",
+    "plan_ideas": "manufacturing plan run",
+    "studio_pass": "Studio edit",
+    "studio_mockup": "product mockup",
+    "run_due": "scheduled run",
+}
+
+IMAGE_OUTPUTS = frozenset(
+    {
+        "artwork",
+        "product_mockups",
+        "apparel",
+        "headwear",
+        "fan_art",
+        "anime",
+        "characters",
+        "universes",
+        "brand_identities",
+        "collections",
+        "mixed",
+    }
+)
+
+
+def run_what(output_types: list[str], action: str | None = None) -> str:
+    """A generation run in plain words, by what it makes."""
+    kinds = set(output_types)
+    if action == "develop_brand" or kinds & {"brands", "brand_identities"}:
+        return "brand run"
+    if "artwork" in kinds or kinds & {"fan_art", "anime"}:
+        return "artwork run"
+    if "collections" in kinds:
+        return "collection run"
+    if kinds & {"apparel", "headwear", "product_mockups", "product_concepts"}:
+        return "product design run"
+    if "business_opportunities" in kinds:
+        return "business idea run"
+    if kinds & IMAGE_OUTPUTS:
+        return "image run"
+    return "idea run"
+
+
+def waiting_reason(conn: psycopg.Connection, environment: str) -> str | None:
+    """Why a new run can't start now, in plain words, or None when it can.
+
+    A job of this app names itself ("Waiting for the current artwork run to finish");
+    otherwise a call started elsewhere (the command line) is what is in the way."""
+    busy = JOBS.busy_reason()
+    if busy:
+        return busy
+    if active_operations(conn, environment):
+        return "Waiting for an AI call started outside the app to finish"
+    return None
+
+
 def job_key_pattern(job_id: str) -> str:
     """LIKE pattern for the idempotency keys of one job's operations (see cli.job_prefix)."""
     if not job_id.isalnum():
@@ -301,6 +374,7 @@ class _Run:
     cancelled: bool = False
     done: threading.Event = field(default_factory=threading.Event)
     killer: threading.Thread | None = None
+    what: str = ""
 
     def view(self) -> Job:
         state: Literal["running", "finished", "failed", "cancelled"]
@@ -320,6 +394,7 @@ class _Run:
             finished_at=self.finished_at,
             exit_code=self.exit_code,
             log_tail=list(self.log)[-60:],
+            what=self.what or JOB_WHAT.get(self.kind, "job"),
         )
 
 
@@ -535,12 +610,32 @@ class JobRunner:
         self._on_finished = on_finished
         self._lock = threading.Lock()
         self._runs: dict[str, _Run] = {}
+        self._end_listeners: list[Callable[[], None]] = []
 
-    def start(self, kind: str, count: int, actor: str, argv: list[str]) -> Job:
-        """Start one worker. `argv` comes from `command_args`, never from free text."""
+    def on_end(self, listener: Callable[[], None]) -> None:
+        """Call `listener` (without arguments) whenever a job ends."""
+        self._end_listeners.append(listener)
+
+    def busy_reason(self) -> str | None:
+        """Why nothing else can start right now, in plain words (None when free)."""
         with self._lock:
-            if any(r.exit_code is None for r in self._runs.values()):
-                raise JobError("a job is already running; wait for it or cancel it")
+            live = [r for r in self._runs.values() if r.exit_code is None]
+        if not live:
+            return None
+        return (
+            f"Waiting for the current {live[0].what or JOB_WHAT.get(live[0].kind, 'job')} to finish"
+        )
+
+    def start(
+        self, kind: str, count: int, actor: str, argv: list[str], what: str | None = None
+    ) -> Job:
+        """Start one worker. `argv` comes from `command_args`, never from free text.
+        `what` names the job in plain words (default: by its kind)."""
+        with self._lock:
+            live = [r for r in self._runs.values() if r.exit_code is None]
+            if live:
+                busy = live[0].what or JOB_WHAT.get(live[0].kind, "job")
+                raise JobError(f"Waiting for the current {busy} to finish")
             env = dict(os.environ)
             env["PYTHONUNBUFFERED"] = "1"
             job_id = uuid.uuid4().hex[:12]
@@ -560,6 +655,7 @@ class JobRunner:
                 errors="replace",
             )
             run = _Run(job_id, kind, count, actor, proc, datetime.now(UTC))
+            run.what = what or JOB_WHAT.get(kind, "job")
             self._runs[run.id] = run
         threading.Thread(target=self._pump, args=(run,), daemon=True).start()
         return run.view()
@@ -588,6 +684,9 @@ class JobRunner:
             except Exception as exc:  # noqa: BLE001 - a notification never loses the job's end
                 run.log.append(f"[command center] could not record the notification: {exc}")
         run.done.set()
+        for listener in self._end_listeners:
+            with contextlib.suppress(Exception):
+                listener()
 
     def _cancel_workflows(self, run: _Run) -> None:
         if self._on_cancel is None:

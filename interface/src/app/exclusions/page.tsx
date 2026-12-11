@@ -158,7 +158,7 @@ export default function ExclusionsPage() {
           <span className="flex flex-wrap items-center gap-2">
             <ReadButtons items={[]} section="exclusions" />
           <Link href="/generate" className="text-sm text-gold hover:underline">
-            Generation Control Center
+            Runs and all controls
           </Link>
           </span>
         }

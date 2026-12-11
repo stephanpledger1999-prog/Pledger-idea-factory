@@ -7,7 +7,7 @@ test("Studio: design from artwork, reference, instruction preview and a tee layo
   await page.goto("/settings");
   await page.locator("aside select").selectOption("Stephan");
   await page.goto("/studio");
-  await expect(page.getByRole("heading", { name: "Creative Studio" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Edit artwork" })).toBeVisible();
   await page.getByPlaceholder("Search the Artwork Library…").fill("Wolf");
   await page.getByRole("button", { name: "Wolf emblem" }).first().click();
   await expect(page).toHaveURL(/design=/);

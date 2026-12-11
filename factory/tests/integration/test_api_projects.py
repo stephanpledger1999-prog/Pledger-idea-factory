@@ -354,10 +354,14 @@ class _FakeJobs:
     def __init__(self) -> None:
         self.argv: list[str] = []
 
-    def start(self, kind: str, count: int, actor: str, argv: list[str]) -> Job:
+    def start(
+        self, kind: str, count: int, actor: str, argv: list[str], what: str | None = None
+    ) -> Job:
         from datetime import UTC, datetime
 
         self.argv = argv
+        self.what = what
+        self.actor = actor
         return Job(
             id="abc123abc123", kind=kind, count=count, actor=actor, state="running",
             started_at=datetime.now(UTC), finished_at=None, exit_code=None, log_tail=[],

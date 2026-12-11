@@ -21,7 +21,7 @@ from psycopg.types.json import Jsonb
 
 from idea_factory.api import models_creative as mc
 from idea_factory.api.context import DB, Ctx, database_url
-from idea_factory.api.jobs import JOBS, JobError, active_operations, command_args
+from idea_factory.api.jobs import JOBS, JobError, command_args, run_what, waiting_reason
 from idea_factory.api.models import JobRequest
 from idea_factory.api.projects import profile_view, run_summaries
 from idea_factory.api.routes import asset_root
@@ -677,16 +677,35 @@ def _start_job(ctx: Ctx, run_id: UUID, quantity: int, actor: str) -> tuple[Any, 
     if mode is not Mode.RUNNING:
         return (
             None,
-            f"Recorded, not started: the factory is {mode.value}. Resume it, then start the run.",
+            f"Saved, not started: the factory is {mode.value}. Resume it, then start the run.",
         )
-    if active_operations(ctx.conn, ctx.env):
-        return None, "Recorded, not started: another run is calling a model right now."
-    req = JobRequest(actor=actor, kind="create_run", run_id=run_id, count=quantity)
-    try:
-        job = JOBS.start("create_run", quantity, actor, command_args(req, actor, asset_root(ctx)))
-    except JobError as exc:
-        return None, f"Recorded, not started: {exc}"
-    return job, "Started."
+    cfg = ctx.conn.execute(
+        "SELECT config, action FROM generation_run WHERE id = %s", (run_id,)
+    ).fetchone()
+    what = run_what(list((cfg[0] if cfg else {}).get("output_types", [])), cfg[1] if cfg else None)
+    busy = waiting_reason(ctx.conn, ctx.env)
+    if busy is None:
+        req = JobRequest(actor=actor, kind="create_run", run_id=run_id, count=quantity)
+        try:
+            job = JOBS.start(
+                "create_run", quantity, actor, command_args(req, actor, asset_root(ctx)), what
+            )
+        except JobError as exc:
+            busy = str(exc)
+        else:
+            ctx.conn.execute(
+                "UPDATE generation_run SET summary = summary - 'waiting' WHERE id = %s", (run_id,)
+            )
+            return job, "Started."
+    # In line: the app's scheduler starts it as soon as nothing else is running.
+    ctx.conn.execute(
+        """UPDATE generation_run
+           SET summary = summary || jsonb_build_object('waiting', jsonb_build_object(
+                 'reason', %s::text, 'since', now(), 'by', %s::text))
+           WHERE id = %s AND status IN ('queued', 'partial', 'stopped')""",
+        (busy, actor, run_id),
+    )
+    return None, f"{busy}. Your {what} is saved and starts by itself when that ends."
 
 
 @router.post("/generation/runs")

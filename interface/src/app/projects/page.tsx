@@ -454,8 +454,48 @@ function Settings({ d, onChange }: { d: ProjectDetail; onChange: (d: ProjectDeta
   );
 }
 
+type ProjectTab = "overview" | "create" | "references" | "runs" | "settings";
+const PROJECT_TABS: [ProjectTab, string][] = [
+  ["overview", "Everything in this project"],
+  ["create", "Create from this project"],
+  ["references", "References (advanced)"],
+  ["runs", "Runs"],
+  ["settings", "Project settings and rules"],
+];
+
+/** An artwork in the project, with what you can do with it next. */
+function ArtTile({ m, isNew, projectId }: { m: ProjectMember; isNew: boolean; projectId: string }) {
+  return (
+    <div className="overflow-hidden rounded-md border border-line text-xs" data-testid="project-artwork">
+      <Link href={`/artwork?id=${m.item_id}`} className="relative block" title="Open the artwork">
+        <Thumb id={m.thumbnail_asset_id} alt={m.title} />
+        <NewBadge show={isNew} className="absolute right-1 top-1" />
+      </Link>
+      <div className="space-y-1 p-1.5">
+        <div className="truncate" title={m.title}>
+          {m.title}
+        </div>
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+          <Link href={`/studio?artwork=${m.item_id}&step=edit&project=${projectId}`} className="text-gold hover:underline">
+            Edit artwork
+          </Link>
+          <Link href={`/studio?artwork=${m.item_id}&step=place&project=${projectId}`} className="text-gold hover:underline">
+            Place on product
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const PRODUCT_NAME: Record<string, string> = { tee_back: "Tee", hat_front: "Hat", tumbler_wrap: "Tumbler" };
+
 function Detail({ id }: { id: string }) {
   const { summary: live } = useNotify();
+  const params = useSearchParams();
+  const router = useRouter();
+  const tab = (params.get("tab") as ProjectTab | null) ?? "overview";
+  const setTab = (t: ProjectTab) => router.push(t === "overview" ? `/projects?id=${id}` : `/projects?id=${id}&tab=${t}`);
   const proj = useData(() => get<ProjectDetail>(`/projects/${id}`), [id, live?.projects[id]]);
   const caps = useData(() => get<Capabilities>("/generation/capabilities"), []);
   const { operator } = useOperator();
@@ -471,6 +511,9 @@ function Detail({ id }: { id: string }) {
   if (!d || d.id !== id) return proj.error ? <ErrorBox error={proj.error} /> : <Loading />;
   const members = d.members.filter((m) => m.state === "member");
   const pending = d.members.filter((m) => m.state === "pending");
+  const art = members.filter((m) => m.kind === "artwork" && m.item_id);
+  const ideas = members.filter((m) => m.kind === "idea" && m.item_id);
+  const others = members.filter((m) => !(m.kind === "artwork" && m.item_id) && !(m.kind === "idea" && m.item_id));
   const toggle = (mid: string) => setSelected((s) => (s.includes(mid) ? s.filter((x) => x !== mid) : [...s, mid]));
   const drop = (to: string) => {
     if (!from || from === to) return setFrom(null);
@@ -490,11 +533,12 @@ function Detail({ id }: { id: string }) {
     });
   const actions = Object.entries(caps.data?.actions ?? {});
   const picked = members.filter((m) => selected.includes(m.id) && m.item_id).map((m) => ({ type: m.kind, id: m.item_id as string }));
+  const layouts = d.layouts ?? [];
   return (
     <div>
       <PageHeader
         title={d.name}
-        intro={d.description || "A creative project: references, a creative profile, and generation that builds on them."}
+        intro={d.description || (d.kind === "collection" ? "A collection: its artwork, ideas and product layouts in one place." : "A project: its artwork, ideas, collections and product layouts in one place.")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {freshCount > 0 && <span className="text-sm text-gold">{freshCount} new for you</span>}
@@ -512,20 +556,159 @@ function Detail({ id }: { id: string }) {
           {d.generation_failed}
         </div>
       )}
-      <div className="grid gap-4 xl:grid-cols-[1fr_460px]">
-        <div className="space-y-4">
-          {pending.length > 0 && (
-            <Card title={`Review queue (${pending.length})`}>
-              <p className="mb-2 text-xs text-mute">Generated for this project. Accept to make it a member; declined items stay in their library.</p>
-              <div className="grid grid-cols-3 gap-2 md:grid-cols-5">
-                {pending.map((m) => (
-                  <MemberCard key={m.id} m={m} isNew={fresh.has(`${m.kind}:${m.item_id}`)} selected={false} toggle={() => {}} projectId={id} onChange={proj.setData} dragging={{ from, set: setFrom, drop }} />
-                ))}
-              </div>
+      <div className="mb-4 flex flex-wrap gap-1" role="tablist" aria-label="Project">
+        {PROJECT_TABS.map(([k, name]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={cx("rounded-md border px-3 py-1.5 text-sm", tab === k ? "border-gold bg-gold/10 text-gold-hi" : "border-line text-mute hover:text-gold")}
+          >
+            {name}
+            {k === "overview" && pending.length > 0 ? ` (${pending.length} to review)` : ""}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" && (
+        <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
+          <div className="space-y-4">
+            {pending.length > 0 && (
+              <Card title={`Waiting for your decision (${pending.length})`}>
+                <p className="mb-2 text-xs text-mute">Made for this project. Accept to add it; declined items stay in the Library.</p>
+                <div className="grid grid-cols-3 gap-2 md:grid-cols-5">
+                  {pending.map((m) => (
+                    <MemberCard key={m.id} m={m} isNew={fresh.has(`${m.kind}:${m.item_id}`)} selected={false} toggle={() => {}} projectId={id} onChange={proj.setData} dragging={{ from, set: setFrom, drop }} />
+                  ))}
+                </div>
+              </Card>
+            )}
+            <Card title={`Artwork (${art.length})`} right={<Button small tone="gold" onClick={() => setTab("create")}>Make more artwork</Button>}>
+              {art.length === 0 ? (
+                <Empty>No artwork yet. Add some on the right, or make new artwork from this project.</Empty>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-5" data-testid="project-artwork-grid">
+                  {art.map((m) => (
+                    <ArtTile key={m.id} m={m} isNew={fresh.has(`${m.kind}:${m.item_id}`)} projectId={id} />
+                  ))}
+                </div>
+              )}
             </Card>
-          )}
+            <Card title={`Saved product layouts (${layouts.length})`}>
+              {layouts.length === 0 ? (
+                <Empty>No product layouts yet. Choose “Place on product” on an artwork above.</Empty>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-5" data-testid="project-layouts">
+                  {layouts.map((l) => (
+                    <Link key={l.id} href={`/studio?design=${l.design_id}&layout=${l.id}&project=${id}`} className="overflow-hidden rounded-md border border-line text-xs hover:border-gold/60" data-testid="project-layout">
+                      <Thumb id={l.mockup_asset_id} alt={l.name} />
+                      <div className="p-1.5">
+                        <div className="truncate">{l.name}</div>
+                        <div className="truncate text-mute">
+                          {PRODUCT_NAME[l.product] ?? l.product} · {l.design_title} · {when(l.updated_at)}
+                        </div>
+                        <div className="text-gold">Open layout</div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </Card>
+            <Card title={`Ideas (${ideas.length})`}>
+              {ideas.length === 0 ? (
+                <Empty>No ideas in this project yet.</Empty>
+              ) : (
+                <ul className="divide-y divide-line/50 text-sm" data-testid="project-ideas">
+                  {ideas.map((m) => (
+                    <li key={m.id} className="flex items-center gap-2 py-1.5">
+                      <NewBadge show={fresh.has(`idea:${m.item_id}`)} />
+                      <Link href={`/ideas/view?id=${m.item_id}`} className="hover:text-gold">
+                        {m.title}
+                      </Link>
+                      {m.detail && <span className="truncate text-xs text-mute">{m.detail}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            <Card title={`Collections (${d.children.length})`}>
+              {d.children.length === 0 ? (
+                <Empty>No collections in this project yet. Use “Create from this project” and choose a collection.</Empty>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                  {d.children.map((p) => (
+                    <ProjectTile key={p.id} p={p} isNew={false} />
+                  ))}
+                </div>
+              )}
+            </Card>
+            {others.length > 0 && (
+              <Card title={`Other references (${others.length})`}>
+                <div className="grid grid-cols-3 gap-2 md:grid-cols-5">
+                  {others.map((m) => (
+                    <div key={m.id} className="overflow-hidden rounded-md border border-line text-[11px]">
+                      {m.kind === "note" ? <div className="aspect-square overflow-hidden bg-ink p-2">“{m.note}”</div> : <Thumb id={m.thumbnail_asset_id} alt={m.kind} />}
+                      <div className="truncate p-1">{m.title}</div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+            {d.related_projects.length > 0 && (
+              <Card title="Related projects">
+                <ul className="space-y-1 text-sm">
+                  {d.related_projects.map((p) => (
+                    <li key={p.id}>
+                      <Link href={`/projects?id=${p.id}`} className="text-gold hover:underline">
+                        {p.name}
+                      </Link>{" "}
+                      <span className="text-xs text-mute">shares items</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </div>
+          <div className="space-y-4">
+            <AddItems projectId={id} onChange={proj.setData} />
+          </div>
+        </div>
+      )}
+
+      {tab === "create" && (
+        <Card title="Create from this project">
+          <div className="mb-2 flex flex-wrap gap-1">
+            <Button small tone={action === null ? "gold" : "plain"} onClick={() => setAction(null)}>
+              Custom
+            </Button>
+            {actions.map(([k, label]) => (
+              <Button key={k} small tone={action === k ? "gold" : "plain"} onClick={() => setAction(k)}>
+                {label}
+              </Button>
+            ))}
+          </div>
+          <GenerationControl
+            key={`${action}-${selected.join(",")}`}
+            initial={{ project_id: id, exploration: "project", reference_member_ids: selected, output_types: ["artwork"], quantity: 4 }}
+            action={action}
+            compact
+            context={
+              <p className="text-xs text-mute">
+                {selected.length ? `Using the ${selected.length} selected item(s) as references.` : "Using the whole project as references."} Choose items and their roles under
+                References (advanced).
+              </p>
+            }
+            onStarted={() => void proj.reload()}
+          />
+        </Card>
+      )}
+
+      {tab === "references" && (
+        <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
           <Card
-            title={`Members (${members.length})`}
+            title={`References (${members.length})`}
             right={
               <div className="flex flex-wrap gap-2 text-xs">
                 <span className="text-mute">{selected.length} selected</span>
@@ -538,6 +721,9 @@ function Detail({ id }: { id: string }) {
               </div>
             }
           >
+            <p className="mb-2 text-xs text-mute">
+              How each item is used when the project generates something: its role and how strongly it is followed. Select items to use only those.
+            </p>
             {members.length === 0 ? (
               <Empty>Nothing in this project yet. Add artwork, ideas, a written direction or an uploaded reference.</Empty>
             ) : (
@@ -549,37 +735,18 @@ function Detail({ id }: { id: string }) {
             )}
             <p className="mt-2 text-[11px] text-mute">Drag to reorder. Removing takes an item out of this project only; the artwork or idea and its file are untouched.</p>
           </Card>
-          <Card title="Generate from this project">
-            <div className="mb-2 flex flex-wrap gap-1">
-              <Button small tone={action === null ? "gold" : "plain"} onClick={() => setAction(null)}>
-                Custom
-              </Button>
-              {actions.map(([k, label]) => (
-                <Button key={k} small tone={action === k ? "gold" : "plain"} onClick={() => setAction(k)}>
-                  {label}
-                </Button>
-              ))}
-            </div>
-            <GenerationControl
-              key={`${action}-${selected.join(",")}`}
-              initial={{ project_id: id, exploration: "project", reference_member_ids: selected, output_types: ["artwork"], quantity: 4 }}
-              action={action}
-              compact
-              context={
-                <p className="text-xs text-mute">
-                  {selected.length ? `Using the ${selected.length} selected item(s) as references.` : "Using the whole project as references."} Roles and strengths above say how each is used.
-                </p>
-              }
-              onStarted={() => void proj.reload()}
-            />
-          </Card>
-          <Card title="Runs from this project">
-            <RunList runs={d.runs} />
-          </Card>
-        </div>
-        <div className="space-y-4">
           <ProfileCard kind="project" id={id} profile={d.profile} versions={d.profile_versions} memberIds={selected} onChanged={() => void proj.reload()} />
-          <AddItems projectId={id} onChange={proj.setData} />
+        </div>
+      )}
+
+      {tab === "runs" && (
+        <Card title="Runs from this project">
+          <RunList runs={d.runs} />
+        </Card>
+      )}
+
+      {tab === "settings" && (
+        <div className="grid gap-4 lg:grid-cols-2">
           <Settings d={d} onChange={proj.setData} />
           <Card title="Project exclusions and inclusions">
             <RuleEditor scope="project" scopeRef={id} />
@@ -587,30 +754,8 @@ function Detail({ id }: { id: string }) {
           <Card title="Project equipment">
             <EquipmentRestrictions scope="project" scopeRef={id} />
           </Card>
-          {(d.related_projects.length > 0 || d.children.length > 0) && (
-            <Card title="Related">
-              <ul className="space-y-1 text-sm">
-                {d.children.map((p) => (
-                  <li key={p.id}>
-                    <Link href={`/projects?id=${p.id}`} className="text-gold hover:underline">
-                      {p.name}
-                    </Link>{" "}
-                    <span className="text-xs text-mute">collection in this project · {p.member_count} items</span>
-                  </li>
-                ))}
-                {d.related_projects.map((p) => (
-                  <li key={p.id}>
-                    <Link href={`/projects?id=${p.id}`} className="text-gold hover:underline">
-                      {p.name}
-                    </Link>{" "}
-                    <span className="text-xs text-mute">shares items</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -624,11 +769,11 @@ function Projects() {
   return (
     <div>
       <PageHeader
-        title="Creative Projects"
-        intro="Albums, boards and projects built from your artwork, ideas, brands, characters, written directions and uploaded references. One item can be in many projects; files are never copied."
+        title="Projects"
+        intro="Group artwork, ideas, collections and product layouts around one piece of work. Open a project to see everything in it and continue where you left off."
         actions={
-          <Link href="/generate" className="text-sm text-gold hover:underline">
-            Generation Control Center
+          <Link href="/create" className="text-sm text-gold hover:underline">
+            Create something
           </Link>
         }
       />
