@@ -14,6 +14,12 @@ Which model the factory uses is the setting `embeddings.active_model` (ADR 0024)
 becomes active only after it has been calibrated on the benchmark (`embeddings
 calibrate`), which stores its thresholds in `embeddings.thresholds`; the defaults below
 apply to the hashing model only and are starting points, not validated values.
+
+Both checks can run together (`embeddings.combine_lexical`, the app's "Both" choice): the
+active semantic model links each new idea by meaning, and the hashing model then runs its
+own pass, so word-level copies are still marked near-duplicates (a calibrated semantic
+model that misses 90% duplicate precision never marks any) and the pairs it finds are
+linked. A pair gets one similarity edge, from whichever check found it first.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID
 
 import psycopg
@@ -179,6 +185,16 @@ def link_idea(
     business_id, status = row
     vec = embed_idea(conn, idea_id, embedder)
     near = nearest(conn, business_id, embedder.name, vec, k=thresholds.neighbours, exclude=idea_id)
+    # A pair another check already linked keeps that edge (one similarity edge per pair).
+    linked = {
+        r[0]
+        for r in conn.execute(
+            """SELECT CASE WHEN source_id = %s THEN target_id ELSE source_id END
+               FROM idea_edge WHERE (source_id = %s OR target_id = %s)
+                 AND kind IN ('similar_to', 'variant_of')""",
+            (idea_id, idea_id, idea_id),
+        )
+    }
     duplicate_of: UUID | None = None
     if status == "active":
         for n in near:
@@ -194,7 +210,7 @@ def link_idea(
                 break
     edges: list[tuple[UUID, str, float]] = []
     for n in near:
-        if n.idea_id == duplicate_of:
+        if n.idea_id == duplicate_of or n.idea_id in linked:
             continue
         if n.similarity >= thresholds.variant:
             kind = "variant_of"
@@ -302,6 +318,7 @@ def get_embedder(name: str) -> Embedder:
 # Settings: which model is active, and each model's calibrated thresholds -----------------
 
 ACTIVE_KEY = "embeddings.active_model"
+COMBINE_KEY = "embeddings.combine_lexical"
 THRESHOLDS_KEY = "embeddings.thresholds"
 
 
@@ -347,3 +364,28 @@ def active_embedder(conn: psycopg.Connection, env: str) -> tuple[Embedder, Thres
     except EmbedderUnavailable:
         return get_embedder(DEFAULT_MODEL), Thresholds()
     return emb, t
+
+
+def combine_lexical(conn: psycopg.Connection, env: str) -> bool:
+    """Whether the word-overlap check runs next to an active semantic model ("Both")."""
+    return _setting(conn, env, COMBINE_KEY) is True
+
+
+Method = Literal["lexical", "semantic", "both"]
+
+
+def method(conn: psycopg.Connection, env: str) -> Method:
+    """ "lexical", "semantic" or "both": the similarity checks new ideas go through."""
+    if active_model(conn, env) == DEFAULT_MODEL:
+        return "lexical"
+    return "both" if combine_lexical(conn, env) else "semantic"
+
+
+def with_lexical(
+    conn: psycopg.Connection, env: str, primary: Embedder
+) -> list[tuple[Embedder, Thresholds]]:
+    """The extra checks to run after `primary`: the hashing model when "Both" is on and
+    the primary is a semantic model."""
+    if primary.name == DEFAULT_MODEL or not combine_lexical(conn, env):
+        return []
+    return [(get_embedder(DEFAULT_MODEL), thresholds_for(conn, env, DEFAULT_MODEL) or Thresholds())]

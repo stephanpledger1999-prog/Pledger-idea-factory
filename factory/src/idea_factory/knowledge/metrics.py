@@ -55,11 +55,15 @@ class SliceMetrics:
     # The embedding model similarity figures come from (ADR 0024): a hashing model measures
     # shared words, not meaning, so its figures are not semantic originality.
     similarity_model: str = "hashing-v1-512"
+    # "Both": the word-overlap check also runs next to the semantic model.
+    with_lexical: bool = False
 
     @property
     def similarity_basis(self) -> str:
         if self.similarity_model.startswith("hashing-"):
             return "lexical (shared words), not semantic"
+        if self.with_lexical:
+            return "semantic (local embedding model) and lexical (shared words), both checked"
         return "semantic (local embedding model)"
 
     @property
@@ -89,10 +93,12 @@ def compute(
     end: datetime,
     *,
     embedding_model: str | None = None,
+    with_lexical: bool = False,
     retrieval: dict[str, Any] | None = None,
     sample: int = 400,
 ) -> SliceMetrics:
     m = SliceMetrics(period_start=start, period_end=end, retrieval=retrieval)
+    m.with_lexical = with_lexical
     period = (business_id, start, end)
     rows = conn.execute(
         """SELECT i.lane::text,

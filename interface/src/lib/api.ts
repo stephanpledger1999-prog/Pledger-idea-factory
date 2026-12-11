@@ -13,6 +13,7 @@ export type AssetDetail = S["AssetDetail"];
 export type Execution = S["Execution"];
 export type Budgets = S["Budgets"];
 export type Settings = S["Settings"];
+export type Similarity = S["Similarity"];
 export type AuditEntry = S["AuditEntry"];
 export type Metrics = S["Metrics"];
 export type Job = S["Job"];

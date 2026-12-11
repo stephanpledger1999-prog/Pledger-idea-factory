@@ -32,7 +32,18 @@ from idea_factory.api.jobs import (
     effective_count,
 )
 from idea_factory.api.notifications import Show
-from idea_factory.knowledge.embeddings import active_embedder, active_model
+from idea_factory.knowledge import semantic as sem
+from idea_factory.knowledge.embeddings import (
+    DEFAULT_MODEL,
+    SEMANTIC_DEFAULT,
+    SEMANTIC_MODELS,
+    active_embedder,
+    active_model,
+    combine_lexical,
+    get_embedder,
+    method,
+    thresholds_for,
+)
 from idea_factory.knowledge.ideas import IdeaError, Layer, move_layer, record_feedback
 from idea_factory.knowledge.metrics import compute
 from idea_factory.knowledge.search import SearchFilters, search
@@ -1130,6 +1141,51 @@ def put_settings(body: m.SettingsUpdate, ctx: DB) -> m.Settings:
     return get_settings(ctx)
 
 
+@router.get("/similarity")
+def get_similarity(ctx: DB) -> m.Similarity:
+    evidence = ctx.setting(sem.CALIBRATION_KEY, {}) or {}
+    models = []
+    for name in [DEFAULT_MODEL, *SEMANTIC_MODELS]:
+        have, total = sem.coverage(ctx.conn, ctx.business_id, name)
+        lexical = name == DEFAULT_MODEL
+        t = thresholds_for(ctx.conn, ctx.env, name)
+        cal = evidence.get(name) if isinstance(evidence, dict) else None
+        models.append(
+            m.SimilarityModel(
+                name=name,
+                kind="lexical" if lexical else "semantic",
+                covered=have,
+                active_ideas=total,
+                calibrated=t is not None and not lexical,
+                ranking_accuracy=cal.get("ranking_accuracy") if isinstance(cal, dict) else None,
+                marks_duplicates=t is not None and t.duplicate <= 1.0,
+            )
+        )
+    return m.Similarity(
+        method=method(ctx.conn, ctx.env),
+        active_model=active_model(ctx.conn, ctx.env),
+        models=models,
+    )
+
+
+@router.put("/similarity", responses={409: {"description": "The model is not ready"}})
+def put_similarity(body: m.SimilarityUpdate, ctx: DB) -> m.Similarity:
+    """Choose word overlap, a semantic model, or both for checking new ideas."""
+    actor = ctx.actor(body.actor)
+    current = active_model(ctx.conn, ctx.env)
+    model = body.model or (current if current != DEFAULT_MODEL else SEMANTIC_DEFAULT)
+    try:
+        get_embedder(model)
+    except ValueError as exc:
+        raise HTTPException(422, f"unknown model {model}") from exc
+    try:
+        sem.set_method(ctx.conn, ctx.env, ctx.business_id, body.method, model, actor)
+    except sem.NotReady as exc:
+        raise HTTPException(409, str(exc)) from exc
+    ctx.audit(actor, "similarity.method", "embeddings", {"method": body.method, "model": model})
+    return get_similarity(ctx)
+
+
 @router.get("/logs")
 def logs(
     ctx: DB,
@@ -1156,6 +1212,7 @@ def metrics(ctx: DB, hours: Annotated[float, Query(gt=0, le=24 * 90)] = 24) -> m
         end - timedelta(hours=hours),
         end,
         embedding_model=active_model(ctx.conn, ctx.env),
+        with_lexical=combine_lexical(ctx.conn, ctx.env),
         sample=200,
     )
     return m.Metrics(

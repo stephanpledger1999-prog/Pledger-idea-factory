@@ -30,11 +30,13 @@ from idea_factory.knowledge.embeddings import (
     DEFAULT_MODEL,
     Embedder,
     EmbedderUnavailable,
+    LinkResult,
     Thresholds,
     embed_idea,
     get_embedder,
     link_idea,
     thresholds_for,
+    with_lexical,
 )
 from idea_factory.knowledge.ideas import Lane, Origin
 from idea_factory.ops.dispatch import dispatch
@@ -145,12 +147,17 @@ def handle_result(
     )
     embedder, thresholds = _embedder(conn, req.environment, req.embedder)
     hashing = get_embedder(DEFAULT_MODEL)
+    also = with_lexical(conn, req.environment, embedder)
     near_duplicates = variants = 0
     for idea_id in ingested.created:
         if embedder.name != hashing.name:
             # The lexical vector too: a fallback, and comparable with older ideas.
             embed_idea(conn, idea_id, hashing)
         link = link_idea(conn, idea_id, embedder, thresholds)
+        for extra, extra_t in also:
+            # "Both": the word-overlap check runs too; it can still mark a copy.
+            more = link_idea(conn, idea_id, extra, extra_t)
+            link = LinkResult(link.duplicate_of or more.duplicate_of, link.edges + more.edges)
         if link.duplicate_of is not None:
             near_duplicates += 1
         elif any(kind == "variant_of" for _, kind, _ in link.edges):

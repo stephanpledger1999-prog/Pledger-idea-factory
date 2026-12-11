@@ -33,7 +33,12 @@ from psycopg.types.json import Jsonb
 
 from idea_factory.db.migrations import apply_all
 from idea_factory.knowledge.assets import store_file
-from idea_factory.knowledge.embeddings import active_embedder, active_model, get_embedder
+from idea_factory.knowledge.embeddings import (
+    active_embedder,
+    active_model,
+    combine_lexical,
+    get_embedder,
+)
 from idea_factory.knowledge.ideas import Lane
 from idea_factory.knowledge.metrics import compute, render_markdown
 from idea_factory.knowledge.search import ensure_vector_index, search
@@ -1802,6 +1807,7 @@ def cmd_report(args: argparse.Namespace) -> None:
             end - timedelta(hours=args.hours),
             end,
             embedding_model=active_model(conn, current_environment()),
+            with_lexical=combine_lexical(conn, current_environment()),
         )
     text = render_markdown(m)
     if args.out:

@@ -445,6 +445,31 @@ class SettingsUpdate(Acting):
     business_profile: str | None = Field(default=None, min_length=10, max_length=8000)
 
 
+class SimilarityModel(BaseModel):
+    name: str
+    kind: Literal["lexical", "semantic"]
+    covered: int
+    active_ideas: int
+    calibrated: bool
+    # Calibration evidence for a semantic model (ranking accuracy on the benchmark, and
+    # whether it marks duplicates by itself).
+    ranking_accuracy: float | None = None
+    marks_duplicates: bool = False
+
+
+class Similarity(BaseModel):
+    """How new ideas are checked against existing ones (ADR 0024)."""
+
+    method: Literal["lexical", "semantic", "both"]
+    active_model: str
+    models: list[SimilarityModel]
+
+
+class SimilarityUpdate(Acting):
+    method: Literal["lexical", "semantic", "both"]
+    model: str | None = Field(default=None, max_length=80)
+
+
 class AuditEntry(BaseModel):
     id: int
     at: datetime

@@ -214,3 +214,125 @@ def test_local_image_model_finds_the_resized_copy(tmp_path: object) -> None:
 
     assert cos(va, vb) >= vs.SAME_PICTURE
     assert cos(va, vc) < vs.LOOKS_ALIKE
+
+
+def _calibrated_test_model(c: psycopg.Connection, env: str, business: UUID) -> str:
+    register_embedder(_Named(64))
+    model = "test-model-64"
+    sem.save_calibration(c, env, sem.calibrate(get_embedder(model), sem.load_benchmark()), "t")
+    sem.backfill(c, business, get_embedder(model))
+    sem.backfill(c, business, get_embedder("hashing-v1-512"))
+    return model
+
+
+def test_both_checks_together_still_mark_a_word_for_word_copy(setup_db: UUID) -> None:  # noqa: F811
+    from idea_factory.api.context import database_url
+    from idea_factory.knowledge.embeddings import (
+        Thresholds,
+        embed_idea,
+        link_idea,
+        method,
+        with_lexical,
+    )
+    from idea_factory.knowledge.ideas import IdeaContent, Lane, Origin, create_idea
+
+    env = "development"
+    with psycopg.connect(database_url(), autocommit=True) as c:
+        model = _calibrated_test_model(c, env, setup_db)
+
+        def idea(title: str) -> UUID:
+            return create_idea(
+                c,
+                business_id=setup_db,
+                environment=env,
+                lane=Lane.ESTABLISHED,
+                content=IdeaContent(
+                    title=title,
+                    summary="Engraved walnut keepsake box for a retiring firefighter crew.",
+                    body={},
+                ),
+                origin=Origin(created_by="t"),
+            )
+
+        original = idea("Firefighter crew keepsake box")
+        for e in (get_embedder(model), get_embedder("hashing-v1-512")):
+            link_idea(c, original, e, thresholds_for(c, env, e.name) or Thresholds())
+
+        # Semantic only: the calibrated model never marks duplicates (no 90% precision).
+        sem.set_method(c, env, setup_db, "semantic", model, "t")
+        assert method(c, env) == "semantic"
+        emb, t = active_embedder(c, env)
+        assert with_lexical(c, env, emb) == []
+        copy1 = idea("Firefighter crew keepsake box")
+        embed_idea(c, copy1, get_embedder("hashing-v1-512"))  # as the workflow always does
+        link_idea(c, copy1, emb, t)
+        status = c.execute("SELECT status FROM idea WHERE id = %s", (copy1,)).fetchone()
+        assert status == ("active",)
+
+        # Both: the word-overlap pass runs after it and marks the copy.
+        sem.set_method(c, env, setup_db, "both", model, "t")
+        assert method(c, env) == "both"
+        emb, t = active_embedder(c, env)
+        assert emb.name == model
+        extra = with_lexical(c, env, emb)
+        assert [e.name for e, _ in extra] == ["hashing-v1-512"]
+        copy2 = idea("Firefighter crew keepsake box")
+        link_idea(c, copy2, emb, t)
+        for e, et in extra:
+            link_idea(c, copy2, e, et)
+        status = c.execute("SELECT status FROM idea WHERE id = %s", (copy2,)).fetchone()
+        assert status == ("duplicate",)
+        # One similarity edge per pair, whichever check found it first.
+        pairs = c.execute(
+            """SELECT source_id, target_id, count(*) FROM idea_edge
+               WHERE source_id = %s AND kind IN ('similar_to', 'variant_of')
+               GROUP BY 1, 2 HAVING count(*) > 1""",
+            (copy2,),
+        ).fetchall()
+        assert pairs == []
+
+        # Word overlap only switches the semantic model off and "both" with it.
+        sem.set_method(c, env, setup_db, "lexical", model, "t")
+        assert (method(c, env), active_model(c, env)) == ("lexical", "hashing-v1-512")
+        with pytest.raises(sem.NotReady, match="semantic model"):
+            sem.set_method(c, env, setup_db, "both", "hashing-v1-512", "t")
+
+
+def test_similarity_choice_from_the_app(setup_db: UUID, tmp_path: object) -> None:  # noqa: F811
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from idea_factory.api.app import create_app
+    from idea_factory.api.context import database_url
+
+    h = {"X-Factory-Client": "command-center"}
+    with psycopg.connect(database_url(), autocommit=True) as c:
+        model = _calibrated_test_model(c, "development", setup_db)
+    ui = Path(str(tmp_path)) / "no-ui"
+    with TestClient(create_app(ui_dir=ui), base_url="http://127.0.0.1") as client:
+        got = client.get("/api/similarity").json()
+        assert got["method"] == "lexical"
+        names = {mm["name"]: mm for mm in got["models"]}
+        assert names["hashing-v1-512"]["kind"] == "lexical"
+        # Only operators may change it.
+        r = client.put("/api/similarity", json={"actor": "Nobody", "method": "both"}, headers=h)
+        assert r.status_code == 403
+        r = client.put(
+            "/api/similarity",
+            json={"actor": "Stephan", "method": "both", "model": model},
+            headers=h,
+        )
+        assert r.status_code == 200, r.text
+        assert (r.json()["method"], r.json()["active_model"]) == ("both", model)
+        assert "and lexical" in client.get("/api/metrics").json()["similarity_basis"]
+        r = client.put(
+            "/api/similarity", json={"actor": "Stephan", "method": "semantic"}, headers=h
+        )
+        assert (r.json()["method"], r.json()["active_model"]) == ("semantic", model)
+        r = client.put(
+            "/api/similarity",
+            json={"actor": "Stephan", "method": "both", "model": "nope"},
+            headers=h,
+        )
+        assert r.status_code == 422
