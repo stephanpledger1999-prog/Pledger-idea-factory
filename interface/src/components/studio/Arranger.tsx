@@ -352,7 +352,8 @@ export function Arranger({
   const outsideIds = new Set(layers.filter((l) => corners(l).some((c) => c.x < -0.01 || c.y < -0.01 || c.x > W + 0.01 || c.y > H + 0.01)).map((l) => l.id));
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (!selected || (e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "TEXTAREA") return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (!selected || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement).isContentEditable) return;
     const step = e.shiftKey ? 0.5 : 0.05;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const mv = moves[e.key];
@@ -490,7 +491,7 @@ export function Arranger({
                   {l.kind === "art" && v ? (
                     <image href={assetUrl(v.image)} x={-l.w / 2} y={-l.h / 2} width={l.w} height={l.h} preserveAspectRatio="none" />
                   ) : (
-                    <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontFamily={`"${l.font}"`} fontWeight={l.bold ? "bold" : "normal"} fontStyle={l.italic ? "italic" : "normal"} fontSize={l.h} fill={l.color}>
+                    <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontFamily={`"${l.font}"`} fontWeight={l.bold ? "bold" : "normal"} fontStyle={l.italic ? "italic" : "normal"} fontSize={l.h} fill={l.color} style={{ whiteSpace: "pre" }}>
                       {l.text}
                     </text>
                   )}
@@ -638,8 +639,11 @@ export function Arranger({
                     value={Math.round(selected[k] * 100) / 100}
                     disabled={selected.kind === "text" && k === "w"}
                     onChange={(e) => {
+                      // An empty box while retyping is not a size of 0.
+                      if (e.target.value.trim() === "") return;
                       const n = Number(e.target.value);
                       if (!Number.isFinite(n)) return;
+                      if ((k === "w" || k === "h") && n <= 0) return;
                       if ((k === "w" || k === "h") && selected.kind === "art" && selected.lock_aspect) {
                         const f = n / selected[k];
                         patch(selected.id, { w: selected.w * f, h: selected.h * f });
