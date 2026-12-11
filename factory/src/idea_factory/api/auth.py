@@ -7,7 +7,10 @@ stored as scrypt hashes in the `setting` table and sessions are HMAC-signed cook
 
 - A session lasts 30 days. Changing a passphrase, or "sign out everywhere", ends that
   operator's other sessions (each operator has a generation number baked into the cookie).
-- Repeated wrong passphrases lock that operator's sign-in for a growing delay.
+- Repeated wrong passphrases lock that operator's sign-in for a growing delay; the count
+  is kept in the database, so restarting the app does not reset it.
+- Remote access (any Host other than this computer's own names, such as the Tailscale
+  name) is refused until sign-in is on; see `api/app.py`.
 - Locked out? On this PC run `idea-factory signin-reset --operator NAME` (or `--all`).
 """
 
@@ -191,31 +194,69 @@ CONFIG = ConfigCache()
 
 
 class Throttle:
-    """Lock an operator's sign-in for a growing delay after repeated wrong passphrases."""
+    """Lock an operator's sign-in for a growing delay after repeated wrong passphrases.
+
+    Kept in the database (setting `app.signin_failures`), so restarting the app does not
+    reset the count, and every app process sees the same lock. Names that are not
+    configured operators share one counter, so guessing names cannot grow the record.
+    """
 
     FREE_TRIES = 5
+    KEY = "app.signin_failures"
+    UNKNOWN = "*unknown*"
 
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._fails: dict[str, tuple[int, float]] = {}
+    def _conn(self) -> psycopg.Connection:
+        return psycopg.connect(database_url(), autocommit=True, connect_timeout=5)
 
-    def wait(self, operator: str) -> int:
-        with self._lock:
-            _, until = self._fails.get(operator, (0, 0.0))
-        return max(0, int(until - time.monotonic() + 0.999))
+    def _name(self, operator: str, operators: tuple[str, ...] | None) -> str:
+        return operator if operators is None or operator in operators else self.UNKNOWN
 
-    def failed(self, operator: str) -> None:
-        with self._lock:
-            count, _ = self._fails.get(operator, (0, 0.0))
-            count += 1
+    def _read(self, conn: psycopg.Connection) -> dict[str, Any]:
+        row = conn.execute(
+            "SELECT value FROM setting WHERE environment = %s AND key = %s",
+            (current_environment(), self.KEY),
+        ).fetchone()
+        return dict(row[0]) if row and isinstance(row[0], dict) else {}
+
+    def _write(self, conn: psycopg.Connection, value: dict[str, Any]) -> None:
+        conn.execute(
+            """INSERT INTO setting (environment, key, value, updated_by)
+               VALUES (%s, %s, %s, 'sign-in')
+               ON CONFLICT (environment, key) DO UPDATE
+               SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
+            (current_environment(), self.KEY, Jsonb(value)),
+        )
+
+    def wait(self, operator: str, operators: tuple[str, ...] | None = None) -> int:
+        with self._conn() as conn:
+            entry = self._read(conn).get(self._name(operator, operators)) or {}
+        return max(0, int(float(entry.get("until", 0)) - time.time() + 0.999))
+
+    def failed(self, operator: str, operators: tuple[str, ...] | None = None) -> None:
+        name = self._name(operator, operators)
+        with self._conn() as conn, conn.transaction():
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext('factory.signin_failures'))")
+            value = self._read(conn)
+            count = int((value.get(name) or {}).get("count", 0)) + 1
             delay = 0.0
             if count >= self.FREE_TRIES:
                 delay = min(3600.0, 30.0 * 2 ** (count - self.FREE_TRIES))
-            self._fails[operator] = (count, time.monotonic() + delay)
+            value[name] = {"count": count, "until": time.time() + delay, "last": time.time()}
+            self._write(conn, value)
 
     def succeeded(self, operator: str) -> None:
-        with self._lock:
-            self._fails.pop(operator, None)
+        with self._conn() as conn, conn.transaction():
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext('factory.signin_failures'))")
+            value = self._read(conn)
+            if value.pop(operator, None) is not None:
+                self._write(conn, value)
+
+    def reset(self) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "DELETE FROM setting WHERE environment = %s AND key = %s",
+                (current_environment(), self.KEY),
+            )
 
 
 THROTTLE = Throttle()
@@ -268,20 +309,24 @@ def signed_in(request: Request) -> str | None:
 
 @router.get("/status")
 def auth_status(request: Request, ctx: DB) -> m.AuthStatus:
+    from idea_factory.api.app import _host_only, is_remote
+
     cfg = read_config(ctx.conn, ctx.env)
-    return _status(ctx, cfg, cfg.operator(request.cookies.get(COOKIE)))
+    out = _status(ctx, cfg, cfg.operator(request.cookies.get(COOKIE)))
+    out.remote = is_remote(request, _host_only(request.headers.get("host", "")).lower())
+    return out
 
 
 @router.post("/login")
 def login(body: m.LoginRequest, request: Request, response: Response, ctx: DB) -> m.AuthStatus:
     cfg = read_config(ctx.conn, ctx.env)
     name = body.operator.strip()
-    wait = THROTTLE.wait(name)
+    wait = THROTTLE.wait(name, cfg.operators)
     if wait:
         raise HTTPException(429, f"too many wrong passphrases; try again in {wait} seconds")
     entry = cfg.passphrases.get(name) if name in cfg.operators else None
     if not cfg.enabled or entry is None or not verify_passphrase(body.passphrase, entry["hash"]):
-        THROTTLE.failed(name)
+        THROTTLE.failed(name, cfg.operators)
         raise HTTPException(401, "that name and passphrase don't match")
     THROTTLE.succeeded(name)
     _set_cookie(response, request, cfg, name)
@@ -385,6 +430,8 @@ def reset(conn: psycopg.Connection, env: str, operators: list[str] | None, by: s
                SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
             (env, PASSPHRASES_KEY, Jsonb(entries), by),
         )
+        # A reset also lifts any sign-in lock (the wrong-passphrase count).
+        conn.execute("DELETE FROM setting WHERE environment = %s AND key = %s", (env, Throttle.KEY))
         conn.execute(
             """INSERT INTO audit_log (environment, actor, action, subject, details)
                VALUES (%s, %s, 'signin.reset', %s, %s)""",

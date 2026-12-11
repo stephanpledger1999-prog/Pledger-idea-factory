@@ -709,8 +709,15 @@ def resolve_selection(
     # Persistent restrictions (brand, project, mode, global includes) ------------------
     by_scope: dict[str, dict[str, set[str]]] = {}
     for slug, inc in included_areas.items():
-        if reg.is_equipment(slug) and inc.get("scope") not in ("run", "preset"):
-            by_scope.setdefault(inc["scope"], {"types": set(), "models": set()})["types"].update(
+        if not reg.is_equipment(slug):
+            continue
+        # Each persistent scope that includes the area restricts to it (an area included
+        # at two scopes counts for both; taking only the highest made overlapping
+        # restrictions look disjoint).
+        for scope in inc.get("scopes") or [inc.get("scope")]:
+            if scope in ("run", "preset", None):
+                continue
+            by_scope.setdefault(scope, {"types": set(), "models": set()})["types"].update(
                 reg.types_under(slug)
             )
     for r in stored_rules:
@@ -749,7 +756,11 @@ def resolve_selection(
     # Units from the run's picks --------------------------------------------------------
     units: list[Unit] = []
     for slug, inc in included_areas.items():
-        if reg.is_equipment(slug) and inc.get("scope") in ("run", "preset") and slug != ROOT:
+        if (
+            reg.is_equipment(slug)
+            and set(inc.get("scopes") or [inc.get("scope")]) & {"run", "preset"}
+            and slug != ROOT
+        ):
             units.append(_area_unit(reg, slug))
     for p in picks:
         if p["state"] != "include":

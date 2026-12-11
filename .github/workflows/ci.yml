@@ -15,7 +15,9 @@ concurrency:
 jobs:
   factory:
     name: factory (lint, types, tests)
-    runs-on: ubuntu-latest
+    # 24.04: its archive has the PostgreSQL 16 client tools the backup tests need
+    # (the server here is 16; a newer pg_dump writes settings 16 rejects).
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -44,6 +46,8 @@ jobs:
       - run: uv run mypy
       - name: API schema is up to date (interface types are generated from it)
         run: uv run --frozen --no-sync python -m idea_factory.api --openapi > /tmp/openapi.json && diff -u openapi.json /tmp/openapi.json
+      - name: PostgreSQL 16 client tools (backup and restore-check tests)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends postgresql-client-16
       # Never runs `live` tests (paid providers). Integration tests use the service database above.
       - run: uv run pytest -m "not live" --cov --cov-report=term-missing
 

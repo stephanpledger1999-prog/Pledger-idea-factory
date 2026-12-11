@@ -33,7 +33,7 @@ from psycopg.types.json import Jsonb
 
 from idea_factory.db.migrations import apply_all
 from idea_factory.knowledge.assets import store_file
-from idea_factory.knowledge.embeddings import get_embedder
+from idea_factory.knowledge.embeddings import active_embedder, active_model, get_embedder
 from idea_factory.knowledge.ideas import Lane
 from idea_factory.knowledge.metrics import compute, render_markdown
 from idea_factory.knowledge.search import ensure_vector_index, search
@@ -192,64 +192,80 @@ def _asset_root(conn: psycopg.Connection, explicit: str | None) -> Path:
     return Path(value or "assets").resolve()
 
 
-def _guard_run(
+def _guard(
     conn: psycopg.Connection, business: UUID, output_type: str, count: int, mode: str
-) -> tuple[str | None, bool]:
-    """The person's exclusions (global, mode) apply to the direct commands too (ADR 0020).
-    When any are active, the command runs as a recorded run so its work is screened like a
-    Generation Control Center run. Returns (run id or None, image check on)."""
-    from idea_factory.generation.runs import GenerationConfig, create_run
+) -> Any:
+    """The person's exclusions (global, mode) apply to the direct commands too (ADR 0020,
+    ADR 0023): see `generation.guard`. Exits (incomplete) when they block the command."""
+    from idea_factory.generation.guard import Blocked, CommandGuard
 
-    active = conn.execute(
-        """SELECT 1 FROM area_rule WHERE business_id = %s AND effect = 'exclude'
-             AND state = 'active' AND scope IN ('global', 'mode') LIMIT 1""",
-        (business,),
-    ).fetchone()
-    if active is None:
-        return None, False
-    cfg = GenerationConfig.model_validate(
-        {"output_types": [output_type], "quantity": max(1, count), "mode_name": mode}
-    )
-    prep = create_run(conn, business, cfg, requested_by="command line", origin="manual")
-    if prep.status == "blocked":
-        print(f"Not running: blocked by exclusions (run {prep.run_id}).")
+    try:
+        return CommandGuard.start(
+            conn,
+            business,
+            output_type,
+            count,
+            mode,
+            job_id=job_prefix().removeprefix("job-").rstrip("-") or None,
+        )
+    except Blocked as e:
+        print(f"Not running: {e}.")
         sys.exit(EXIT_INCOMPLETE)
-    conn.execute(
-        "UPDATE generation_run SET status = 'running', started_at = now(), job_id = %s "
-        "WHERE id = %s",
-        (job_prefix().removeprefix("job-").rstrip("-") or None, prep.run_id),
-    )
-    # Liveness for the app's abandoned-run sweep (migration 0017). The beat stops counting
-    # once _close_guard_run settles the run, and ends with this process.
-    from idea_factory.generation.run_health import Heartbeat
-
-    Heartbeat(conn, prep.run_id).__enter__()
-    _, eff = _run_constraints(conn, prep.run_id)
-    strict = any(r["strength"] == "strict" for r in eff.excluded_roots()) or any(
-        k["strength"] == "strict" for k in eff.keywords
-    )
-    return str(prep.run_id), strict
 
 
-def _run_constraints(conn: psycopg.Connection, run_id: UUID) -> Any:
-    from idea_factory.generation.runs import run_constraints
+def _check_source(
+    conn: psycopg.Connection, kind: str, item_id: UUID, action: str, mode: str | None = None
+) -> None:
+    """Refuse a held source, or one that matches a strict exclusion now (ADR 0023)."""
+    from idea_factory.generation.guard import Blocked, check_source
 
-    return run_constraints(conn, run_id)
+    try:
+        check_source(conn, kind, item_id, action=action, mode=mode)
+    except Blocked as e:
+        print(f"Not running: {e}.")
+        sys.exit(EXIT_INCOMPLETE)
 
 
-def _close_guard_run(conn: psycopg.Connection, run_id: str | None, result: dict[str, Any]) -> None:
-    if run_id is None:
+def _source_ok(
+    conn: psycopg.Connection, kind: str, item_id: UUID, action: str, mode: str | None = None
+) -> bool:
+    """Like _check_source, for batch commands: report and skip instead of exiting."""
+    from idea_factory.generation.guard import Blocked, check_source
+
+    try:
+        check_source(conn, kind, item_id, action=action, mode=mode)
+    except Blocked as e:
+        print(f"skipped: {e}")
+        return False
+    return True
+
+
+def _finish_guard(
+    guard: Any,
+    result: dict[str, Any],
+    kind: str,
+    items: list[Any],
+    extra: dict[str, list[Any]] | None = None,
+) -> None:
+    """Close the command's run, or check its outputs if exclusions appeared meanwhile."""
+    if guard.run_id is not None:
+        guard.close(result)
         return
-    status = "done" if result.get("status") == "done" else "partial"
-    if result.get("status") in ("excluded",) or str(result.get("status", "")).startswith(
-        "evaluation_"
-    ):
-        status = "failed"
-    conn.execute(
-        """UPDATE generation_run SET status = %s, finished_at = now(), summary = %s
-           WHERE id = %s""",
-        (status, Jsonb(json.loads(json.dumps(result, default=str))), UUID(run_id)),
-    )
+    held = guard.hold_late(kind, items, extra)
+    for h in held:
+        print(f"held (exclusion added while this ran): {h}")
+
+
+def _artwork_items(conn: psycopg.Connection, made: list[dict[str, Any]]) -> list[Any]:
+    ids = [UUID(a["id"]) for a in made if a.get("id")]
+    if not ids:
+        return []
+    rows = conn.execute(
+        "SELECT id, title, concat_ws(' ', description, style, subject) FROM artwork "
+        "WHERE id = ANY(%s)",
+        (ids,),
+    ).fetchall()
+    return [(r[0], r[1], r[2]) for r in rows]
 
 
 def _mode_room(conn: psycopg.Connection, env: str, name: str, business: UUID, wanted: int) -> int:
@@ -422,9 +438,40 @@ def cmd_generate(args: argparse.Namespace) -> None:
         args.ideas = _mode_room(conn, env, "ideas", business, args.ideas)
     batches = -(-args.ideas // args.per_call) if args.ideas > 0 else 0
     strategies = _strategies(args.strategy)
+    # Legacy text ideas get the same exclusion protection as every other entry point
+    # (ADR 0023): screened after each batch, exclusions written into the prompt.
+    guard = _guard(conn, business, "ideas", args.ideas, "ideas")
+    unscreened: list[UUID] = []
+    held = 0
     stored = 0
     requested = 0
     stopped_early = False
+    last_target: Any = None
+
+    def screen(ids: list[UUID], target: Any) -> bool:
+        nonlocal held
+        from idea_factory.generation.guard import screen_ideas
+
+        if not ids or guard.run_id is None:
+            return True
+        out = screen_ideas(
+            conn,
+            env,
+            guard.run_id,
+            ids,
+            backend=target.backend,
+            model=target.model,
+            effort=target.effort,
+            key_prefix=job_prefix(),
+        )
+        held += int(out["excluded"])
+        if out["excluded"]:
+            print(f"Held {out['excluded']} ideas that matched an exclusion.")
+        if out.get("status") != "done":
+            print(f"Exclusion check did not finish ({out['status']}); those ideas are held.")
+            return False
+        return True
+
     try:
         for n, lane in enumerate(_lanes(batches), start=1):
             count = min(args.per_call, args.ideas - requested)  # the last batch may be smaller
@@ -435,6 +482,16 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
                 stopped_early = True
                 break
+            last_target = decision.target
+            if guard.refresh():
+                # The first exclusion appeared while this command ran: what it already
+                # stored is checked now, before anything more is made.
+                print("An exclusion was added during this run; checking earlier ideas.")
+                checked = screen(unscreened, decision.target)
+                unscreened = []  # screened, or held by the check when it could not finish
+                if not checked:
+                    stopped_early = True
+                    break
             recent = [
                 r[0]
                 for r in conn.execute(
@@ -459,10 +516,13 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "idempotency_key": job_prefix() + uuid.uuid4().hex,
                 "avoid_titles": recent,
                 "existing_themes": active_theme_names(conn, business),
-                "embedder": EMBEDDER,
+                "embedder": active_model(conn, env),
                 "strategy": strategy,
                 "overused_structures": overused(conn, business),
             }
+            direction = guard.direction()
+            if direction:
+                req["focus"] = direction
             key = str(req["idempotency_key"]).removeprefix(job_prefix())
             with SetWorkflowID(f"{job_prefix()}slice-{key}"):
                 result = DBOS.start_workflow(raw_discovery, req).get_result()
@@ -472,11 +532,34 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 f"[{n}/{batches}] {lane.value} / {strategy}: {result['status']} "
                 f"{json.dumps({k: v for k, v in last.items() if k != 'replayed'})}"
             )
+            new_ids = _ideas_from(conn, str(req["idempotency_key"]))
+            if guard.run_id is None:
+                unscreened += new_ids
+            elif not screen(new_ids, decision.target):
+                stopped_early = True
+                break
             if result["status"] not in ("stored", "unusable_output"):
                 print("Stopping this run; the work can be resumed later.")
                 stopped_early = True
                 break
-        print(f"Stored {stored} ideas this run.")
+        # Also when the run stopped early (usage limit, pause, failure): ideas stored before
+        # an exclusion appeared are never left active unchecked.
+        if unscreened and (guard.run_id is not None or guard.refresh()):
+            print("An exclusion was added during this run; checking its ideas.")
+            target = last_target or resolve(conn, env, WORKFLOW, lambda b: True).target
+            if target is None or not screen(unscreened, target):
+                # Unchecked ideas never stay in the library: hold them.
+                for idea_id in unscreened:
+                    conn.execute(
+                        "UPDATE idea SET status = 'quarantined' WHERE id = %s "
+                        "AND status = 'active'",
+                        (idea_id,),
+                    )
+                stopped_early = True
+        guard.close(
+            {"status": "partial" if stopped_early else "done", "stored": stored, "held": held}
+        )
+        print(f"Stored {stored} ideas this run." + (f" {held} held by exclusions." if held else ""))
         if stopped_early or (batches and not stored):
             # A non-zero exit lets callers (the command center) show the run did not finish.
             sys.exit(EXIT_INCOMPLETE)
@@ -487,6 +570,20 @@ def cmd_generate(args: argparse.Namespace) -> None:
     finally:
         DBOS.destroy()
         conn.close()
+
+
+def _ideas_from(conn: psycopg.Connection, idempotency_key: str) -> list[UUID]:
+    """Active ideas stored by the workflow with this idempotency key."""
+    return [
+        r[0]
+        for r in conn.execute(
+            """SELECT DISTINCT v.idea_id FROM idea_version v
+               JOIN external_operation o ON o.id = v.operation_id
+               JOIN idea i ON i.id = v.idea_id
+               WHERE o.idempotency_key LIKE %s AND i.status = 'active'""",
+            (idempotency_key + "/%",),
+        )
+    ]
 
 
 def _strategies(choice: str) -> list[str]:
@@ -704,6 +801,8 @@ def cmd_visualize(args: argparse.Namespace) -> None:
         made = 0
         for n, idea_id in enumerate(ids, start=1):
             print(f"[{n}/{len(ids)}] idea {idea_id}")
+            if not _source_ok(conn, "idea", idea_id, "make a visual for it", "ideas"):
+                continue
             ok = _run_visual(
                 conn,
                 env,
@@ -739,6 +838,9 @@ def cmd_edit_asset(args: argparse.Namespace) -> None:
         ).fetchone()
         if row is None:
             sys.exit("no such asset")
+        _check_source(conn, "asset", UUID(args.asset_id), "edit it")
+        if row[1] is not None:
+            _check_source(conn, "idea", row[1], "edit its visual")
         _run_visual(
             conn,
             env,
@@ -822,7 +924,8 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             )
         ]
         key = uuid.uuid4().hex
-        run_id, visual = _guard_run(conn, business, "artwork", args.count, args.mode)
+        guard = _guard(conn, business, "artwork", args.count, args.mode)
+        run_id, visual = guard.run_id, guard.visual
         req = {
             "business_id": str(business),
             "environment": env,
@@ -845,7 +948,7 @@ def cmd_make_art(args: argparse.Namespace) -> None:
         }
         with SetWorkflowID(f"{job_prefix()}art-{key}"):
             result = DBOS.start_workflow(art_generation, req).get_result()
-        _close_guard_run(conn, run_id, result)
+        _finish_guard(guard, result, "artwork", _artwork_items(conn, result.get("artworks", [])))
         for a in result.get("artworks", []):
             print(f"made  {a['id']}  {a['title']}")
         for a in result.get("not_rendered", []):
@@ -874,6 +977,8 @@ def cmd_develop(args: argparse.Namespace) -> None:
     done = 0
     try:
         for idea in candidates(conn, business, args.limit):
+            if not _source_ok(conn, "idea", UUID(str(idea["idea_id"])), "develop it", "ideas"):
+                continue
             decision = resolve(conn, env, DEVELOP, lambda b: gate.check().allowed)
             if decision.target is None:
                 print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
@@ -956,7 +1061,8 @@ def cmd_create_universe(args: argparse.Namespace) -> None:
             for r in conn.execute("SELECT name FROM universe WHERE business_id = %s", (business,))
         )
         key = uuid.uuid4().hex
-        run_id, visual = _guard_run(conn, business, "universes", 1, "universe")
+        guard = _guard(conn, business, "universes", 1, "universe")
+        run_id, visual = guard.run_id, guard.visual
         req = {
             "business_id": str(business),
             "environment": env,
@@ -981,7 +1087,14 @@ def cmd_create_universe(args: argparse.Namespace) -> None:
                 "UPDATE universe SET status = 'dormant' WHERE id = %s",
                 (UUID(result["universe_id"]),),
             )
-        _close_guard_run(conn, run_id, result)
+        _finish_guard(
+            guard,
+            result,
+            "universe",
+            [(UUID(result["universe_id"]), result.get("name", ""), "")]
+            if result.get("universe_id")
+            else [],
+        )
         print(json.dumps(result, indent=1))
         if result["status"] != "done":
             sys.exit(EXIT_INCOMPLETE)
@@ -1125,6 +1238,7 @@ def cmd_versions(args: argparse.Namespace) -> None:
         if row is None:
             sys.exit("no such artwork")
         business, rel, title, status = row
+        _check_source(conn, "artwork", art_id, "make versions of it", "adaptation")
         master = root / rel
         if not master.exists():
             sys.exit(f"master file missing: {master}")
@@ -1290,7 +1404,8 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
             r[0] for r in conn.execute("SELECT name FROM brand WHERE business_id = %s", (business,))
         ]
         key = uuid.uuid4().hex
-        run_id, visual = _guard_run(conn, business, "brand_identities", 1, "brand")
+        guard = _guard(conn, business, "brand_identities", 1, "brand")
+        run_id, visual = guard.run_id, guard.visual
         req = {
             "business_id": str(business),
             "environment": env,
@@ -1308,7 +1423,17 @@ def cmd_incubate_brand(args: argparse.Namespace) -> None:
         }
         with SetWorkflowID(f"{job_prefix()}brand-{key}"):
             result = DBOS.start_workflow(brand_incubation, req).get_result()
-        _close_guard_run(conn, run_id, result)
+        _finish_guard(
+            guard,
+            result,
+            "brand",
+            [(UUID(result["brand_id"]), result.get("name", ""), "")]
+            if result.get("brand_id")
+            else [],
+            # Its logos and product art are artwork rows of their own: holding the brand
+            # does not hide them, so they are checked too.
+            {"artwork": _artwork_items(conn, result.get("logos", []) + result.get("products", []))},
+        )
         print(json.dumps(result, indent=1))
         if result["status"] != "done":
             sys.exit(EXIT_INCOMPLETE)
@@ -1412,6 +1537,7 @@ def cmd_adapt(args: argparse.Namespace) -> None:
         if row is None:
             sys.exit("no such artwork")
         business, title, master_id, rel, terms, status = row
+        _check_source(conn, "artwork", art_id, "adapt it", "adaptation")
         # Each product makes a production row, plus a mockup row with --mockup.
         per = 2 if args.mockup else 1
         room = _mode_room(conn, current_environment(), "adaptation", business, len(products) * per)
@@ -1478,7 +1604,9 @@ def cmd_adapt(args: argparse.Namespace) -> None:
             fit = next(o for o in ops if o["op"] in ("fit", "fill_crop"))
             warn = "  (upscaled: check sharpness)" if fit["upscaled"] else ""
             dpi = fit["effective_dpi"]
+            verdict = next(o for o in ops if o["op"] == "readiness")
             print(f"production  {product:<24} {dpi} dpi{warn}  {root / stored.relpath}")
+            print(f"            {verdict['level'].replace('_', ' ')}: {verdict['reasons'][0]}")
         conn.commit()
     if status != "cleared":
         print(f"Note: this artwork is {status}; production files are not a sales clearance.")
@@ -1649,7 +1777,13 @@ def cmd_assets(args: argparse.Namespace) -> None:
 
 def cmd_search(args: argparse.Namespace) -> None:
     with _conn() as conn:
-        for h in search(conn, _business(conn), args.query, get_embedder(EMBEDDER), k=args.k):
+        for h in search(
+            conn,
+            _business(conn),
+            args.query,
+            active_embedder(conn, current_environment())[0],
+            k=args.k,
+        ):
             print(
                 f"{h.score:.4f}  {h.title}  (keyword {h.keyword_rank}, semantic {h.semantic_rank})"
             )
@@ -1659,7 +1793,11 @@ def cmd_report(args: argparse.Namespace) -> None:
     end = datetime.now(UTC)
     with _conn() as conn:
         m = compute(
-            conn, _business(conn), end - timedelta(hours=args.hours), end, embedding_model=EMBEDDER
+            conn,
+            _business(conn),
+            end - timedelta(hours=args.hours),
+            end,
+            embedding_model=active_model(conn, current_environment()),
         )
     text = render_markdown(m)
     if args.out:
@@ -1992,11 +2130,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--reason", default="resume")
     s.set_defaults(func=cmd_resume)
 
+    from idea_factory.cli_backup import add_commands as add_backup_commands
     from idea_factory.cli_creative import add_commands
     from idea_factory.cli_equipment import add_commands as add_equipment_commands
+    from idea_factory.cli_semantic import add_commands as add_semantic_commands
 
     add_commands(sub, image_args)
     add_equipment_commands(sub, image_args)
+    add_semantic_commands(sub)
+    add_backup_commands(sub)
     return p
 
 

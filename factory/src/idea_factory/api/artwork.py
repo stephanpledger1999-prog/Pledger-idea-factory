@@ -322,10 +322,15 @@ def _detail(ctx: Ctx, artwork_id: UUID) -> m.ArtworkDetail:
                 purpose=r[5],
                 status=r[6],
                 created_at=r[7],
+                readiness=(r[8] or {}).get("level"),
+                readiness_reasons=list((r[8] or {}).get("reasons") or []),
             )
             for r in conn.execute(
                 """SELECT id, asset_id, product_kind, placement, method, purpose, status,
-                          created_at FROM product_adaptation WHERE artwork_id = %s
+                          created_at,
+                          (SELECT o FROM jsonb_array_elements(operations) o
+                           WHERE o->>'op' = 'readiness' LIMIT 1)
+                   FROM product_adaptation WHERE artwork_id = %s
                    ORDER BY created_at""",
                 (artwork_id,),
             )
@@ -407,3 +412,29 @@ def add_artwork_feedback(
     )
     ctx.audit(actor, "artwork.feedback", str(artwork_id), {"rating": body.rating, "note": note})
     return _detail(ctx, artwork_id)
+
+
+@router.get("/artwork/{artwork_id}/similar")
+def similar_artwork(
+    artwork_id: UUID, ctx: DB, k: Annotated[int, Query(ge=1, le=50)] = 12
+) -> dict[str, Any]:
+    """Artwork that looks most alike (local image model; empty until `embeddings artwork`
+    has run). Similarity is a cosine of image vectors, not a judgement of originality."""
+    from idea_factory.knowledge import visual_similarity as vs
+
+    matches = vs.similar(ctx.conn, artwork_id, k=k)
+    return {
+        "model": vs.IMAGE_MODEL,
+        "same_picture_at": vs.SAME_PICTURE,
+        "looks_alike_at": vs.LOOKS_ALIKE,
+        "provisional": True,
+        "items": [
+            {
+                "id": str(x.artwork_id),
+                "title": x.title,
+                "similarity": x.similarity,
+                "relation": x.relation,
+            }
+            for x in matches
+        ],
+    }

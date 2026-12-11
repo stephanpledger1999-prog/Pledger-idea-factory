@@ -194,8 +194,12 @@ def resolve(tax: Taxonomy, rules: list[Rule]) -> Effective:
             )
             continue
         prev = eff.included.get(area.slug)
+        scopes = sorted({*(prev or {}).get("scopes", []), r.scope}, key=SCOPE_RANK.__getitem__)
         if prev is None or SCOPE_RANK[r.scope] >= SCOPE_RANK[prev["scope"]]:
             eff.included[area.slug] = {"weight": r.weight, "scope": r.scope}
+        # Every scope that includes the area, not only the highest: equipment restrictions
+        # are built per scope, and an area two scopes both include belongs to both.
+        eff.included[area.slug]["scopes"] = scopes
         hidden = [
             tax.by_id[d].name for d in tax.descendants(area.id) if tax.by_id[d].slug in eff.excluded
         ]

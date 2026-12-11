@@ -103,7 +103,9 @@ export default function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SIGNED_OUT_EVENT, check);
   }, []);
   const signedIn = auth?.operator ?? null;
-  const locked = !!auth?.enabled && !signedIn;
+  // From another device (phone access) the app refuses everything until sign-in is on.
+  const remoteRefused = !!auth?.remote && !auth.enabled;
+  const locked = (!!auth?.enabled && !signedIn) || remoteRefused;
 
   useEffect(() => {
     if (locked) return;
@@ -168,6 +170,16 @@ export default function Shell({ children }: { children: ReactNode }) {
       .then(setAuth)
       .catch(() => {});
 
+  if (remoteRefused)
+    return (
+      <main className="signin" data-testid="remote-needs-sign-in">
+        <h1>Sign-in needed</h1>
+        <p>
+          The Idea Factory only opens on other devices once sign-in is on. On the factory computer, open
+          Settings and set a passphrase, then reload this page.
+        </p>
+      </main>
+    );
   if (locked && auth) return <SignInScreen auth={auth} onSignedIn={setAuth} />;
   const acting = signedIn ?? operator;
 

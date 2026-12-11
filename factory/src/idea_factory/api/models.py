@@ -459,6 +459,9 @@ class Metrics(BaseModel):
     calls_by_state: dict[str, int]
     metered_usd: Decimal
     api_equivalent_usd: Decimal
+    # Which embedding model the similarity figures come from, and whether it is lexical.
+    similarity_model: str = "hashing-v1-512"
+    similarity_basis: str = "lexical (shared words), not semantic"
 
 
 # ---- jobs -----------------------------------------------------------------------------
@@ -671,6 +674,10 @@ class ArtworkAdaptation(BaseModel):
     purpose: str
     status: str
     created_at: datetime
+    # Rule-based verdict recorded with the file (adaptation.readiness); None for files
+    # made before it existed.
+    readiness: str | None = None
+    readiness_reasons: list[str] = []
 
 
 class ArtworkLink(BaseModel):
@@ -852,6 +859,8 @@ class AuthStatus(BaseModel):
     operator: str | None
     operators: list[str]
     with_passphrase: list[str]
+    # This request came from another device (phone access); refused until sign-in is on.
+    remote: bool = False
 
 
 class LoginRequest(BaseModel):

@@ -2,7 +2,9 @@
 
 Run it with `uv run python -m idea_factory.api` (see the README). It listens on
 127.0.0.1 only. Sign-in (see `api/auth.py`) is off until an operator sets a passphrase;
-then every API request needs a signed session. Two more protections apply to every request:
+then every API request needs a signed session. Requests that arrive under any other host
+name (phone access through `tailscale serve`) are refused until sign-in is on.
+Two more protections apply to every request:
 
 - the Host header must name this machine (stops DNS-rebinding pages from reaching it);
 - changes (POST, PUT, DELETE) need the `X-Factory-Client` header and, when the browser
@@ -76,6 +78,21 @@ def _origin_host(origin: str) -> str:
     return _host_only(rest.split("/", 1)[0])
 
 
+PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-host", "forwarded", "tailscale-user-login")
+LOOPBACK_CLIENTS = {"127.0.0.1", "::1", "testclient"}
+
+
+def is_remote(request: Request, host: str) -> bool:
+    """A request from another device: a non-local Host, a proxy (tailscale serve adds
+    forwarding headers, whatever Host the client claims), or a non-loopback peer."""
+    if host not in LOCAL_HOSTS:
+        return True
+    if any(h in request.headers for h in PROXY_HEADERS):
+        return True
+    client = request.client.host if request.client else ""
+    return client not in LOOPBACK_CLIENTS
+
+
 def default_ui_dir() -> Path:
     return Path(__file__).resolve().parents[4] / "interface" / "out"
 
@@ -124,12 +141,27 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
                 return JSONResponse({"detail": "cross-site request refused"}, 403)
         request.state.operator = None
         path = request.url.path
-        if path.startswith("/api/") and path not in auth.OPEN_PATHS:
+        remote = is_remote(request, host)
+        if path.startswith("/api/") and (remote or path not in auth.OPEN_PATHS):
             try:
                 cfg = await run_in_threadpool(auth.CONFIG.get)
             except Exception:  # noqa: BLE001 - fail closed: no data without a sign-in check
                 return JSONResponse({"detail": "cannot check sign-in: database unreachable"}, 503)
-            if cfg.enabled:
+            if remote and not cfg.enabled and path != "/api/auth/status":
+                # Reaching the app from another device (phone access) needs sign-in: set a
+                # passphrase on this computer first. Only the status check answers, so
+                # the app can say so.
+                return JSONResponse(
+                    {
+                        "detail": "remote access needs sign-in: set a passphrase in Settings "
+                        "on the factory computer first",
+                        "remote_needs_sign_in": True,
+                    },
+                    403,
+                )
+            if path in auth.OPEN_PATHS:
+                pass
+            elif cfg.enabled:
                 who = cfg.operator(request.cookies.get(auth.COOKIE))
                 if who is None:
                     return JSONResponse({"detail": "sign in first"}, 401)

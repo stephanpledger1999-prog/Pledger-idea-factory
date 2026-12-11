@@ -55,7 +55,7 @@ def test_embroidery_limits_colors(tmp_path: Path) -> None:
 
 def test_engraving_is_one_color(tmp_path: Path) -> None:
     out, ops = adapt(_master(tmp_path), "wood_panel:engraved", tmp_path / "out")
-    assert [o["op"] for o in ops] == ["fit", "engraving_dither", "export"]
+    assert [o["op"] for o in ops] == ["fit", "engraving_dither", "export", "readiness"]
     with Image.open(out) as im:
         assert set(im.get_flattened_data()) <= {0, 255}
 
@@ -171,3 +171,32 @@ def test_thumbnail_and_palette_keep_transparency(tmp_path: Path) -> None:
         assert t.getpixel((2, 2))[3] == 0
     assert [p["hex"] for p in measure_palette(path)] == ["#000000"]
     assert measure_palette(path)[0]["share"] == 1.0
+
+
+def test_readiness_never_claims_machine_ready(tmp_path: Path) -> None:
+    """A resized PNG is never called machine-ready: embroidery and vinyl are reference
+    files only, an enlarged master is flagged with its effective resolution, and every
+    verdict says it was not verified on a machine."""
+    master = _master(tmp_path)  # 600 x 800 px, enlarged for most print sizes
+    verdicts = {}
+    for product in ("hat:front", "sticker:die_cut", "tshirt:front", "wood_panel:engraved"):
+        _, ops = adapt(master, product, tmp_path / "out")
+        v = next(o for o in ops if o["op"] == "readiness")
+        assert v["reasons"][-1] == "Not verified on a machine or material."
+        verdicts[product] = v
+    assert verdicts["hat:front"]["level"] == "reference_only"
+    assert "stitch file" in verdicts["hat:front"]["reasons"][0]
+    assert verdicts["sticker:die_cut"]["level"] == "reference_only"
+    tee = verdicts["tshirt:front"]
+    assert tee["level"] == "needs_checks"
+    assert any("Effective resolution" in r and "too low" in r for r in tee["reasons"])
+    assert verdicts["wood_panel:engraved"]["level"] == "needs_checks"
+
+
+def test_readiness_print_candidate_when_checks_pass(tmp_path: Path) -> None:
+    big = Image.new("RGB", (3600, 4800), (20, 20, 120))  # 12 x 16 in at 300 dpi, no background
+    path = tmp_path / "big.png"
+    big.save(path)
+    _, ops = adapt(path, "tshirt:front", tmp_path / "out", keep_background=True)
+    v = next(o for o in ops if o["op"] == "readiness")
+    assert v["level"] == "print_candidate"

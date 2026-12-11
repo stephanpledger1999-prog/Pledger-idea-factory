@@ -137,7 +137,11 @@ export default function CommandCenter() {
         <Stat
           label="Distinct this week"
           value={m ? `${m.distinct} / ${m.generated}` : "…"}
-          hint={m ? `${pct(m.distinctness_rate)} genuinely distinct` : undefined}
+          hint={
+            m
+              ? `${pct(m.distinctness_rate)} not near-duplicates (${m.similarity_model.startsWith("hashing") ? "word-overlap check, not semantic" : "semantic check"})`
+              : undefined
+          }
         />
       </div>
 
@@ -171,7 +175,9 @@ export default function CommandCenter() {
             <dl className="grid grid-cols-2 gap-y-1.5 text-sm">
               <dt className="text-mute">Duplication</dt>
               <dd>{pct(m.duplication_rate)}</dd>
-              <dt className="text-mute">Variety (0 to 1)</dt>
+              <dt className="text-mute" title={`Measured with ${m.similarity_model}: ${m.similarity_basis}`}>
+                Variety (0 to 1)
+              </dt>
               <dd>{m.mean_pairwise_distance?.toFixed(2) ?? "—"}</dd>
               <dt className="text-mute">Category spread</dt>
               <dd>{m.theme_entropy_bits.toFixed(2)} bits</dd>

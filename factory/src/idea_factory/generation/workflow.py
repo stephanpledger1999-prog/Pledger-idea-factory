@@ -26,7 +26,16 @@ from idea_factory.generation.prompts import (
     build_prompt,
 )
 from idea_factory.generation.schema import batch_json_schema, parse_batch
-from idea_factory.knowledge.embeddings import get_embedder, link_idea
+from idea_factory.knowledge.embeddings import (
+    DEFAULT_MODEL,
+    Embedder,
+    EmbedderUnavailable,
+    Thresholds,
+    embed_idea,
+    get_embedder,
+    link_idea,
+    thresholds_for,
+)
 from idea_factory.knowledge.ideas import Lane, Origin
 from idea_factory.ops.dispatch import dispatch
 
@@ -128,10 +137,14 @@ def handle_result(
         attempt=attempt,
         strategy=req.strategy,
     )
-    embedder = get_embedder(req.embedder)
+    embedder, thresholds = _embedder(conn, req.environment, req.embedder)
+    hashing = get_embedder(DEFAULT_MODEL)
     near_duplicates = variants = 0
     for idea_id in ingested.created:
-        link = link_idea(conn, idea_id, embedder)
+        if embedder.name != hashing.name:
+            # The lexical vector too: a fallback, and comparable with older ideas.
+            embed_idea(conn, idea_id, hashing)
+        link = link_idea(conn, idea_id, embedder, thresholds)
         if link.duplicate_of is not None:
             near_duplicates += 1
         elif any(kind == "variant_of" for _, kind, _ in link.edges):
@@ -190,3 +203,17 @@ def raw_discovery(req_fields: dict[str, Any]) -> dict[str, Any]:
             return summary
     summary["status"] = "unusable_output"
     return summary
+
+
+def _embedder(conn: psycopg.Connection, env: str, name: str) -> tuple[Embedder, Thresholds]:
+    """The requested model with its calibrated thresholds; the hashing model when the
+    requested one is uncalibrated or can't run here (ADR 0024)."""
+    t = thresholds_for(conn, env, name)
+    if t is None:
+        return get_embedder(DEFAULT_MODEL), Thresholds()
+    emb = get_embedder(name)
+    try:
+        emb.embed(["warm up"])
+    except EmbedderUnavailable:
+        return get_embedder(DEFAULT_MODEL), Thresholds()
+    return emb, t

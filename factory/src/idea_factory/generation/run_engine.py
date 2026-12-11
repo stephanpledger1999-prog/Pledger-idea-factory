@@ -39,6 +39,7 @@ from idea_factory.generation.runs import (
 )
 from idea_factory.knowledge import equipment as eq
 from idea_factory.knowledge import projects as pj
+from idea_factory.knowledge.embeddings import active_model
 from idea_factory.knowledge.modes import allowance
 from idea_factory.ops.controls import Mode, current_mode
 
@@ -393,7 +394,7 @@ def run_ideas(
             "focus": direction,
             "avoid_titles": [],
             "existing_themes": active_theme_names(rt.conn, rt.business),
-            "embedder": "hashing-v1-512",
+            "embedder": active_model(rt.conn, rt.env),
             "strategy": strat,
             "overused_structures": overused(rt.conn, rt.business),
             "max_parse_attempts": attempts,

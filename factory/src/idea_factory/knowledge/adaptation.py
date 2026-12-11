@@ -218,7 +218,7 @@ def reduce_colors(im: Image.Image, n: int) -> tuple[Image.Image, dict[str, Any]]
         out.putalpha(alpha)
         return out, {"op": "reduce_colors", "colors": n, "separations": [], "note": "empty"}
     sample = Image.new("RGB", (len(opaque), 1))
-    sample.putdata(opaque)
+    sample.putdata(opaque)  # type: ignore[arg-type]
     quant = sample.quantize(colors=n, method=Image.Quantize.MEDIANCUT)
     raw: list[int] = list(quant.getpalette() or [])
     used_idx = sorted({cast(int, i) for _, i in (quant.getcolors(n * 4) or [])})
@@ -270,6 +270,60 @@ def to_engraving(im: Image.Image) -> tuple[Image.Image, dict[str, Any]]:
     }
 
 
+LOW_DPI = 150  # below this at print size, edges and fine lines visibly soften
+TOO_LOW_DPI = 100
+
+# What a raster file from `adapt` is NOT, per method. Never claim a machine-ready file.
+_NOT_MADE = {
+    "embroidery": "Embroidery needs a stitch file (for example DST or PES) made in digitizing "
+    "software and a test sew-out; this PNG is only the design reference.",
+    "vinyl": "Vinyl cutting needs a vector cut path; none is made here.",
+    "screen_print": "Screen printing needs one separation (film) per colour; the colours are "
+    "reduced here but no separations or films are made.",
+    "laser_engraving": "Raster engraving image only: no vector paths, and power, speed and "
+    "focus still need a test on the actual material.",
+}
+_REFERENCE_ONLY = {"embroidery", "vinyl"}
+
+
+def readiness(p: ProductSpec, ops: list[dict[str, Any]]) -> dict[str, Any]:
+    """An honest, rule-based verdict on a generated file (ADR 0012: nothing is
+    manufacturing-verified until a person checks it on the machine).
+
+    level: `reference_only` (the method needs a different kind of file),
+    `needs_checks` (usable after the listed problems are looked at) or
+    `print_candidate` (passed these automatic checks; still unverified on a machine)."""
+    reasons: list[str] = []
+    level = "print_candidate"
+    if p.method in _NOT_MADE:
+        reasons.append(_NOT_MADE[p.method])
+        level = "reference_only" if p.method in _REFERENCE_ONLY else "needs_checks"
+    for op in ops:
+        dpi = op.get("effective_dpi")
+        if dpi is not None and dpi < LOW_DPI:
+            reasons.append(
+                f"Effective resolution {dpi} dpi at {p.width_in} x {p.height_in} in: the master "
+                "was enlarged (resampled, not redrawn)"
+                + ("; too low for a clean print" if dpi < TOO_LOW_DPI else "")
+                + "."
+            )
+            if level == "print_candidate":
+                level = "needs_checks"
+        if op.get("op") == "remove_background" and op.get("applied"):
+            reasons.append("Background removed automatically; check the edges and inner gaps.")
+            if level == "print_candidate":
+                level = "needs_checks"
+        kept = op.get("share_of_artwork_kept")
+        if kept is not None and kept < 0.9:
+            reasons.append(
+                f"Cropped to fill the area: {round((1 - kept) * 100)}% of the art is cut."
+            )
+            if level == "print_candidate":
+                level = "needs_checks"
+    reasons.append("Not verified on a machine or material.")
+    return {"op": "readiness", "level": level, "reasons": reasons}
+
+
 def adapt(
     master: Path, product: str, out_dir: Path, *, keep_background: bool = False
 ) -> tuple[Path, list[dict[str, Any]]]:
@@ -312,4 +366,5 @@ def adapt(
             "method": p.method,
         }
     )
+    ops.append(readiness(p, ops))
     return target, ops

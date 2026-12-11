@@ -28,3 +28,5 @@ An Accepted record is a design commitment, not evidence that it works.
 | [0020](0020-creative-projects-generation-controls.md) | Creative Projects, Generation Control Center, exclusions, artwork-to-brand development | Accepted; live run pending |
 | [0021](0021-equipment-registry-and-equipment-driven-generation.md) | Equipment registry, My Equipment, Equipment Selection, manufacturing plans, deterministic compatibility checks, opportunity reports | Accepted; live run pending |
 | [0022](0022-notifications-and-new-content-tracking.md) | Notifications, new-content counters and per-person read state | Accepted; live use pending |
+| [0023](0023-exclusion-guard-and-remote-sign-in.md) | One exclusion guard for every generation entry point, tighten-only policy for mid-run changes, sign-in before remote access | Accepted; live check pending |
+| [0024](0024-local-semantic-similarity-backups-and-file-readiness.md) | Local semantic and image similarity with calibration, owned backups with restore check, production-file readiness | Accepted; PC calibration and drill pending |

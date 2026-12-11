@@ -52,6 +52,15 @@ class SliceMetrics:
     top_structures: list[tuple[str, int]] = field(default_factory=list)
     by_strategy: dict[str, dict[str, int]] = field(default_factory=dict)
     by_layer: dict[str, int] = field(default_factory=dict)
+    # The embedding model similarity figures come from (ADR 0024): a hashing model measures
+    # shared words, not meaning, so its figures are not semantic originality.
+    similarity_model: str = "hashing-v1-512"
+
+    @property
+    def similarity_basis(self) -> str:
+        if self.similarity_model.startswith("hashing-"):
+            return "lexical (shared words), not semantic"
+        return "semantic (local embedding model)"
 
     @property
     def distinctness_rate(self) -> float:
@@ -180,6 +189,7 @@ def compute(
     m.facet_grid_coverage = float(grid or 0.0)
 
     if embedding_model is not None:
+        m.similarity_model = embedding_model
         m.mean_pairwise_distance = _mean_pairwise_distance(
             conn, business_id, start, end, embedding_model, sample
         )
@@ -286,6 +296,9 @@ def render_markdown(m: SliceMetrics) -> str:
         f"# Slice metrics, {m.period_start:%Y-%m-%d %H:%M} to {m.period_end:%Y-%m-%d %H:%M} UTC",
         "",
         "## Generated versus distinct",
+        f"Similarity model: {m.similarity_model}, {m.similarity_basis}. Near-duplicates and "
+        "variants were judged when each idea was stored, by the model active then.",
+        "",
         "| Measure | Value |",
         "| --- | --- |",
         f"| Generated ideas | {m.generated} |",
