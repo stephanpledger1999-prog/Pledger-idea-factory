@@ -1088,6 +1088,7 @@ export function DesignWorkspace({ id }: { id: string }) {
   const [step, setStep] = useState<Step>("choose");
   const [placeOpened, setPlaceOpened] = useState(false);
   const [placeDirty, setPlaceDirty] = useState(false);
+  const [savedN, setSavedN] = useState(0); // a fresh editor after each save: new baseline
   useEffect(() => {
     if (step === "place") setPlaceOpened(true);
   }, [step]);
@@ -1262,7 +1263,7 @@ export function DesignWorkspace({ id }: { id: string }) {
       {placeOpened && work && design.status === "active" && (
         <div hidden={step !== "place"}>
           <Arranger
-            key={`${existing?.id ?? "new"}-${work.id}`}
+            key={`${existing?.id ?? "new"}-${work.id}-${savedN}`}
             design={design}
             products={caps.data.products}
             version={work}
@@ -1270,6 +1271,7 @@ export function DesignWorkspace({ id }: { id: string }) {
             onDirty={setPlaceDirty}
             onSaved={(next, aid) => {
               d.setData(next);
+              setSavedN((n) => n + 1);
               setJustSaved(aid);
               setArrangement(aid);
               setStep("save");

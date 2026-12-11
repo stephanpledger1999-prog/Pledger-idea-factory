@@ -668,13 +668,17 @@ def run_recorded_pass(pass_id: UUID, body: m.Acting, ctx: DB) -> dict[str, Any]:
     """Start a pass that was recorded but could not start (another step was running)."""
     actor = ctx.actor(body.actor)
     row = ctx.conn.execute(
-        "SELECT status FROM studio_pass WHERE id = %s AND business_id = %s",
+        """SELECT p.status, v.state FROM studio_pass p
+           LEFT JOIN studio_version v ON v.id = p.base_version_id
+           WHERE p.id = %s AND p.business_id = %s""",
         (pass_id, ctx.business_id),
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such pass")
     if row[0] != "ready":
         raise HTTPException(409, f"this pass is {row[0]}; record a new one to run again")
+    if row[1] not in (None, "accepted"):
+        raise HTTPException(409, f"its starting version is {row[1]} now; record a new pass")
     job, message = _run_pass(ctx, pass_id, actor)
     return {"pass_id": pass_id, "job": job, "message": message}
 

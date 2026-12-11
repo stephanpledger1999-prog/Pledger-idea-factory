@@ -293,7 +293,7 @@ def pass_inputs(conn: psycopg.Connection, root: Path, pass_id: UUID) -> dict[str
     """What the command line needs to run a recorded pass."""
     row = conn.execute(
         """SELECT p.design_id, p.action, p.base_version_id, p.controls, p.refs, p.backend,
-                  p.prompts, p.status, p.business_id, v.artwork_id, m.storage_path
+                  p.prompts, p.status, p.business_id, v.artwork_id, m.storage_path, v.state
            FROM studio_pass p LEFT JOIN studio_version v ON v.id = p.base_version_id
            LEFT JOIN asset m ON m.id = p.mask_asset_id
            WHERE p.id = %s""",
@@ -313,6 +313,7 @@ def pass_inputs(conn: psycopg.Connection, root: Path, pass_id: UUID) -> dict[str
         business,
         base_art,
         mask_rel,
+        base_state,
     ) = row
     d = design(conn, design_id)
     start_art = base_art if base_art is not None else None
@@ -336,6 +337,7 @@ def pass_inputs(conn: psycopg.Connection, root: Path, pass_id: UUID) -> dict[str
         "business_id": business,
         "action": action,
         "status": status,
+        "base_state": base_state,
         "base_version_id": str(base_version) if base_version else None,
         "base_artwork_id": start_art,
         "controls": controls,

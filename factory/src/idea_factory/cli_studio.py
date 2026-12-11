@@ -48,6 +48,10 @@ def cmd_studio_pass(args: argparse.Namespace) -> None:
         if p["status"] != "ready":
             print(f"Not running: this pass is {p['status']}; record a new pass to run again.")
             sys.exit(base.EXIT_INCOMPLETE)
+        if p["base_state"] not in (None, "accepted"):
+            # An edit can be undone or discarded after a pass was recorded from it.
+            print(f"Not running: its starting version is {p['base_state']} now.")
+            sys.exit(base.EXIT_INCOMPLETE)
         business = p["business_id"]
         if p["base_artwork_id"] is not None:
             base._check_source(conn, "artwork", p["base_artwork_id"], "work on it")

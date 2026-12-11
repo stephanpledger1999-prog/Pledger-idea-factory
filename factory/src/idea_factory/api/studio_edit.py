@@ -336,10 +336,20 @@ def _store_renders(
     return ids[0], ids[1], notes
 
 
+def _rights_art(ctx: Ctx, arts: list[UUID]) -> UUID:
+    """The layer artwork with the most restrictive rights, so the adaptation carries them
+    whatever the layer order (all layers are listed in its operations)."""
+    rows = ctx.conn.execute(
+        "SELECT id, ip_basis, commercial_status FROM artwork WHERE id = ANY(%s)", (arts,)
+    ).fetchall()
+    by = {r[0]: (r[2] == "blocked", sdb.IP_RANK.get(r[1], 0)) for r in rows}
+    return max(arts, key=lambda a: by.get(a, (False, 0)))
+
+
 def _save_adaptations(
     ctx: Ctx,
     arrangement: UUID,
-    art: UUID,
+    arts: list[UUID],
     body: ArrangementSave,
     prod: UUID,
     mock: UUID,
@@ -348,7 +358,8 @@ def _save_adaptations(
     """The print file and picture as production and mockup adaptations of the artwork, so
     they show with the art and count under the adaptation mode's caps."""
     p = st.PRODUCTS[body.product]
-    ops = [{"op": "arrange", "layers": len(body.layers)}]
+    ops = [{"op": "arrange", "layers": len(body.layers), "artworks": [str(a) for a in arts]}]
+    art = _rights_art(ctx, arts)
     existing = ctx.conn.execute(
         "SELECT id, purpose FROM product_adaptation WHERE arrangement_id = %s", (arrangement,)
     ).fetchall()
@@ -425,7 +436,7 @@ def save_arrangement(design_id: UUID, body: ArrangementSave, ctx: DB) -> dict[st
         ),
     ).fetchone()
     assert row is not None  # noqa: S101
-    _save_adaptations(ctx, row[0], arts[0], body, prod, mock, actor)
+    _save_adaptations(ctx, row[0], arts, body, prod, mock, actor)
     ctx.conn.execute("UPDATE studio_design SET updated_at = now() WHERE id = %s", (design_id,))
     ctx.audit(
         actor,
@@ -468,7 +479,7 @@ def update_arrangement(arrangement_id: UUID, body: ArrangementSave, ctx: DB) -> 
             arrangement_id,
         ),
     )
-    _save_adaptations(ctx, arrangement_id, arts[0], body, prod, mock, actor)
+    _save_adaptations(ctx, arrangement_id, arts, body, prod, mock, actor)
     ctx.audit(
         actor, "studio.arrangement_updated", str(arrangement_id), {"layers": len(body.layers)}
     )

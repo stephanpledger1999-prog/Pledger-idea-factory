@@ -242,6 +242,16 @@ def test_area_edit_then_arrange_save_and_reopen(
     d = _post(c, url3, {"decision": "undo"})
     assert d["lead_version_id"] == v1["id"]
 
+    # A pass recorded from an edit that is undone before it runs does not run.
+    _post(c, url, {"decision": "accept"})
+    run4 = _post(c, f"/api/studio/designs/{design}/area-edit", {**spec, "version_id": v2["id"]})
+    _post(c, url, {"decision": "undo"})
+    late = c.post(f"/api/studio/passes/{run4['pass_id']}/run", json={"actor": "Stephan"}, headers=H)
+    assert late.status_code == 409
+    out = _cli(db_url, fake_cli, "studio-pass", f"--pass={run4['pass_id']}", "--by=Stephan")
+    assert out.returncode == 2
+    assert "starting version is proposed" in out.stdout
+
     # The original artwork is still there, unchanged.
     assert _sha(source) == source_sha
     with psycopg.connect(db_url) as conn:
