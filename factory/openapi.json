@@ -5758,6 +5758,16 @@
             "title": "Near Duplicates",
             "type": "integer"
           },
+          "similarity_basis": {
+            "default": "lexical (shared words), not semantic",
+            "title": "Similarity Basis",
+            "type": "string"
+          },
+          "similarity_model": {
+            "default": "hashing-v1-512",
+            "title": "Similarity Model",
+            "type": "string"
+          },
           "theme_entropy_bits": {
             "title": "Theme Entropy Bits",
             "type": "number"
@@ -10882,6 +10892,61 @@
           }
         },
         "summary": "Add Artwork Feedback"
+      }
+    },
+    "/api/artwork/{artwork_id}/similar": {
+      "get": {
+        "description": "Artwork that looks most alike (local image model; empty until `embeddings artwork`\nhas run). Similarity is a cosine of image vectors, not a judgement of originality.",
+        "operationId": "similar_artwork_api_artwork__artwork_id__similar_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "k",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "K",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Similar Artwork Api Artwork  Artwork Id  Similar Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Similar Artwork"
       }
     },
     "/api/artwork/{artwork_id}/status": {

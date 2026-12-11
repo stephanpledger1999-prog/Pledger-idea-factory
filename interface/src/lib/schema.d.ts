@@ -115,6 +115,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artwork/{artwork_id}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Similar Artwork
+         * @description Artwork that looks most alike (local image model; empty until `embeddings artwork`
+         *     has run). Similarity is a cosine of image vectors, not a judgement of originality.
+         */
+        get: operations["similar_artwork_api_artwork__artwork_id__similar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artwork/{artwork_id}/status": {
         parameters: {
             query?: never;
@@ -4419,6 +4440,16 @@ export interface components {
             metered_usd: string;
             /** Near Duplicates */
             near_duplicates: number;
+            /**
+             * Similarity Basis
+             * @default lexical (shared words), not semantic
+             */
+            similarity_basis: string;
+            /**
+             * Similarity Model
+             * @default hashing-v1-512
+             */
+            similarity_model: string;
             /** Theme Entropy Bits */
             theme_entropy_bits: number;
             /** Themes Active */
@@ -6255,6 +6286,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtworkDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    similar_artwork_api_artwork__artwork_id__similar_get: {
+        parameters: {
+            query?: {
+                k?: number;
+            };
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

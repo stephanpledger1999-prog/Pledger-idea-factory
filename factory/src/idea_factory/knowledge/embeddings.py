@@ -1,16 +1,19 @@
 """Embeddings, near-duplicate detection and relationship edges (V-04, V-05).
 
 Embedders are pluggable and every vector records the model that made it; vectors from
-different models are never compared. Two embedders exist:
+different models are never compared. Two kinds exist:
 
-- `HashingEmbedder`: deterministic, dependency-free feature hashing of words and character
-  trigrams. Lexical, not semantic. Used in tests and as a fallback.
-- A local semantic model (planned: a small open embedding model run on Stephan's machine
-  or in an environment allowed to download it). The cloud container used for development
-  cannot download model files, so semantic quality (V-04 recall, V-06) is measured there.
+- `HashingEmbedder` (`hashing-v1-512`): deterministic, dependency-free feature hashing of
+  words and character trigrams. Lexical, not semantic: it sees shared words, not shared
+  meaning. Used in tests and as the fallback.
+- `LocalSemanticEmbedder` (`local-bge-small-en-v1.5`): BAAI/bge-small-en-v1.5 (MIT, 384
+  dimensions) run locally on the CPU through ONNX Runtime (fastembed). No API, no cost;
+  the model files (~67 MB) are downloaded once from Hugging Face into the model cache.
 
-Thresholds are settings, calibrated per model by the V-04 evaluation; the defaults below
-are starting points, not validated values.
+Which model the factory uses is the setting `embeddings.active_model` (ADR 0024). A model
+becomes active only after it has been calibrated on the benchmark (`embeddings
+calibrate`), which stores its thresholds in `embeddings.thresholds`; the defaults below
+apply to the hashing model only and are starting points, not validated values.
 """
 
 from __future__ import annotations
@@ -211,6 +214,69 @@ def link_idea(
     return LinkResult(duplicate_of, edges)
 
 
+class EmbedderUnavailable(RuntimeError):
+    """The model can't run here (library or model files missing, download refused)."""
+
+
+# name -> (fastembed model id, dimensions)
+SEMANTIC_MODELS: dict[str, tuple[str, int]] = {
+    "local-bge-small-en-v1.5": ("BAAI/bge-small-en-v1.5", 384),
+    "local-minilm-l6-v2": ("sentence-transformers/all-MiniLM-L6-v2", 384),
+}
+DEFAULT_MODEL = "hashing-v1-512"
+SEMANTIC_DEFAULT = "local-bge-small-en-v1.5"
+
+
+def model_cache_dir() -> str | None:
+    """Where local model files live: FACTORY_MODEL_CACHE, else the library's default."""
+    import os
+
+    return os.environ.get("FACTORY_MODEL_CACHE") or None
+
+
+class LocalSemanticEmbedder:
+    """A small open sentence-embedding model, run locally (ONNX on the CPU)."""
+
+    def __init__(self, name: str = SEMANTIC_DEFAULT) -> None:
+        if name not in SEMANTIC_MODELS:
+            raise ValueError(f"unknown semantic model {name!r}")
+        self._name = name
+        self._model_id, self._dims = SEMANTIC_MODELS[name]
+        self._model: object | None = None
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def dims(self) -> int:
+        return self._dims
+
+    def _load(self) -> object:
+        if self._model is None:
+            try:
+                from fastembed import TextEmbedding
+            except ImportError as exc:  # pragma: no cover - a dependency of the package
+                raise EmbedderUnavailable("fastembed is not installed") from exc
+            try:
+                self._model = TextEmbedding(self._model_id, cache_dir=model_cache_dir())
+            except Exception as exc:  # any download or load failure
+                raise EmbedderUnavailable(
+                    f"{self._model_id} could not be loaded (first use downloads it): {exc}"
+                ) from exc
+        return self._model
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        model = self._load()
+        vecs = model.embed(list(texts))  # type: ignore[attr-defined]
+        out: list[list[float]] = []
+        for v in vecs:
+            row = [float(x) for x in v]
+            norm = math.sqrt(sum(x * x for x in row)) or 1.0
+            out.append([x / norm for x in row])
+        return out
+
+
 _EMBEDDERS: dict[str, Embedder] = {}
 
 
@@ -221,7 +287,54 @@ def register_embedder(embedder: Embedder) -> None:
 def get_embedder(name: str) -> Embedder:
     if name not in _EMBEDDERS and name.startswith("hashing-v1-"):
         register_embedder(HashingEmbedder(int(name.rsplit("-", 1)[1])))
+    if name not in _EMBEDDERS and name in SEMANTIC_MODELS:
+        register_embedder(LocalSemanticEmbedder(name))
     try:
         return _EMBEDDERS[name]
     except KeyError:
         raise ValueError(f"embedder {name!r} is not registered") from None
+
+
+# Settings: which model is active, and each model's calibrated thresholds -----------------
+
+ACTIVE_KEY = "embeddings.active_model"
+THRESHOLDS_KEY = "embeddings.thresholds"
+
+
+def _setting(conn: psycopg.Connection, env: str, key: str) -> object:
+    row = conn.execute(
+        "SELECT value FROM setting WHERE environment = %s AND key = %s", (env, key)
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def active_model(conn: psycopg.Connection, env: str) -> str:
+    value = _setting(conn, env, ACTIVE_KEY)
+    return str(value) if isinstance(value, str) and value else DEFAULT_MODEL
+
+
+def thresholds_for(conn: psycopg.Connection, env: str, model: str) -> Thresholds | None:
+    """The model's calibrated thresholds; the defaults for the hashing model; else None
+    (an uncalibrated semantic model never marks duplicates)."""
+    stored = _setting(conn, env, THRESHOLDS_KEY)
+    if isinstance(stored, dict) and isinstance(stored.get(model), dict):
+        t = stored[model]
+        return Thresholds(
+            duplicate=float(t["duplicate"]),
+            variant=float(t["variant"]),
+            similar=float(t["similar"]),
+            neighbours=int(t.get("neighbours", 10)),
+        )
+    if model.startswith("hashing-v1-"):
+        return Thresholds()
+    return None
+
+
+def active_embedder(conn: psycopg.Connection, env: str) -> tuple[Embedder, Thresholds]:
+    """The embedder and thresholds new ideas are linked with. Falls back to the hashing
+    model (and says so in its name) when the active model can't run here."""
+    name = active_model(conn, env)
+    t = thresholds_for(conn, env, name)
+    if t is None:
+        name, t = DEFAULT_MODEL, Thresholds()
+    return get_embedder(name), t

@@ -218,7 +218,7 @@ def reduce_colors(im: Image.Image, n: int) -> tuple[Image.Image, dict[str, Any]]
         out.putalpha(alpha)
         return out, {"op": "reduce_colors", "colors": n, "separations": [], "note": "empty"}
     sample = Image.new("RGB", (len(opaque), 1))
-    sample.putdata(opaque)
+    sample.putdata(opaque)  # type: ignore[arg-type]
     quant = sample.quantize(colors=n, method=Image.Quantize.MEDIANCUT)
     raw: list[int] = list(quant.getpalette() or [])
     used_idx = sorted({cast(int, i) for _, i in (quant.getcolors(n * 4) or [])})

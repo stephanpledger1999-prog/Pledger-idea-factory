@@ -33,7 +33,7 @@ from psycopg.types.json import Jsonb
 
 from idea_factory.db.migrations import apply_all
 from idea_factory.knowledge.assets import store_file
-from idea_factory.knowledge.embeddings import get_embedder
+from idea_factory.knowledge.embeddings import active_embedder, active_model, get_embedder
 from idea_factory.knowledge.ideas import Lane
 from idea_factory.knowledge.metrics import compute, render_markdown
 from idea_factory.knowledge.search import ensure_vector_index, search
@@ -505,7 +505,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "idempotency_key": job_prefix() + uuid.uuid4().hex,
                 "avoid_titles": recent,
                 "existing_themes": active_theme_names(conn, business),
-                "embedder": EMBEDDER,
+                "embedder": active_model(conn, env),
                 "strategy": strategy,
                 "overused_structures": overused(conn, business),
             }
@@ -1743,7 +1743,13 @@ def cmd_assets(args: argparse.Namespace) -> None:
 
 def cmd_search(args: argparse.Namespace) -> None:
     with _conn() as conn:
-        for h in search(conn, _business(conn), args.query, get_embedder(EMBEDDER), k=args.k):
+        for h in search(
+            conn,
+            _business(conn),
+            args.query,
+            active_embedder(conn, current_environment())[0],
+            k=args.k,
+        ):
             print(
                 f"{h.score:.4f}  {h.title}  (keyword {h.keyword_rank}, semantic {h.semantic_rank})"
             )
@@ -1753,7 +1759,11 @@ def cmd_report(args: argparse.Namespace) -> None:
     end = datetime.now(UTC)
     with _conn() as conn:
         m = compute(
-            conn, _business(conn), end - timedelta(hours=args.hours), end, embedding_model=EMBEDDER
+            conn,
+            _business(conn),
+            end - timedelta(hours=args.hours),
+            end,
+            embedding_model=active_model(conn, current_environment()),
         )
     text = render_markdown(m)
     if args.out:
@@ -2088,9 +2098,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     from idea_factory.cli_creative import add_commands
     from idea_factory.cli_equipment import add_commands as add_equipment_commands
+    from idea_factory.cli_semantic import add_commands as add_semantic_commands
 
     add_commands(sub, image_args)
     add_equipment_commands(sub, image_args)
+    add_semantic_commands(sub)
     return p
 
 

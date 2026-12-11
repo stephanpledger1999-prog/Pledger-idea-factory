@@ -32,7 +32,7 @@ from idea_factory.api.jobs import (
     effective_count,
 )
 from idea_factory.api.notifications import Show
-from idea_factory.knowledge.embeddings import get_embedder
+from idea_factory.knowledge.embeddings import active_embedder, active_model
 from idea_factory.knowledge.ideas import IdeaError, Layer, move_layer, record_feedback
 from idea_factory.knowledge.metrics import compute
 from idea_factory.knowledge.search import SearchFilters, search
@@ -40,7 +40,6 @@ from idea_factory.knowledge.themes import ThemeError, rename_theme, undo_change
 from idea_factory.ops.controls import Mode, current_mode, set_mode
 from idea_factory.ops.usage_gate import PgUsageGate
 
-EMBEDDER = "hashing-v1-512"
 # Backends whose model is chosen by the tool itself (Codex's built-in image generator).
 FIXED_MODEL_BACKENDS = frozenset({"codex_cli"})
 LAYERS = [layer.value for layer in Layer]
@@ -264,7 +263,7 @@ def _list_ideas(
             ctx.conn,
             ctx.business_id,
             q.strip(),
-            get_embedder(EMBEDDER),
+            active_embedder(ctx.conn, ctx.env)[0],
             filters=SearchFilters(
                 layers=[layer] if layer else (),
                 lanes=[lane] if lane else (),
@@ -1149,7 +1148,7 @@ def metrics(ctx: DB, hours: Annotated[float, Query(gt=0, le=24 * 90)] = 24) -> m
         ctx.business_id,
         end - timedelta(hours=hours),
         end,
-        embedding_model=EMBEDDER,
+        embedding_model=active_model(ctx.conn, ctx.env),
         sample=200,
     )
     return m.Metrics(
@@ -1173,6 +1172,8 @@ def metrics(ctx: DB, hours: Annotated[float, Query(gt=0, le=24 * 90)] = 24) -> m
         calls_by_state=s.calls_by_state,
         metered_usd=s.metered_usd,
         api_equivalent_usd=s.api_equivalent_usd,
+        similarity_model=s.similarity_model,
+        similarity_basis=s.similarity_basis,
     )
 
 
