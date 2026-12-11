@@ -13,7 +13,7 @@ browser combines with any colour and any artwork:
 Everything is drawn from geometry and seeded noise: no photographs, so there is nothing
 of anyone else's in the pictures. Re-run after changing the shape:
 
-    python scripts/showcase/make_garments.py interface/public/showcase
+    python scripts/showcase/make_garments.py interface/public/garments
 """
 
 from __future__ import annotations
@@ -276,7 +276,7 @@ def build(view: str, out: Path) -> dict:
     folds.append(((15.0, 27.0), (24.5, 29.5), 1.4, -3.5))
     for p0, p1, wdt, amp in folds:
         j = r.normal(0, 0.25, 4)
-        hgt += ridge(xx, yy, (p0[0] + j[0], p0[1] + j[1]), (p1[0] + j[2], p1[1] + j[3]), wdt, amp * 1.6)
+        hgt += ridge(xx, yy, (p0[0] + j[0], p0[1] + j[1]), (p1[0] + j[2], p1[1] + j[3]), wdt, amp * 2.2)
     # hem and cuff bands sit slightly proud
     hem_band = mask * (1 - np.clip((30.0 * PPI - yy) / (0.15 * PPI), 0, 1))
     hgt += 4.0 * blur(hem_band, 3)
@@ -372,8 +372,8 @@ def build(view: str, out: Path) -> dict:
     fold_h = hgt - 70.0 * dome**0.8 - 10.0 * inside
     fold_h = blur(fold_h, 2.0)
     dgy, dgx = np.gradient(fold_h)
-    dx = np.clip(dgx * 5.0, -40, 40)
-    dy = np.clip(dgy * 5.0, -40, 40)
+    dx = np.clip(dgx * 8.0, -40, 40)
+    dy = np.clip(dgy * 8.0, -40, 40)
     # mild barrel toward the body edges so a big back print wraps a little
     cx = (xx - 20 * PPI) / (13 * PPI)
     dx += 6.0 * cx * np.abs(cx)
@@ -420,7 +420,7 @@ def backdrop(out: Path) -> None:
 
 
 def main() -> None:
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "interface/public/showcase")
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "interface/public/garments")
     out.mkdir(parents=True, exist_ok=True)
     looks = []
     for view in ("front", "back"):

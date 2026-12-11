@@ -50,7 +50,7 @@ COLORS: dict[str, dict[str, str]] = {
     "charcoal": {"name": "Charcoal", "hex": "#45474a"},
     "gray": {"name": "Gray", "hex": "#8b8b89"},
 }
-# Print areas in inches; the garment maps in interface/public/showcase/garments.json use
+# Print areas in inches; the garment maps in interface/public/garments/garments.json use
 # the same numbers (a test keeps them in step).
 AREAS: dict[str, dict[str, float]] = {
     "front": {"width_in": 12.0, "height_in": 14.0},
@@ -61,19 +61,6 @@ AREA_NOTE = (
     "below the collar, back 12 x 16 in starting about 3 in below the collar. Check your "
     "blank and your press: a 16 in tall back print is larger than some heat presses."
 )
-PLACEMENTS: dict[str, list[dict[str, Any]]] = {
-    # x, y = centre in inches from the print area's top-left; w = suggested art width.
-    "front": [
-        {"key": "center_chest", "name": "Center chest", "x": 6.0, "y": 2.6, "w": 3.5},
-        {"key": "left_chest", "name": "Left chest", "x": 9.0, "y": 1.6, "w": 3.2},
-        {"key": "full_front", "name": "Full front", "x": 6.0, "y": 5.5, "w": 10.0},
-    ],
-    "back": [
-        {"key": "full_back", "name": "Full back", "x": 6.0, "y": 8.0, "w": 11.5},
-        {"key": "upper_back", "name": "Upper back", "x": 6.0, "y": 4.0, "w": 10.0},
-        {"key": "back_neck", "name": "Below the collar", "x": 6.0, "y": 1.0, "w": 2.5},
-    ],
-}
 SHOWCASE_MIN, SHOWCASE_MAX = 600, 4000
 
 
@@ -121,7 +108,6 @@ def options() -> dict[str, Any]:
         "colors": [{"key": k, **v} for k, v in COLORS.items()],
         "areas": AREAS,
         "area_note": AREA_NOTE,
-        "placements": PLACEMENTS,
         "fonts": list(FONTS),
         "dpi": DPI,
     }

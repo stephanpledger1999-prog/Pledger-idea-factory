@@ -250,6 +250,9 @@ function CreateForm() {
   return (
     <div>
       <PageHeader title="Create" intro="What do you want to make? Pick one, describe it in your own words, and press Generate." />
+      <Link href="/showcase?new=1" className="mb-3 inline-block text-sm text-gold hover:underline" data-testid="create-showcase">
+        Already have artwork? Make a Front + Back tee showcase →
+      </Link>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="radiogroup" aria-label="What do you want to make?">
         {CHOICES.map((c) => (
           <button

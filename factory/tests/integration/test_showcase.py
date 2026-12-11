@@ -73,7 +73,7 @@ def _body(art: str, *, front: bool = True, back: bool = True) -> dict[str, Any]:
 def test_garment_maps_match_the_print_areas() -> None:
     from idea_factory.api.showcase import AREAS
 
-    meta = json.loads((REPO / "interface/public/showcase/garments.json").read_text())
+    meta = json.loads((REPO / "interface/public/garments/garments.json").read_text())
     for side in ("front", "back"):
         assert meta[side]["print_area"]["width_in"] == AREAS[side]["width_in"]
         assert meta[side]["print_area"]["height_in"] == AREAS[side]["height_in"]
@@ -97,7 +97,9 @@ def test_showcase_save_reopen_change(
 
     saved = _post(c, "/api/studio/showcases", _body(art))
     sid = saved["id"]
-    assert saved["front_asset_id"] and saved["back_asset_id"] and saved["showcase_asset_id"]
+    assert saved["front_asset_id"]
+    assert saved["back_asset_id"]
+    assert saved["showcase_asset_id"]
     assert saved["back"]["layers"][1]["text"] == "IRON WILL"
     assert saved["artworks"][art]["title"]
     # the print files are stored at 300 dpi, transparent, at the print area's size
@@ -158,7 +160,8 @@ def test_showcase_rules(
     wrong = _body(art)
     wrong["back"]["print_png"] = _png(3600, 3600)
     r = post(wrong)
-    assert r.status_code == 422 and "3600x4800" in r.text
+    assert r.status_code == 422
+    assert "3600x4800" in r.text
 
     missing = _body(art)
     missing["front"]["print_png"] = None
@@ -174,7 +177,8 @@ def test_showcase_rules(
     with psycopg.connect(db_url, autocommit=True) as conn:
         conn.execute("UPDATE artwork SET status = 'quarantined' WHERE id = %s", (art_id,))
     r = post(_body(art))
-    assert r.status_code == 409 and "held" in r.text
+    assert r.status_code == 409
+    assert "held" in r.text
     assert art not in [p["artwork_id"] for p in c.get("/api/studio/showcase/artworks").json()]
 
 
@@ -191,7 +195,6 @@ def test_undecided_area_edit_is_not_offered(
     assert str(art_id) not in [
         p["artwork_id"] for p in c.get("/api/studio/showcase/artworks").json()
     ]
-    r = c.post(
-        "/api/studio/showcases", json={"actor": "Stephan", **_body(str(art_id))}, headers=H
-    )
-    assert r.status_code == 409 and "accept the edit" in r.text
+    r = c.post("/api/studio/showcases", json={"actor": "Stephan", **_body(str(art_id))}, headers=H)
+    assert r.status_code == 409
+    assert "accept the edit" in r.text

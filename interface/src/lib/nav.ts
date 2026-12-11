@@ -48,11 +48,12 @@ export const SECTIONS: NavSection[] = [
     href: "/library",
     label: "Library",
     hint: "Everything made so far",
-    paths: ["/library", "/artwork", "/studio", "/ideas", "/review", "/brands", "/universes", "/topics", "/themes", "/graph"],
+    paths: ["/library", "/artwork", "/studio", "/showcase", "/ideas", "/review", "/brands", "/universes", "/topics", "/themes", "/graph"],
     tabs: [
       { href: "/library", label: "Overview" },
       { href: "/artwork", label: "Artwork", counters: ["artwork", "artwork_versions"] },
       { href: "/studio", label: "Artwork being edited", counters: ["studio"] },
+      { href: "/showcase", label: "Front + Back showcases" },
       { href: "/ideas", label: "Ideas", counters: ["ideas"] },
       { href: "/review", label: "Ideas to review", counters: ["review"] },
       { href: "/brands", label: "Brands", counters: ["brands"] },
