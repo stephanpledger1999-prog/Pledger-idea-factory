@@ -11,11 +11,11 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 
 from idea_factory.ops.environment import assert_database_matches, current_environment
 
@@ -94,3 +94,10 @@ def open_ctx(request: Request) -> Iterator[Ctx]:
             conn.execute("SET LOCAL ROLE factory_app")
             conn.execute("SELECT set_config('app.business_id', %s, true)", (str(business_id),))
             yield Ctx(conn, env, business_id, getattr(request.state, "operator", None))
+
+
+# Function scope: the transaction commits (or rolls back) before the response is sent, so a
+# page that reloads right after a write reads the new rows, and a failed commit is an error
+# response, not a 200. FastAPI's default for yield dependencies (request scope) commits
+# after the response. `scope` exists since FastAPI 0.121; Sonar's model of Depends predates it.
+DB = Annotated[Ctx, Depends(open_ctx, scope="function")]  # NOSONAR(S930)

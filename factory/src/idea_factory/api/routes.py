@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from psycopg import sql
 from psycopg.types.json import Jsonb
@@ -18,10 +18,10 @@ from psycopg.types.json import Jsonb
 from idea_factory.api import models as m
 from idea_factory.api import notifications as nf
 from idea_factory.api.context import (
+    DB,
     DEFAULT_CEILING_USD,
     DEFAULT_REVIEW_CAPACITY,
     Ctx,
-    open_ctx,
 )
 from idea_factory.api.jobs import (
     ACTIVE_SQL,
@@ -43,7 +43,6 @@ from idea_factory.ops.usage_gate import PgUsageGate
 # Backends whose model is chosen by the tool itself (Codex's built-in image generator).
 FIXED_MODEL_BACKENDS = frozenset({"codex_cli"})
 LAYERS = [layer.value for layer in Layer]
-DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 
 router = APIRouter(prefix="/api")
 

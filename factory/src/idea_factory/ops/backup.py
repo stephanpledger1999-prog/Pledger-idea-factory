@@ -78,7 +78,7 @@ def _server_major(conn: psycopg.Connection) -> int:
 
 
 def _check_version(tool: str, server_major: int) -> None:
-    out = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+    out = subprocess.run(  # noqa: S603  # fixed argument list, no shell
         [tool, "--version"], capture_output=True, text=True
     ).stdout
     digits = "".join(ch if ch.isdigit() or ch == "." else " " for ch in out).split()
@@ -141,7 +141,7 @@ def _dump(url: str, snapshot: str, dest: Path, server_major: int) -> None:
     if container:
         db = _dbname(url)
         with dest.open("wb") as f:
-            done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+            done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
                 [*_in_container(container, url, "pg_dump"), "--format=custom",
                  f"--snapshot={snapshot}", "--dbname", db],
                 stdout=f, stderr=subprocess.PIPE, env=_pg_env(url),
@@ -150,7 +150,7 @@ def _dump(url: str, snapshot: str, dest: Path, server_major: int) -> None:
     else:
         pg_dump = _tool("pg_dump", server_major)
         _check_version(pg_dump, server_major)
-        done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+        done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
             [pg_dump, "--format=custom", f"--snapshot={snapshot}",
              "--file", str(dest), "--dbname", url],
             capture_output=True, text=True,
@@ -166,7 +166,7 @@ def _restore(target: str, dump: Path, server_major: int) -> None:
     if container:
         db = _dbname(target)
         with dump.open("rb") as f:
-            done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+            done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
                 [*_in_container(container, target, "pg_restore"), "--exit-on-error",
                  "--dbname", db],
                 stdin=f, capture_output=True, env=_pg_env(target),
@@ -175,7 +175,7 @@ def _restore(target: str, dump: Path, server_major: int) -> None:
     else:
         pg_restore = _tool("pg_restore", server_major)
         _check_version(pg_restore, server_major)
-        done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+        done = subprocess.run(  # noqa: S603  # fixed argument list, no shell
             [pg_restore, "--exit-on-error", "--dbname", target, str(dump)],
             capture_output=True, text=True,
         )  # fmt: skip

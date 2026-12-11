@@ -12,15 +12,15 @@ when it tries to create, lift or change them.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Any
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 
 from idea_factory.api import models_creative as mc
-from idea_factory.api.context import Ctx, database_url, open_ctx
+from idea_factory.api.context import DB, Ctx, database_url
 from idea_factory.api.jobs import JOBS, JobError, active_operations, command_args
 from idea_factory.api.models import JobRequest
 from idea_factory.api.projects import profile_view, run_summaries
@@ -30,7 +30,6 @@ from idea_factory.knowledge import projects as pj
 from idea_factory.knowledge import taxonomy as taxo
 from idea_factory.ops.controls import Mode, current_mode
 
-DB = Annotated[Ctx, Depends(open_ctx, scope="function")]
 router = APIRouter(prefix="/api")
 
 
