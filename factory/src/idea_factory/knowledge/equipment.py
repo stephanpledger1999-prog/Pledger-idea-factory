@@ -424,6 +424,19 @@ class Registry:
         generic = [m for m in live if f"{m.manufacturer} {m.model}".lower() in low]
         if len(generic) == 1:
             return generic[0].id, generic[0].type_slug
+        # A model name without its manufacturer ("OR1 Rotary"), when it is distinctive
+        # (five characters or more) and names exactly one machine.
+        named = [
+            m
+            for m in live
+            if len(m.model) >= 5
+            and re.search(rf"(?<![a-z0-9]){re.escape(m.model.lower())}(?![a-z0-9])", low)
+        ]
+        if named:
+            longest = max(len(m.model) for m in named)
+            top = [m for m in named if len(m.model) == longest]
+            if len({m.model.lower() for m in top}) == 1 and len(top) == 1:
+                return top[0].id, top[0].type_slug
         best: tuple[int, str] | None = None
         for a in self.tax.by_id.values():
             if a.kind not in ("equipment_type", "equipment_category"):

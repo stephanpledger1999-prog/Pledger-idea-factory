@@ -92,6 +92,18 @@ def test_business_ideas_on_planned_equipment_say_what_sells_and_what_makes_it(
         ).fetchall()
         assert facets == [("new_opportunity",)]
         idea_id = rows[0][0]
+        # Every machine the offer names is in the checked plan, so none slips past the check
+        plan = c.execute(
+            "SELECT plan, checks FROM manufacturing_plan WHERE idea_id = %s", (idea_id,)
+        ).fetchone()
+        assert plan is not None
+        refs = [e["ref"] for e in plan[0]["supporting_equipment"]]
+        assert "xTool OR1 Rotary" in refs
+        assert "xTool WonderPress" in refs
+        assert any(f["kind"] == "unknown_equipment" for f in plan[1]["findings"])
+        # A model named without its manufacturer still resolves when it is distinctive
+        reg = eq.load(c, _business(c))
+        assert reg.equipment("O1 Omni")[0] == o1
     from idea_factory.api import auth
     from idea_factory.api.app import create_app
 
@@ -102,3 +114,30 @@ def test_business_ideas_on_planned_equipment_say_what_sells_and_what_makes_it(
         got = client.get(f"/api/ideas/{idea_id}").json()
     assert got["offer"]["buyers"].startswith("Powerlifting")
     assert got["offer"]["items"][1]["equipment"] == ["xTool O1 Omni DT+UV", "xTool OR1 Rotary"]
+
+
+def test_strict_business_runs_hold_ideas_whose_offer_needs_other_equipment(
+    db_url: str,
+    fake_cli: Path,  # noqa: F811
+) -> None:
+    _ready(db_url, fake_cli, art=0)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        o1 = _o1(c)
+    cfg = {
+        "output_types": ["business_opportunities"],
+        "quantity": 2,
+        "equipment": {
+            "strategy": "combined",
+            "strict": True,
+            "picks": [{"kind": "model", "ref": o1}],
+        },
+    }
+    out = _create(db_url, fake_cli, cfg)
+    with psycopg.connect(db_url, autocommit=True) as c:
+        run_id, _, _, _, summary = _last_run(c)
+        states = c.execute(
+            "SELECT state FROM generation_output WHERE run_id = %s", (run_id,)
+        ).fetchall()
+    # The offers name a rotary and a heat press that are not registered or selected
+    assert states, (out.stdout, summary)
+    assert {s[0] for s in states} == {"quarantined"}, summary

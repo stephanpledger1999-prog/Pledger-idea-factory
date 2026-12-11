@@ -316,8 +316,49 @@ def plan_prompt(
     ]
     for it in items:
         lines.append(f"ref {it['ref']}: {it['text'][:900]}")
+        offer = it.get("offer")
+        if isinstance(offer, dict) and offer.get("items"):
+            lines.append(
+                "  It sells these products; the plan must cover every one and the equipment "
+                "named for it:"
+            )
+            for o in offer["items"][:8]:
+                if isinstance(o, dict):
+                    lines.append(
+                        f"  - {str(o.get('item', ''))[:120]}: {str(o.get('design', ''))[:160]}"
+                        f" [made with: {', '.join(str(e) for e in o.get('equipment') or [])}]"
+                    )
     lines.append('Return {"plans": [...]} with one plan per ref.')
     return "\n".join(lines)
+
+
+def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> dict[str, Any]:
+    """Add every machine or add-on an idea's offer names to its plan as required
+    supporting equipment (unless the plan already lists it), so the deterministic check
+    covers all the products the idea says it sells."""
+    if not isinstance(offer, dict):
+        return plan
+    listed = [*plan.get("primary_equipment", []), *plan.get("supporting_equipment", [])]
+
+    def key(name: str) -> Any:
+        got = reg.equipment(name)
+        return got if got != (None, None) else name.strip().lower()
+
+    have = {key(str(e.get("ref") or e.get("name") or "")) for e in listed if isinstance(e, dict)}
+    have |= {key(str(e.get("name") or "")) for e in listed if isinstance(e, dict)}
+    extra = []
+    for item in offer.get("items") or []:
+        for name in (item.get("equipment") or []) if isinstance(item, dict) else []:
+            name = str(name).strip()[:160]
+            if name and key(name) not in have:
+                have.add(key(name))
+                why = f"named in the offer for {str(item.get('item', ''))[:80]}"
+                extra.append(
+                    {"ref": name, "name": name[:120], "requirement": "required", "why": why}
+                )
+    if not extra:
+        return plan
+    return {**plan, "supporting_equipment": [*plan.get("supporting_equipment", []), *extra]}
 
 
 def parse_plans(data: Any) -> dict[int, dict[str, Any]]:

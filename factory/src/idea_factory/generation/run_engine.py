@@ -257,13 +257,15 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
     for start in range(0, len(ids), PLAN_BATCH):
         chunk = [UUID(i) for i in ids[start : start + PLAN_BATCH]]
         rows = rt.conn.execute(
-            """SELECT i.id, v.title, concat_ws(' ', v.title, v.summary, v.body::text)
+            """SELECT i.id, v.title, concat_ws(' ', v.title, v.summary, v.body->>'description'),
+                      v.body->'offer'
                FROM idea i JOIN idea_version v ON v.idea_id = i.id
                  AND v.version = i.current_version WHERE i.id = ANY(%s)""",
             (chunk,),
         ).fetchall()
         items = [
-            {"ref": n, "idea_id": r[0], "title": r[1], "text": r[2]} for n, r in enumerate(rows)
+            {"ref": n, "idea_id": r[0], "title": r[1], "text": r[2], "offer": r[3]}
+            for n, r in enumerate(rows)
         ]
         parsed: dict[int, dict[str, Any]] = {}
         op = None
@@ -301,6 +303,9 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
                                "equipment selection could not be checked")  # fmt: skip
                     held.append(str(it["idea_id"]))
                 continue
+            # Every machine the offer names is checked too, so no product it sells can
+            # rely on equipment outside the selection.
+            p = eg.with_offer_equipment(reg, p, it.get("offer"))
             check = eq.check_plan(reg, ctx, p)
             eq.store_plan(
                 rt.conn, rt.business, reg, idea_id=it["idea_id"], plan=p, check=check,

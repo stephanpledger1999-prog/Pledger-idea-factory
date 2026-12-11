@@ -39,6 +39,11 @@ def s(value, evidence, source=None, note=None):
     return out
 
 
+# The baking chamber is not a size limit for DTF film (the checker reads
+# max_object_dimensions as a limit for every process), so it is kept in the text.
+OVEN_TECH = ("Heats from the WonderPress plate; max baking chamber 397 x 157 x 79 mm (crafts, "
+             "not DTF film); 465 x 465 x 141 mm; 4.33 kg; temperature range not published")
+
 MACHINES = [
     {"key": "o1", "type": "flatbed_uv_printer", "manufacturer": "xTool", "model": "O1 Omni",
      "variant": "DT+UV",
@@ -130,9 +135,7 @@ MACHINES = [
      "processes": ["dtf_transfer"],
      "specs": {
          "working_area": s("432 x 432 mm", "sourced", WP, "Max DTF film 17 x 17 in"),
-         "max_object_dimensions": s("397 x 157 x 79 mm", "sourced", WP, "Max baking chamber"),
-         "technical_specifications": s("Heats from the WonderPress plate; 465 x 465 x 141 mm; 4.33 kg; "
-                                       "temperature range not published", "sourced", WP),
+         "technical_specifications": s(OVEN_TECH, "sourced", WP),
          "ventilation": s("Built-in 3-stage filter (F8 pre-filter, activated carbon, H13 HEPA)", "sourced", WP),
          "required_accessories": s(["xTool WonderPress"], "sourced", WP),
          "product_applications": s(["DTF film curing", "acrylic heat bending", "polymer clay",
@@ -157,6 +160,14 @@ for m in MACHINES:
     body["actor"] = ACTOR
     ids[m["key"]] = call("POST", "/models", body)["id"]
     print("registered:", m["model"], ids[m["key"]])
+
+# Earlier runs recorded the oven's baking chamber as its object limit; move it to the text.
+oven = call("GET", f"/models/{ids['oven']}")
+if "max_object_dimensions" in (oven.get("specs") or {}):
+    call("PUT", f"/models/{ids['oven']}/specs",
+         {"actor": ACTOR, "changes": {"max_object_dimensions": None,
+                                      "technical_specifications": s(OVEN_TECH, "sourced", WP)}})
+    print("oven: baking chamber moved out of the size limit")
 
 held = {h["model_id"] for h in ov["holdings"] if h["model_id"]}
 for m in MACHINES:
