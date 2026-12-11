@@ -16,6 +16,8 @@ test("select artwork, create a project from it, and set a reference role", async
   await bar.getByRole("button", { name: "Create project from selection" }).click();
   await bar.getByRole("link", { name: "Wolves e2e" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Wolves e2e" })).toBeVisible();
+  await expect(page.getByTestId("project-artwork")).toHaveCount(1);
+  await page.getByRole("tab", { name: "References (advanced)" }).click();
   const member = page.getByTestId("project-member");
   await expect(member).toHaveCount(1);
   await member.getByLabel("Role of Wolf emblem").selectOption("style");
@@ -30,7 +32,7 @@ test("artwork detail offers concept actions and Develop into a brand opens its o
   await expect(panel.getByRole("link", { name: "Develop into a brand" })).toBeVisible();
   await expect(panel.getByTestId("development-paths")).toContainText("source unchanged");
   await panel.getByRole("link", { name: "Develop into a brand" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Generation Control Center" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Runs and all controls" })).toBeVisible();
   await expect(page.getByTestId("brand-options")).toContainText("Use the artwork's name");
   await expect(page.getByTestId("preview")).toContainText("Plan:");
   void problems;

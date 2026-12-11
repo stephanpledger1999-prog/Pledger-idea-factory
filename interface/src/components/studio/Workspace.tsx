@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AddToProject } from "@/components/AddToProject";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { assetUrl, get, send, type ArtworkPage, type Job } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
@@ -1077,7 +1078,7 @@ function SavedLayouts({
   );
 }
 
-export function DesignWorkspace({ id }: { id: string }) {
+export function DesignWorkspace({ id, initialStep, initialLayout }: { id: string; initialStep?: string | null; initialLayout?: string | null }) {
   const d = useData(() => get<Design>(`/studio/designs/${id}`), [id], 0);
   const caps = useData(() => get<StudioCapabilities>("/studio/capabilities"), []);
   const { operator } = useOperator();
@@ -1085,7 +1086,8 @@ export function DesignWorkspace({ id }: { id: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [compare, setCompare] = useState<string | null>(null);
   const [tool, setTool] = useState<Action | "product">("refine");
-  const [step, setStep] = useState<Step>("choose");
+  // Links can open a step directly ("Edit artwork", "Place on product", a saved layout).
+  const [step, setStep] = useState<Step>(initialLayout ? "place" : STEPS.some(([k]) => k === initialStep) ? (initialStep as Step) : "choose");
   const [placeOpened, setPlaceOpened] = useState(false);
   const [placeDirty, setPlaceDirty] = useState(false);
   const [savedN, setSavedN] = useState(0); // a fresh editor after each save: new baseline
@@ -1094,7 +1096,7 @@ export function DesignWorkspace({ id }: { id: string }) {
     // An edit started earlier may have finished while another step was showing.
     if (step === "edit") void d.reload();
   }, [step]);
-  const [arrangement, setArrangement] = useState<string | null>(null);
+  const [arrangement, setArrangement] = useState<string | null>(initialLayout ?? null);
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const design = d.data?.id === id ? d.data : null;
   const passRunning = design?.passes.some((p) => p.status === "running");
@@ -1203,7 +1205,7 @@ export function DesignWorkspace({ id }: { id: string }) {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Link href="/studio" className="text-sm text-mute hover:text-gold">
-          ← All designs
+          ← All artwork being edited
         </Link>
         <h2 className="text-lg font-semibold">{design.title}</h2>
         <Badge>{pretty(design.mode)}</Badge>
@@ -1220,6 +1222,7 @@ export function DesignWorkspace({ id }: { id: string }) {
         >
           {design.status === "active" ? "Archive design" : "Reopen design"}
         </Button>
+        {(work?.artwork_id ?? design.source?.id) && <AddToProject kind="artwork" id={(work?.artwork_id ?? design.source?.id) as string} title={work?.title ?? design.title} />}
       </div>
       <ErrorBox error={act.error} />
       {lastFailed && lastFailed.problems.length > 0 && (

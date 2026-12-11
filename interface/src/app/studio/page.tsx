@@ -12,19 +12,22 @@ function Studio() {
   const router = useRouter();
   const design = params.get("design");
   const artwork = params.get("artwork");
+  const step = params.get("step");
+  const layout = params.get("layout");
+  const project = params.get("project");
   // Old links (?asset=, notification batches) open the idea visuals review.
   const tab = params.get("tab") ?? (params.get("asset") || params.get("notification") ? "visuals" : "designs");
   return (
     <div>
       <PageHeader
-        title="Creative Studio"
-        intro="Direct and refine artwork: references with roles, Keep / Change / Avoid, a preview of every instruction, versions you can compare and branch from, a lead design, and product layouts kept apart from the art."
+        title="Edit artwork"
+        intro="Change part of an artwork, try versions and compare them, then place it on a product and save the layout. The original artwork is never changed."
         actions={
           <div className="flex items-center gap-1 self-center text-sm">
             {(
               [
-                ["designs", "Design workspace"],
-                ["visuals", "Idea visuals"],
+                ["designs", "Artwork being edited"],
+                ["visuals", "Pictures of ideas"],
               ] as const
             ).map(([k, name]) => (
               <Link
@@ -38,12 +41,23 @@ function Studio() {
           </div>
         }
       />
+      {project && (
+        <Link href={`/projects?id=${project}`} className="mb-3 inline-block text-sm text-gold hover:underline" data-testid="back-to-project">
+          ← Back to the project
+        </Link>
+      )}
       {tab === "visuals" ? (
         <IdeaVisuals />
       ) : design ? (
-        <DesignWorkspace id={design} />
+        <DesignWorkspace key={`${design}-${step ?? ""}-${layout ?? ""}`} id={design} initialStep={step} initialLayout={layout} />
       ) : (
-        <DesignList initialArtwork={artwork} onOpen={(id) => router.push(`/studio?design=${id}`)} />
+        <DesignList initialArtwork={artwork} onOpen={(id) => {
+            // Opened from an artwork's "Edit artwork" / "Place on product": go straight there,
+            // without leaving the in-between page in the history.
+            const to = `/studio?design=${id}${step ? `&step=${step}` : ""}${project ? `&project=${project}` : ""}`;
+            if (artwork) router.replace(to);
+            else router.push(to);
+          }} />
       )}
     </div>
   );

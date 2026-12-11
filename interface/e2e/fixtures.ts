@@ -17,23 +17,34 @@ export const test = base.extend<{ problems: string[] }>({
 
 export { expect };
 
-export const PAGES: [path: string, heading: string][] = [
-  ["/", "Command Center"],
-  ["/ideas", "Idea Library"],
-  ["/themes", "Categories"],
-  ["/graph", "Idea Graph"],
-  ["/review", "Review Queue"],
-  ["/generate", "Generation Control Center"],
-  ["/projects", "Creative Projects"],
-  ["/artwork", "Artwork Library"],
-  ["/topics", "Art Topics"],
-  ["/studio", "Creative Studio"],
-  ["/brands", "Brand Incubator"],
-  ["/universes", "Universes"],
-  ["/equipment", "Equipment"],
-  ["/exclusions", "Exclusions"],
-  ["/execution", "AI Execution"],
-  ["/budgets", "Budgets"],
-  ["/logs", "Activity Log"],
-  ["/settings", "Settings"],
+/** Every page: path, its heading, and how to reach it: the sidebar place, then the place's tab. */
+export const PAGES: [path: string, heading: string, place: string, tab: string | null][] = [
+  ["/", "Home", "Home", null],
+  ["/create", "Create", "Create", "Start something new"],
+  ["/generate", "Runs and all controls", "Create", "Runs and all controls"],
+  ["/projects", "Projects", "Projects", "All projects"],
+  ["/library", "Library", "Library", "Overview"],
+  ["/artwork", "Artwork", "Library", "Artwork"],
+  ["/studio", "Edit artwork", "Library", "Artwork being edited"],
+  ["/ideas", "Idea Library", "Library", "Ideas"],
+  ["/review", "Review Queue", "Library", "Ideas to review"],
+  ["/brands", "Brand Incubator", "Library", "Brands"],
+  ["/universes", "Universes", "Library", "Universes"],
+  ["/topics", "Art Topics", "Library", "Art topics"],
+  ["/themes", "Categories", "Library", "Categories"],
+  ["/graph", "Idea Graph", "Library", "Idea map"],
+  ["/notifications", "Notification Center", "Notifications", null],
+  ["/settings", "Settings", "Settings", "General"],
+  ["/control", "Factory controls", "Settings", "Factory controls and scheduler"],
+  ["/execution", "AI Execution", "Settings", "AI providers"],
+  ["/budgets", "Budgets", "Settings", "Budgets"],
+  ["/equipment", "Equipment", "Settings", "Equipment"],
+  ["/exclusions", "Exclusions", "Settings", "Exclusions"],
+  ["/logs", "Activity Log", "Settings", "Activity log"],
 ];
+
+/** Go somewhere the way a person would: sidebar place, then the tab on top of the page. */
+export async function navigate(page: import("@playwright/test").Page, place: string, tab: string | null) {
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`^${place}(\\s*\\d.*)?$`) }).click();
+  if (tab) await page.getByTestId("section-tabs").getByRole("link", { name: new RegExp(`^${tab}(\\s*\\d.*)?$`) }).click();
+}

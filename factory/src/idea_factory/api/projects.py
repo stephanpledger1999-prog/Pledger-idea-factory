@@ -24,6 +24,7 @@ from psycopg.types.json import Jsonb
 
 from idea_factory.api import models_creative as mc
 from idea_factory.api.context import DB, Ctx
+from idea_factory.api.home import project_layouts
 from idea_factory.api.routes import asset_root
 from idea_factory.knowledge import projects as pj
 
@@ -216,12 +217,22 @@ def run_summaries(ctx: Ctx, where: str, params: list[object]) -> list[mc.RunSumm
                    (SELECT count(*) FROM generation_output o WHERE o.run_id = r.id
                       AND o.state = 'quarantined'),
                    jsonb_array_length(r.conflicts), r.created_at, r.finished_at,
-                   r.failure_reason, r.heartbeat_at
+                   r.failure_reason, r.heartbeat_at, r.summary -> 'waiting'
             FROM generation_run r LEFT JOIN generation_preset p ON p.id = r.preset_id
             WHERE r.business_id = %s AND {where}
             ORDER BY r.created_at DESC LIMIT 50""",  # noqa: S608 - fixed fragments
         [ctx.business_id, *params],
     ).fetchall()
+    from idea_factory.api.jobs import JOBS
+
+    busy = JOBS.busy_reason()
+
+    def waiting(r: Any) -> str | None:
+        # The reason now, not the one stored when it was queued (that job may have ended).
+        if r[1] not in ("queued", "partial", "stopped") or not r[17]:
+            return None
+        return busy or "Starting shortly: the app starts waiting runs within a minute"
+
     return [
         mc.RunSummary(
             id=r[0],
@@ -243,6 +254,7 @@ def run_summaries(ctx: Ctx, where: str, params: list[object]) -> list[mc.RunSumm
             finished_at=r[14],
             failure_reason=r[15],
             heartbeat_at=r[16],
+            waiting=waiting(r),
         )
         for r in rows
     ]
@@ -313,6 +325,7 @@ def _detail(ctx: Ctx, project_id: UUID) -> mc.ProjectDetail:
         proposals=proposals(ctx, project_id),
         related_projects=[_summary(tuple(r)) for r in related],
         children=[_summary(tuple(r)) for r in children],
+        layouts=project_layouts(ctx, project_id),
     )
 
 

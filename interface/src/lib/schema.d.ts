@@ -2015,6 +2015,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent */
+        get: operations["recent_api_recent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review": {
         parameters: {
             query?: never;
@@ -4846,6 +4863,11 @@ export interface components {
              * @enum {string}
              */
             state: "running" | "finished" | "failed" | "cancelled";
+            /**
+             * What
+             * @default
+             */
+            what: string;
         };
         /**
          * JobRequest
@@ -5454,6 +5476,18 @@ export interface components {
             /** Unread */
             unread: number;
         };
+        /** NowRunning */
+        NowRunning: {
+            /** Actor */
+            actor: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** What */
+            what: string;
+        };
         /** OfferItemOut */
         OfferItemOut: {
             /** Design */
@@ -5813,6 +5847,11 @@ export interface components {
             intake: string;
             /** Kind */
             kind: string;
+            /**
+             * Layouts
+             * @default []
+             */
+            layouts: components["schemas"]["ProjectLayout"][];
             /** Member Count */
             member_count: number;
             /** Members */
@@ -5838,6 +5877,35 @@ export interface components {
             runs: components["schemas"]["RunSummary"][];
             /** Status */
             status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ProjectLayout
+         * @description A saved product layout (Studio arrangement) of the project's artwork.
+         */
+        ProjectLayout: {
+            /**
+             * Design Id
+             * Format: uuid
+             */
+            design_id: string;
+            /** Design Title */
+            design_title: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mockup Asset Id */
+            mockup_asset_id: string | null;
+            /** Name */
+            name: string;
+            /** Product */
+            product: string;
             /**
              * Updated At
              * Format: date-time
@@ -6000,6 +6068,38 @@ export interface components {
             actor: string;
             /** Reason */
             reason: string;
+        };
+        /** Recent */
+        Recent: {
+            /** Items */
+            items: components["schemas"]["RecentItem"][];
+            running: components["schemas"]["NowRunning"] | null;
+        };
+        /** RecentItem */
+        RecentItem: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Detail */
+            detail: string;
+            /** Href */
+            href: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "design" | "layout" | "project" | "artwork" | "run";
+            /** Thumbnail Asset Id */
+            thumbnail_asset_id: string | null;
+            /** Title */
+            title: string;
         };
         /** RecheckIn */
         RecheckIn: {
@@ -6316,6 +6416,8 @@ export interface components {
             };
             /** Violations */
             violations: components["schemas"]["Violation"][];
+            /** Waiting */
+            waiting?: string | null;
         };
         /** RunOutput */
         RunOutput: {
@@ -6387,6 +6489,8 @@ export interface components {
             requested_by: string;
             /** Status */
             status: string;
+            /** Waiting */
+            waiting?: string | null;
         };
         /** SavePreset */
         SavePreset: {
@@ -10920,6 +11024,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quarantined"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_api_recent_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recent"];
                 };
             };
             /** @description Validation Error */

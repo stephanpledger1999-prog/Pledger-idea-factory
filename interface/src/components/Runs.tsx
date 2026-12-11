@@ -14,7 +14,7 @@ export function RunList({ runs, empty = "No runs yet." }: { runs: RunSummary[]; 
     <ul className="divide-y divide-line/50 text-sm" data-testid="run-list">
       {runs.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-2 py-1.5">
-          <Badge tone={runTone(r.status)}>{r.status}</Badge>
+          <Badge tone={runTone(r.status)}>{r.waiting ? "waiting" : r.status}</Badge>
           <Link href={`/generate?run=${r.id}`} className="text-gold hover:underline">
             {r.action ? r.action.replaceAll("_", " ") : r.output_types.map((t) => t.replaceAll("_", " ")).join(", ")}
           </Link>
@@ -23,6 +23,11 @@ export function RunList({ runs, empty = "No runs yet." }: { runs: RunSummary[]; 
             {r.conflicts ? ` · ${r.conflicts} conflict${r.conflicts > 1 ? "s" : ""}` : ""} · {r.exploration}
             {r.preset_name ? ` · preset ${r.preset_name}` : ""} · {r.requested_by} {when(r.created_at)}
           </span>
+          {r.waiting && (
+            <span className="w-full text-xs text-gold" data-testid="run-waiting">
+              {r.waiting}. It starts by itself when that ends.
+            </span>
+          )}
           {r.failure_reason && (
             <span className="w-full text-xs text-warn" data-testid="run-failure-reason">
               {r.failure_reason}

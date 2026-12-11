@@ -30,6 +30,7 @@ from idea_factory.api.jobs import (
     active_operations,
     command_args,
     effective_count,
+    waiting_reason,
 )
 from idea_factory.api.notifications import Show
 from idea_factory.knowledge import semantic as sem
@@ -1426,18 +1427,15 @@ def start_job(body: m.JobRequest, ctx: DB) -> m.Job:
     mode, _ = current_mode(ctx.conn, ctx.env)
     if mode is not Mode.RUNNING:
         raise HTTPException(409, f"the factory is {mode.value}; resume it first")
-    if active_operations(ctx.conn, ctx.env):
-        raise HTTPException(
-            409,
-            "another run is calling a model right now (perhaps started from the command "
-            "line); wait for it to finish",
-        )
+    busy = waiting_reason(ctx.conn, ctx.env)
+    if busy:
+        raise HTTPException(409, f"{busy}, then try again")
     _check_job_targets(ctx, body)
     try:
         argv = command_args(body, actor, asset_root(ctx))
         job = JOBS.start(body.kind, effective_count(body), actor, argv)
     except JobError as exc:
-        raise HTTPException(409, str(exc)) from exc
+        raise HTTPException(409, f"{exc}, then try again") from exc
     ctx.audit(
         actor,
         f"job.{body.kind}",

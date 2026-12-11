@@ -5510,6 +5510,11 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "what": {
+            "default": "",
+            "title": "What",
+            "type": "string"
           }
         },
         "required": [
@@ -7184,6 +7189,30 @@
         "title": "NotificationPage",
         "type": "object"
       },
+      "NowRunning": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "started_at",
+          "actor"
+        ],
+        "title": "NowRunning",
+        "type": "object"
+      },
       "OfferItemOut": {
         "properties": {
           "design": {
@@ -8097,6 +8126,14 @@
             "title": "Kind",
             "type": "string"
           },
+          "layouts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProjectLayout"
+            },
+            "title": "Layouts",
+            "type": "array"
+          },
           "member_count": {
             "title": "Member Count",
             "type": "integer"
@@ -8217,6 +8254,61 @@
           "children"
         ],
         "title": "ProjectDetail",
+        "type": "object"
+      },
+      "ProjectLayout": {
+        "description": "A saved product layout (Studio arrangement) of the project's artwork.",
+        "properties": {
+          "design_id": {
+            "format": "uuid",
+            "title": "Design Id",
+            "type": "string"
+          },
+          "design_title": {
+            "title": "Design Title",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mockup_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mockup Asset Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "design_id",
+          "design_title",
+          "name",
+          "product",
+          "mockup_asset_id",
+          "updated_at"
+        ],
+        "title": "ProjectLayout",
         "type": "object"
       },
       "ProjectSummary": {
@@ -8638,6 +8730,93 @@
           "reason"
         ],
         "title": "Reasoned",
+        "type": "object"
+      },
+      "Recent": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecentItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NowRunning"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "running"
+        ],
+        "title": "Recent",
+        "type": "object"
+      },
+      "RecentItem": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "design",
+              "layout",
+              "project",
+              "artwork",
+              "run"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "thumbnail_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Asset Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "detail",
+          "thumbnail_asset_id",
+          "href",
+          "at"
+        ],
+        "title": "RecentItem",
         "type": "object"
       },
       "RecheckIn": {
@@ -9577,6 +9756,17 @@
             },
             "title": "Violations",
             "type": "array"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting"
           }
         },
         "required": [
@@ -9818,6 +10008,17 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting"
           }
         },
         "required": [
@@ -17445,6 +17646,48 @@
           }
         },
         "summary": "Release"
+      }
+    },
+    "/api/recent": {
+      "get": {
+        "operationId": "recent_api_recent_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 40,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recent"
       }
     },
     "/api/review": {

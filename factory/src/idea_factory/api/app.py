@@ -36,6 +36,7 @@ from idea_factory.api.creative import router as creative_router
 from idea_factory.api.equipment import router as equipment_router
 from idea_factory.api.generation import router as generation_router
 from idea_factory.api.graph import router as graph_router
+from idea_factory.api.home import router as home_router
 from idea_factory.api.notifications import router as notifications_router
 from idea_factory.api.projects import router as projects_router
 from idea_factory.api.routes import router
@@ -184,6 +185,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
     app.include_router(artwork_router)
     app.include_router(creative_router)
     app.include_router(graph_router)
+    app.include_router(home_router)
     app.include_router(topics_router)
     app.include_router(projects_router)
     app.include_router(generation_router)

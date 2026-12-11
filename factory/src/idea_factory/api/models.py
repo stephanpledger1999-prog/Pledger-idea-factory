@@ -600,6 +600,7 @@ class Job(BaseModel):
     finished_at: datetime | None
     exit_code: int | None
     log_tail: list[str]
+    what: str = ""  # the job in plain words, e.g. "artwork run"
 
 
 class ActivityCall(BaseModel):

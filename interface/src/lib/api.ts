@@ -115,3 +115,6 @@ export type KeywordPick = S["KeywordPick"];
 export type GenConfig = Partial<S["GenerationConfig"]>;
 export type OutputType = NonNullable<GenConfig["output_types"]>[number];
 export type ItemRef = { kind: "artwork" | "idea"; id: string };
+export type Recent = S["Recent"];
+export type RecentItem = S["RecentItem"];
+export type ProjectLayout = S["ProjectLayout"];

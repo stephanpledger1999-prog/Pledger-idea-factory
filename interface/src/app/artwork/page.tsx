@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BatchBanner, NewBadge, ReadButtons, ShowFilter, type Show } from "@/components/Notify";
 import { useMarkOpened, useNotify } from "@/lib/notify";
+import { AddToProject } from "@/components/AddToProject";
 import { assetUrl, get, send, type ArtworkDetail, type ArtworkFacets, type ArtworkPage, type ArtworkSummary, type ArtworkVersion, type JobRequest, type ProductSpec } from "@/lib/api";
 
 type VersionKind = NonNullable<JobRequest["version_kinds"]>[number];
@@ -287,15 +288,22 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Badge tone={statusTone(d.status)}>{d.status}</Badge>
         <Badge>{pretty(d.mode)}</Badge>
         {d.brand_name && <Badge tone="gold">{d.brand_name}</Badge>}
-        {d.status !== "quarantined" && (
-          <Link href={`/studio?artwork=${d.id}`} className="text-xs text-gold hover:underline" title="Refine it in the Creative Studio; the original stays as it is">
-            Open in Studio
-          </Link>
-        )}
         <span className="text-xs text-mute">
           {d.width && d.height ? `${d.width}×${d.height}` : ""} {d.aspect_ratio ?? ""} · {d.provider} {d.model ?? ""} · {fullTime(d.created_at)}
         </span>
       </div>
+      {d.status !== "quarantined" && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="artwork-actions">
+          <Link href={`/studio?artwork=${d.id}&step=edit`} className="btn-gold rounded-md px-3 py-1.5 text-sm font-semibold hover:brightness-110" title="Change all or part of it; the original stays as it is">
+            Edit artwork
+          </Link>
+          <Link href={`/studio?artwork=${d.id}&step=place`} className="rounded-md border border-line bg-coal px-3 py-1.5 text-sm hover:border-gold/60" title="Put it on a tee, hat or tumbler and save the layout">
+            Place on product
+          </Link>
+          <AddToProject kind="artwork" id={d.id} title={d.title} />
+        </div>
+      )}
+      {d.collections.length > 0 && <p className="mt-1 text-xs text-mute">In: {d.collections.join(", ")}</p>}
       <IpPanel d={d} />
       <p className="mt-3 whitespace-pre-line text-sm">{d.description}</p>
       <p className="mt-1 text-xs text-mute">
@@ -530,8 +538,8 @@ function Library() {
   return (
     <div>
       <PageHeader
-        title="Artwork Library"
-        intro="Art as its own work, apart from ideas and products. Artistic merit and commercial fit are scored separately, and nothing is cleared for commercial use without a person."
+        title="Artwork"
+        intro="All artwork made so far. Open one to edit it, place it on a product or add it to a project. Artistic merit and commercial fit are scored separately, and nothing is cleared for commercial use without a person."
       />
       <form
         className="mb-4 flex flex-wrap gap-2"

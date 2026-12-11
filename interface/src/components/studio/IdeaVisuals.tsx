@@ -144,7 +144,7 @@ export function IdeaVisuals() {
       <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
         <div>
           {list.data && list.data.length === 0 ? (
-            <Empty>No visuals yet. Start “Make visuals” on the Command Center.</Empty>
+            <Empty>No visuals yet. Start “Make idea visuals” in Settings, Factory controls.</Empty>
           ) : (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
               {list.data?.filter((a) => !batchIds || batchIds.has(a.id)).map((a) => (

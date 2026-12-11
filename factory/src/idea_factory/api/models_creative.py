@@ -121,6 +121,8 @@ class RunSummary(BaseModel):
     finished_at: datetime | None
     failure_reason: str | None = None
     heartbeat_at: datetime | None = None
+    # A queued run that starts by itself once the app is free: why it is waiting now.
+    waiting: str | None = None
 
 
 class Proposal(BaseModel):
@@ -135,6 +137,18 @@ class Proposal(BaseModel):
     created_at: datetime
 
 
+class ProjectLayout(BaseModel):
+    """A saved product layout (Studio arrangement) of the project's artwork."""
+
+    id: UUID
+    design_id: UUID
+    design_title: str
+    name: str
+    product: str
+    mockup_asset_id: UUID | None
+    updated_at: datetime
+
+
 class ProjectDetail(ProjectSummary):
     autonomy: dict[str, Any]
     cover_artwork_id: UUID | None
@@ -146,6 +160,7 @@ class ProjectDetail(ProjectSummary):
     proposals: list[Proposal]
     related_projects: list[ProjectSummary]
     children: list[ProjectSummary]
+    layouts: list[ProjectLayout] = []
 
 
 class CreateProject(Acting):
