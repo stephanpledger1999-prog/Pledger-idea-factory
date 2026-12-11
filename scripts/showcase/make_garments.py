@@ -13,14 +13,13 @@ browser combines with any colour and any artwork:
 Everything is drawn from geometry and seeded noise: no photographs, so there is nothing
 of anyone else's in the pictures. Re-run after changing the shape:
 
-    python scripts/showcase/make_garments.py interface/public/garments
+    python scripts/showcase/make_garments.py
 """
 
 from __future__ import annotations
 
 import json
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -235,18 +234,15 @@ def ridge(xx, yy, p0, p1, width, amp, taper=True):
     return amp * prof * along * outside
 
 
-def build(view: str, out: Path) -> dict:
+def build(view: str, out: Path) -> None:
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     body = outline(view)
     mask = poly_mask(body)
     outer, inner, rim = neck_shapes(view)
     # the opening of the collar (front: you see the inside back of the neck)
-    opening = poly_mask(inner + rim[::-1][1:-1]) if view == "front" else poly_mask(inner + rim[::-1][1:-1])
-    collar_band = np.clip(poly_mask(outer + inner[::-1]) , 0, 1)
-    if view == "front":
-        mask = np.clip(mask + opening + collar_band, 0, 1)
-    else:
-        mask = np.clip(mask + collar_band + opening, 0, 1)
+    opening = poly_mask(inner + rim[::-1][1:-1])
+    collar_band = np.clip(poly_mask(outer + inner[::-1]), 0, 1)
+    mask = np.clip(mask + opening + collar_band, 0, 1)
 
     # --- height field (in pixels): puffy body, drape folds, sleeve creases ----------------
     inside = blur(mask, 18) * mask
@@ -384,11 +380,7 @@ def build(view: str, out: Path) -> dict:
     rgba[..., 2] = np.clip(128 + dy, 0, 255).astype(np.uint8)
     rgba[..., 3] = np.clip(mask * 255, 0, 255).astype(np.uint8)
     Image.fromarray(rgba, "RGBA").save(out / f"tee_{view}.png", optimize=True)
-    # a quick look in mid grey, for checking by eye
-    prev = np.clip(shade * 0.55, 0, 1)
-    pv = (np.dstack([prev] * 3) * 255).astype(np.uint8)
-    pv[mask < 0.5] = 220
-    return {"shade_preview": pv}
+
 
 
 def wash(out: Path) -> None:
@@ -420,25 +412,24 @@ def backdrop(out: Path) -> None:
 
 
 def main() -> None:
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "interface/public/garments")
+    # Always the app's own folder: the script takes no paths.
+    out = Path(__file__).resolve().parents[2] / "interface" / "public" / "garments"
     out.mkdir(parents=True, exist_ok=True)
-    looks = []
     for view in ("front", "back"):
-        looks.append(build(view, out)["shade_preview"])
+        build(view, out)
     wash(out)
     backdrop(out)
+    area_keys = ("x_in", "y_in", "width_in", "height_in")
     meta = {
         "version": 1,
         "width": W,
         "height": H,
         "ppi": PPI,
         "cut": "oversized_drop_shoulder",
-        "front": {"print_area": dict(zip(("x_in", "y_in", "width_in", "height_in"), FRONT_AREA, strict=True))},
-        "back": {"print_area": dict(zip(("x_in", "y_in", "width_in", "height_in"), BACK_AREA, strict=True))},
+        "front": {"print_area": dict(zip(area_keys, FRONT_AREA, strict=True))},
+        "back": {"print_area": dict(zip(area_keys, BACK_AREA, strict=True))},
     }
     (out / "garments.json").write_text(json.dumps(meta, indent=2) + "\n")
-    if len(sys.argv) > 2:
-        Image.fromarray(np.hstack(looks)).save(sys.argv[2])
 
 
 if __name__ == "__main__":
