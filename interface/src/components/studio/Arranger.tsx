@@ -163,12 +163,14 @@ export function Arranger({
   version,
   existing,
   onSaved,
+  onDirty,
 }: {
   design: Design;
   products: ProductInfo[];
   version: Version;
   existing: Arrangement | null;
   onSaved: (d: Design, arrangementId: string) => void;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const { operator } = useOperator();
   const act = useAction();
@@ -202,6 +204,11 @@ export function Arranger({
     setColor(reopened?.product_color ?? sceneFor(product).colors[0]!.hex);
     if (!existing) setName(`${design.title}: ${product.name.toLowerCase()} ${product.placement}`);
   }, [initial]);
+
+  const startColor = reopened?.product_color ?? scene.colors[0]!.hex;
+  const dirty = layers !== initial || color !== startColor || productKey !== (existing?.product ?? "tee_back");
+  useEffect(() => onDirty?.(dirty), [dirty]);
+  useEffect(() => () => onDirty?.(false), []);
 
   const selected = layers.find((l) => l.id === sel) ?? null;
   const W = area.width_in;

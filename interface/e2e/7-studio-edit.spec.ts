@@ -84,11 +84,19 @@ test("Studio: select an area, then arrange art and text on a tee, save and reope
   const artAfter = (await art.boundingBox())!;
   expect(Math.round(artAfter.x)).toBe(Math.round(smaller.x));
 
+  // Stepping away does not lose the draft; the Save step says it is not saved yet.
+  await page.getByRole("button", { name: "4. Save" }).click();
+  await expect(page.getByTestId("unsaved-layout")).toBeVisible();
+  await page.getByRole("button", { name: "Back to the product to save them" }).click();
+  await expect(page.getByRole("button", { name: "Text: EST 2026" })).toBeVisible();
+  expect(Math.round((await text.boundingBox())!.x)).toBe(Math.round(moved.x));
+
   await page.getByLabel("Layout name").fill("Wolf tee back");
   await page.getByRole("button", { name: "Save layout" }).click();
   const saved = page.getByTestId("saved-layout").filter({ hasText: "Wolf tee back" });
   await expect(saved).toBeVisible();
   await expect(saved).toContainText("2 layers");
+  await expect(page.getByTestId("unsaved-layout")).toHaveCount(0);
 
   // Reopen: the same layers come back.
   await saved.getByRole("button", { name: "Reopen" }).click();

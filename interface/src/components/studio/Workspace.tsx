@@ -1086,6 +1086,11 @@ export function DesignWorkspace({ id }: { id: string }) {
   const [compare, setCompare] = useState<string | null>(null);
   const [tool, setTool] = useState<Action | "product">("refine");
   const [step, setStep] = useState<Step>("choose");
+  const [placeOpened, setPlaceOpened] = useState(false);
+  const [placeDirty, setPlaceDirty] = useState(false);
+  useEffect(() => {
+    if (step === "place") setPlaceOpened(true);
+  }, [step]);
   const [arrangement, setArrangement] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const design = d.data?.id === id ? d.data : null;
@@ -1228,22 +1233,17 @@ export function DesignWorkspace({ id }: { id: string }) {
         <ChooseStep design={design} version={work} onSelect={setSelected} onChanged={onChanged} onEdit={() => setStep("edit")} onPlace={() => setStep("place")} />
       ) : step === "edit" ? (
         <AreaEditor design={design} version={work} onChanged={onChanged} reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
-      ) : step === "place" ? (
-        <Arranger
-          key={`${existing?.id ?? "new"}-${work.id}`}
-          design={design}
-          products={caps.data.products}
-          version={work}
-          existing={existing}
-          onSaved={(next, aid) => {
-            d.setData(next);
-            setJustSaved(aid);
-            setArrangement(aid);
-            setStep("save");
-          }}
-        />
-      ) : (
-        <SavedLayouts
+      ) : step === "place" ? null : (
+        <>
+          {placeDirty && (
+            <p className="mb-3 rounded-md border border-warn/60 p-2 text-sm text-warn" data-testid="unsaved-layout">
+              Your layout on the product has changes that are not saved yet.{" "}
+              <button className="font-semibold underline" onClick={() => setStep("place")}>
+                Back to the product to save them
+              </button>
+            </p>
+          )}
+          <SavedLayouts
           design={design}
           products={caps.data.products}
           justSaved={justSaved}
@@ -1256,6 +1256,26 @@ export function DesignWorkspace({ id }: { id: string }) {
             setStep("place");
           }}
         />
+        </>
+      )}
+      {/* Kept mounted after the first visit so a draft survives moving between steps. */}
+      {placeOpened && work && design.status === "active" && (
+        <div hidden={step !== "place"}>
+          <Arranger
+            key={`${existing?.id ?? "new"}-${work.id}`}
+            design={design}
+            products={caps.data.products}
+            version={work}
+            existing={existing}
+            onDirty={setPlaceDirty}
+            onSaved={(next, aid) => {
+              d.setData(next);
+              setJustSaved(aid);
+              setArrangement(aid);
+              setStep("save");
+            }}
+          />
+        </div>
       )}
       <details className="mt-6 rounded-lg border border-line bg-panel/40 p-3" open={!work || undefined}>
         <summary className="cursor-pointer text-sm font-semibold text-mute hover:text-gold">
