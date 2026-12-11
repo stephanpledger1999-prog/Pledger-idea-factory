@@ -198,6 +198,34 @@ def test_area_edit_then_arrange_save_and_reopen(
             (arr["id"],),
         ).fetchall()
     assert [k[0] for k in kinds] == ["mockup", "production"]
+    # Artwork Color (ADR 0029): the layout keeps it and its print file must match it
+    assert again[0]["art_color"] == "original"
+    red = Image.new("RGBA", (3600, 4800), (0, 0, 0, 0))
+    red.paste((200, 30, 30, 255), (100, 100, 400, 400))
+    r = c.put(
+        f"/api/studio/arrangements/{arr['id']}",
+        json={"actor": "Stephan", **body, "art_color": "black_ink", "production_png": _b64(red)},
+        headers=H,
+    )
+    assert r.status_code == 422
+    assert "Black Ink" in r.text
+    ink = Image.new("RGBA", (3600, 4800), (0, 0, 0, 0))
+    ink.paste((0, 0, 0, 255), (100, 100, 400, 400))
+    r = c.put(
+        f"/api/studio/arrangements/{arr['id']}",
+        json={
+            "actor": "Stephan",
+            **body,
+            "art_color": "black_ink",
+            "art_color_swap": True,
+            "production_png": _b64(ink),
+        },
+        headers=H,
+    )
+    assert r.status_code == 200, r.text
+    assert (
+        c.get(f"/api/studio/designs/{design}").json()["arrangements"][0]["art_color"] == "black_ink"
+    )
 
     # Refused: a print file of the wrong size, text only, a proposed version.
     bad = c.post(

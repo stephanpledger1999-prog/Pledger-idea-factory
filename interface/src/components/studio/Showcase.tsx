@@ -24,12 +24,15 @@ import {
   artImages,
   blankSide,
   headline,
+  loadImage,
   outside,
   placeInto,
+  pngWithDpi,
   printFile,
   renderShowcase,
   textWidth,
   type ArtPick,
+  type Colorway,
   type PrintLook,
   type ShirtColor,
   type Showcase,
@@ -37,11 +40,13 @@ import {
   type ShowLayer,
   type Side,
 } from "@/lib/showcase";
+import { ART_COLORS, artColorName, inkTarget, inkedColor, inkedPreviewUrl, type ArtColor } from "@/lib/artColor";
 
 const STEPS = ["Choose shirt", "Front artwork", "Back artwork", "Adjust placement", "Preview", "Save"] as const;
 const SNAP_IN = 0.15;
-type Sides = Record<Side, { placement: string; layers: ShowLayer[] }>;
+type Sides = Record<Side, { placement: string; layers: ShowLayer[]; ink: ArtColor; swap: boolean }>;
 type ArtInfo = { image: string; width: number | null; height: number | null; title: string };
+const inkKey = (art: string | null | undefined, ink: ArtColor, swap: boolean) => `${art}:${ink}:${swap ? 1 : 0}`;
 
 // ---- list -----------------------------------------------------------------------------
 
@@ -125,6 +130,9 @@ function SideStage({
   layers,
   blank,
   info,
+  ink,
+  swap,
+  inked,
   selected,
   onSelect,
   onChange,
@@ -134,6 +142,9 @@ function SideStage({
   layers: ShowLayer[];
   blank: string | null;
   info: Record<string, ArtInfo>;
+  ink: ArtColor;
+  swap: boolean;
+  inked: Record<string, string>;
   selected: string | null;
   onSelect: (id: string | null) => void;
   onChange: (layers: ShowLayer[]) => void;
@@ -228,9 +239,9 @@ function SideStage({
           return (
             <g key={l.id} transform={`translate(${l.x} ${l.y}) rotate(${l.rotation})`} onPointerDown={(e) => startDrag(e, "move", l)} style={{ cursor: "move" }} data-testid={`layer-${side}-${l.kind}`}>
               {l.kind === "art" ? (
-                img ? <image href={assetUrl(img.image)} x={-l.w / 2} y={-l.h / 2} width={l.w} height={l.h} preserveAspectRatio="none" /> : <rect x={-l.w / 2} y={-l.h / 2} width={l.w} height={l.h} fill="#555" />
+                img ? <image href={ink === "original" ? assetUrl(img.image) : inked[inkKey(l.artwork_id, ink, swap)] ?? assetUrl(img.image)} x={-l.w / 2} y={-l.h / 2} width={l.w} height={l.h} preserveAspectRatio="none" /> : <rect x={-l.w / 2} y={-l.h / 2} width={l.w} height={l.h} fill="#555" />
               ) : (
-                <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontFamily={`"${l.font}"`} fontWeight={l.bold ? "bold" : "normal"} fontStyle={l.italic ? "italic" : "normal"} fontSize={l.h} fill={l.color} style={{ whiteSpace: "pre" }}>
+                <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontFamily={`"${l.font}"`} fontWeight={l.bold ? "bold" : "normal"} fontStyle={l.italic ? "italic" : "normal"} fontSize={l.h} fill={inkedColor(l.color, ink)} style={{ whiteSpace: "pre" }}>
                   {l.text}
                 </text>
               )}
@@ -262,7 +273,7 @@ function SideStage({
 // ---- the editor --------------------------------------------------------------------------
 
 function emptySides(): Sides {
-  return { front: { placement: "center_chest", layers: [] }, back: { placement: "full_back", layers: [] } };
+  return { front: { placement: "center_chest", layers: [], ink: "original", swap: false }, back: { placement: "full_back", layers: [], ink: "original", swap: false } };
 }
 
 export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: { existing: Showcase | null; onSaved: (s: Showcase) => void; initialStep?: number; initialArt?: { side: Side; pick: ArtPick } }) {
@@ -274,7 +285,12 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
   const [look, setLook] = useState<PrintLook>(existing?.print_look ?? "soft_wash");
   const [name, setName] = useState(existing?.name ?? "Front + back tee");
   const [sides, setSides] = useState<Sides>(() =>
-    existing ? { front: { placement: existing.front.placement, layers: existing.front.layers }, back: { placement: existing.back.placement, layers: existing.back.layers } } : emptySides(),
+    existing
+      ? {
+          front: { placement: existing.front.placement, layers: existing.front.layers, ink: existing.front.ink ?? "original", swap: existing.front.ink_swap ?? false },
+          back: { placement: existing.back.placement, layers: existing.back.layers, ink: existing.back.ink ?? "original", swap: existing.back.ink_swap ?? false },
+        }
+      : emptySides(),
   );
   const [info, setInfo] = useState<Record<string, ArtInfo>>(() =>
     Object.fromEntries(Object.entries(existing?.artworks ?? {}).map(([k, v]) => [k, { image: v.image, width: v.width, height: v.height, title: v.title }])),
@@ -305,6 +321,77 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
 
   const images = useMemo(() => Object.fromEntries(Object.entries(info).map(([k, v]) => [k, v.image])), [info]);
 
+  // Artwork Color: which side(s) the next choice applies to, and the inked art for the editor
+  const [inkScope, setInkScope] = useState<Side | "both">("both");
+  const [inked, setInked] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    for (const s of ["front", "back"] as Side[]) {
+      const { ink, swap } = sides[s];
+      if (ink === "original") continue;
+      for (const l of sides[s].layers) {
+        const art = l.kind === "art" && l.artwork_id ? info[l.artwork_id] : undefined;
+        const key = inkKey(l.artwork_id, ink, swap);
+        if (!art || inked[key]) continue;
+        void loadImage(assetUrl(art.image)).then((img) => live && setInked((m) => ({ ...m, [key]: inkedPreviewUrl(img, ink, swap) })));
+      }
+    }
+    return () => {
+      live = false;
+    };
+  }, [sides, info, inked]);
+  const inkSides: Side[] = inkScope === "both" ? ["front", "back"] : [inkScope];
+  const setInk = (ink: ArtColor) => commit(Object.fromEntries((["front", "back"] as Side[]).map((s) => [s, inkSides.includes(s) ? { ...sides[s], ink } : sides[s]])) as Sides);
+  const setSwap = (swap: boolean) => commit(Object.fromEntries((["front", "back"] as Side[]).map((s) => [s, inkSides.includes(s) ? { ...sides[s], swap } : sides[s]])) as Sides);
+  const scopeSwap = sides[inkSides[0]!].swap;
+  const isInk = (k: ArtColor) => k === "black_ink" || k === "white_ink";
+  const sideInk = (s: Side) => artColorName(sides[s].ink) + (isInk(sides[s].ink) ? ` on ${inkTarget(sides[s].ink, sides[s].swap)}` : "");
+  const scopeInk: ArtColor | null = inkSides.every((s) => sides[s].ink === sides[inkSides[0]!].ink) ? sides[inkSides[0]!].ink : null;
+
+  // colorways: reusable shirt colour + print look + each side's Artwork Color
+  const colorways = useData(() => get<Colorway[]>("/studio/colorways"), []);
+  const [cwName, setCwName] = useState("");
+  const cwAct = useAction();
+  const saveColorway = () =>
+    cwAct.run(async () => {
+      await send<Colorway>("POST", "/studio/colorways", {
+        actor: operator,
+        name: cwName.trim(),
+        color,
+        print_look: look,
+        front_ink: sides.front.ink,
+        back_ink: sides.back.ink,
+        front_ink_swap: sides.front.swap,
+        back_ink_swap: sides.back.swap,
+      });
+      setCwName("");
+      await colorways.reload();
+    });
+  const applyColorway = (cw: Colorway) => {
+    setColor(cw.color);
+    setLook(cw.print_look);
+    commit({ front: { ...sides.front, ink: cw.front_ink, swap: cw.front_ink_swap }, back: { ...sides.back, ink: cw.back_ink, swap: cw.back_ink_swap } });
+  };
+
+  // export the transparent print files exactly as they would be saved
+  const exportAct = useAction();
+  const exportPrints = () =>
+    exportAct.run(async () => {
+      await document.fonts?.ready;
+      const imgs = await artImages([...sides.front.layers, ...sides.back.layers], images);
+      const slug = (name.trim() || "showcase").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+      for (const s of ["front", "back"] as Side[]) {
+        if (!sides[s].layers.length) continue;
+        const blob = pngWithDpi(printFile(s, sides[s].layers, imgs, sides[s].ink, sides[s].swap), DPI);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${slug}-${s}-${sides[s].ink.replace("_", "-")}${sides[s].swap && isInk(sides[s].ink) ? "-swapped" : ""}-${DPI}dpi.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+    });
+
   // realistic preview: re-rendered whenever something changes while it is showing
   useEffect(() => {
     if (view !== "preview") return;
@@ -312,7 +399,7 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
     setRendering(true);
     setRenderError(null);
     const t = setTimeout(() => {
-      renderShowcase({ color, look, front: sides.front.layers, back: sides.back.layers }, images, "preview")
+      renderShowcase({ color, look, front: sides.front.layers, back: sides.back.layers, frontInk: sides.front.ink, backInk: sides.back.ink, frontSwap: sides.front.swap, backSwap: sides.back.swap }, images, "preview")
         .then((cv) => live && setPreview(cv.toDataURL("image/jpeg", 0.9)))
         .catch((e) => live && setRenderError(e instanceof Error ? e.message : String(e)))
         .finally(() => live && setRendering(false));
@@ -371,7 +458,7 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
   const clearArt = (side: Side) => setLayers(side, sides[side].layers.filter((l) => l.kind !== "art"));
   const choosePlacement = (side: Side, key: string) => {
     const cur = mainArt(side);
-    const next = { ...sides, [side]: { placement: key, layers: cur ? sides[side].layers.map((l) => (l.id === cur.id ? placeInto(l, side, key) : l)) : sides[side].layers } };
+    const next = { ...sides, [side]: { ...sides[side], placement: key, layers: cur ? sides[side].layers.map((l) => (l.id === cur.id ? placeInto(l, side, key) : l)) : sides[side].layers } };
     commit(next);
   };
   const headlineLayer = sides.back.layers.find((l) => l.kind === "text") ?? null;
@@ -434,12 +521,14 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
 
   const save = (asNew: boolean) =>
     act.run(async () => {
-      const showcase = await renderShowcase({ color, look, front: sides.front.layers, back: sides.back.layers }, images, "final");
+      const showcase = await renderShowcase({ color, look, front: sides.front.layers, back: sides.back.layers, frontInk: sides.front.ink, backInk: sides.back.ink, frontSwap: sides.front.swap, backSwap: sides.back.swap }, images, "final");
       const imgs = await artImages([...sides.front.layers, ...sides.back.layers], images);
       const side = (s: Side) => ({
         placement: sides[s].placement,
         layers: sides[s].layers,
-        print_png: sides[s].layers.length ? printFile(s, sides[s].layers, imgs).toDataURL("image/png") : null,
+        ink: sides[s].ink,
+        ink_swap: sides[s].swap,
+        print_png: sides[s].layers.length ? printFile(s, sides[s].layers, imgs, sides[s].ink, sides[s].swap).toDataURL("image/png") : null,
       });
       const body = { actor: operator, name, color, print_look: look, front: side("front"), back: side("back"), warnings, showcase_png: showcase.toDataURL("image/png") };
       const r = saved && !asNew ? await send<Showcase>("PUT", `/studio/showcases/${saved.id}`, body) : await send<Showcase>("POST", "/studio/showcases", body);
@@ -519,7 +608,7 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
                 <ArtPicker chosen={cur?.artwork_id ?? null} onPick={(p) => pickArt(side, p)} />
                 <div className="space-y-2">
-                  {blanks[`${color}-${side}`] && <SideStage side={side} layers={sides[side].layers} blank={blanks[`${color}-${side}`]!} info={info} selected={null} onSelect={() => undefined} onChange={() => undefined} onStart={() => undefined} />}
+                  {blanks[`${color}-${side}`] && <SideStage side={side} layers={sides[side].layers} blank={blanks[`${color}-${side}`]!} info={info} ink={sides[side].ink} swap={sides[side].swap} inked={inked} selected={null} onSelect={() => undefined} onChange={() => undefined} onStart={() => undefined} />}
                   <div className="text-xs">
                     {cur?.artwork_id ? (
                       <span>
@@ -595,6 +684,9 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
                         layers={sides[s].layers}
                         blank={blanks[`${color}-${s}`] ?? null}
                         info={info}
+                        ink={sides[s].ink}
+                        swap={sides[s].swap}
+                        inked={inked}
                         selected={sel?.side === s ? sel.id : null}
                         onSelect={(id) => setSel(id ? { side: s, id } : null)}
                         onChange={(ls) => setLayers(s, ls, false)}
@@ -644,6 +736,80 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
                 <Button small tone={look === "clean" ? "gold" : "plain"} onClick={() => setLook("clean")}>
                   Clean print
                 </Button>
+              </div>
+            </Card>
+
+            <Card title="Artwork color">
+              <div className="flex overflow-hidden rounded-md border border-line text-xs" role="radiogroup" aria-label="Apply to">
+                {(
+                  [
+                    ["front", "Front"],
+                    ["back", "Back"],
+                    ["both", "Both sides"],
+                  ] as const
+                ).map(([k, lab]) => (
+                  <button key={k} role="radio" aria-checked={inkScope === k} onClick={() => setInkScope(k)} className={cx("flex-1 px-2 py-1", inkScope === k ? "bg-coal text-gold" : "text-mute")} data-testid={`ink-scope-${k}`}>
+                    {lab}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1" role="radiogroup" aria-label="Artwork color">
+                {ART_COLORS.map((c) => (
+                  <button key={c.key} role="radio" aria-checked={scopeInk === c.key} title={c.hint} onClick={() => setInk(c.key)} className={cx("rounded-md border px-2 py-1.5 text-left text-xs", scopeInk === c.key ? "border-gold text-gold" : "border-line")} data-testid={`ink-${c.key}`}>
+                    <span className="mr-1 inline-block h-3 w-3 rounded-full border border-line align-middle" style={{ background: c.key === "original" ? "linear-gradient(135deg,#c9a227,#a33,#2a6)" : c.key === "grayscale" ? "linear-gradient(135deg,#eee,#333)" : c.key === "black_ink" ? "#000" : "#fff" }} />
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+              {scopeInk && isInk(scopeInk) && (
+                <div className="mt-2 text-xs">
+                  <span className="text-mute">Ink goes on the art&apos;s</span>
+                  <div className="mt-1 flex gap-1" role="radiogroup" aria-label="Ink goes on">
+                    {[false, true].map((sw) => (
+                      <Button key={String(sw)} small tone={scopeSwap === sw ? "gold" : "plain"} onClick={() => setSwap(sw)}>
+                        {inkTarget(scopeInk, sw)}
+                      </Button>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-[11px] text-mute">For shaded art. Art made for a dark shirt usually wants black ink on its light parts (lettering prints solid, outlines become gaps).</p>
+                </div>
+              )}
+              <p className="mt-2 text-[11px] text-mute" data-testid="ink-status">
+                Front: <b>{sideInk("front")}</b> · Back: <b>{sideInk("back")}</b>. The shirt colour stays as chosen. Black and White Ink print in one colour and keep the background transparent.
+              </p>
+              <div className="mt-3 border-t border-line pt-2">
+                <div className="text-xs font-semibold text-mute">Colorways</div>
+                {colorways.data && colorways.data.length > 0 ? (
+                  <ul className="mt-1 space-y-1 text-xs" data-testid="colorways">
+                    {colorways.data.map((cw) => (
+                      <li key={cw.id} className="flex items-center gap-1">
+                        <span className="h-3 w-3 shrink-0 rounded-full border border-line" style={{ background: COLORS.find((c) => c.key === cw.color)?.hex }} />
+                        <span className="min-w-0 flex-1 truncate" title={`${COLORS.find((c) => c.key === cw.color)?.name} tee · front ${artColorName(cw.front_ink)} · back ${artColorName(cw.back_ink)}`}>
+                          {cw.name} <span className="text-mute">· {artColorName(cw.front_ink)} / {artColorName(cw.back_ink)}</span>
+                        </span>
+                        <Button small onClick={() => applyColorway(cw)}>
+                          Use
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-[11px] text-mute">None saved yet.</p>
+                )}
+                <div className="mt-2 flex gap-1">
+                  <input className={cx(input, "min-w-0 flex-1 text-xs")} placeholder="Colorway name" value={cwName} onChange={(e) => setCwName(e.target.value)} aria-label="Colorway name" />
+                  <Button small disabled={!operator || cwAct.busy || !cwName.trim()} onClick={() => void saveColorway()}>
+                    Save colorway
+                  </Button>
+                </div>
+                <ErrorBox error={cwAct.error} />
+              </div>
+              <div className="mt-3 border-t border-line pt-2">
+                <Button small disabled={exportAct.busy || !hasArt} onClick={() => void exportPrints()}>
+                  {exportAct.busy ? "Exporting…" : "Download print files"}
+                </Button>
+                <p className="mt-1 text-[11px] text-mute">Transparent {DPI} dpi PNG for each side, in its Artwork Color, drawn the same way as the preview.</p>
+                <ErrorBox error={exportAct.error} />
               </div>
             </Card>
 

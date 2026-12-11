@@ -14,6 +14,7 @@ import { assetUrl, send } from "@/lib/api";
 import { useAction, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, ErrorBox, cx, input } from "@/components/ui";
 import type { ArrLayer, Arrangement, Design, ProductInfo, ProductKey, Version } from "@/lib/studio";
+import { ART_COLORS, inkTarget, inkedColor, inkedImage, inkedPreviewUrl, type ArtColor } from "@/lib/artColor";
 
 const DPI = 300;
 const SNAP_IN = 0.15;
@@ -138,16 +139,16 @@ async function loadImages(layers: ArrLayer[], versions: Map<string, Version>): P
   return out;
 }
 
-function drawLayers(c: CanvasRenderingContext2D, layers: ArrLayer[], imgs: Map<string, HTMLImageElement>, scale: number) {
+function drawLayers(c: CanvasRenderingContext2D, layers: ArrLayer[], imgs: Map<string, HTMLImageElement>, scale: number, ink: ArtColor, swap: boolean) {
   for (const l of layers) {
     c.save();
     c.translate(l.x * scale, l.y * scale);
     c.rotate((l.rotation * Math.PI) / 180);
     if (l.kind === "art") {
       const img = l.version_id ? imgs.get(l.version_id) : undefined;
-      if (img) c.drawImage(img, (-l.w / 2) * scale, (-l.h / 2) * scale, l.w * scale, l.h * scale);
+      if (img) c.drawImage(inkedImage(img, ink, swap), (-l.w / 2) * scale, (-l.h / 2) * scale, l.w * scale, l.h * scale);
     } else {
-      c.fillStyle = l.color;
+      c.fillStyle = inkedColor(l.color, ink);
       c.font = fontCss(l, l.h * scale);
       c.textAlign = "center";
       c.textBaseline = "middle";
@@ -188,6 +189,9 @@ export function Arranger({
   const [sel, setSel] = useState<string | null>(initial[0]?.id ?? null);
   const reopened = existing && existing.product === productKey ? existing : null;
   const [color, setColor] = useState(reopened?.product_color ?? scene.colors[0]!.hex);
+  const [ink, setInk] = useState<ArtColor>(reopened?.art_color ?? "original");
+  const [swap, setSwap] = useState<boolean>(reopened?.art_color_swap ?? false);
+  const [inked, setInked] = useState<Record<string, string>>({});
   const [name, setName] = useState(existing?.name ?? `${design.title}: ${product.name.toLowerCase()} ${product.placement}`);
   const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false });
   const history = useRef<ArrLayer[][]>([]);
@@ -202,13 +206,30 @@ export function Arranger({
     history.current = [];
     future.current = [];
     setColor(reopened?.product_color ?? sceneFor(product).colors[0]!.hex);
+    setInk(reopened?.art_color ?? "original");
+    setSwap(reopened?.art_color_swap ?? false);
     if (!existing) setName(`${design.title}: ${product.name.toLowerCase()} ${product.placement}`);
   }, [initial]);
 
   const startColor = reopened?.product_color ?? scene.colors[0]!.hex;
-  const dirty = layers !== initial || color !== startColor || productKey !== (existing?.product ?? "tee_back");
+  const dirty = layers !== initial || color !== startColor || ink !== (reopened?.art_color ?? "original") || swap !== (reopened?.art_color_swap ?? false) || productKey !== (existing?.product ?? "tee_back");
   useEffect(() => onDirty?.(dirty), [dirty]);
   useEffect(() => () => onDirty?.(false), []);
+
+  // the art as it prints in the chosen Artwork Color, for the editing stage
+  useEffect(() => {
+    if (ink === "original") return;
+    let live = true;
+    void loadImages(layers, versions).then((imgs) => {
+      for (const [vid, img] of imgs) {
+        const key = `${vid}:${ink}:${swap ? 1 : 0}`;
+        if (live && !inked[key]) setInked((m) => ({ ...m, [key]: inkedPreviewUrl(img, ink, swap) }));
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [ink, swap, layers, versions]);
 
   const selected = layers.find((l) => l.id === sel) ?? null;
   const W = area.width_in;
@@ -376,7 +397,7 @@ export function Arranger({
       const prod = document.createElement("canvas");
       prod.width = Math.round(W * DPI);
       prod.height = Math.round(H * DPI);
-      drawLayers(prod.getContext("2d")!, layers, imgs, DPI);
+      drawLayers(prod.getContext("2d")!, layers, imgs, DPI, ink, swap);
       const px = 40;
       const mock = document.createElement("canvas");
       mock.width = Math.round(scene.w * px);
@@ -396,7 +417,7 @@ export function Arranger({
       mc.beginPath();
       mc.rect(0, 0, W * px, H * px);
       mc.clip();
-      drawLayers(mc, layers, imgs, px);
+      drawLayers(mc, layers, imgs, px, ink, swap);
       mc.restore();
       const body = {
         actor: operator,
@@ -404,6 +425,8 @@ export function Arranger({
         name,
         print_area: { width_in: W, height_in: H },
         product_color: color,
+        art_color: ink,
+        art_color_swap: swap,
         layers,
         warnings,
         production_png: prod.toDataURL("image/png"),
@@ -452,6 +475,22 @@ export function Arranger({
               <button key={c.hex} title={c.name} aria-label={c.name} onClick={() => setColor(c.hex)} className={cx("h-5 w-5 rounded-full border", c.hex === color ? "border-gold ring-1 ring-gold" : "border-line")} style={{ background: c.hex }} />
             ))}
           </span>
+          <label className="ml-2 flex items-center gap-1 text-xs text-mute">
+            Artwork color
+            <select className={cx(input, "py-1 text-xs")} value={ink} onChange={(e) => setInk(e.target.value as ArtColor)} aria-label="Artwork color" data-testid="arranger-ink">
+              {ART_COLORS.map((c) => (
+                <option key={c.key} value={c.key} title={c.hint}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(ink === "black_ink" || ink === "white_ink") && (
+            <label className="flex items-center gap-1 text-xs text-mute" title="Put the ink on the other tone of shaded art">
+              <input type="checkbox" checked={swap} onChange={(e) => setSwap(e.target.checked)} aria-label="Ink on the other tone" />
+              ink on {inkTarget(ink, !swap)} instead
+            </label>
+          )}
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-1">
           <Button small tone="gold" onClick={addText}>
@@ -489,9 +528,9 @@ export function Arranger({
               return (
                 <g key={l.id} transform={`translate(${l.x} ${l.y}) rotate(${l.rotation})`} onPointerDown={(e) => startDrag(e, "move", l)} style={{ cursor: "move" }} data-testid={`layer-${l.kind}`} data-layer={l.id}>
                   {l.kind === "art" && v ? (
-                    <image href={assetUrl(v.image)} x={-l.w / 2} y={-l.h / 2} width={l.w} height={l.h} preserveAspectRatio="none" />
+                    <image href={ink === "original" ? assetUrl(v.image) : inked[`${v.id}:${ink}:${swap ? 1 : 0}`] ?? assetUrl(v.image)} x={-l.w / 2} y={-l.h / 2} width={l.w} height={l.h} preserveAspectRatio="none" />
                   ) : (
-                    <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontFamily={`"${l.font}"`} fontWeight={l.bold ? "bold" : "normal"} fontStyle={l.italic ? "italic" : "normal"} fontSize={l.h} fill={l.color} style={{ whiteSpace: "pre" }}>
+                    <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontFamily={`"${l.font}"`} fontWeight={l.bold ? "bold" : "normal"} fontStyle={l.italic ? "italic" : "normal"} fontSize={l.h} fill={inkedColor(l.color, ink)} style={{ whiteSpace: "pre" }}>
                       {l.text}
                     </text>
                   )}
