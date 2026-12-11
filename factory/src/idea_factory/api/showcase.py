@@ -319,13 +319,21 @@ def _store(
     ):
         raise HTTPException(422, "the showcase picture must be 600 to 4000 px on each side")
     files.append(("showcase", show, "mockup"))
-    master_art = next(iter(arts["front"] + arts["back"]), None)
-    parent = None
-    if master_art is not None:
+
+    def master(art_ids: list[UUID]) -> UUID | None:
+        if not art_ids:
+            return None
         r = ctx.conn.execute(
-            "SELECT master_asset_id FROM artwork WHERE id = %s", (master_art,)
+            "SELECT master_asset_id FROM artwork WHERE id = %s", (art_ids[0],)
         ).fetchone()
-        parent = r[0] if r else None
+        return r[0] if r else None
+
+    # Each file descends from the art on it; a lettering-only side has no source image.
+    parents = {
+        "front": master(arts["front"]),
+        "back": master(arts["back"]),
+        "showcase": master(arts["front"] + arts["back"]),
+    }
     root = asset_root(ctx)
     ids: dict[str, UUID | None] = {"front": None, "back": None, "showcase": None}
     color = COLORS[body.color]["name"].lower()
@@ -352,7 +360,7 @@ def _store(
                 provider="local",
                 license_terms="Arranged in the Studio from saved artwork, used unchanged.",
                 created_by=actor,
-                parent_id=parent,
+                parent_id=parents[key],
             ),
         )
     return ids, notes
@@ -369,11 +377,13 @@ def _adaptations(
     the art on it (the most restrictive rights win), so they show with the art and count
     under the adaptation mode. A side emptied since the last save is marked rejected."""
     want: dict[str, tuple[str, str, UUID, list[UUID]]] = {}
+    everything = arts["front"] + arts["back"]
     for side in ("front", "back"):
         asset = ids[side]
-        if arts[side] and asset is not None:
-            want[side] = ("production", f"{side} print", asset, arts[side])
-    everything = arts["front"] + arts["back"]
+        if asset is not None:
+            # A lettering-only side is still a print file: it is recorded against the
+            # showcase's artwork so it shows with it and counts under the caps.
+            want[side] = ("production", f"{side} print", asset, arts[side] or everything)
     pic = ids["showcase"]
     if everything and pic is not None:
         want["both"] = ("mockup", "front and back showcase", pic, everything)
@@ -386,7 +396,14 @@ def _adaptations(
     }
     for side, (purpose, placement, asset, art_ids) in want.items():
         art = _rights_art(ctx, art_ids)
-        ops = [{"op": "showcase", "side": side, "artworks": [str(a) for a in art_ids]}]
+        ops = [
+            {
+                "op": "showcase",
+                "side": side,
+                "artworks": [str(a) for a in art_ids],
+                "lettering_only": side in ("front", "back") and not arts[side],
+            }
+        ]
         if side in existing:
             ctx.conn.execute(
                 """UPDATE product_adaptation SET asset_id = %s, artwork_id = %s,
@@ -450,7 +467,7 @@ def save_showcase(body: ShowcaseSave, ctx: DB) -> dict[str, Any]:
 
     actor = ctx.actor(body.actor)
     arts = _prepare(ctx, body)
-    need = 1 + sum(1 for s in ("front", "back") if arts[s])
+    need = 1 + sum(1 for s in ("front", "back") if getattr(body, s).layers)
     a = allowance(ctx.conn, ctx.env, "adaptation", ctx.business_id, need)
     if a.allowed < need:
         raise HTTPException(
@@ -505,7 +522,7 @@ def update_showcase(showcase_id: UUID, body: ShowcaseSave, ctx: DB) -> dict[str,
             (showcase_id,),
         ).fetchall()
     }
-    new = sum(1 for s in ("front", "back") if arts[s] and s not in have)
+    new = sum(1 for s in ("front", "back") if getattr(body, s).layers and s not in have)
     new += 0 if "both" in have else 1
     if new:
         a = allowance(ctx.conn, ctx.env, "adaptation", ctx.business_id, new)

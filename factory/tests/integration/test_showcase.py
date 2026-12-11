@@ -198,3 +198,32 @@ def test_undecided_area_edit_is_not_offered(
     r = c.post("/api/studio/showcases", json={"actor": "Stephan", **_body(str(art_id))}, headers=H)
     assert r.status_code == 409
     assert "accept the edit" in r.text
+
+
+def test_lettering_only_side_is_recorded(
+    studio: tuple[TestClient, Path, Path, list[UUID]],  # noqa: F811
+    db_url: str,
+) -> None:
+    c, *_ = studio
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        (art_id, master) = conn.execute("SELECT id, master_asset_id FROM artwork").fetchone()  # type: ignore[misc]
+    body = _body(str(art_id))
+    body["back"]["layers"] = body["back"]["layers"][1:]  # lettering only
+    saved = _post(c, "/api/studio/showcases", body)
+    with psycopg.connect(db_url) as conn:
+        rows = {
+            r[0]: (r[1], r[2], r[3])
+            for r in conn.execute(
+                """SELECT p.showcase_side, p.status, p.operations, a.parent_id
+                   FROM product_adaptation p JOIN asset a ON a.id = p.asset_id
+                   WHERE p.showcase_id = %s""",
+                (saved["id"],),
+            ).fetchall()
+        }
+    assert set(rows) == {"front", "back", "both"}
+    assert rows["back"][0] == "draft"
+    assert rows["back"][1][0]["lettering_only"] is True
+    # each file descends from the art on it; the lettering-only back has no source image
+    assert rows["front"][2] == master
+    assert rows["back"][2] is None
+    assert rows["both"][2] == master
