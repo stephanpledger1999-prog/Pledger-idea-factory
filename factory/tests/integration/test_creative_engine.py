@@ -65,7 +65,8 @@ def test_high_quality_develops_concepts_reviews_and_refines(db_url: str, fake_cl
         kinds = dict(
             c.execute("SELECT kind, count(*) FROM artwork_evaluation GROUP BY kind").fetchall()
         )
-        assert kinds == {"visual_quality": 4, "technical": 2}
+        # Each refinement gets its own technical check, like the originals.
+        assert kinds == {"visual_quality": 4, "technical": 4}
         rv = c.execute(
             "SELECT scores FROM artwork_evaluation WHERE kind = 'visual_quality' LIMIT 1"
         ).fetchone()

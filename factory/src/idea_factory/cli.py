@@ -965,13 +965,14 @@ def cmd_make_art(args: argparse.Namespace) -> None:
         if args.benchmark:
             made = [a for a in result.get("artworks", []) if a.get("state") != "quarantined"]
             share = round(float(result.get("calls", 0)) / max(1, len(made)), 2)
+            # The arm is judged on what it would hand over: the best revision, if any.
             for a in made:
                 conn.execute(
                     """INSERT INTO creative_benchmark_item
                            (benchmark_id, business_id, category, arm, artwork_id, calls)
                        VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
                     (UUID(args.benchmark), business, args.bench_category, args.bench_arm,
-                     UUID(a["id"]), share),
+                     UUID(a.get("best") or a["id"]), share),
                 )  # fmt: skip
         for a in result.get("artworks", []):
             print(f"made  {a['id']}  {a['title']}")

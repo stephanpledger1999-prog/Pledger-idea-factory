@@ -841,11 +841,32 @@ def _review_and_refine(
         )  # fmt: skip
         if not new_id:
             break
+        record: dict[str, Any] = {"id": new_id, "edit": edit}
         if req.run_id:
             link_art_step(fields, new_id, [])
+            if (req.run_ctx or {}).get("visual_check"):
+                # A fix is a new image: it passes the same exclusion gate as the original.
+                vin = visual_inputs_step(req.run_id, new_id, req.asset_root)
+                if not vin["skip"]:
+                    check = visual_check_child(req, vin, f"{n}-r{attempt}")
+                    summary["calls"] += 1
+                    held = apply_visual_step(req.run_id, new_id, str(brief.get("title", "")), check)
+                    if held:
+                        record["state"] = "quarantined"
+                        entry.setdefault("refinements", []).append(record)
+                    if check.get("status") in ("deferred", "stopped_by_controls", "not_reserved"):
+                        if not held:
+                            entry.setdefault("refinements", []).append(record)
+                        entry["best"] = current
+                        return f"visual_check_{check.get('status')}"
+                    if held:
+                        break
+        if not req.legacy:
+            record["technical"] = engine.technical_step(
+                req.business_id, new_id, req.asset_root, brief.get("product_applications") or []
+            )
         again = engine.review(req, new_id, f"review{n}-r{attempt}")
         summary["calls"] += 1
-        record = {"id": new_id, "edit": edit}
         if again.get("status") == "succeeded":
             record["overall"] = again["review"]["overall"]
             if again["review"]["overall"] > current_review["overall"]:
@@ -874,7 +895,7 @@ def evaluate_outputs_child(req: ArtRequest, prompt: str) -> dict[str, Any]:
     )
 
 
-def visual_check_child(req: ArtRequest, vin: dict[str, Any], n: int) -> dict[str, Any]:
+def visual_check_child(req: ArtRequest, vin: dict[str, Any], n: int | str) -> dict[str, Any]:
     from idea_factory.generation.constraints import visual_check
 
     return visual_check(

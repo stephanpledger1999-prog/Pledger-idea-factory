@@ -149,7 +149,8 @@ def check(
         if s["status"] == "too_low"
     ]
     issues += [n for p in proc for n in p["notes"]]
-    if not has_alpha and not bg["plain"]:
+    # Measured, not declared: an RGBA file with every pixel opaque has no transparency.
+    if transparent < 0.01 and not bg["plain"]:
         issues.append("no transparency and a busy background: needs background removal by hand")
     return {
         "width": w,

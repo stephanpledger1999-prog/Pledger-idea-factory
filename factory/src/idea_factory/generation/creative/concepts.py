@@ -267,11 +267,19 @@ def concept_prompt(
 
 
 def alternatives_prompt(
-    concepts: list[dict[str, Any]], count: int, start_ref: int, strategy_names: list[str]
+    concepts: list[dict[str, Any]],
+    count: int,
+    start_ref: int,
+    strategy_names: list[str],
+    brief: str = "",
 ) -> str:
+    """`brief` repeats the original request (output, direction, rights rules), so the
+    alternatives answer the same brief and not just the concept list."""
     listed = "\n".join(f"- {c['title']} ({c['strategy']}): {c['core_idea']}" for c in concepts[:8])
     return (
-        "CREATIVE CONCEPTS (ALTERNATIVES). These concepts exist:\n"
+        "CREATIVE CONCEPTS (ALTERNATIVES).\n"
+        + (f"The brief:\n{brief}\n\n" if brief else "")
+        + "These concepts exist:\n"
         + listed
         + f"\n\nWrite {count} radically different alternatives (refs {start_ref}.."
         f"{start_ref + count - 1}): same brief, but a different idea, structure and "
@@ -454,6 +462,7 @@ def select(
     collection: bool = False,
     diversity_weight: float = 1.0,
     explore_from: int | None = None,
+    reserve_within: int | None = None,
 ) -> list[dict[str, Any]]:
     """Greedy quality + diversity selection (maximal marginal relevance).
 
@@ -463,7 +472,8 @@ def select(
 
     With `explore_from` (Creative DNA in use) concepts from that ref on were written free
     of taste, and about one pick in three is reserved for them so taste cannot narrow
-    everything."""
+    everything. `reserve_within` is how many picks are actually rendered (the rest are
+    spares): the reserved exploration picks fall inside that many."""
     scored = [
         (c, quality(reviews.get(c["ref"]), bool((c.get("slogan") or {}).get("text"))))
         for c in concepts
@@ -471,7 +481,8 @@ def select(
     keep = [x for x in scored if (reviews.get(x[0]["ref"]) or {}).get("verdict") != "drop"]
     pool = keep if len(keep) >= count else scored
     chosen: list[dict[str, Any]] = []
-    explore_min = 0 if explore_from is None or count < 2 else max(1, round(count / 3))
+    limit = min(count, reserve_within or count)
+    explore_min = 0 if explore_from is None or limit < 2 else max(1, round(limit / 3))
 
     def exploring(c: dict[str, Any]) -> bool:
         return explore_from is not None and c["ref"] >= explore_from
@@ -480,7 +491,7 @@ def select(
         best, best_val, best_info = None, -1e9, {}
         need = explore_min - sum(1 for c in chosen if exploring(c))
         candidates = pool
-        if need > 0 and need >= count - len(chosen):
+        if need > 0 and len(chosen) < limit and need >= limit - len(chosen):
             candidates = [x for x in pool if exploring(x[0])] or pool
         for c, q in candidates:
             rep_batch = _repeats(

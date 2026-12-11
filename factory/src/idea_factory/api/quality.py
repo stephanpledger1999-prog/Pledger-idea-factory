@@ -140,12 +140,11 @@ class StrategyDecision(BaseModel):
 @router.post("/creative/strategies/{name}")
 def decide_strategy(name: str, body: StrategyDecision, ctx: DB) -> StrategyView:
     """A person activates (or retires) a strategy the factory proposed."""
-    if body.actor not in ctx.operators():
-        raise HTTPException(403, "only an operator can decide on strategies")
+    actor = ctx.actor(body.actor)
     row = ctx.conn.execute(
         """UPDATE creative_strategy SET status = %s, decided_by = %s
            WHERE business_id = %s AND name = %s RETURNING name, label, method, status""",
-        (body.status, body.actor, ctx.business_id, name),
+        (body.status, actor, ctx.business_id, name),
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such proposed strategy")
@@ -218,21 +217,20 @@ def artwork_taste(artwork_id: UUID, actor: str, ctx: DB) -> ArtworkTaste:
 def give_taste(artwork_id: UUID, body: TasteFeedback, ctx: DB) -> ArtworkTaste:
     """A person likes or dislikes one aspect of a piece (Creative DNA). 'clear' takes it
     back. Personal taste only: it never counts as evidence of demand."""
-    if body.actor not in ctx.operators():
-        raise HTTPException(403, "only an operator can give feedback")
+    actor = ctx.actor(body.actor)
     ctx.conn.execute(
         "DELETE FROM creative_feedback WHERE artwork_id = %s AND actor = %s AND aspect = %s",
-        (artwork_id, body.actor, body.aspect),
+        (artwork_id, actor, body.aspect),
     )
     if body.verdict != "clear":
         try:
             taste.record(
-                ctx.conn, ctx.business_id, artwork_id, actor=body.actor, aspect=body.aspect,
+                ctx.conn, ctx.business_id, artwork_id, actor=actor, aspect=body.aspect,
                 verdict=body.verdict, note=body.note, project_id=body.project_id,
             )  # fmt: skip
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
-    return _marks(ctx, artwork_id, body.actor)
+    return _marks(ctx, artwork_id, actor)
 
 
 class TasteProfile(BaseModel):
@@ -368,8 +366,7 @@ class BlindVote(BaseModel):
 @router.post("/benchmarks/{benchmark_id}/vote")
 def blind_vote(benchmark_id: UUID, body: BlindVote, ctx: DB) -> BlindPair | None:
     """Record a blind preference and return the next pair."""
-    if body.actor not in ctx.operators():
-        raise HTTPException(403, "only an operator can vote")
+    actor = ctx.actor(body.actor)
     arms: dict[UUID, str] = dict(
         ctx.conn.execute(
             """SELECT artwork_id, arm FROM creative_benchmark_item
@@ -392,6 +389,6 @@ def blind_vote(benchmark_id: UUID, body: BlindVote, ctx: DB) -> BlindPair | None
            VALUES (%s, %s, %s, %s, %s, %s)
            ON CONFLICT (benchmark_id, baseline_id, engine_id, actor)
            DO UPDATE SET winner = EXCLUDED.winner, created_at = now()""",
-        (benchmark_id, ctx.business_id, base, eng, winner, body.actor),
+        (benchmark_id, ctx.business_id, base, eng, winner, actor),
     )
-    return blind_pair(benchmark_id, body.actor, ctx)
+    return blind_pair(benchmark_id, actor, ctx)

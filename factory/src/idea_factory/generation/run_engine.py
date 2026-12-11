@@ -209,14 +209,13 @@ def _estimate(
 def art_calls(count: int, quality_mode: str, visual: bool) -> int:
     """Most calls an art slice can make: per batch of up to four, the text calls (briefs,
     or concepts + critique + art direction) and their exclusion check; per piece, the
-    render, its exclusion look, the quality review and any refinement renders."""
+    render, the quality review, any refinement renders, and an exclusion look at each image."""
     from idea_factory.generation.creative import modes as qm
 
     q = qm.get(quality_mode)
     batches = -(-count // 4)
-    return batches * (q.reasoning_calls() + 1) + count * (
-        q.calls_per_piece() + (1 if visual else 0)
-    )
+    looks = (1 + (q.refine if q.director else 0)) if visual else 0
+    return batches * (q.reasoning_calls() + 1) + count * (q.calls_per_piece() + looks)
 
 
 def universe_calls(visual: bool) -> int:
@@ -1204,7 +1203,10 @@ def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
     Outputs from before slices were recorded (no slice number) count by output type."""
     rows = rt.conn.execute(
         """SELECT slice_no, output_type, count(*) FROM generation_output WHERE run_id = %s
-             AND state IN ('accepted', 'pending_review') GROUP BY slice_no, output_type""",
+             AND state IN ('accepted', 'pending_review')
+             AND NOT EXISTS (SELECT 1 FROM artwork w WHERE w.id = generation_output.artwork_id
+                               AND w.relation_to_parent = 'revision')
+             GROUP BY slice_no, output_type""",
         (st.run_id,),
     ).fetchall()
     if not rows:

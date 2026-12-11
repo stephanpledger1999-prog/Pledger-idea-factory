@@ -202,3 +202,42 @@ def test_creative_dna_keeps_a_third_for_exploration() -> None:
     assert "likes woodcut" in text
     assert "dislikes glossy 3D" in text
     assert taste.taste_text([("thin", {**profile, "signals": 2})], start, 6) == ""
+
+
+def test_an_opaque_rgba_file_with_a_busy_background_still_needs_removal(tmp_path: Path) -> None:
+    import random
+
+    rnd = random.Random(3)
+    im = Image.new("RGBA", (400, 400), (0, 0, 0, 255))
+    px = im.load()
+    assert px is not None
+    for x in range(400):
+        for y in range(400):
+            px[x, y] = (rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), 255)
+    path = tmp_path / "opaque.png"
+    im.save(path)
+    r = technical.check(path, ["poster"])
+    assert r["has_alpha"] and r["transparent_share"] < 0.01
+    assert not r["background"]["plain"]
+    assert any("background removal" in i for i in r["issues"])
+
+
+def test_alternatives_repeat_the_original_brief() -> None:
+    concepts = [
+        {"title": "A", "strategy": "narrative", "core_idea": "x"},
+        {"title": "B", "strategy": "humor", "core_idea": "y"},
+    ]
+    p = cc.alternatives_prompt(concepts, 2, 2, ["collection", "humor"], "Rights: original only")
+    assert "The brief:\nRights: original only" in p
+    assert "Rights" not in cc.alternatives_prompt(concepts, 2, 2, ["humor"])
+
+
+def test_art_estimate_counts_a_look_at_every_refinement() -> None:
+    from idea_factory.generation.run_engine import art_calls
+
+    hq = qm.get("high_quality")
+    assert hq.director and hq.refine >= 1
+    assert art_calls(4, "high_quality", True) - art_calls(4, "high_quality", False) == 4 * (
+        1 + hq.refine
+    )
+    assert art_calls(4, "quick", True) - art_calls(4, "quick", False) == 4

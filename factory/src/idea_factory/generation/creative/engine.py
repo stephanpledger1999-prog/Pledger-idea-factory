@@ -64,7 +64,9 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
             angles = nm.pick_angles(all_angles, used, count, offset=len(used))
         elif req.areas or req.extra_direction.strip():
             # An uncurated niche: the model writes its map in the concept call (stored).
-            niche_key = nm.niche_key("_".join(req.areas) or req.mode)
+            niche_key = nm.niche_key(
+                "_".join(req.areas) or f"{req.mode} {' '.join(req.extra_direction.split()[:6])}"
+            )
             stored = store.niche_map(conn, business, niche_key)
             if stored:
                 angles = nm.pick_angles(
@@ -88,14 +90,16 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
         preferred.append("signature_symbol")
     # Least-used strategies lead, so the library does not collapse onto a favourite.
     pool = sorted([*cs.BUILTIN, *extra], key=lambda s: (usage.get(s.name, 0), s.name))
-    picked = cs.assign(
-        count, preferred=preferred, active_extra=[s for s in pool if s not in cs.BUILTIN]
-    )
-    order = {s.name: i for i, s in enumerate(pool)}
-    head = picked[: len(preferred)]
-    tail = sorted(picked[len(preferred) :], key=lambda s: order.get(s.name, 99))
+    # Preferred first, then the usage-ranked pool, so an unused extra can lead too.
+    ordered: list[cs.CreativeStrategy] = []
+    for name in preferred:
+        found_s = cs.BY_NAME.get(name) or next((x for x in pool if x.name == name), None)
+        if found_s is not None and found_s not in ordered:
+            ordered.append(found_s)
+    ordered += [s for s in pool if s not in ordered]
+    picked = [ordered[i % len(ordered)] for i in range(count)]
     assignments = []
-    for i, s in enumerate([*head, *tail]):
+    for i, s in enumerate(picked):
         a = {"strategy": s.name, "angle": angles[i] if i < len(angles) else ""}
         if s not in cs.BUILTIN:
             a["method"] = f"{s.label}: {s.method}"
@@ -174,6 +178,7 @@ def select_step(
             library=[] if quality.brand_locked else plan["library"],
             collection=collection,
             explore_from=plan.get("explore_from"),
+            reserve_within=req.count,
         )
         scores = {
             c["ref"]: cc.quality(reviews.get(c["ref"]), bool((c.get("slogan") or {}).get("text")))
@@ -291,7 +296,7 @@ def directed_step(
 ) -> dict[str, Any]:
     from pydantic import ValidationError
 
-    from idea_factory.generation.art import ArtBrief, ArtRequest
+    from idea_factory.generation.art import ArtBrief, ArtRequest, parse_briefs
 
     req = ArtRequest(**req_fields)
     by_ref: dict[int, dict[str, Any]] = {}
@@ -325,19 +330,24 @@ def directed_step(
         typ["text"] = slogan
         if c["ip_basis"] != "original" and b["ip_basis"] == "original":
             b["ip_basis"], b["ip_references"] = c["ip_basis"], c.get("ip_references", [])
-        briefs.append(
-            {
-                **b,
-                "concept_ref": c["ref"],
-                "concept_id": c["concept_id"],
-                "strategy": c["strategy"],
-                "template": c["template"],
-                "typography": typ,
-                "fingerprint": c["fingerprint"],
-                "prompt_version": f"{ENGINE_VERSION}/{cc.DIRECTION_VERSION}/{c['template']}",
-                "brief_source": source,
-            }
-        )
+        final = {
+            **b,
+            "concept_ref": c["ref"],
+            "concept_id": c["concept_id"],
+            "strategy": c["strategy"],
+            "template": c["template"],
+            "typography": typ,
+            "fingerprint": c["fingerprint"],
+            "prompt_version": f"{ENGINE_VERSION}/{cc.DIRECTION_VERSION}/{c['template']}",
+            "brief_source": source,
+        }
+        # The same rights rules as one-call briefs: original-only modes stay original, fan
+        # art is declared as fan art.
+        _ok, bad = parse_briefs({"briefs": [final]}, req.mode, bool(req.universe_id))
+        if bad:
+            rejected.append({"concept_ref": c["ref"], "error": bad[0]["error"]})
+            continue
+        briefs.append(final)
     return {"briefs": briefs, "rejected": rejected}
 
 
@@ -366,6 +376,27 @@ def _call(
             },
         }
     )
+
+
+def _brief_text(req: ArtRequest, plan: dict[str, Any]) -> str:
+    """The original request in a few lines, for calls after the first concept call."""
+    from idea_factory.generation.runs import OUTPUT_LABELS
+
+    lines = [f"Output: {OUTPUT_LABELS.get(req.output_type, 'Artwork')}"]
+    if plan.get("mode_direction"):
+        lines.append(f"Mode: {plan['mode_direction']}")
+    if req.extra_direction.strip():
+        lines.append(f"Direction: {req.extra_direction.strip()}")
+    if req.mode in ("original_anime", "character_design") or req.universe_id:
+        lines.append(
+            "Rights: original work only; no existing characters, franchises or styles "
+            "tied to a property."
+        )
+    elif req.mode == "fan_art":
+        lines.append("Rights: fan art, declared as fan art (exploration only, never cleared).")
+    if plan.get("niche_labels"):
+        lines.append("Niche: " + "; ".join(plan["niche_labels"]))
+    return "\n".join(lines)
 
 
 def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
@@ -410,7 +441,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
             req,
             CONCEPT_WORKFLOW,
             "alternatives",
-            cc.alternatives_prompt(concepts, k, len(concepts), names),
+            cc.alternatives_prompt(concepts, k, len(concepts), names, _brief_text(req, plan)),
             cc.CONCEPT_SYSTEM,
             cc.concept_schema(),
         )
