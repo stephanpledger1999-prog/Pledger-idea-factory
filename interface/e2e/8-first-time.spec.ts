@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, settledBox } from "./fixtures";
 
 const H = { "X-Factory-Client": "command-center", "Content-Type": "application/json" };
 
@@ -29,7 +29,7 @@ test("Home → project → edit part of the artwork → place on a tee → save 
   // Straight into Edit: select one part and say what should change.
   await expect(page.getByRole("button", { name: "2. Edit artwork" })).toHaveAttribute("aria-current", "step");
   const canvas = page.getByTestId("selection-canvas");
-  const box = (await canvas.boundingBox())!;
+  const box = await settledBox(page, canvas);
   await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.6);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.65, box.y + box.height * 0.6, { steps: 6 });

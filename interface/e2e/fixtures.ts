@@ -1,4 +1,4 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 // Fails a test when the page throws or any API call answers with an error status.
 export const test = base.extend<{ problems: string[] }>({
@@ -47,4 +47,16 @@ export const PAGES: [path: string, heading: string, place: string, tab: string |
 export async function navigate(page: import("@playwright/test").Page, place: string, tab: string | null) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`^${place}(\\s*\\d.*)?$`) }).click();
   if (tab) await page.getByTestId("section-tabs").getByRole("link", { name: new RegExp(`^${tab}(\\s*\\d.*)?$`) }).click();
+}
+
+/** A locator's box once the page has stopped moving (counts and headers load late). */
+export async function settledBox(page: Page, locator: Locator) {
+  let box = (await locator.boundingBox())!;
+  await expect(async () => {
+    const before = box;
+    await page.waitForTimeout(250);
+    box = (await locator.boundingBox())!;
+    expect(box).toEqual(before);
+  }).toPass();
+  return box;
 }

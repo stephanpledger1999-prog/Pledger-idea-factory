@@ -330,7 +330,7 @@ function SectionTabs({ path, status, kind }: { path: string; status: Status | nu
   const section = sectionOf(path);
   if (!section?.tabs) return null;
   return (
-    <nav className="mb-4 flex flex-wrap gap-1 border-b border-line pb-2 text-sm" aria-label={`${section.label} pages`} data-testid="section-tabs">
+    <nav className="mb-4 flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-line pb-2 text-sm" aria-label={`${section.label} pages`} data-testid="section-tabs">
       {section.tabs.map((t) => {
         const active = tabActive(t, path, kind);
         return (
@@ -338,7 +338,7 @@ function SectionTabs({ path, status, kind }: { path: string; status: Status | nu
             key={t.href}
             href={t.href}
             aria-current={active ? "page" : undefined}
-            className={cx("rounded-md px-2.5 py-1 transition", active ? "bg-gold/10 text-gold-hi" : "text-mute hover:text-gold")}
+            className={cx("shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition", active ? "bg-gold/10 text-gold-hi" : "text-mute hover:text-gold")}
           >
             {t.label}
             <TabCount tab={t} />
