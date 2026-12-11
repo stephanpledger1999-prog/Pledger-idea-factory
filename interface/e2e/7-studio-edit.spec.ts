@@ -14,6 +14,7 @@ test("Studio: select an area, then arrange art and text on a tee, save and reope
     await expect(page.getByRole("button", { name: step })).toBeVisible();
   }
   await page.getByRole("button", { name: "Next: edit this artwork →" }).click();
+  await page.getByRole("tab", { name: "Change an area with AI" }).click();
 
   // Select area with the brush; undo and redo; the selection count follows.
   const canvas = page.getByTestId("selection-canvas");

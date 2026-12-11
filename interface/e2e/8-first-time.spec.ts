@@ -28,6 +28,7 @@ test("Home → project → edit part of the artwork → place on a tee → save 
 
   // Straight into Edit: select one part and say what should change.
   await expect(page.getByRole("button", { name: "2. Edit artwork" })).toHaveAttribute("aria-current", "step");
+  await page.getByRole("tab", { name: "Change an area with AI" }).click();
   const canvas = page.getByTestId("selection-canvas");
   const box = await settledBox(page, canvas);
   await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.6);
