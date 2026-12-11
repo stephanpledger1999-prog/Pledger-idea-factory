@@ -214,7 +214,9 @@ export function fillGap(c: CutResult, mode: GapFill, color: string, original: Ca
   // Smooth the fill: relax every filled pixel towards the average of its neighbours
   // (a harmonic fill, edges held fixed). The onion peel alone leaves streaks along the
   // directions it grew in; sweeping forwards and backwards in turn removes them.
-  const iterations = Math.min(160, Math.max(24, Math.round(Math.sqrt(order.length) * 2)));
+  // Bounded work (this runs on the UI thread while previewing): about four million pixel
+  // visits in all, so a big lasso gets fewer sweeps instead of freezing the editor.
+  const iterations = Math.max(4, Math.min(160, Math.round(Math.sqrt(order.length) * 2), Math.floor(4_000_000 / Math.max(1, order.length))));
   for (let it = 0; it < iterations; it++) {
     const forward = it % 2 === 0;
     for (let k = 0; k < order.length; k++) {
