@@ -18,10 +18,17 @@ def test_autonomy_keeps_its_authorized_output_types() -> None:
 
 
 def test_call_estimates_count_every_batch_and_item() -> None:
-    cfg = GenerationConfig()
+    cfg = GenerationConfig(quality_mode="quick")
     # Eight artworks are two batches of four: briefs + check for each, then eight renders.
     assert _estimate(Slice("artwork", 8), cfg, False, "art") == 2 * 2 + 8
     assert _estimate(Slice("artwork", 8), cfg, True, "art") == 2 * 2 + 16
+    # Balanced (the default): concepts, critique and art direction + check per batch, then
+    # a render and a review per piece.
+    balanced = GenerationConfig()
+    assert _estimate(Slice("artwork", 8), balanced, False, "art") == 2 * 4 + 8 * 2
+    # Straight to images costs what quick does.
+    direct = GenerationConfig(direct_image=True)
+    assert _estimate(Slice("artwork", 8), direct, False, "art") == 2 * 2 + 8
     assert _estimate(Slice("brand_identities", 2), cfg, True, "brand") == 2 * brand_calls(True)
     assert _estimate(Slice("universes", 3), cfg, False, "universe") == 15
 
@@ -96,8 +103,9 @@ def test_failed_renders_count_against_the_call_limit(monkeypatch: pytest.MonkeyP
     )  # fmt: skip
     cfg = GenerationConfig.model_validate({"max_external_calls": 50})
     st = SimpleNamespace(
-        cfg=cfg, run_id=uuid4(), brand_id=None, collection_id=None, workspace_id=None
-    )
+        cfg=cfg, run_id=uuid4(), brand_id=None, collection_id=None, workspace_id=None,
+        origin="manual", requested_by="Stephan", project_id=None,
+    )  # fmt: skip
     refs = {
         "source_member_ids": [], "source_ids": [], "image_refs": [], "inherited_ip": None,
         "parent_artwork_id": None, "universe_id": None,

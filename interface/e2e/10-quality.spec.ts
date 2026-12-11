@@ -11,11 +11,11 @@ test("artwork shows design quality apart from production checks, and takes aspec
   await expect(panel).toContainText("No art director review yet.");
   await expect(panel).toContainText("judged separately");
   const taste = page.getByTestId("taste-buttons");
-  await taste.getByRole("button", { name: "Like the style" }).click();
-  await expect(taste.getByRole("button", { name: "Like the style" })).toHaveAttribute("aria-pressed", "true");
+  await taste.getByRole("button", { name: "Like the style", exact: true }).click();
+  await expect(taste.getByRole("button", { name: "Like the style", exact: true })).toHaveAttribute("aria-pressed", "true");
   // Pressing it again takes it back.
-  await taste.getByRole("button", { name: "Like the style" }).click();
-  await expect(taste.getByRole("button", { name: "Like the style" })).toHaveAttribute("aria-pressed", "false");
+  await taste.getByRole("button", { name: "Like the style", exact: true }).click();
+  await expect(taste.getByRole("button", { name: "Like the style", exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.goto("/settings");
   await expect(page.getByText("Your Creative DNA")).toBeVisible();
   await expect(page.getByText(/Not enough feedback yet/)).toBeVisible();

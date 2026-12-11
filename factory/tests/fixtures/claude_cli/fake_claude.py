@@ -503,7 +503,10 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("ART DIRECTION"):
     def directed(n: int, ref: int) -> dict:
         return {
             "title": f"Directed {ref}",
-            "description": "A concept made concrete: an object carries the story of effort.",
+            # Same scene as the one-call briefs below, so exclusion tests behave the same
+            # whichever path wrote the brief.
+            "description": "A lone lighthouse keeper releases paper lanterns over a black sea: "
+            "an object carries the story of effort.",
             "style": "woodcut",
             "subject": "chalk cloud over a bent barbell",
             "mood": "quiet pride",

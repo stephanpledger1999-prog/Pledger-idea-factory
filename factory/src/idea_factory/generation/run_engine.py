@@ -641,7 +641,12 @@ def run_art(
         result = _start(art_generation, req, wf)
         batch += 1
         # The workflow counts every call it made (text, renders, checks, reviews, fixes).
-        rt.calls_used += int(result.get("calls", 0))
+        rt.calls_used += int(
+            result.get(
+                "calls",  # older results: briefs + check, then one per render attempt
+                2 + len(result.get("artworks", [])) + len(result.get("not_rendered", [])),
+            )
+        )
         if result.get("concepts"):
             st.summary.setdefault("concepts", []).append(result["concepts"])
         for a in result.get("artworks", []):
