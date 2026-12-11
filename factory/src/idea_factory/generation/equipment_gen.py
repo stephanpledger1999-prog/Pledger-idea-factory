@@ -205,6 +205,11 @@ def direction(
             "For each concept say which equipment is primary and which is supporting, and "
             "never use a material the equipment must NEVER use."
         )
+        if units and ctx.strategy not in ("future", "unrestricted"):
+            parts.append(
+                "Stay within what this equipment can do. Do not invent new tools, machines "
+                "or processes, and do not rely on equipment that is not listed here."
+            )
     return "\n".join(p for p in parts if p)
 
 
@@ -311,8 +316,77 @@ def plan_prompt(
     ]
     for it in items:
         lines.append(f"ref {it['ref']}: {it['text'][:900]}")
+        offer = it.get("offer")
+        if isinstance(offer, dict) and offer.get("items"):
+            lines.append(
+                "  It sells these products; the plan must cover every one and the equipment "
+                "named for it:"
+            )
+            for o in offer["items"][:8]:
+                if isinstance(o, dict):
+                    lines.append(
+                        f"  - {str(o.get('item', ''))[:120]}: {str(o.get('design', ''))[:160]}"
+                        f" [made with: {', '.join(str(e) for e in o.get('equipment') or [])}]"
+                    )
     lines.append('Return {"plans": [...]} with one plan per ref.')
     return "\n".join(lines)
+
+
+def with_offer_equipment(reg: eq.Registry, plan: dict[str, Any], offer: Any) -> dict[str, Any]:
+    """Make every machine or add-on an idea's offer names required in its plan: entries
+    the plan already lists are promoted to required, missing ones are added as required
+    supporting equipment. The deterministic check then covers all the products the idea
+    says it sells. An added entry carries `offer_item`: the plan's object size describes
+    the plan's own product, so it isn't applied to that entry (the check notes the size as
+    unconfirmed instead)."""
+    if not isinstance(offer, dict):
+        return plan
+
+    def key(name: str) -> Any:
+        got = reg.equipment(name)
+        return got if got != (None, None) else name.strip().lower()
+
+    def ident(e: dict[str, Any]) -> set[Any]:
+        # The machine the checker will use: the ref first, the name only when the ref is
+        # unknown (so an entry can't cover a machine the check never looks at).
+        ref, nm = str(e.get("ref") or ""), str(e.get("name") or "")
+        for raw in (ref, nm):
+            got = reg.equipment(raw) if raw.strip() else (None, None)
+            if got != (None, None):
+                return {got}
+        return {x.strip().lower() for x in (ref, nm) if x.strip()}
+
+    # Machines the plan's own steps already use belong to the plan's product.
+    in_steps = {key(str(st.get("equipment"))) for st in plan.get("sequence") or []
+                if isinstance(st, dict) and str(st.get("equipment") or "").strip()}  # fmt: skip
+    named: dict[Any, tuple[str, str]] = {}
+    for item in offer.get("items") or []:
+        for name in (item.get("equipment") or []) if isinstance(item, dict) else []:
+            name = str(name).strip()[:160]
+            if name:
+                named.setdefault(key(name), (name, str(item.get("item", ""))[:80]))
+    if not named:
+        return plan
+    out = {**plan}
+    seen: set[Any] = set()
+    for role in ("primary_equipment", "supporting_equipment"):
+        entries = []
+        for e in plan.get(role, []) or []:
+            if isinstance(e, dict):
+                hit = ident(e) & set(named)
+                if hit:
+                    seen |= hit
+                    e = {**e, "requirement": "required"}
+            entries.append(e)
+        out[role] = entries
+    for k, (name, item) in named.items():
+        if k not in seen:
+            entry: dict[str, Any] = {"ref": name, "name": name[:120], "requirement": "required",
+                                     "why": f"named in the offer for {item}"}  # fmt: skip
+            if k not in in_steps:
+                entry["offer_item"] = item or name
+            out["supporting_equipment"] = [*out.get("supporting_equipment", []), entry]
+    return out
 
 
 def parse_plans(data: Any) -> dict[int, dict[str, Any]]:

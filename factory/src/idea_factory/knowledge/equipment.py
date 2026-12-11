@@ -424,6 +424,19 @@ class Registry:
         generic = [m for m in live if f"{m.manufacturer} {m.model}".lower() in low]
         if len(generic) == 1:
             return generic[0].id, generic[0].type_slug
+        # A model name without its manufacturer ("OR1 Rotary"), when it is distinctive
+        # (five characters or more) and names exactly one machine.
+        named = [
+            m
+            for m in live
+            if len(m.model) >= 5
+            and re.search(rf"(?<![a-z0-9]){re.escape(m.model.lower())}(?![a-z0-9])", low)
+        ]
+        if named:
+            longest = max(len(m.model) for m in named)
+            top = [m for m in named if len(m.model) == longest]
+            if len({m.model.lower() for m in top}) == 1 and len(top) == 1:
+                return top[0].id, top[0].type_slug
         best: tuple[int, str] | None = None
         for a in self.tax.by_id.values():
             if a.kind not in ("equipment_type", "equipment_category"):
@@ -1094,7 +1107,8 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
             mid, tslug = reg.equipment(str(e.get("name", "")))
         use = {"ref": ref, "name": e.get("name", ref), "role": role, "requirement": req,
                "model_id": mid, "type_slug": tslug,
-               "from_step": bool(e.get("from_step"))}  # fmt: skip
+               "from_step": bool(e.get("from_step")),
+               "offer_item": str(e.get("offer_item") or "")}  # fmt: skip
         uses.append(use)
         label = e.get("name") or ref
         if mid is None and tslug is None:
@@ -1397,6 +1411,13 @@ def check_plan(reg: Registry, ctx: EquipmentContext, plan: dict[str, Any]) -> di
     if size:
         for u in uses:
             if u["requirement"] != "required" or not (u["model_id"] or u["type_slug"]):
+                continue
+            if u.get("offer_item"):
+                # Added for another product of the offer: the plan's size is not that
+                # product's size, so it can't be checked here (nor rejected on it).
+                add("size_unconfirmed", "unverified",
+                    f"{u['name']}: size of the offered {u['offer_item']} not checked "
+                    "(the plan's size is for its own product)", equipment=u["ref"])  # fmt: skip
                 continue
             if not u["model_id"]:
                 # Named by type: the machines held of that type decide; with none known

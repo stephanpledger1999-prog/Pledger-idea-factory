@@ -42,6 +42,8 @@ def to_content(idea: GeneratedIdea) -> IdeaContent:
         "description": idea.description,
         "suggested_themes": idea.suggested_themes,
     }
+    if idea.offer is not None:
+        body["offer"] = idea.offer.model_dump()
     return IdeaContent(
         title=idea.title,
         summary=idea.summary,
@@ -70,7 +72,10 @@ def _facets(idea: GeneratedIdea, strategy: str | None = None) -> list[tuple[str,
         ("price_band", idea.price_band),
     ]
     if strategy:
-        pairs.append(("strategy", strategy))
+        from idea_factory.generation.strategies import STRATEGIES
+
+        known = STRATEGIES.get(strategy)
+        pairs.append(("strategy", known.facet_value if known else strategy))
     pairs += [("occasion", v) for v in dict.fromkeys(idea.occasions)]
     pairs += [("audience", v) for v in dict.fromkeys(idea.audiences)]
     pairs += [("medium", v) for v in dict.fromkeys(idea.media)]

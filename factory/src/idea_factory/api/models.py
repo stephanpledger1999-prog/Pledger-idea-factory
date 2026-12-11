@@ -154,11 +154,27 @@ class AssetSummary(BaseModel):
     created_at: datetime
 
 
+class OfferItemOut(BaseModel):
+    item: str
+    design: str
+    equipment: list[str]
+
+
+class OfferOut(BaseModel):
+    """What a business concept sells (ideas made for selected equipment)."""
+
+    buyers: str
+    design_direction: str
+    items: list[OfferItemOut]
+    services: list[str] = []
+
+
 class IdeaDetail(BaseModel):
     id: UUID
     title: str
     summary: str
     description: str | None
+    offer: OfferOut | None = None
     lane: str
     layer: str
     status: str

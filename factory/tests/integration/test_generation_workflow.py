@@ -80,7 +80,7 @@ def test_batch_is_validated_and_stored(db_url: str) -> None:
         db_url,
         "SELECT count(*) FROM idea_version v JOIN external_operation o "
         "ON o.id = v.operation_id WHERE o.state = 'succeeded' "
-        "AND v.prompt_version = 'raw-discovery-v4'",
+        "AND v.prompt_version = 'raw-discovery-v5'",
     ) == [(2,)]
 
 

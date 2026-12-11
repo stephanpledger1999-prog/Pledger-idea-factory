@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from idea_factory.generation.strategies import get as get_strategy
 from idea_factory.knowledge.ideas import Lane
 
-PROMPT_VERSION = "raw-discovery-v4"
+PROMPT_VERSION = "raw-discovery-v5"
 
 LANE_GUIDANCE = {
     Lane.ESTABLISHED: (
@@ -50,6 +50,7 @@ class ConstraintCard:
     strategy: str = "gift_product"
     # Structures that are already over-represented, described in words, to steer away from.
     overused_structures: Sequence[str] = field(default_factory=tuple)
+    offer: bool = False  # each idea says what it sells and which machine makes each item
 
     def __post_init__(self) -> None:
         if not 1 <= self.count <= 20:
@@ -102,4 +103,15 @@ def build_prompt(card: ConstraintCard) -> str:
         "'assumption'. "
         'Return {"ideas": [...]}.'
     )
+    if card.offer:
+        parts.append(
+            "Each idea is a business concept the shop can sell with the selected equipment. "
+            "Also give `offer`: `buyers` (who would buy it and why), `design_direction` (what "
+            "the designs look like: subject, style, palette, typography), `items` (each "
+            "product to sell, with `design` describing its artwork and `equipment` naming "
+            "the machine or add-on from the equipment list that makes it, exactly as named "
+            "there) and optional `services` (for example custom orders or event packages). "
+            "Every item must be makeable with the listed equipment within its stated "
+            "capabilities; never invent a new tool, machine or process."
+        )
     return "\n\n".join(parts)

@@ -138,6 +138,35 @@ class GeneratedClaim(BaseModel):
         return self._relabelled
 
 
+class OfferItem(BaseModel):
+    """One thing a business concept sells, and the equipment that makes it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item: str = Field(min_length=2, max_length=120)
+    design: str = Field(min_length=3, max_length=300)
+    equipment: list[str] = Field(min_length=1, max_length=4)
+
+
+class Offer(BaseModel):
+    """What a business concept sells: buyers, design direction, items and their machines."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    buyers: str = Field(min_length=10, max_length=400)
+    design_direction: str = Field(min_length=10, max_length=600)
+    items: list[OfferItem] = Field(min_length=1, max_length=8)
+    services: list[str] = Field(default_factory=list, max_length=4)
+
+    @model_validator(mode="after")
+    def _clean(self) -> Offer:
+        for it in self.items:
+            it.equipment = [e.strip() for e in it.equipment if e.strip()]
+            if not it.equipment:
+                raise ValueError(f"name the machine or add-on that makes '{it.item}'")
+        return self
+
+
 class GeneratedIdea(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -151,6 +180,9 @@ class GeneratedIdea(BaseModel):
     price_band: PriceBand
     suggested_themes: list[str] = Field(min_length=1, max_length=2)
     claims: list[GeneratedClaim] = Field(min_length=1, max_length=8)
+    # Business concepts on selected equipment: who buys, the designs, the items and the
+    # machine or add-on that makes each item.
+    offer: Offer | None = None
 
     @model_validator(mode="after")
     def _clean_themes(self) -> GeneratedIdea:
@@ -167,10 +199,16 @@ class _Batch(BaseModel):
     ideas: list[dict[str, Any]] = Field(min_length=1)
 
 
-def batch_json_schema(max_items: int) -> dict[str, Any]:
-    """JSON Schema passed to the backend (for example `claude -p --json-schema`)."""
+def batch_json_schema(max_items: int, *, offer: bool = False) -> dict[str, Any]:
+    """JSON Schema passed to the backend (for example `claude -p --json-schema`). With
+    `offer`, every idea must say what it sells and which equipment makes each item."""
     item = GeneratedIdea.model_json_schema()
     defs = item.pop("$defs", {})
+    if offer:
+        item["properties"]["offer"] = {"$ref": "#/$defs/Offer"}
+        item["required"] = [*item.get("required", []), "offer"]
+    else:
+        item["properties"].pop("offer", None)
     return {
         "type": "object",
         "additionalProperties": False,
@@ -208,7 +246,11 @@ def _errors(exc: ValidationError) -> list[dict[str, Any]]:
 
 
 def parse_batch(
-    structured: Any, text: str | None = None, *, max_items: int | None = None
+    structured: Any,
+    text: str | None = None,
+    *,
+    max_items: int | None = None,
+    offer: bool = False,
 ) -> BatchParse:
     """Validate a backend result: prefer its structured output, fall back to JSON in text."""
     data = structured
@@ -233,9 +275,20 @@ def parse_batch(
         items = items[:max_items]
     for i, raw in enumerate(items):
         try:
-            result.valid.append(GeneratedIdea.model_validate(raw))
+            idea = GeneratedIdea.model_validate(raw)
         except ValidationError as exc:
             result.invalid.append(ItemError(i, raw, _errors(exc)))
+            continue
+        if offer and idea.offer is None:
+            result.invalid.append(
+                ItemError(
+                    i, raw, [{"loc": ["offer"], "type": "missing", "msg": "offer is required"}]
+                )
+            )
+            continue
+        if not offer:
+            idea.offer = None
+        result.valid.append(idea)
     return result
 
 

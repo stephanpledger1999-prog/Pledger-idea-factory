@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { assetUrl, get, send, type IdeaDetail } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { ConceptPanel } from "@/components/Concept";
+import { IdeaPlans } from "@/components/IdeaPlans";
 import { useMarkOpened } from "@/lib/notify";
 import {
   Badge,
@@ -101,6 +102,46 @@ function IdeaDetailView({ id }: { id: string | null }) {
           <Card title="Description">
             <p className="whitespace-pre-line text-sm leading-relaxed">{d.description ?? d.summary}</p>
           </Card>
+          {d.offer && (
+            <Card title="What we'd sell">
+              <div className="space-y-3 text-sm">
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-gold/80">Who buys it</div>
+                  <p className="leading-relaxed">{d.offer.buyers}</p>
+                </div>
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-gold/80">What the designs look like</div>
+                  <p className="leading-relaxed">{d.offer.design_direction}</p>
+                </div>
+                <table className="w-full text-left text-sm" data-testid="offer-items">
+                  <thead className="text-xs text-mute">
+                    <tr>
+                      <th className="py-1 pr-3 font-normal">Item</th>
+                      <th className="py-1 pr-3 font-normal">Design</th>
+                      <th className="py-1 font-normal">Made with</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.offer.items.map((it, i) => (
+                      <tr key={i} className="border-t border-line align-top">
+                        <td className="py-2 pr-3">{it.item}</td>
+                        <td className="py-2 pr-3 text-mute">{it.design}</td>
+                        <td className="py-2">{it.equipment.join(" + ")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {(d.offer.services ?? []).length > 0 && (
+                  <p className="text-xs text-mute">Services: {(d.offer.services ?? []).join("; ")}</p>
+                )}
+                <p className="text-xs text-mute">
+                  The machine named for each item is the generator&apos;s suggestion; the manufacturing plan is the checked
+                  version.
+                </p>
+              </div>
+            </Card>
+          )}
+          <IdeaPlans ideaId={d.id} />
           <Card title="Claims and where they come from">
             <p className="mb-3 text-xs text-mute">
               Nothing here is verified unless it says so. AI estimates, assumptions and speculation need checking before anyone relies

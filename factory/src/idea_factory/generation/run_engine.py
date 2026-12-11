@@ -259,13 +259,15 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
     for start in range(0, len(ids), PLAN_BATCH):
         chunk = [UUID(i) for i in ids[start : start + PLAN_BATCH]]
         rows = rt.conn.execute(
-            """SELECT i.id, v.title, concat_ws(' ', v.title, v.summary, v.body::text)
+            """SELECT i.id, v.title, concat_ws(' ', v.title, v.summary, v.body->>'description'),
+                      v.body->'offer'
                FROM idea i JOIN idea_version v ON v.idea_id = i.id
                  AND v.version = i.current_version WHERE i.id = ANY(%s)""",
             (chunk,),
         ).fetchall()
         items = [
-            {"ref": n, "idea_id": r[0], "title": r[1], "text": r[2]} for n, r in enumerate(rows)
+            {"ref": n, "idea_id": r[0], "title": r[1], "text": r[2], "offer": r[3]}
+            for n, r in enumerate(rows)
         ]
         parsed: dict[int, dict[str, Any]] = {}
         op = None
@@ -303,6 +305,9 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
                                "equipment selection could not be checked")  # fmt: skip
                     held.append(str(it["idea_id"]))
                 continue
+            # Every machine the offer names is checked too, so no product it sells can
+            # rely on equipment outside the selection.
+            p = eg.with_offer_equipment(reg, p, it.get("offer"))
             check = eq.check_plan(reg, ctx, p)
             eq.store_plan(
                 rt.conn, rt.business, reg, idea_id=it["idea_id"], plan=p, check=check,
@@ -346,6 +351,22 @@ def plan_ideas(rt: Runtime, st: RunState, ids: list[str], sl: Slice) -> dict[str
                     held.append(str(r[0]))
             break
     return {"held": held, "statuses": statuses, "status": status}
+
+
+def equipment_strategy(st: RunState, sl: Slice, how: str) -> str:
+    """Business opportunities generated for selected equipment become sellable business
+    lines on that equipment (buyers, designs, items and the machine for each), instead of
+    open-ended business models. Exploring future or experimental equipment keeps the
+    open strategy."""
+    ctx = st.equipment
+    if (
+        sl.output_type == "business_opportunities"
+        and ctx.active
+        and ctx.units
+        and ctx.strategy not in ("future", "unrestricted")
+    ):
+        return "equipment_business"
+    return how
 
 
 def run_ideas(
@@ -398,6 +419,7 @@ def run_ideas(
             "strategy": strat,
             "overused_structures": overused(rt.conn, rt.business),
             "max_parse_attempts": attempts,
+            "offer": strat == "equipment_business",
         }
         result = _start(raw_discovery, req, wf)
         rt.calls_used += len(result.get("attempts", []))
@@ -1283,6 +1305,9 @@ def _execute(rt: Runtime, st: RunState) -> None:
             cfg.exploration, ["established", "adjacent", "experimental"][n % 3]
         )
         if executor == "ideas":
+            how = equipment_strategy(st, sl, how)
+            if how == "equipment_business":
+                entry["strategy"] = how
             res = run_ideas(rt, st, sl, direction, how, lane)
             entry.update(made=len(res["made"]), excluded=res["excluded"], status=res["status"])
             if res.get("plans"):
