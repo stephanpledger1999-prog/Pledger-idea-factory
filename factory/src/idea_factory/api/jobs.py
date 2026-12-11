@@ -398,6 +398,18 @@ def _plan_ideas(req: JobRequest, img: list[str], direction: list[str], actor: st
     return ["plan-ideas", "--limit", limit, *ideas, *sel, f"--by={actor}", *img]
 
 
+def _studio_pass(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.pass_id is None:
+        raise JobError("record the Studio pass first")
+    return ["studio-pass", f"--pass={req.pass_id}", f"--by={actor}", *img]
+
+
+def _studio_mockup(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.layout_id is None:
+        raise JobError("choose a layout")
+    return ["studio-mockup", f"--layout={req.layout_id}", f"--by={actor}", *img]
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -434,12 +446,14 @@ _BUILDERS: dict[str, _Builder] = {
     "expand_projects": lambda r, img, d, a: ["expand-projects", *img],
     "research_equipment": _research,
     "plan_ideas": _plan_ideas,
+    "studio_pass": _studio_pass,
+    "studio_mockup": _studio_mockup,
 }
 
 
 SINGLE_STEP = {
     "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
-    "expand_projects", "research_equipment",
+    "expand_projects", "research_equipment", "studio_pass", "studio_mockup",
 }  # fmt: skip
 
 
