@@ -142,7 +142,9 @@ function CreateForm() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [result, setResult] = useState<StartedRun | null>(null);
   const projects = useData(() => get<ProjectSummary[]>("/projects", { status: "active" }), []);
-  const presets = useData(() => get<Preset[]>("/presets"), []);
+  // Presets that carry an action (such as "Develop into a brand") add work of their own, so they
+  // stay on "Runs and all controls"; here only plain presets are offered.
+  const presets = useData(() => get<Preset[]>("/presets").then((all) => all.filter((p) => !p.action)), []);
   const eqData = useData(() => get<Overview>("/equipment"), []);
   const taxonomy = useData(() => get<TaxonomyView>("/taxonomy"), []);
   const act = useAction();
@@ -228,7 +230,7 @@ function CreateForm() {
     setPalette((pc.palette ?? []).join(", "));
     // Everything else the preset saved (models, effort, visual check, call limits, …) rides
     // along as advanced settings. What to make, and the project, stay this page's choice.
-    const { output_types: _o, quantity: _q, direction: _d, exploration: _x, areas: _a, equipment: _e, project_id: _p, styles: _s, palette: _c, ...rest } = pc;
+    const { output_types: _o, quantity: _q, direction: _d, exploration: _x, areas: _a, equipment: _e, project_id: _p, styles: _s, palette: _c, brand_options: _b, ...rest } = pc;
     setAdv(rest);
   };
   const project = projects.data?.find((p) => p.id === projectId) ?? null;
