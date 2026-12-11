@@ -292,3 +292,16 @@ def test_unknown_lettering_in_legacy_and_old_briefs() -> None:
 def test_concept_pool_covers_large_direct_requests() -> None:
     assert qm.get("balanced").concept_count(30) >= 30
     assert qm.get("balanced").concept_count(4) <= 20
+
+
+def test_full_bleed_resolution_uses_fill(tmp_path: Path) -> None:
+    path = tmp_path / "wide.png"
+    Image.new("RGB", (5400, 1800), (40, 40, 40)).save(path)
+    poster = technical.check(path, ["poster"])["print_sizes"][0]
+    assert poster["dpi"] == 75
+    assert poster["status"] == "too_low"
+
+
+def test_exclusions_never_pick_a_niche() -> None:
+    d = "Botanical study of ferns\nSTRICT EXCLUSIONS. Never create anything in: anime."
+    assert niches.detect([], "nature", d, "artwork") == []

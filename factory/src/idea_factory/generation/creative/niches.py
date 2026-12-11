@@ -160,6 +160,16 @@ _AREA_NICHE = {
 }  # fmt: skip
 
 
+_NEGATIVE = ("STRICT EXCLUSIONS.", "SOFT EXCLUSIONS.")
+
+
+def affirmative(direction: str) -> str:
+    """The direction without its exclusion sections: what is excluded never picks a niche."""
+    return "\n".join(
+        line for line in direction.splitlines() if not line.strip().startswith(_NEGATIVE)
+    )
+
+
 def niche_key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:80] or "open"
 
@@ -176,7 +186,7 @@ def detect(areas: list[str], mode: str, direction: str, output_type: str = "") -
         found.append(by_mode)
     if output_type == "headwear" and "headwear" not in found:
         found.append("headwear")
-    low = direction.lower()
+    low = affirmative(direction).lower()
     for key, words in _KEYWORDS.items():
         if key not in found and any(_mentions(low, w) for w in words):
             found.append(key)

@@ -38,6 +38,8 @@ PRINT_SIZES: dict[str, tuple[float, float]] = {
 }
 # Applications printed as a whole picture, background included.
 FULL_SCENE = {"poster", "canvas", "sign"}
+# Applications made full bleed in production (knowledge/adaptation.py ProductSpec).
+FULL_BLEED = {"poster", "canvas", "tumbler"}
 # Process -> (max practical colours or None, needs high tonal contrast)
 PROCESSES: dict[str, tuple[int | None, bool]] = {
     "dtf": (None, False),
@@ -138,10 +140,12 @@ def check(
         if hit is None:
             continue
         _key, (iw, ih) = hit
-        # Fit inside the print area keeping proportions; dpi at that size.
-        scale = min(iw / w, ih / h)
+        # Full-bleed products are filled and cropped in production (adaptation.fill), so
+        # the art is enlarged to cover the area; others fit inside it.
+        fill = _key in FULL_BLEED
+        scale = max(iw / w, ih / h) if fill else min(iw / w, ih / h)
         dpi = round(1 / scale) if scale > 0 else 0
-        printed = (round(w * scale, 2), round(h * scale, 2))
+        printed = (iw, ih) if fill else (round(w * scale, 2), round(h * scale, 2))
         status = "good" if dpi >= 300 else "usable" if dpi >= 150 else "too_low"
         sizes.append(
             {"application": app, "area_in": [iw, ih], "printed_in": list(printed), "dpi": dpi,

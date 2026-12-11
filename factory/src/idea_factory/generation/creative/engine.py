@@ -66,7 +66,8 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
         elif req.areas or req.extra_direction.strip():
             # An uncurated niche: the model writes its map in the concept call (stored).
             niche_key = nm.niche_key(
-                "_".join(req.areas) or f"{req.mode} {' '.join(req.extra_direction.split()[:6])}"
+                "_".join(req.areas)
+                or f"{req.mode} {' '.join(nm.affirmative(req.extra_direction).split()[:6])}"
             )
             stored = store.niche_map(conn, business, niche_key)
             if stored:
