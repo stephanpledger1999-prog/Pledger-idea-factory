@@ -31,7 +31,10 @@ export function SimilarityCard() {
   const act = useAction();
   const d = sim.data;
   const semantic = d?.models.filter((m) => m.kind === "semantic") ?? [];
-  const ready = semantic.find((m) => m.name === d?.active_model) ?? semantic.find((m) => m.calibrated);
+  // The model Meaning/Both would use: the active one, else the first that is calibrated and
+  // covers every active idea (the server refuses any other).
+  const usable = (m: (typeof semantic)[number]) => m.calibrated && m.covered >= m.active_ideas;
+  const ready = semantic.find((m) => m.name === d?.active_model) ?? semantic.find(usable);
   const choose = (method: Method) =>
     act.run(async () => {
       sim.setData(await send<Similarity>("PUT", "/similarity", { actor: operator, method, model: ready?.name }));
@@ -50,7 +53,7 @@ export function SimilarityCard() {
           <div className="grid gap-2" role="radiogroup" aria-label="Idea similarity check">
             {CHOICES.map((c) => {
               const needsModel = c.method !== "lexical";
-              const blocked = needsModel && !ready?.calibrated;
+              const blocked = needsModel && !(ready && usable(ready));
               const on = d.method === c.method;
               return (
                 <div key={c.method} className={`flex items-start justify-between gap-3 rounded-md border p-3 ${on ? "border-gold" : "border-line"}`} data-testid={`similarity-${c.method}`}>
