@@ -32,8 +32,11 @@ RESEARCH_WORKFLOW = "equipment_research"
 SLUG = r"^[a-z0-9][a-z0-9_]{0,79}$"
 
 # Output types equipment shapes, and how.
-IDEA_TYPES = {"ideas", "product_concepts", "business_opportunities", "brands", "product_mockups"}
-ART_TYPES = {"artwork", "apparel", "headwear", "collections"}
+IDEA_TYPES = {
+    "ideas", "product_concepts", "business_opportunities", "brands", "product_mockups",
+    "customization", "inventions",
+}  # fmt: skip
+ART_TYPES = {"artwork", "apparel", "headwear", "collections", "graphic_design", "merch_design"}
 BRAND_TYPES = {"brand_identities"}
 EQUIPMENT_TYPES = IDEA_TYPES | ART_TYPES | BRAND_TYPES
 

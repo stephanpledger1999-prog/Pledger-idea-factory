@@ -79,6 +79,7 @@ class RunState:
     workspace_id: UUID | None = None
     collection_id: UUID | None = None
     origin: str = "manual"
+    requested_by: str = ""
     equipment: eq.EquipmentContext = field(default_factory=eq.EquipmentContext)
     registry: eq.Registry | None = None
 
@@ -197,14 +198,25 @@ def _estimate(
     if executor == "mockups":
         return 3 * -(-sl.count // 10) + sl.count * (2 if visual else 1)
     if executor in ("art", "collection"):
-        # Briefs + their exclusion check for every batch of up to four, then each render
-        # (and its image check).
-        return 2 * -(-sl.count // 4) + sl.count * (2 if visual else 1)
+        return art_calls(sl.count, cfg.art_quality(), visual)
     if executor == "brand":
         return sl.count * brand_calls(visual)
     if executor == "universe":
         return sl.count * universe_calls(visual)
     return 2
+
+
+def art_calls(count: int, quality_mode: str, visual: bool) -> int:
+    """Most calls an art slice can make: per batch of up to four, the text calls (briefs,
+    or concepts + critique + art direction) and their exclusion check; per piece, the
+    render, its exclusion look, the quality review and any refinement renders."""
+    from idea_factory.generation.creative import modes as qm
+
+    q = qm.get(quality_mode)
+    batches = -(-count // 4)
+    return batches * (q.reasoning_calls() + 1) + count * (
+        q.calls_per_piece() + (1 if visual else 0)
+    )
 
 
 def universe_calls(visual: bool) -> int:
@@ -559,7 +571,9 @@ def run_art(
     batch = 0
     while remaining > 0:
         count = min(4, remaining)
-        if rt.calls_used + 2 + count * (2 if visual else 1) > st.cfg.max_external_calls:
+        if rt.calls_used + art_calls(count, st.cfg.art_quality(), visual) > (
+            st.cfg.max_external_calls
+        ):
             status = "call_limit"
             break
         remaining -= count
@@ -619,12 +633,17 @@ def run_art(
             "run_ctx": ctx,
             "brand_id": str(st.brand_id) if st.brand_id and st.cfg.add_to_brand else None,
             "universe_id": refs["universe_id"] if mode != "fan_art" else None,
+            "quality_mode": st.cfg.art_quality(),
+            "output_type": sl.output_type,
+            "areas": sl.areas,
+            "taste_of": _taste_of(st),
         }
         result = _start(art_generation, req, wf)
         batch += 1
-        # Every render attempt is a call, rendered or not; only rendered pieces get checked.
-        rendered = len(result.get("artworks", []))
-        rt.calls_used += 2 + rendered * (2 if visual else 1) + len(result.get("not_rendered", []))
+        # The workflow counts every call it made (text, renders, checks, reviews, fixes).
+        rt.calls_used += int(result.get("calls", 0))
+        if result.get("concepts"):
+            st.summary.setdefault("concepts", []).append(result["concepts"])
         for a in result.get("artworks", []):
             (excluded if a.get("state") == "quarantined" else made).append(a)
         excluded += [
@@ -635,6 +654,20 @@ def run_art(
             if result["status"] != "no_artwork":
                 break
     return {"made": made, "excluded": excluded, "status": status}
+
+
+def _taste_of(st: RunState) -> dict[str, str]:
+    """Whose Creative DNA steers this run's concepts (none when switched off)."""
+    if not st.cfg.use_taste:
+        return {}
+    out: dict[str, str] = {}
+    if st.origin != "autonomous" and st.requested_by:
+        out["actor"] = st.requested_by
+    if st.brand_id:
+        out["brand_id"] = str(st.brand_id)
+    if st.project_id:
+        out["project_id"] = str(st.project_id)
+    return out
 
 
 def _project_week_room(rt: Runtime, st: RunState) -> int | None:
@@ -1095,7 +1128,8 @@ def _visual(cfg: GenerationConfig, rt: Runtime, strict: bool) -> bool:
 
 def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     row = rt.conn.execute(
-        """SELECT config, project_id, action, status, business_id, origin, calls_used
+        """SELECT config, project_id, action, status, business_id, origin, calls_used,
+                  requested_by
            FROM generation_run WHERE id = %s""",
         (run_id,),
     ).fetchone()
@@ -1104,7 +1138,7 @@ def execute(rt: Runtime, run_id: UUID) -> dict[str, Any]:
     if row[3] not in ("queued", "partial", "stopped"):
         return {"status": row[3], "detail": "run is not waiting to start"}
     cfg = GenerationConfig.model_validate(row[0])
-    st = RunState(run_id, cfg, row[1], row[2], origin=str(row[5]))
+    st = RunState(run_id, cfg, row[1], row[2], origin=str(row[5]), requested_by=str(row[7] or ""))
     # Each run has its own call limit, even when one process runs several; a resumed run
     # keeps what it already spent.
     rt.calls_used = int(row[6] or 0)

@@ -379,6 +379,163 @@ elif scenario.startswith("idea_batch:") and "Invent one original creative univer
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured=universe)
+elif scenario.startswith("idea_batch:") and stdin.startswith("CREATIVE CONCEPTS"):
+    import re as _re
+
+    m = _re.search(r"Write (?:exactly )?(\d+) (?:concepts|radically)", stdin)
+    k = int(m.group(1)) if m else 4
+    fan = "fan-art concepts" in stdin
+    subjects = [
+        "chalk cloud",
+        "bent barbell",
+        "lighthouse",
+        "iron plate",
+        "old strongman",
+        "manga panel",
+        "anchor",
+        "wolf",
+        "mountain of plates",
+        "clockwork heart",
+    ]
+    comps = [
+        "centered emblem",
+        "split panels",
+        "extreme crop",
+        "radial burst",
+        "stacked type",
+        "small figure big space",
+        "pattern repeat",
+        "diagonal motion",
+    ]
+
+    def concept(i: int) -> dict:
+        strat = _re.findall(r"^ref (\d+): strategy ([a-z_]+)", stdin, _re.M)
+        words = i % 3 == 0
+        c = {
+            "ref": i,
+            "title": f"Concept {i} {subjects[i % len(subjects)]}",
+            "strategy": strat[i][1] if i < len(strat) else "narrative",
+            "angle": "personal records" if i % 2 else "garage gym culture",
+            "core_idea": f"An idea about {subjects[i % len(subjects)]} that says effort is quiet."
+            + (" (taste-aware)" if "Creative DNA" in stdin and "exploration" in stdin else ""),
+            "message": "Effort is quiet.",
+            "audience": "people who train alone early",
+            "emotional_objective": "quiet pride",
+            "visual_idea": f"A {subjects[i % len(subjects)]} drawn as a {comps[i % len(comps)]}.",
+            "symbols": ["chalk"],
+            "slogan": {"text": "CHALK TALKS", "structure": "wordplay"} if words else None,
+            "typography_role": "integrated" if words else "none",
+            "style_direction": ["woodcut", "flat vector", "ink wash"][i % 3],
+            "medium": "ink",
+            "palette_direction": "bone white, black",
+            "applications": ["tee front", "poster"],
+            "originality": "Not a muscle hero: an object carries the story.",
+            "ip_basis": "fan_art" if fan else "original",
+            "ip_references": [
+                {"work": "Example Saga", "owner": "Example Studio", "elements": "hero"}
+            ]
+            if fan
+            else [],
+            "fingerprint": {
+                "subject": subjects[i % len(subjects)],
+                "concept": f"effort is quiet via {subjects[i % len(subjects)]}",
+                "composition": comps[i % len(comps)],
+                "typography": "integrated lettering" if words else "none",
+                "slogan_structure": "wordplay" if words else "none",
+                "palette": "bone white and black",
+                "character": "none",
+                "style": ["woodcut", "flat vector", "ink wash"][i % 3],
+                "commercial_concept": "gym tee",
+            },
+        }
+        return c
+
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    batch = {
+        "niche_map": ["garage gym culture", "personal records", "gym humour"]
+        if "First write niche_map" in stdin
+        else [],
+        "concepts": [concept(i) for i in range(k)],
+        "proposed_strategies": [
+            {
+                "name": "ritual_objects",
+                "label": "Ritual objects",
+                "method": "Build the piece around one object used in a daily ritual of the niche.",
+            }
+        ],
+    }
+    result(structured=batch)
+elif scenario.startswith("idea_batch:") and stdin.startswith("CONCEPT CRITIQUE"):
+    import re as _re
+
+    refs = [int(r) for r in _re.findall(r'"ref": (\d+)', stdin)]
+
+    def review(r: int) -> dict:
+        return {
+            "ref": r,
+            "scores": {
+                "originality": 5 + r % 5,
+                "emotional_impact": 6,
+                "message_clarity": 7,
+                "visual_potential": 6 + r % 3,
+                "commercial_appeal": 6,
+                "brief_fit": 7,
+                "slogan_quality": 7 if r % 3 == 0 else 0,
+                "cliche_risk": 3 + r % 4,
+            },
+            "verdict": "drop" if r == 1 else "develop",
+            "generic_flags": [],
+            "similar_to": [],
+            "strengths": "clear idea",
+            "weaknesses": "plain",
+            "improvement": "push the contrast between the object and the space",
+        }
+
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"reviews": [review(r) for r in refs]})
+elif scenario.startswith("idea_batch:") and stdin.startswith("ART DIRECTION"):
+    import re as _re
+
+    blocks = _re.findall(r"^Concept (\d+) \(concept_ref (\d+)", stdin, _re.M)
+
+    def directed(n: int, ref: int) -> dict:
+        return {
+            "title": f"Directed {ref}",
+            "description": "A concept made concrete: an object carries the story of effort.",
+            "style": "woodcut",
+            "subject": "chalk cloud over a bent barbell",
+            "mood": "quiet pride",
+            "palette": ["bone white", "black"],
+            "composition": "small object, big negative space, type along the bottom",
+            "categories": ["strength culture"],
+            "techniques": ["woodcut"],
+            "ip_basis": "original",
+            "ip_references": [],
+            "product_applications": ["tee front", "poster"],
+            "aspect": "portrait",
+            "render_prompt": "A woodcut of a chalk cloud drifting over a bent barbell, bone "
+            "white on black, huge negative space, small hand-cut lettering along the bottom.",
+            "audience": "people who train alone early",
+            "message": "Effort is quiet.",
+            "emotional_objective": "quiet pride",
+            "visual_hierarchy": "chalk cloud, then barbell, then lettering",
+            "medium": "woodcut print",
+            "background": "plain black",
+            "typography": {
+                "text": "SOMETHING ELSE",
+                "lettering": "hand-cut caps",
+                "placement": "bottom",
+                "integration": "carved into the ground",
+            },
+            "concept_ref": ref,
+            "strategy": "visual_metaphor",
+        }
+
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"briefs": [directed(int(n), int(r)) for n, r in blocks]})
 elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
     fan = "Creative mode: fan_art" in stdin
     in_universe = "original universe" in stdin

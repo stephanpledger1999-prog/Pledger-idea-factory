@@ -528,6 +528,7 @@ JobKind = Literal[
     "plan_ideas",
     "studio_pass",
     "studio_mockup",
+    "review_art",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -559,6 +560,10 @@ class JobRequest(Acting):
     # discover_topics, and make_art from topics: the niche (e.g. gym_apparel) and the route.
     niche: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,40}$")
     route: Literal["original", "fan_art", "any"] = "original"
+    # make_art: the Creative Intelligence Engine's quality mode (ADR 0030).
+    quality: Literal[
+        "quick", "balanced", "high_quality", "deep_exploration", "brand_consistent"
+    ] = "balanced"
     # create_run: a generation run recorded by /api/generation/runs.
     run_id: UUID | None = None
     # analyze: the project, artwork, idea or brand whose creative profile is built.

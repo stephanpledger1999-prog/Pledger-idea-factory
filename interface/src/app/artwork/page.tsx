@@ -14,6 +14,7 @@ import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime, input, when } from "@/components/ui";
 import { JobForm } from "@/components/Jobs";
 import { ConceptPanel, SelectionBar } from "@/components/Concept";
+import { QualityPanel } from "@/components/Quality";
 
 const STATUSES = ["draft", "shortlisted", "favorite", "archived", "rejected"] as const;
 const STATUS_LABEL: Record<string, string> = {
@@ -252,6 +253,9 @@ function Versions({ d, onDone }: Readonly<{ d: ArtworkDetail; onDone: () => void
   );
 }
 
+/** Shown in their own panel (design quality vs production checks). */
+const QUALITY_KINDS = new Set(["visual_quality", "technical"]);
+
 function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   const a = useData(() => get<ArtworkDetail>(`/artwork/${id}`), [id]);
   const { operator } = useOperator();
@@ -335,10 +339,10 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Score label="Artistic merit" value={d.artistic_score} hint={artistic[0] ? `${artistic[0].evaluator}, ${when(artistic[0].created_at)}` : "kept separate from sales"} />
         <Score label="Commercial fit" value={d.commercial_score} hint={commercial[0] ? `${commercial[0].evaluator}, ${when(commercial[0].created_at)}` : "kept separate from art"} />
       </div>
-      {d.evaluations.length > 0 && (
+      {d.evaluations.some((e) => !QUALITY_KINDS.has(e.kind)) && (
         <details className="mt-2 text-xs text-mute">
           <summary className="cursor-pointer hover:text-gold">Score details</summary>
-          {d.evaluations.map((e, i) => (
+          {d.evaluations.filter((e) => !QUALITY_KINDS.has(e.kind)).map((e, i) => (
             <div key={i} className="mt-2">
               <span className="text-text">{e.kind}</span> by {e.evaluator}, {when(e.created_at)}
               <pre className="mt-1 whitespace-pre-wrap break-words">{JSON.stringify(e.scores, null, 1)}</pre>
@@ -346,6 +350,8 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
           ))}
         </details>
       )}
+
+      <QualityPanel artworkId={d.id} />
 
       {(d.product_applications.length > 0 || d.adaptations.length > 0) && (
         <div className="mt-4">

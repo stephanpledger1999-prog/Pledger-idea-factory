@@ -90,6 +90,7 @@ JOB_WHAT: dict[str, str] = {
     "studio_pass": "Studio edit",
     "studio_mockup": "product mockup",
     "run_due": "scheduled run",
+    "review_art": "quality review",
 }
 
 IMAGE_OUTPUTS = frozenset(
@@ -443,7 +444,7 @@ def _make_art(req: JobRequest, img: list[str], direction: list[str], actor: str)
     topics = [f"--topics={req.niche}", f"--route={req.route}"] if req.niche else []
     count = str(min(req.count, IMAGE_CAP["make_art"]))
     return [
-        "make-art", f"--mode={req.mode}", "--count", count,
+        "make-art", f"--mode={req.mode}", "--count", count, f"--quality={req.quality}",
         *direction, *universe, *topics, *img,
     ]  # fmt: skip
 
@@ -458,6 +459,12 @@ def _versions(req: JobRequest, img: list[str], direction: list[str], actor: str)
         "versions", f"--by={actor}", f"--edges={req.edges}", *img, *kinds, *redraw,
         "--", str(req.artwork_id),
     ]  # fmt: skip
+
+
+def _review_art(req: JobRequest, img: list[str], direction: list[str], actor: str) -> list[str]:
+    if req.artwork_id is None:
+        raise JobError("choose an artwork to review")
+    return ["review-art", *img, "--", str(req.artwork_id)]
 
 
 def _discover_topics(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
@@ -562,12 +569,13 @@ _BUILDERS: dict[str, _Builder] = {
     "plan_ideas": _plan_ideas,
     "studio_pass": _studio_pass,
     "studio_mockup": _studio_mockup,
+    "review_art": _review_art,
 }
 
 
 SINGLE_STEP = {
     "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
-    "expand_projects", "research_equipment", "studio_pass", "studio_mockup",
+    "expand_projects", "research_equipment", "studio_pass", "studio_mockup", "review_art",
 }  # fmt: skip
 
 

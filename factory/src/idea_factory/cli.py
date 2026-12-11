@@ -954,19 +954,198 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             "extra_direction": direction,
             "universe_id": args.universe,
             "topic_routes": topic_routes,
+            "quality_mode": "quick" if args.legacy else args.quality,
+            "legacy": bool(args.legacy),
+            "taste_of": {"actor": args.taste_of} if args.taste_of else {},
+            "areas": [args.topics] if args.topics else [],
         }
         with SetWorkflowID(f"{job_prefix()}art-{key}"):
             result = DBOS.start_workflow(art_generation, req).get_result()
         _finish_guard(guard, result, "artwork", _artwork_items(conn, result.get("artworks", [])))
+        if args.benchmark:
+            made = [a for a in result.get("artworks", []) if a.get("state") != "quarantined"]
+            share = round(float(result.get("calls", 0)) / max(1, len(made)), 2)
+            for a in made:
+                conn.execute(
+                    """INSERT INTO creative_benchmark_item
+                           (benchmark_id, business_id, category, arm, artwork_id, calls)
+                       VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
+                    (UUID(args.benchmark), business, args.bench_category, args.bench_arm,
+                     UUID(a["id"]), share),
+                )  # fmt: skip
         for a in result.get("artworks", []):
             print(f"made  {a['id']}  {a['title']}")
         for a in result.get("not_rendered", []):
             print(f"not rendered: {a['title']} ({a['status']}: {a.get('detail')})")
         for r in result.get("rejected_briefs", []):
             print(f"brief rejected: {r}")
+        for c in (result.get("concepts") or {}).get("selected", []):
+            print(f"concept  {c['title']}  [{c['strategy']}] quality {c['quality']}")
+        for a in result.get("artworks", []):
+            if a.get("review"):
+                print(f"review  {a['title']}: {a['review'].get('overall')}")
         print(f"Artwork run: {result['status']}, {len(result.get('artworks', []))} made.")
         if result["status"] != "done":
             sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_benchmark(args: argparse.Namespace) -> None:
+    """Old art prompts (baseline) vs the Creative Intelligence Engine, same directions and
+    the same number of images per category (ADR 0030)."""
+    import subprocess
+
+    from idea_factory.generation.creative import benchmark as bm
+    from idea_factory.knowledge.diversity import comparer_for
+
+    conn = _conn()
+    env = current_environment()
+    business = _business(conn)
+    if args.bench_cmd == "create":
+        cats = args.categories or list(bm.CATEGORIES)
+        unknown = [c for c in cats if c not in bm.CATEGORIES]
+        if unknown:
+            sys.exit(f"unknown categories {unknown}; choose from {', '.join(bm.CATEGORIES)}")
+        if not 1 <= args.per_arm <= 8:
+            sys.exit("--per-arm must be 1 to 8")
+        row = conn.execute(
+            """INSERT INTO creative_benchmark (business_id, name, categories, per_arm,
+                                               engine_mode, created_by)
+               VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
+            (business, args.name, Jsonb(cats), args.per_arm, args.engine, args.by),
+        ).fetchone()
+        assert row is not None  # noqa: S101
+        n = len(cats) * args.per_arm
+        print(f"benchmark {row[0]}: {len(cats)} categories, {n} images per arm")
+        print(f"Run it with: benchmark run {row[0]}")
+        return
+    bid = UUID(args.benchmark_id)
+    if args.bench_cmd == "report":
+        try:
+            rep = bm.report(conn, bid, comparer_for(conn, env).repeats)
+        except LookupError as e:
+            sys.exit(str(e))
+        print(json.dumps(rep, indent=1, default=str))
+        return
+    head = conn.execute(
+        "SELECT categories, per_arm, engine_mode FROM creative_benchmark WHERE id = %s", (bid,)
+    ).fetchone()
+    if head is None:
+        sys.exit("no such benchmark")
+    conn.execute("UPDATE creative_benchmark SET status = 'running' WHERE id = %s", (bid,))
+    extra = [f"--log-dir={args.log_dir}"]
+    if args.assets:
+        extra.append(f"--assets={args.assets}")
+    if args.timeout:
+        extra.append(f"--timeout={args.timeout}")
+
+    def have(cat: str, arm: str) -> int:
+        r = conn.execute(
+            """SELECT count(*) FROM creative_benchmark_item
+               WHERE benchmark_id = %s AND category = %s AND arm = %s""",
+            (bid, cat, arm),
+        ).fetchone()
+        return int(r[0]) if r else 0
+
+    def child(*cli_args: str) -> int:
+        out = subprocess.run(  # noqa: S603
+            [sys.executable, "-m", "idea_factory.cli", *cli_args, *extra],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        sys.stdout.write(out.stdout)
+        sys.stderr.write(out.stderr[-2000:])
+        return out.returncode
+
+    complete = True
+    for cat in head[0]:
+        c = bm.CATEGORIES[cat]
+        for arm in ("baseline", "engine"):
+            missing = int(head[1]) - have(cat, arm)
+            if missing <= 0:
+                continue
+            print(f"== {c.label}: {arm}, {missing} piece(s)")
+            mode = c.baseline_mode if arm == "baseline" else c.engine_mode
+            cmd = ["make-art", "--mode", mode, "--count", str(missing)]
+            cmd += ["--direction", c.direction] if c.direction else []
+            cmd += ["--legacy"] if arm == "baseline" else ["--quality", str(head[2])]
+            cmd += ["--benchmark", str(bid), "--bench-category", cat, "--bench-arm", arm]
+            code = child(*cmd)
+            if code != 0 or have(cat, arm) < int(head[1]):
+                complete = False
+                print(f"   stopped early ({cat}, {arm}); run again later for the rest")
+    # The same judge for both arms: review every piece that has no review yet (the engine
+    # reviews its own pieces while making them; the baseline's reviews are evaluation
+    # calls, not part of its generation cost).
+    todo = [
+        str(r[0])
+        for r in conn.execute(
+            """SELECT i.artwork_id FROM creative_benchmark_item i
+               WHERE i.benchmark_id = %s AND NOT EXISTS (
+                   SELECT 1 FROM artwork_evaluation e WHERE e.artwork_id = i.artwork_id
+                   AND e.kind = 'visual_quality')""",
+            (bid,),
+        )
+    ]
+    for art in todo:
+        if child("review-art", art) != 0:
+            complete = False
+    status = "done" if complete else "partial"
+    conn.execute(
+        "UPDATE creative_benchmark SET status = %s, finished_at = now() WHERE id = %s",
+        (status, bid),
+    )
+    print(f"Benchmark {bid}: {status}. Vote blind in the app (Library > Benchmark), then "
+          f"`benchmark report {bid}`.")  # fmt: skip
+    if not complete:
+        sys.exit(EXIT_INCOMPLETE)
+
+
+def cmd_review_art(args: argparse.Namespace) -> None:
+    """Quality review of one artwork (ADR 0030): measured file checks, then the image
+    model looks at the picture and scores it, explains, and suggests specific edits."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.creative.engine import quality_review
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_images(args, conn, env, route=ART_RENDER)
+    try:
+        row = conn.execute(
+            "SELECT business_id, product_applications, brand_id FROM artwork WHERE id = %s",
+            (UUID(args.artwork_id),),
+        ).fetchone()
+        if row is None:
+            sys.exit("no such artwork")
+        render_route = resolve(conn, env, ART_RENDER, lambda b: gate.check().allowed)
+        if render_route.target is None:
+            print(f"Waiting: {render_route.reason} ({'; '.join(render_route.skipped)})")
+            sys.exit(EXIT_INCOMPLETE)
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(row[0]),
+            "environment": env,
+            "mode": "open_exploration",
+            "count": 1,
+            "reasoning_backend": render_route.target.backend,
+            "reasoning_model": render_route.target.model,
+            "image_backend": render_route.target.backend,
+            "category": "subscription_usage",
+            "idempotency_key": job_prefix() + key,
+            "asset_root": str(_asset_root(conn, args.assets)),
+            "brand_id": str(row[2]) if row[2] else None,
+            "run_ctx": {"artwork_id": args.artwork_id, "applications": list(row[1] or [])},
+        }
+        with SetWorkflowID(f"{job_prefix()}review-{key}"):
+            result = DBOS.start_workflow(quality_review, req).get_result()
+        tech = result["technical"]
+        print("technical: " + ("ready" if tech["ready"] else "; ".join(tech["issues"])))
+        if result["status"] != "succeeded":
+            print(f"Quality review: {result['status']}")
+            sys.exit(EXIT_INCOMPLETE)
+        print(f"Quality review: {result['overall']}/10. {result['summary']}")
     finally:
         DBOS.destroy()
         conn.close()
@@ -1950,6 +2129,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--count", type=int, default=4)
     s.add_argument("--direction", help="extra creative direction for this run")
     s.add_argument("--universe", help="set the pieces in this original universe (id)")
+    s.add_argument(
+        "--quality",
+        choices=["quick", "balanced", "high_quality", "deep_exploration", "brand_consistent"],
+        default="balanced",
+        help="how much concept development and image review (ADR 0030); quick = old briefs",
+    )
+    s.add_argument(
+        "--taste-of",
+        help="steer concepts with this person's Creative DNA (a third stay exploratory)",
+    )
     s.add_argument("--topics", help="draw one piece per topic from this niche, e.g. gym_apparel")
     s.add_argument(
         "--route",
@@ -1957,8 +2146,38 @@ def build_parser() -> argparse.ArgumentParser:
         default="original",
         help="with --topics: original designs (default, sellable after review) or fan art",
     )
+    s.add_argument("--legacy", action="store_true", help="the old prompts (benchmark baseline)")
+    s.add_argument("--benchmark", help=argparse.SUPPRESS)
+    s.add_argument("--bench-category", help=argparse.SUPPRESS)
+    s.add_argument("--bench-arm", choices=["baseline", "engine"], help=argparse.SUPPRESS)
     image_args(s)
     s.set_defaults(func=cmd_make_art)
+
+    s = sub.add_parser("benchmark", help="old art prompts vs the engine on identical briefs")
+    bsub = s.add_subparsers(dest="bench_cmd", required=True)
+    b = bsub.add_parser("create", help="plan a benchmark")
+    b.add_argument("--name", default="Creative engine benchmark")
+    b.add_argument("--categories", nargs="+", default=None, help="default: all seven")
+    b.add_argument("--per-arm", type=int, default=2, help="pieces per category and arm")
+    b.add_argument(
+        "--engine",
+        choices=["balanced", "high_quality", "deep_exploration", "brand_consistent"],
+        default="balanced",
+    )
+    b.add_argument("--by", required=True)
+    b.set_defaults(func=cmd_benchmark)
+    b = bsub.add_parser("run", help="make the missing pieces of a benchmark, then review them")
+    b.add_argument("benchmark_id")
+    image_args(b)
+    b.set_defaults(func=cmd_benchmark)
+    b = bsub.add_parser("report", help="print a benchmark's metrics")
+    b.add_argument("benchmark_id")
+    b.set_defaults(func=cmd_benchmark)
+
+    s = sub.add_parser("review-art", help="quality review of one artwork (vision + checks)")
+    s.add_argument("artwork_id")
+    image_args(s)
+    s.set_defaults(func=cmd_review_art)
 
     s = sub.add_parser("discover-topics", help="find new art topics for a niche")
     s.add_argument("--niche", default="gym_apparel")

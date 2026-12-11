@@ -554,8 +554,10 @@ def estimate_calls(plan: list[dict[str, Any]], cfg: gr.GenerationConfig) -> int:
             if s.get("equipment") and (cfg.equipment is None or cfg.equipment.plan_manufacturing):
                 total += -(-n // 6)  # manufacturing plans
         elif executor in ("art", "collection"):
-            checks = 1 if cfg.visual_check != "off" else 0
-            total += 2 + n * (1 + checks) + cfg.max_regenerations
+            from idea_factory.generation.run_engine import art_calls
+
+            total += art_calls(n, cfg.art_quality(), cfg.visual_check != "off")
+            total += cfg.max_regenerations
         else:
             total += 3 + n
     return total

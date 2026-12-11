@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { get, send, type CreativeMode, type Job, type JobRequest, type UniverseSummary } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, ErrorBox, input, when } from "@/components/ui";
+import { QUALITY_MODES } from "@/lib/quality";
 
 /** What a job body may hold; the server fills in its defaults. */
 export type JobBody = Partial<Omit<JobRequest, "kind" | "actor">> & { kind: JobRequest["kind"] };
@@ -29,6 +30,7 @@ export const JOB_LABEL: Record<JobRequest["kind"], string> = {
   plan_ideas: "Plan manufacturing",
   studio_pass: "Studio pass",
   studio_mockup: "Studio layout mockup",
+  review_art: "Art director review",
 };
 
 export function jobLabel(kind: string) {
@@ -201,6 +203,7 @@ export function RunPanel({ factoryRunning }: { factoryRunning: boolean }) {
   const [direction, setDirection] = useState("");
   const [universe, setUniverse] = useState("");
   const [characters, setCharacters] = useState(3);
+  const [quality, setQuality] = useState<NonNullable<JobRequest["quality"]>>("balanced");
   const step = STEPS.find((s) => s.kind === kind)!;
   const running = jobs.data?.find((j) => j.state === "running");
   const artModes = (modes.data ?? []).filter((m) => m.kind === "artwork");
@@ -214,6 +217,7 @@ export function RunPanel({ factoryRunning }: { factoryRunning: boolean }) {
     const body: JobBody = { kind, count: Math.min(count, step.max) };
     if (kind === "make_art") {
       body.mode = mode;
+      body.quality = quality;
       if (universe) body.universe_id = universe;
     }
     if (kind === "create_universe") body.characters = characters;
@@ -256,6 +260,15 @@ export function RunPanel({ factoryRunning }: { factoryRunning: boolean }) {
                   <option key={m.name} value={m.name}>
                     {m.name.replaceAll("_", " ")}
                     {m.enabled ? "" : " (off)"}
+                  </option>
+                ))}
+              </select>
+            )}
+            {kind === "make_art" && (
+              <select value={quality} onChange={(e) => setQuality(e.target.value as typeof quality)} className={input} aria-label="Quality mode">
+                {QUALITY_MODES.map((m) => (
+                  <option key={m.value} value={m.value} title={m.hint}>
+                    {m.label}
                   </option>
                 ))}
               </select>

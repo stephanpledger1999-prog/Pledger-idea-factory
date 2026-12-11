@@ -86,6 +86,15 @@ STRATEGIES: dict[str, Strategy] = {
             "language, story or artwork family. Describe the unifying idea and each piece.",
         ),
         Strategy(
+            "design_product",
+            "Design-led merchandise",
+            "Existing kinds of products (apparel, headwear, drinkware, stickers, patches, "
+            "signs, decor, engraved goods) made desirable by an original design: artwork, "
+            "graphics, lettering, a pattern or a coordinated set. Describe the design itself "
+            "concretely (subject, idea, composition, typography, palette) and which product "
+            "carries it. Do not invent new tools, machines, mechanisms or product categories.",
+        ),
+        Strategy(
             "innovative_product",
             "Innovative physical products",
             "A physical product that solves a problem in a new way or creates a new "
@@ -128,8 +137,14 @@ STRATEGIES: dict[str, Strategy] = {
     ]
 }
 
-# Strategies that need context (such as selected equipment) stay out of the rotation.
-DEFAULT_ROTATION = tuple(k for k in STRATEGIES if k != "equipment_business")
+# The default rotation is design-first (ADR 0030): artwork, graphics, merchandise, apparel,
+# collections and brands. Physical invention, unusual manufacturing uses and business
+# models are their own output types and never come up unless they are selected; strategies
+# that need context (selected equipment) stay out too.
+NOT_IN_ROTATION = frozenset(
+    {"equipment_business", "innovative_product", "unconventional_manufacturing", "new_opportunity"}
+)
+DEFAULT_ROTATION = tuple(k for k in STRATEGIES if k not in NOT_IN_ROTATION)
 
 
 def get(name: str) -> Strategy:

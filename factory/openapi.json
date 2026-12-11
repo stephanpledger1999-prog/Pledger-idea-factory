@@ -1662,6 +1662,30 @@
         "title": "ArtworkTag",
         "type": "object"
       },
+      "ArtworkTaste": {
+        "properties": {
+          "aspects": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Aspects",
+            "type": "object"
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/TasteMark"
+            },
+            "title": "Marks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "aspects",
+          "marks"
+        ],
+        "title": "ArtworkTaste",
+        "type": "object"
+      },
       "ArtworkVersion": {
         "description": "A colour version of this artwork (a child with relation 'colorway').",
         "properties": {
@@ -2366,6 +2390,146 @@
           "link"
         ],
         "title": "BatchItem",
+        "type": "object"
+      },
+      "BenchmarkSummary": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "engine_mode": {
+            "title": "Engine Mode",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "per_arm": {
+            "title": "Per Arm",
+            "type": "integer"
+          },
+          "pieces": {
+            "title": "Pieces",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "votes": {
+            "title": "Votes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "categories",
+          "per_arm",
+          "engine_mode",
+          "pieces",
+          "votes",
+          "created_by",
+          "created_at"
+        ],
+        "title": "BenchmarkSummary",
+        "type": "object"
+      },
+      "BlindPair": {
+        "description": "Two pieces of one category, sides shuffled; which system made which is hidden.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "category_label": {
+            "title": "Category Label",
+            "type": "string"
+          },
+          "left_asset": {
+            "title": "Left Asset",
+            "type": "string"
+          },
+          "left_id": {
+            "title": "Left Id",
+            "type": "string"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "right_asset": {
+            "title": "Right Asset",
+            "type": "string"
+          },
+          "right_id": {
+            "title": "Right Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "left_id",
+          "right_id",
+          "left_asset",
+          "right_asset",
+          "category",
+          "category_label",
+          "remaining"
+        ],
+        "title": "BlindPair",
+        "type": "object"
+      },
+      "BlindVote": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "choice": {
+            "enum": [
+              "left",
+              "right",
+              "tie"
+            ],
+            "title": "Choice",
+            "type": "string"
+          },
+          "left_id": {
+            "format": "uuid",
+            "title": "Left Id",
+            "type": "string"
+          },
+          "right_id": {
+            "format": "uuid",
+            "title": "Right Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "left_id",
+          "right_id",
+          "choice"
+        ],
+        "title": "BlindVote",
         "type": "object"
       },
       "BrandCollection": {
@@ -4513,6 +4677,11 @@
             "title": "Creative Freedom",
             "type": "integer"
           },
+          "direct_image": {
+            "default": false,
+            "title": "Direct Image",
+            "type": "boolean"
+          },
           "direction": {
             "default": "",
             "maxLength": 1500,
@@ -4629,7 +4798,11 @@
                 "brand_identities",
                 "collections",
                 "business_opportunities",
-                "mixed"
+                "mixed",
+                "graphic_design",
+                "merch_design",
+                "customization",
+                "inventions"
               ],
               "type": "string"
             },
@@ -4668,6 +4841,18 @@
               }
             ],
             "title": "Project Id"
+          },
+          "quality_mode": {
+            "default": "balanced",
+            "enum": [
+              "quick",
+              "balanced",
+              "high_quality",
+              "deep_exploration",
+              "brand_consistent"
+            ],
+            "title": "Quality Mode",
+            "type": "string"
           },
           "quantity": {
             "default": 6,
@@ -4759,6 +4944,11 @@
           "use_project_profile": {
             "default": true,
             "title": "Use Project Profile",
+            "type": "boolean"
+          },
+          "use_taste": {
+            "default": true,
+            "title": "Use Taste",
             "type": "boolean"
           },
           "visual_check": {
@@ -5654,7 +5844,8 @@
               "research_equipment",
               "plan_ideas",
               "studio_pass",
-              "studio_mockup"
+              "studio_mockup",
+              "review_art"
             ],
             "title": "Kind",
             "type": "string"
@@ -5729,6 +5920,18 @@
             "maxItems": 12,
             "title": "Products",
             "type": "array"
+          },
+          "quality": {
+            "default": "balanced",
+            "enum": [
+              "quick",
+              "balanced",
+              "high_quality",
+              "deep_exploration",
+              "brand_consistent"
+            ],
+            "title": "Quality",
+            "type": "string"
           },
           "redraw": {
             "items": {
@@ -8529,6 +8732,88 @@
         "title": "Proposal",
         "type": "object"
       },
+      "QualityView": {
+        "properties": {
+          "concept": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
+          },
+          "criteria": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Criteria",
+            "type": "object"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "revisions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "technical": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technical"
+          },
+          "visual_quality": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Quality"
+          }
+        },
+        "required": [
+          "visual_quality",
+          "technical",
+          "criteria",
+          "concept",
+          "revisions",
+          "parent",
+          "note"
+        ],
+        "title": "QualityView",
+        "type": "object"
+      },
       "Quarantined": {
         "properties": {
           "created_at": {
@@ -9130,6 +9415,45 @@
           "member_ids"
         ],
         "title": "Reorder",
+        "type": "object"
+      },
+      "Repetition": {
+        "properties": {
+          "concept_or_composition_repeats": {
+            "title": "Concept Or Composition Repeats",
+            "type": "number"
+          },
+          "distinct_concepts": {
+            "title": "Distinct Concepts",
+            "type": "integer"
+          },
+          "pieces": {
+            "title": "Pieces",
+            "type": "integer"
+          },
+          "quality_modes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Quality Modes",
+            "type": "object"
+          },
+          "repeat_rate": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Repeat Rate",
+            "type": "object"
+          }
+        },
+        "required": [
+          "pieces",
+          "repeat_rate",
+          "concept_or_composition_repeats",
+          "distinct_concepts",
+          "quality_modes"
+        ],
+        "title": "Repetition",
         "type": "object"
       },
       "ResearchIn": {
@@ -11074,6 +11398,70 @@
         "title": "Status",
         "type": "object"
       },
+      "StrategyDecision": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "StrategyDecision",
+        "type": "object"
+      },
+      "StrategyView": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "builtin",
+              "discovered"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "used_30d": {
+            "title": "Used 30D",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "method",
+          "status",
+          "origin",
+          "used_30d"
+        ],
+        "title": "StrategyView",
+        "type": "object"
+      },
       "SubjectProfile": {
         "properties": {
           "id": {
@@ -11250,6 +11638,141 @@
           "themes"
         ],
         "title": "Summary",
+        "type": "object"
+      },
+      "TasteFeedback": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "aspect": {
+            "enum": [
+              "style",
+              "subject",
+              "composition",
+              "typography",
+              "slogan",
+              "palette",
+              "meaning",
+              "emotional_impact",
+              "product_suitability",
+              "brand_potential"
+            ],
+            "title": "Aspect",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "verdict": {
+            "enum": [
+              "like",
+              "dislike",
+              "clear"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "aspect",
+          "verdict"
+        ],
+        "title": "TasteFeedback",
+        "type": "object"
+      },
+      "TasteMark": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aspect",
+          "verdict",
+          "value"
+        ],
+        "title": "TasteMark",
+        "type": "object"
+      },
+      "TasteProfile": {
+        "properties": {
+          "aspects": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "items": {
+                  "items": {},
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            "title": "Aspects",
+            "type": "object"
+          },
+          "enough": {
+            "title": "Enough",
+            "type": "boolean"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "signals": {
+            "title": "Signals",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signals",
+          "enough",
+          "aspects",
+          "labels",
+          "notes",
+          "note"
+        ],
+        "title": "TasteProfile",
         "type": "object"
       },
       "TaxonomyView": {
@@ -12594,6 +13117,46 @@
         "summary": "Add Artwork Feedback"
       }
     },
+    "/api/artwork/{artwork_id}/quality": {
+      "get": {
+        "operationId": "artwork_quality_api_artwork__artwork_id__quality_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Artwork Quality"
+      }
+    },
     "/api/artwork/{artwork_id}/similar": {
       "get": {
         "description": "Artwork that looks most alike (local image model; empty until `embeddings artwork`\nhas run). Similarity is a cosine of image vectors, not a judgement of originality.",
@@ -12697,6 +13260,105 @@
           }
         },
         "summary": "Set Artwork Status"
+      }
+    },
+    "/api/artwork/{artwork_id}/taste": {
+      "get": {
+        "description": "What this person said they like or dislike about this piece, aspect by aspect.",
+        "operationId": "artwork_taste_api_artwork__artwork_id__taste_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": true,
+            "schema": {
+              "title": "Actor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkTaste"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Artwork Taste"
+      },
+      "post": {
+        "description": "A person likes or dislikes one aspect of a piece (Creative DNA). 'clear' takes it\nback. Personal taste only: it never counts as evidence of demand.",
+        "operationId": "give_taste_api_artwork__artwork_id__taste_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TasteFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkTaste"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Give Taste"
       }
     },
     "/api/assets": {
@@ -13063,6 +13725,187 @@
         "summary": "Auth Status"
       }
     },
+    "/api/benchmarks": {
+      "get": {
+        "operationId": "benchmarks_api_benchmarks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BenchmarkSummary"
+                  },
+                  "title": "Response Benchmarks Api Benchmarks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Benchmarks"
+      }
+    },
+    "/api/benchmarks/{benchmark_id}": {
+      "get": {
+        "description": "Every metric per arm (overall and per category). Shown only after voting.",
+        "operationId": "benchmark_report_api_benchmarks__benchmark_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benchmark_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benchmark Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Benchmark Report Api Benchmarks  Benchmark Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Benchmark Report"
+      }
+    },
+    "/api/benchmarks/{benchmark_id}/pair": {
+      "get": {
+        "operationId": "blind_pair_api_benchmarks__benchmark_id__pair_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benchmark_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benchmark Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": true,
+            "schema": {
+              "title": "Actor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BlindPair"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Blind Pair Api Benchmarks  Benchmark Id  Pair Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Blind Pair"
+      }
+    },
+    "/api/benchmarks/{benchmark_id}/vote": {
+      "post": {
+        "description": "Record a blind preference and return the next pair.",
+        "operationId": "blind_vote_api_benchmarks__benchmark_id__vote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "benchmark_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Benchmark Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlindVote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BlindPair"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Blind Vote Api Benchmarks  Benchmark Id  Vote Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Blind Vote"
+      }
+    },
     "/api/brands": {
       "get": {
         "operationId": "list_brands_api_brands_get",
@@ -13370,6 +14213,200 @@
           }
         },
         "summary": "Control"
+      }
+    },
+    "/api/creative/repetition": {
+      "get": {
+        "description": "How often recent artwork repeats earlier artwork, level by level (oldest first).",
+        "operationId": "repetition_api_creative_repetition_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Repetition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Repetition"
+      }
+    },
+    "/api/creative/strategies": {
+      "get": {
+        "operationId": "strategies_api_creative_strategies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StrategyView"
+                  },
+                  "title": "Response Strategies Api Creative Strategies Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Strategies"
+      }
+    },
+    "/api/creative/strategies/{name}": {
+      "post": {
+        "description": "A person activates (or retires) a strategy the factory proposed.",
+        "operationId": "decide_strategy_api_creative_strategies__name__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Strategy"
+      }
+    },
+    "/api/creative/taste": {
+      "get": {
+        "description": "A Creative DNA profile: a person's, a brand's or a project's.",
+        "operationId": "taste_profile_api_creative_taste_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "brand_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasteProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Taste Profile"
       }
     },
     "/api/development/{kind}/{item_id}": {

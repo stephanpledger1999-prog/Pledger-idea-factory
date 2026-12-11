@@ -9,6 +9,7 @@ written to $CODEX_HOME/generated_images/<thread id>/ like the real CLI.
 
 import json
 import os
+import re
 import struct
 import sys
 import time
@@ -65,7 +66,52 @@ if scenario == "auth":
     emit({"type": "error", "message": "401 Unauthorized: please sign in again"})
     sys.exit(1)
 
-if scenario in ("ok", "two") and stdin.startswith(("VISUAL ANALYSIS", "VISUAL EXCLUSION")):
+if scenario in ("ok", "two") and stdin.startswith("VISUAL QUALITY REVIEW"):
+    # The quality director: a middling score with one whole-image fix to suggest.
+    crit = [
+        "composition",
+        "originality",
+        "aesthetic",
+        "emotional_impact",
+        "typography",
+        "visual_hierarchy",
+        "anatomy_structure",
+        "artifacts",
+        "background",
+        "brief_compliance",
+        "brand_consistency",
+        "manufacturing_suitability",
+    ]
+    expected = re.search(r'The intended text is exactly: "([^"]*)"', stdin)
+    answer = {
+        "scores": {k: (None if k == "brand_consistency" else 6) for k in crit},
+        "explanations": {k: f"{k} is serviceable but not distinctive." for k in crit},
+        "text_found": expected.group(1) if expected else "",
+        "spelling_ok": True if expected else None,
+        "defects": [{"kind": "muddy shading", "where": "lower left", "severity": "minor"}],
+        "suggested_edits": [
+            {
+                "target": "the background",
+                "instruction": "simplify it to one flat tone",
+                "scope": "whole",
+                "priority": 1,
+            },
+            {
+                "target": "the left hand",
+                "instruction": "redraw the fingers cleanly",
+                "scope": "region",
+                "priority": 2,
+            },
+        ],
+        "summary": "A clear idea with average execution. Simplify the background.",
+    }
+    emit(
+        {
+            "type": "item.completed",
+            "item": {"type": "agent_message", "text": "```json\n" + json.dumps(answer) + "\n```"},
+        }
+    )
+elif scenario in ("ok", "two") and stdin.startswith(("VISUAL ANALYSIS", "VISUAL EXCLUSION")):
     # Looking at images: answer in text, make no image (simulated vision).
     if stdin.startswith("VISUAL ANALYSIS"):
         n = stdin.count("image ") or 1
