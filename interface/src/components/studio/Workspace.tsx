@@ -1291,9 +1291,11 @@ export function DesignWorkspace({ id, initialStep, initialLayout, initialLayered
               design={design}
               version={work}
               onChanged={(next) => {
-                // An AI change becomes the new starting point: the layer editor opens it,
-                // not a layered document saved from the artwork before it.
-                setLayeredDoc(null);
+                // An accepted (or undone) AI change becomes the new starting point: the layer
+                // editor opens it, not a layered document saved before it. Discarding a
+                // proposal changes no accepted artwork, so the layer session stays as it is.
+                const accepted = (x: Design) => x.versions.filter((v) => v.state === "accepted").map((v) => v.id).join();
+                if (accepted(next) !== accepted(design)) setLayeredDoc(null);
                 onChanged(next);
               }}
               reload={() => void d.reload()} onNext={() => { setArrangement(null); setStep("place"); }} />
