@@ -181,6 +181,10 @@ def test_benchmark_runs_both_arms_and_reports(db_url: str, fake_cli) -> None:  #
                JOIN creative_benchmark_item i ON i.artwork_id = e.artwork_id
                WHERE e.kind = 'visual_quality'"""
         ).fetchone() == (2,)
+        # Every attempt's calls are kept, even an attempt that made nothing.
+        assert c.execute(
+            "SELECT arm, made FROM creative_benchmark_attempt ORDER BY arm"
+        ).fetchall() == [("baseline", 1), ("engine", 1)]
     rep = json.loads(_cli(db_url, fake_cli, "benchmark", "report", bid).stdout)
     for arm in ("baseline", "engine"):
         assert rep["overall"][arm]["pieces"] == 1

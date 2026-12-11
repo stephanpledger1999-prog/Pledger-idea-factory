@@ -1197,6 +1197,49 @@ def _check_unchecked(rt: Runtime, st: RunState, slices: list[Slice]) -> None:
                 return
 
 
+def _review_unreviewed(rt: Runtime, st: RunState) -> None:
+    """A run stopped between a render and its quality review has kept the original but
+    owes the review. Before a restart counts the piece as made, review it (no re-render)."""
+    from idea_factory.generation.art import finish_reviews
+    from idea_factory.generation.creative import modes as qm
+
+    if not qm.get(st.cfg.art_quality()).director or rt.image is None:
+        return
+    ids = [
+        str(r[0])
+        for r in rt.conn.execute(
+            """SELECT o.artwork_id FROM generation_output o JOIN artwork w ON w.id = o.artwork_id
+               WHERE o.run_id = %s AND o.state IN ('accepted', 'pending_review')
+                 AND w.relation_to_parent IS DISTINCT FROM 'revision'
+                 AND NOT EXISTS (SELECT 1 FROM artwork_evaluation e
+                                 WHERE e.artwork_id = o.artwork_id AND e.kind = 'visual_quality')
+               ORDER BY o.created_at""",
+            (st.run_id,),
+        )
+    ]
+    if not ids:
+        return
+    key, wf = _key(rt, "run-review")
+    req = {
+        "business_id": str(rt.business),
+        "environment": rt.env,
+        "mode": "open_exploration",
+        "count": len(ids),
+        "reasoning_backend": rt.reasoning.backend,
+        "reasoning_model": rt.reasoning.model,
+        "image_backend": rt.image.backend,
+        "category": "subscription_usage",
+        "idempotency_key": key,
+        "asset_root": str(rt.asset_root),
+        "brand_id": str(st.brand_id) if st.brand_id else None,
+        "run_id": str(st.run_id),
+    }
+    with SetWorkflowID(wf):
+        out: dict[str, Any] = DBOS.start_workflow(finish_reviews, req, ids).get_result()
+    rt.calls_used += int(out.get("calls", 0))
+    st.summary["reviewed_on_resume"] = len(out.get("reviewed", []))
+
+
 def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
     """A restarted run (partial or stopped) only makes what is still missing: what each
     slice already made and kept counts against that slice, and a brand it made is reused.
@@ -1280,6 +1323,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
     slices = eg.split_slices(expand_for_action(plan(cfg, eff), cfg, st.action), st.equipment)
     slices = [replace(s, no=i) for i, s in enumerate(slices)]
     _check_unchecked(rt, st, slices)
+    _review_unreviewed(rt, st)
     slices = _remaining(rt, st, slices)
     shortfalls: list[str] = []
     for n, sl in enumerate(slices):

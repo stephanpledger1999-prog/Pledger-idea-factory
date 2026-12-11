@@ -964,6 +964,13 @@ def cmd_make_art(args: argparse.Namespace) -> None:
         _finish_guard(guard, result, "artwork", _artwork_items(conn, result.get("artworks", [])))
         if args.benchmark:
             made = [a for a in result.get("artworks", []) if a.get("state") != "quarantined"]
+            conn.execute(
+                """INSERT INTO creative_benchmark_attempt
+                       (benchmark_id, business_id, category, arm, calls, made, status)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (UUID(args.benchmark), business, args.bench_category, args.bench_arm,
+                 int(result.get("calls", 0)), len(made), str(result.get("status", ""))),
+            )  # fmt: skip
             share = round(float(result.get("calls", 0)) / max(1, len(made)), 2)
             # The arm is judged on what it would hand over: the best revision, if any.
             for a in made:

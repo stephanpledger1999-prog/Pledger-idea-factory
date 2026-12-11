@@ -622,6 +622,26 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
 
 
 @DBOS.workflow()
+def finish_reviews(req_fields: dict[str, Any], art_ids: list[str]) -> dict[str, Any]:
+    """Quality reviews a stopped run still owes (ADR 0030): the originals were kept, so
+    a resume reviews them instead of rendering them again. Stops at the first deferred
+    or stopped call; what is left waits for the next resume."""
+    from idea_factory.generation.creative import engine
+
+    req = ArtRequest(**req_fields)
+    out: dict[str, Any] = {"status": "done", "reviewed": [], "calls": 0}
+    for i, art_id in enumerate(art_ids):
+        rv = engine.review(req, art_id, f"resume-review{i}")
+        out["calls"] += 1
+        if rv.get("status") == "succeeded":
+            out["reviewed"].append(art_id)
+        elif rv.get("status") in STOPPING:
+            out["status"] = f"review_{rv['status']}"
+            break
+    return out
+
+
+@DBOS.workflow()
 def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
     from idea_factory.generation.creative import director as dr
     from idea_factory.generation.creative import engine
@@ -805,6 +825,10 @@ def _review_and_refine(
     for attempt in range(quality.refine):
         edit = dr.refinement(current_review)
         if edit is None:
+            break
+        # A fix is a new artwork of this mode: it needs room under the mode's caps.
+        if not engine.refine_allowed_step(req.business_id, req.environment, req.mode):
+            entry.setdefault("refinements", []).append({"status": "mode_cap_reached"})
             break
         out = dispatch(
             {

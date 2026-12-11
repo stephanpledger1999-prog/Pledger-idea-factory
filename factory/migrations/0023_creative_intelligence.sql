@@ -106,6 +106,20 @@ CREATE TABLE creative_benchmark_item (
     created_at   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (benchmark_id, artwork_id)
 );
+-- Every generation attempt of an arm, with its calls, including attempts that produced
+-- nothing usable: the cost comparison must count failed work too.
+CREATE TABLE creative_benchmark_attempt (
+    id           bigserial PRIMARY KEY,
+    benchmark_id uuid NOT NULL REFERENCES creative_benchmark(id),
+    business_id  uuid NOT NULL REFERENCES business(id),
+    category     text NOT NULL,
+    arm          text NOT NULL CHECK (arm IN ('baseline', 'engine')),
+    calls        integer NOT NULL DEFAULT 0 CHECK (calls >= 0),
+    made         integer NOT NULL DEFAULT 0 CHECK (made >= 0),
+    status       text NOT NULL DEFAULT '',
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX creative_benchmark_attempt_idx ON creative_benchmark_attempt (benchmark_id);
 -- Blind pairwise votes: one baseline and one engine piece of the same category, sides
 -- shuffled; the arm is never shown before the vote.
 CREATE TABLE creative_benchmark_vote (
@@ -126,8 +140,9 @@ ALTER TABLE artwork_evaluation ADD CONSTRAINT artwork_evaluation_kind_check
 
 GRANT SELECT, INSERT, UPDATE ON creative_concept, creative_niche, creative_strategy TO factory_app;
 GRANT SELECT, INSERT, DELETE ON creative_feedback TO factory_app;
-GRANT SELECT, INSERT, UPDATE ON creative_benchmark, creative_benchmark_item, creative_benchmark_vote
-    TO factory_app;
+GRANT SELECT, INSERT, UPDATE ON creative_benchmark, creative_benchmark_item, creative_benchmark_vote,
+    creative_benchmark_attempt TO factory_app;
+GRANT USAGE, SELECT ON SEQUENCE creative_benchmark_attempt_id_seq TO factory_app;
 GRANT USAGE, SELECT ON SEQUENCE creative_benchmark_vote_id_seq TO factory_app;
 GRANT USAGE, SELECT ON SEQUENCE creative_feedback_id_seq TO factory_app;
 
@@ -137,7 +152,7 @@ DECLARE
 BEGIN
     FOREACH t IN ARRAY ARRAY['creative_concept', 'creative_niche', 'creative_strategy',
                              'creative_benchmark', 'creative_benchmark_item',
-                             'creative_benchmark_vote']
+                             'creative_benchmark_vote', 'creative_benchmark_attempt']
     LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY %I ON %I FOR SELECT TO factory_app '

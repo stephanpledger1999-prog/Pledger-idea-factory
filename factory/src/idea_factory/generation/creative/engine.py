@@ -552,6 +552,15 @@ def link_concept_step(concept_id: str, art_id: str) -> None:
 
 
 @DBOS.step()
+def refine_allowed_step(business_id: str, environment: str, mode: str) -> bool:
+    """Whether the mode's daily and weekly caps leave room for one more artwork."""
+    from idea_factory.knowledge import modes
+
+    with _db() as conn:
+        return modes.allowance(conn, environment, mode, UUID(business_id), 1).allowed >= 1
+
+
+@DBOS.step()
 def technical_step(
     business_id: str, art_id: str, asset_root: str, applications: list[str]
 ) -> dict[str, Any]:

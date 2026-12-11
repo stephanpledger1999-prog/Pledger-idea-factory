@@ -86,6 +86,14 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
            WHERE v.benchmark_id = %s""",
         (benchmark_id,),
     ).fetchall()
+    # Calls come from every attempt (also those that made nothing); older benchmarks
+    # without attempt rows fall back to the per-piece shares.
+    attempts = conn.execute(
+        """SELECT category, arm, sum(calls) FROM creative_benchmark_attempt
+           WHERE benchmark_id = %s GROUP BY category, arm""",
+        (benchmark_id,),
+    ).fetchall()
+    attempt_calls = {(str(r[0]), str(r[1])): float(r[2]) for r in attempts}
     pieces = [
         {
             "category": r[0], "arm": r[1], "id": str(r[2]), "calls": float(r[3]), "title": r[4],
@@ -97,7 +105,10 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
     ]  # fmt: skip
 
     def summarise(
-        items: list[dict[str, Any]], vote_rows: list[tuple[str, str]], arm: str
+        items: list[dict[str, Any]],
+        vote_rows: list[tuple[str, str]],
+        arm: str,
+        category: str | None = None,
     ) -> dict[str, Any]:
         reviewed = [p for p in items if p["review"]]
         crit = {
@@ -114,7 +125,12 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
         ]
         rep = repetition_report(fps, compare)
         accepted = sum(1 for p in items if p["accepted"])
-        calls = sum(p["calls"] for p in items)
+        if attempt_calls:
+            calls = sum(
+                v for (c, a), v in attempt_calls.items() if a == arm and category in (None, c)
+            )
+        else:
+            calls = sum(p["calls"] for p in items)
         won = sum(1 for w, _ in vote_rows if w == arm)
         lost = sum(1 for w, _ in vote_rows if w not in (arm, "tie"))
         return {
@@ -139,6 +155,7 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
             "preference": round(won / (won + lost), 3) if won + lost else None,
             "accepted": accepted,
             "acceptance_rate": round(accepted / len(items), 3) if items else None,
+            "calls": round(calls, 2),
             "calls_per_piece": round(calls / len(items), 2) if items else None,
             "calls_per_accepted": round(calls / accepted, 2) if accepted else None,
         }  # fmt: skip
@@ -160,7 +177,7 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
     for cat in head[1]:
         cv = [v for v in votes if v[1] == cat]
         out["by_category"][cat] = {
-            a: summarise([p for p in pieces if p["arm"] == a and p["category"] == cat], cv, a)
+            a: summarise([p for p in pieces if p["arm"] == a and p["category"] == cat], cv, a, cat)
             for a in arms
         }
     return out
