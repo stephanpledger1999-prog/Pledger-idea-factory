@@ -457,3 +457,44 @@ def test_contradictory_labels_are_not_the_same_trait() -> None:
     out = dna.requested_vs_observed(req, obs, ["palette"])
     assert out["followed"] == 0
     assert dna._same("Watercolour wash", "watercolor wash texture")
+
+
+def test_symbolism_distribution_and_intensity_pick_separately() -> None:
+    a = {
+        "distributions": {"symbolism": [{"label": "Ravens", "share": 100}]},
+        "intensities": {"symbolism": {"value": 10}},
+    }
+    b = {
+        "distributions": {"symbolism": [{"label": "Keys", "share": 100}]},
+        "intensities": {"symbolism": {"value": 90}},
+    }
+    out = dna.blend(
+        [
+            {"profile": a, "weight": 50, "name": "A", "only": ["symbolism"]},
+            {"profile": b, "weight": 50, "name": "B", "only": ["i:symbolism"]},
+        ]
+    )
+    p = out["profile"]
+    assert [i["label"] for i in p["distributions"]["symbolism"]] == ["Ravens"]
+    assert p["intensities"]["symbolism"]["value"] == 90
+
+
+def test_result_check_includes_locked_characteristics() -> None:
+    req = dna.clean_profile(
+        {
+            "distributions": {
+                "influences": [{"label": "Woodcut", "share": 100}],
+                "palette": [{"label": "Monochrome", "share": 100, "locked": True}],
+            }
+        }
+    )
+    obs = dna.clean_profile(
+        {
+            "distributions": {
+                "influences": [{"label": "Woodcut", "share": 100}],
+                "palette": [{"label": "Neon", "share": 100}],
+            }
+        }
+    )
+    out = dna.requested_vs_observed(req, obs, ["style"])
+    assert out["deviated"] >= 1

@@ -494,7 +494,13 @@ def _blend(ctx: Ctx, body: BlendRequest) -> tuple[DnaBlendPreview, list[dict[str
     for s in body.sources:
         name, prof, ids = _source(ctx, s)
         _usable_artwork(ctx, ids)
-        valid_only = [c for c in s.only if c in dna.DISTRIBUTIONS or c in dna.INTENSITIES]
+        valid_only = [
+            c
+            for c in s.only
+            if c in dna.DISTRIBUTIONS
+            or c in dna.INTENSITIES
+            or (c.startswith("i:") and c[2:] in dna.INTENSITIES)
+        ]
         srcs.append({"profile": prof, "weight": s.weight, "only": valid_only, "name": name})
         used.append({**ids, "name": name, "weight": s.weight, "only": valid_only})
     out = dna.blend(srcs)

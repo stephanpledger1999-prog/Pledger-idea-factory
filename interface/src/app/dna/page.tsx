@@ -260,7 +260,7 @@ function BlendTab({ meta, first }: { meta: Meta; first: string | null }) {
   const body = () => ({ sources: srcs.map((s) => ({ artwork_id: s.artwork_id, weight: s.weight, only: s.only })), choices });
   const preview = () => act.run(async () => setOut(await send<BlendOut>("POST", "/dna/blend/preview", body())));
   const set = (n: number, s: Partial<BlendSrc>) => setSrcs((xs) => xs.map((x, k) => (k === n ? { ...x, ...s } : x)));
-  const cats = [...meta.distributions.map((d) => ({ key: d.key, label: d.label })), ...meta.intensities.map((i) => ({ key: i.key, label: i.label }))];
+  const cats = [...meta.distributions.map((d) => ({ key: d.key, label: d.label })), ...meta.intensities.map((i) => ({ key: `i:${i.key}`, label: i.label }))];
   return (
     <Card title="Blend the DNA of several pieces">
       <p className="mb-2 text-xs text-mute">Give each piece a weight, or take only some characteristics from it (for example the textures from one and the typography from another). Clashing choices are listed for you to decide.</p>

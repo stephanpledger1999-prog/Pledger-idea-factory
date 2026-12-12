@@ -697,7 +697,11 @@ def blend(sources: list[dict[str, Any]]) -> dict[str, Any]:
     conflicts: list[dict[str, Any]] = []
     for key in INTENSITIES:
         # An intensity picked by name from a source wins over the category it travels with.
-        named = [k for k in owners.get(key, []) if key in profiles[k]["intensities"]]
+        # "i:<key>" names the intensity; a bare key works when no category shares its name.
+        named_by = owners.get(f"i:{key}", []) or (
+            owners.get(key, []) if key not in DISTRIBUTIONS else []
+        )
+        named = [k for k in named_by if key in profiles[k]["intensities"]]
         ks = named or [k for k in contributors(key_group(key)) if key in profiles[k]["intensities"]]
         if not ks:
             ks = [k for k in range(len(srcs)) if not picks[k] and key in profiles[k]["intensities"]]
@@ -1025,7 +1029,8 @@ def requested_vs_observed(requested: Profile, observed: Profile, keep: list[str]
     compared with what was asked. Words, not 'achieved 40%': requested weights were
     guidance to a model without native weighting."""
     rows = []
-    cats, keys = groups_to_keys(keep)
+    # Locked characteristics were sent as "keep" too, so they are checked as well.
+    cats, keys = effective_keep(requested, keep)
     obs_d = observed.get("distributions") or {}
     for cat in cats:
         for i in (requested.get("distributions") or {}).get(cat, []):
@@ -1120,6 +1125,19 @@ def groups_to_keys(groups: list[str]) -> tuple[list[str], list[str]]:
     return list(dict.fromkeys(cats)), list(dict.fromkeys(keys))
 
 
+def effective_keep(q: Profile, keep: list[str]) -> tuple[list[str], list[str]]:
+    """Categories and intensities kept: the chosen groups plus anything locked."""
+    cats, keys = groups_to_keys(keep)
+    locked = set(q.get("locked_categories") or [])
+    for cat, items in (q.get("distributions") or {}).items():
+        if (cat in locked or any(i.get("locked") for i in items)) and cat not in cats:
+            cats.append(cat)
+    for key, iv in (q.get("intensities") or {}).items():
+        if (key in locked or iv.get("locked")) and key not in keys:
+            keys.append(key)
+    return cats, keys
+
+
 # --- guidance for a generation run ---------------------------------------------------------
 
 
@@ -1158,15 +1176,8 @@ def guidance(
 ) -> str:
     """The style DNA block every reasoning stage reads (and the critic compares with)."""
     q = clean_profile(p)
-    cats, keys = groups_to_keys(keep)
     # A locked category or characteristic is always kept.
-    locked = set(q.get("locked_categories") or [])
-    for cat, items in q["distributions"].items():
-        if (cat in locked or any(i.get("locked") for i in items)) and cat not in cats:
-            cats.append(cat)
-    for key, iv in q["intensities"].items():
-        if (key in locked or iv.get("locked")) and key not in keys:
-            keys.append(key)
+    cats, keys = effective_keep(q, keep)
     head = (
         f"STYLE DNA{f' from “{name[:60]}”' if name else ''} (creative guidance, not exact weights):"
     )
