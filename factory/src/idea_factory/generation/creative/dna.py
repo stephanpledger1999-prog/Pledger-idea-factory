@@ -528,8 +528,13 @@ def clean_profile(p: Any) -> Profile:
     """A profile from the app or a store: known categories only, distributions
     normalized, intensities clamped, locks and exclusions kept."""
     p = p if isinstance(p, dict) else {}
+
+    def _dict(key: str) -> dict[str, Any]:
+        v = p.get(key)
+        return v if isinstance(v, dict) else {}
+
     dists: dict[str, list[dict[str, Any]]] = {}
-    for key, items in (p.get("distributions") or {}).items():
+    for key, items in _dict("distributions").items():
         if key not in DISTRIBUTIONS or not isinstance(items, list):
             continue
         clean = []
@@ -555,7 +560,7 @@ def clean_profile(p: Any) -> Profile:
         if clean:
             dists[key] = normalize(clean)
     ints: dict[str, dict[str, Any]] = {}
-    for key, v in (p.get("intensities") or {}).items():
+    for key, v in _dict("intensities").items():
         if key not in INTENSITIES or not isinstance(v, dict):
             continue
         val = lenient.number(v.get("value"))
@@ -571,13 +576,13 @@ def clean_profile(p: Any) -> Profile:
         ints[key] = c
     excluded = {
         k: lenient.strings(v, items=12, limit=60)
-        for k, v in (p.get("excluded") or {}).items()
+        for k, v in _dict("excluded").items()
         if k in DISTRIBUTIONS
     }
     guidelines = {
-        k: _clip((p.get("guidelines") or {}).get(k), 500)
+        k: _clip(_dict("guidelines").get(k), 500)
         for k in ("typography", "color", "emotion", "notes")
-        if (p.get("guidelines") or {}).get(k)
+        if _dict("guidelines").get(k)
     }
     out: Profile = {
         "version": DNA_VERSION,

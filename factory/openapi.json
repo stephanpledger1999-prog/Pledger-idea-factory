@@ -377,6 +377,75 @@
         "title": "ApplyStarter",
         "type": "object"
       },
+      "ApplyTo": {
+        "description": "Apply an artwork's DNA or a profile to a project or brand as its DNA (optionally its\nsignature identity).",
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "signature": {
+            "default": true,
+            "title": "Signature",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceRef"
+          }
+        },
+        "required": [
+          "actor",
+          "source"
+        ],
+        "title": "ApplyTo",
+        "type": "object"
+      },
+      "Archive": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "archived": {
+            "default": true,
+            "title": "Archived",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "Archive",
+        "type": "object"
+      },
       "ArchiveDirection": {
         "properties": {
           "actor": {
@@ -923,6 +992,18 @@
             "default": "",
             "maxLength": 1500,
             "title": "Reference Guidance",
+            "type": "string"
+          },
+          "style_dna": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Style Dna",
+            "type": "string"
+          },
+          "style_dna_hint": {
+            "default": "",
+            "maxLength": 220,
+            "title": "Style Dna Hint",
             "type": "string"
           },
           "styles": {
@@ -1569,6 +1650,114 @@
           "versions"
         ],
         "title": "ArtworkDetail",
+        "type": "object"
+      },
+      "ArtworkDna": {
+        "properties": {
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "edited": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effective": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective"
+          },
+          "effective_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Source"
+          },
+          "history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "ip_basis": {
+            "title": "Ip Basis",
+            "type": "string"
+          },
+          "lineage": {
+            "additionalProperties": true,
+            "title": "Lineage",
+            "type": "object"
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Observed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revisions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artwork_id",
+          "title",
+          "image",
+          "ip_basis",
+          "observed",
+          "edited",
+          "effective",
+          "effective_source",
+          "history",
+          "lineage",
+          "revisions"
+        ],
+        "title": "ArtworkDna",
         "type": "object"
       },
       "ArtworkEvaluation": {
@@ -2935,6 +3124,76 @@
         "title": "BlendPreview",
         "type": "object"
       },
+      "BlendRequest": {
+        "properties": {
+          "choices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "object"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/BlendSource"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "BlendRequest",
+        "type": "object"
+      },
+      "BlendSource": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "only": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Only",
+            "type": "array"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "weight": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "title": "BlendSource",
+        "type": "object"
+      },
       "BlindPair": {
         "description": "Two pieces of one category, sides shuffled; which system made which is hidden.",
         "properties": {
@@ -3629,6 +3888,26 @@
         "title": "Budgets",
         "type": "object"
       },
+      "BuildGroup": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "signature": {
+            "default": false,
+            "title": "Signature",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "BuildGroup",
+        "type": "object"
+      },
       "Capabilities": {
         "properties": {
           "actions": {
@@ -4002,6 +4281,24 @@
           "elements"
         ],
         "title": "CombinePick",
+        "type": "object"
+      },
+      "CompareRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRef"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CompareRequest",
         "type": "object"
       },
       "ComposeRequest": {
@@ -4435,6 +4732,38 @@
           }
         },
         "title": "Controls",
+        "type": "object"
+      },
+      "CopyFrom": {
+        "description": "Copy one category from another artwork's (or profile's) DNA into this one.",
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "category": {
+            "maxLength": 40,
+            "title": "Category",
+            "type": "string"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceRef"
+          }
+        },
+        "required": [
+          "actor",
+          "source",
+          "category",
+          "profile"
+        ],
+        "title": "CopyFrom",
         "type": "object"
       },
       "CostLine": {
@@ -5528,6 +5857,134 @@
         "title": "DirectionView",
         "type": "object"
       },
+      "DnaAnalyzeRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "again": {
+            "default": false,
+            "title": "Again",
+            "type": "boolean"
+          },
+          "artwork_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 24,
+            "title": "Artwork Ids",
+            "type": "array"
+          },
+          "missing": {
+            "default": 0,
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Missing",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "DnaAnalyzeRequest",
+        "type": "object"
+      },
+      "DnaBlendPreview": {
+        "properties": {
+          "conflicts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          },
+          "provenance": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Provenance",
+            "type": "object"
+          }
+        },
+        "required": [
+          "profile",
+          "conflicts",
+          "provenance",
+          "notes"
+        ],
+        "title": "DnaBlendPreview",
+        "type": "object"
+      },
+      "EditDna": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "note": {
+            "default": "edited",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          }
+        },
+        "required": [
+          "actor",
+          "profile"
+        ],
+        "title": "EditDna",
+        "type": "object"
+      },
       "EditProfile": {
         "properties": {
           "actor": {
@@ -6284,6 +6741,174 @@
         "title": "GateRequest",
         "type": "object"
       },
+      "GenerateRequest": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "analyze_results": {
+            "default": true,
+            "title": "Analyze Results",
+            "type": "boolean"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "change": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Change",
+            "type": "array"
+          },
+          "fidelity": {
+            "default": "balanced",
+            "enum": [
+              "close",
+              "balanced",
+              "experimental"
+            ],
+            "title": "Fidelity",
+            "type": "string"
+          },
+          "keep": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Keep",
+            "type": "array"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quality_mode": {
+            "default": "balanced",
+            "enum": [
+              "quick",
+              "balanced",
+              "high_quality",
+              "deep_exploration",
+              "brand_consistent"
+            ],
+            "title": "Quality Mode",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 2,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceRef"
+          },
+          "start": {
+            "default": true,
+            "title": "Start",
+            "type": "boolean"
+          },
+          "subject": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "source"
+        ],
+        "title": "GenerateRequest",
+        "type": "object"
+      },
+      "GenerateResult": {
+        "properties": {
+          "generation_id": {
+            "format": "uuid",
+            "title": "Generation Id",
+            "type": "string"
+          },
+          "guidance": {
+            "title": "Guidance",
+            "type": "string"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "render_hint": {
+            "title": "Render Hint",
+            "type": "string"
+          },
+          "run": {
+            "title": "Run"
+          }
+        },
+        "required": [
+          "generation_id",
+          "guidance",
+          "render_hint",
+          "run",
+          "job",
+          "message",
+          "notes"
+        ],
+        "title": "GenerateResult",
+        "type": "object"
+      },
       "GenerationConfig": {
         "additionalProperties": false,
         "description": "Everything a run can be told. Only `output_types` and `quantity` matter by default.",
@@ -6790,6 +7415,42 @@
           "degree"
         ],
         "title": "GraphNode",
+        "type": "object"
+      },
+      "GroupDna": {
+        "properties": {
+          "report": {
+            "additionalProperties": true,
+            "title": "Report",
+            "type": "object"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "working": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "report",
+          "working",
+          "signature"
+        ],
+        "title": "GroupDna",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -7485,6 +8146,11 @@
             "title": "Actor",
             "type": "string"
           },
+          "again": {
+            "default": false,
+            "title": "Again",
+            "type": "boolean"
+          },
           "artwork_id": {
             "anyOf": [
               {
@@ -7616,7 +8282,8 @@
               "write_slogans",
               "study_references",
               "extract_styles",
-              "style_thumbnails"
+              "style_thumbnails",
+              "analyze_dna"
             ],
             "title": "Kind",
             "type": "string"
@@ -8928,6 +9595,89 @@
         "title": "Member",
         "type": "object"
       },
+      "Meta": {
+        "properties": {
+          "change_only": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Change Only",
+            "type": "array"
+          },
+          "default_change": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Default Change",
+            "type": "array"
+          },
+          "default_keep": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Default Keep",
+            "type": "array"
+          },
+          "distributions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Distributions",
+            "type": "array"
+          },
+          "fidelity": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Fidelity",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "intensities": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Intensities",
+            "type": "array"
+          },
+          "measured": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Measured",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "distributions",
+          "intensities",
+          "measured",
+          "groups",
+          "change_only",
+          "fidelity",
+          "default_keep",
+          "default_change"
+        ],
+        "title": "Meta",
+        "type": "object"
+      },
       "Metrics": {
         "properties": {
           "api_equivalent_usd": {
@@ -9578,6 +10328,20 @@
         "title": "NewRule",
         "type": "object"
       },
+      "Normalize": {
+        "properties": {
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "title": "Normalize",
+        "type": "object"
+      },
       "Notification": {
         "properties": {
           "brand_id": {
@@ -9734,6 +10498,70 @@
           "actor"
         ],
         "title": "NowRunning",
+        "type": "object"
+      },
+      "Observed": {
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "brief_text": {
+            "title": "Brief Text",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "measured": {
+            "additionalProperties": true,
+            "title": "Measured",
+            "type": "object"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          },
+          "requested": {
+            "title": "Requested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "profile",
+          "measured",
+          "brief_text",
+          "requested",
+          "backend",
+          "model",
+          "created_by",
+          "created_at"
+        ],
+        "title": "Observed",
         "type": "object"
       },
       "OfferItemOut": {
@@ -10751,6 +11579,199 @@
         "title": "Profile",
         "type": "object"
       },
+      "ProfileDetail": {
+        "properties": {
+          "observed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Observed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileView"
+          },
+          "revisions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Revisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile",
+          "revisions",
+          "observed"
+        ],
+        "title": "ProfileDetail",
+        "type": "object"
+      },
+      "ProfileView": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "conflicts": {
+            "items": {},
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "signature": {
+            "title": "Signature",
+            "type": "boolean"
+          },
+          "source_dna_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Dna Id"
+          },
+          "sources": {
+            "items": {},
+            "title": "Sources",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "kind",
+          "artwork_id",
+          "project_id",
+          "brand_id",
+          "person",
+          "source_dna_id",
+          "parent_id",
+          "sources",
+          "profile",
+          "conflicts",
+          "signature",
+          "revision",
+          "status",
+          "created_by",
+          "created_at",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "ProfileView",
+        "type": "object"
+      },
       "ProjectCreative": {
         "properties": {
           "direction": {
@@ -11601,6 +12622,37 @@
           "blend"
         ],
         "title": "QuickTransform",
+        "type": "object"
+      },
+      "Randomize": {
+        "properties": {
+          "category": {
+            "maxLength": 40,
+            "title": "Category",
+            "type": "string"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "required": [
+          "profile",
+          "category"
+        ],
+        "title": "Randomize",
         "type": "object"
       },
       "Reaction": {
@@ -12759,6 +13811,27 @@
         "title": "ResetResult",
         "type": "object"
       },
+      "Restore": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "revision"
+        ],
+        "title": "Restore",
+        "type": "object"
+      },
       "ResultCard": {
         "properties": {
           "artwork_id": {
@@ -13840,6 +14913,51 @@
         "title": "RunSummary",
         "type": "object"
       },
+      "SaveBlend": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "choices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "object"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/BlendSource"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "actor",
+          "name"
+        ],
+        "title": "SaveBlend",
+        "type": "object"
+      },
       "SavePreset": {
         "properties": {
           "action": {
@@ -13882,6 +15000,186 @@
           "config"
         ],
         "title": "SavePreset",
+        "type": "object"
+      },
+      "SaveProfile": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "note": {
+            "default": "edited",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          }
+        },
+        "required": [
+          "actor",
+          "profile"
+        ],
+        "title": "SaveProfile",
+        "type": "object"
+      },
+      "SaveStyle": {
+        "description": "Save an artwork's DNA, a profile or an unsaved adjustment as a reusable style (a\nVisual Style Studio preset with origin 'dna').",
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "cover_artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Artwork Id"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "reference_asset_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Reference Asset Ids",
+            "type": "array"
+          },
+          "scope": {
+            "default": "person",
+            "enum": [
+              "person",
+              "project",
+              "brand",
+              "direction",
+              "collection"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_id": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Scope Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceRef"
+          }
+        },
+        "required": [
+          "actor",
+          "source",
+          "name"
+        ],
+        "title": "SaveStyle",
+        "type": "object"
+      },
+      "SavedStyle": {
+        "properties": {
+          "created_styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Created Styles",
+            "type": "array"
+          },
+          "dna_profile_id": {
+            "format": "uuid",
+            "title": "Dna Profile Id",
+            "type": "string"
+          },
+          "picks": {
+            "title": "Picks",
+            "type": "integer"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset_id",
+          "dna_profile_id",
+          "picks",
+          "created_styles"
+        ],
+        "title": "SavedStyle",
         "type": "object"
       },
       "SchedulerState": {
@@ -14001,6 +15299,117 @@
           "created_at"
         ],
         "title": "Screening",
+        "type": "object"
+      },
+      "SearchRequest": {
+        "properties": {
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/SearchTerm"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "terms"
+        ],
+        "title": "SearchRequest",
+        "type": "object"
+      },
+      "SearchTerm": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "intensity": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intensity"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "min_share": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Share"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "SearchTerm",
         "type": "object"
       },
       "SectionReadRequest": {
@@ -14717,6 +16126,36 @@
           "title"
         ],
         "title": "SourceIn",
+        "type": "object"
+      },
+      "SourceRef": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          }
+        },
+        "title": "SourceRef",
         "type": "object"
       },
       "SpecChanges": {
@@ -20130,6 +21569,1427 @@
           }
         },
         "summary": "Development Paths"
+      }
+    },
+    "/api/dna/analysed": {
+      "get": {
+        "description": "Analysed artwork for the compare, blend and copy-from pickers.",
+        "operationId": "analysed_api_dna_analysed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Analysed Api Dna Analysed Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analysed"
+      }
+    },
+    "/api/dna/analyze": {
+      "post": {
+        "description": "Analyse one or more artworks (one image-reading call each, within the factory's\nsubscription limits; the job waits out a usage pause).",
+        "operationId": "analyze_api_dna_analyze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DnaAnalyzeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analyze"
+      }
+    },
+    "/api/dna/apply": {
+      "post": {
+        "operationId": "apply_to_api_dna_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyTo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply To"
+      }
+    },
+    "/api/dna/artwork/{artwork_id}": {
+      "get": {
+        "operationId": "get_artwork_dna_api_dna_artwork__artwork_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Artwork Dna"
+      }
+    },
+    "/api/dna/artwork/{artwork_id}/edit": {
+      "post": {
+        "description": "Save the person's adjustment of an artwork's DNA. The observed analysis is never\nchanged; the first save creates the adjusted profile, later saves are revisions.",
+        "operationId": "edit_artwork_dna_api_dna_artwork__artwork_id__edit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditDna"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Artwork Dna"
+      }
+    },
+    "/api/dna/artwork/{artwork_id}/reset": {
+      "post": {
+        "description": "Restore the original analysed DNA (as a new revision; earlier edits stay in the\nhistory).",
+        "operationId": "reset_artwork_dna_api_dna_artwork__artwork_id__reset_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Artwork Dna"
+      }
+    },
+    "/api/dna/assets/{asset_id}": {
+      "get": {
+        "operationId": "get_asset_dna_api_dna_assets__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Observed"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Asset Dna Api Dna Assets  Asset Id  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Asset Dna"
+      }
+    },
+    "/api/dna/assets/{asset_id}/analyze": {
+      "post": {
+        "description": "Analyse an uploaded reference image.",
+        "operationId": "analyze_asset_api_dna_assets__asset_id__analyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analyze Asset"
+      }
+    },
+    "/api/dna/blend": {
+      "post": {
+        "operationId": "save_blend_api_dna_blend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveBlend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Blend"
+      }
+    },
+    "/api/dna/blend/preview": {
+      "post": {
+        "operationId": "blend_preview_api_dna_blend_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnaBlendPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Blend Preview"
+      }
+    },
+    "/api/dna/brand/{brand_id}": {
+      "get": {
+        "operationId": "brand_dna_api_dna_brand__brand_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brand Dna"
+      }
+    },
+    "/api/dna/brand/{brand_id}/build": {
+      "post": {
+        "operationId": "build_brand_api_dna_brand__brand_id__build_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Brand"
+      }
+    },
+    "/api/dna/compare": {
+      "post": {
+        "operationId": "compare_api_dna_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Compare Api Dna Compare Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare"
+      }
+    },
+    "/api/dna/copy-category": {
+      "post": {
+        "operationId": "copy_category_api_dna_copy_category_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyFrom"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Copy Category Api Dna Copy Category Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Copy Category"
+      }
+    },
+    "/api/dna/generate": {
+      "post": {
+        "description": "Record the request, then a normal generation run that reads the DNA guidance (the\nsame run machinery, exclusion rules, limits and rights checks as any run).",
+        "operationId": "generate_api_dna_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate"
+      }
+    },
+    "/api/dna/generate/preview": {
+      "post": {
+        "operationId": "generate_preview_api_dna_generate_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generate Preview Api Dna Generate Preview Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Preview"
+      }
+    },
+    "/api/dna/generations/{generation_id}": {
+      "get": {
+        "operationId": "get_generation_api_dna_generations__generation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "generation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Generation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Generation Api Dna Generations  Generation Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Generation"
+      }
+    },
+    "/api/dna/meta": {
+      "get": {
+        "operationId": "meta_api_dna_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Meta"
+      }
+    },
+    "/api/dna/normalize": {
+      "post": {
+        "operationId": "normalize_api_dna_normalize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Normalize"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Normalize Api Dna Normalize Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Normalize"
+      }
+    },
+    "/api/dna/preferences": {
+      "get": {
+        "operationId": "preferences_api_dna_preferences_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "brand_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Preferences Api Dna Preferences Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preferences"
+      }
+    },
+    "/api/dna/profiles": {
+      "get": {
+        "operationId": "list_profiles_api_dna_profiles_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "brand_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileView"
+                  },
+                  "title": "Response List Profiles Api Dna Profiles Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Profiles"
+      }
+    },
+    "/api/dna/profiles/{profile_id}": {
+      "get": {
+        "operationId": "get_profile_api_dna_profiles__profile_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Profile"
+      },
+      "put": {
+        "operationId": "save_profile_api_dna_profiles__profile_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Profile"
+      }
+    },
+    "/api/dna/profiles/{profile_id}/archive": {
+      "post": {
+        "operationId": "archive_api_dna_profiles__profile_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Archive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive"
+      }
+    },
+    "/api/dna/profiles/{profile_id}/restore": {
+      "post": {
+        "operationId": "restore_revision_api_dna_profiles__profile_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Restore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Revision"
+      }
+    },
+    "/api/dna/profiles/{profile_id}/signature": {
+      "post": {
+        "operationId": "make_signature_api_dna_profiles__profile_id__signature_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Signature"
+      }
+    },
+    "/api/dna/project/{project_id}": {
+      "get": {
+        "operationId": "project_dna_api_dna_project__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Project Dna"
+      }
+    },
+    "/api/dna/project/{project_id}/build": {
+      "post": {
+        "operationId": "build_project_api_dna_project__project_id__build_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDna"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Project"
+      }
+    },
+    "/api/dna/randomize": {
+      "post": {
+        "operationId": "randomize_api_dna_randomize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Randomize"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Randomize Api Dna Randomize Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Randomize"
+      }
+    },
+    "/api/dna/save-style": {
+      "post": {
+        "operationId": "save_style_api_dna_save_style_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveStyle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStyle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Style"
+      }
+    },
+    "/api/dna/search": {
+      "post": {
+        "operationId": "search_api_dna_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Search Api Dna Search Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search"
       }
     },
     "/api/equipment": {

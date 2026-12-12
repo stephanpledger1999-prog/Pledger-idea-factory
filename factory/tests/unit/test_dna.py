@@ -262,3 +262,10 @@ def test_measure_from_pixels(tmp_path: Path) -> None:
     prompt = dna.analysis_prompt(title="T", brief_text="a brief", measured=m)
     assert "never a living artist" in prompt
     assert "NOT a measurement" in prompt
+
+
+def test_clean_profile_survives_odd_shapes() -> None:
+    odd = {"distributions": [], "intensities": "x", "excluded": ["a"], "guidelines": 3}
+    p = dna.clean_profile(odd)
+    assert p["distributions"] == {}
+    assert "excluded" not in p

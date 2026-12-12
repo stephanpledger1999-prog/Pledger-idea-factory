@@ -383,7 +383,45 @@ def search(
         if ok:
             hits.append({"artwork_id": aid, "title": title, "score": score, "top": top_traits(p)})
     hits.sort(key=lambda h: -h["score"])
-    return hits[:limit]
+    hits = hits[:limit]
+    pics = images(conn, business, [h["artwork_id"] for h in hits])
+    for h in hits:
+        h["image"] = pics.get(h["artwork_id"])
+    return hits
+
+
+def images(conn: psycopg.Connection, business: UUID, artwork_ids: list[str]) -> dict[str, str]:
+    """Thumbnail (or master) asset id per artwork, for pickers and results."""
+    if not artwork_ids:
+        return {}
+    rows = conn.execute(
+        """SELECT id, coalesce(thumbnail_asset_id, master_asset_id) FROM artwork
+           WHERE business_id = %s AND id = ANY(%s::uuid[])""",
+        (business, artwork_ids),
+    ).fetchall()
+    return {str(r[0]): str(r[1]) for r in rows if r[1]}
+
+
+def analysed(
+    conn: psycopg.Connection, business: UUID, text: str = "", limit: int = 60
+) -> list[dict[str, Any]]:
+    """Analysed artwork for pickers (newest first), optionally filtered by a word in the
+    title or any trait."""
+    word = text.lower().strip()
+    out: list[dict[str, Any]] = []
+    for aid, title, p in latest_profiles(conn, business):
+        top = top_traits(p)
+        if word and word not in title.lower() and not any(word in t.lower() for t in top):
+            ok, _ = dna.matches(p, [{"text": word}])
+            if not ok:
+                continue
+        out.append({"artwork_id": aid, "title": title, "top": top})
+        if len(out) >= limit:
+            break
+    pics = images(conn, business, [o["artwork_id"] for o in out])
+    for o in out:
+        o["image"] = pics.get(o["artwork_id"])
+    return out
 
 
 def top_traits(p: dict[str, Any], n: int = 4) -> list[str]:

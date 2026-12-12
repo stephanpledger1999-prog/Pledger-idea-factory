@@ -15,6 +15,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, fullTime
 import { JobForm } from "@/components/Jobs";
 import { ConceptPanel, SelectionBar } from "@/components/Concept";
 import { QualityPanel } from "@/components/Quality";
+import { DnaPanel } from "@/components/Dna";
 
 const STATUSES = ["draft", "shortlisted", "favorite", "archived", "rejected"] as const;
 const STATUS_LABEL: Record<string, string> = {
@@ -352,6 +353,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       )}
 
       <QualityPanel artworkId={d.id} />
+      <DnaPanel artworkId={d.id} quarantined={d.status === "quarantined"} />
 
       {(d.product_applications.length > 0 || d.adaptations.length > 0) && (
         <div className="mt-4">

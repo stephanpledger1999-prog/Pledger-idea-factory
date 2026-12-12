@@ -152,7 +152,7 @@ def get_artwork_dna(artwork_id: UUID, ctx: DB) -> ArtworkDna:
 # --- analysis jobs -------------------------------------------------------------------------
 
 
-class AnalyzeRequest(Acting):
+class DnaAnalyzeRequest(Acting):
     artwork_ids: list[UUID] = Field(default_factory=list, max_length=24)
     missing: int = Field(default=0, ge=0, le=24)  # up to N never-analysed artworks
     project_id: UUID | None = None
@@ -160,7 +160,7 @@ class AnalyzeRequest(Acting):
 
 
 @router.post("/analyze")
-def analyze(body: AnalyzeRequest, ctx: DB) -> Job:
+def analyze(body: DnaAnalyzeRequest, ctx: DB) -> Job:
     """Analyse one or more artworks (one image-reading call each, within the factory's
     subscription limits; the job waits out a usage pause)."""
     from idea_factory.api.routes import start_job
@@ -467,14 +467,14 @@ class BlendRequest(BaseModel):
     choices: dict[str, str] = Field(default_factory=dict)  # conflict key -> option
 
 
-class BlendPreview(BaseModel):
+class DnaBlendPreview(BaseModel):
     profile: dict[str, Any]
     conflicts: list[dict[str, Any]]
     provenance: dict[str, list[str]]
     notes: list[str]
 
 
-def _blend(ctx: Ctx, body: BlendRequest) -> tuple[BlendPreview, list[dict[str, Any]]]:
+def _blend(ctx: Ctx, body: BlendRequest) -> tuple[DnaBlendPreview, list[dict[str, Any]]]:
     srcs = []
     used = []
     for s in body.sources:
@@ -485,7 +485,7 @@ def _blend(ctx: Ctx, body: BlendRequest) -> tuple[BlendPreview, list[dict[str, A
     out = dna.blend(srcs)
     prof, notes = dna.resolve(out["profile"], out["conflicts"], body.choices)
     return (
-        BlendPreview(
+        DnaBlendPreview(
             profile=prof, conflicts=out["conflicts"], provenance=out["provenance"], notes=notes
         ),
         used,
@@ -493,7 +493,7 @@ def _blend(ctx: Ctx, body: BlendRequest) -> tuple[BlendPreview, list[dict[str, A
 
 
 @router.post("/blend/preview")
-def blend_preview(body: BlendRequest, ctx: DB) -> BlendPreview:
+def blend_preview(body: BlendRequest, ctx: DB) -> DnaBlendPreview:
     return _blend(ctx, body)[0]
 
 
@@ -580,6 +580,12 @@ def search(body: SearchRequest, ctx: DB) -> dict[str, Any]:
         (ctx.business_id,),
     ).fetchone()
     return {"hits": hits, "analysed": int(analysed[0]) if analysed else 0}
+
+
+@router.get("/analysed")
+def analysed(ctx: DB, q: str = "", limit: int = 60) -> list[dict[str, Any]]:
+    """Analysed artwork for the compare, blend and copy-from pickers."""
+    return ds.analysed(ctx.conn, ctx.business_id, q[:60], max(1, min(limit, 200)))
 
 
 # --- project / brand DNA -------------------------------------------------------------------

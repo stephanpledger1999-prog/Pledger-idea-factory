@@ -64,6 +64,7 @@ export const SECTIONS: NavSection[] = [
       { href: "/benchmark", label: "Design benchmark" },
       { href: "/knowledge", label: "Art knowledge" },
       { href: "/styles", label: "Visual styles" },
+      { href: "/dna", label: "Artwork DNA" },
     ],
     counters: ["artwork", "artwork_versions", "studio", "ideas", "review", "brands", "universes", "topics", "themes"],
   },

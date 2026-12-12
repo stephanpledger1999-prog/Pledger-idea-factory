@@ -160,6 +160,12 @@ def test_blend_compare_and_search(
         headers=H,
     ).json()
     assert [str(h["artwork_id"]) for h in s["hits"]] == [str(a)]
+    assert s["hits"][0]["image"]
+    listed = client.get("/api/dna/analysed").json()
+    assert {x["artwork_id"] for x in listed} == {str(a), str(b)}
+    assert [
+        x["title"] for x in client.get("/api/dna/analysed", params={"q": "watercolour"}).json()
+    ] == ["Quiet Pond"]
 
 
 def test_project_brand_dna_and_apply(
