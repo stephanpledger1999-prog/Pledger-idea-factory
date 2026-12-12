@@ -356,6 +356,27 @@
         "title": "AnalyzeRequest",
         "type": "object"
       },
+      "ApplyStarter": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "starter": {
+            "const": "anime_gym_streetwear",
+            "default": "anime_gym_streetwear",
+            "title": "Starter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ApplyStarter",
+        "type": "object"
+      },
       "ArchiveDirection": {
         "properties": {
           "actor": {
@@ -702,6 +723,207 @@
           "mockup_png"
         ],
         "title": "ArrangementSave",
+        "type": "object"
+      },
+      "ArtControls": {
+        "additionalProperties": false,
+        "description": "The six simple settings. Gym imagery and anime influence are None when they do not\napply; maturity, intensity and detail are None when the person left them open.",
+        "properties": {
+          "anime_influence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subtle",
+                  "recognizable",
+                  "full_manga"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anime Influence"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minimal",
+                  "detailed",
+                  "intricate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "gym_imagery": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "subtle",
+                  "prominent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gym Imagery"
+          },
+          "intensity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subtle",
+                  "bold",
+                  "extreme"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intensity"
+          },
+          "interpretation": {
+            "default": "symbolic",
+            "enum": [
+              "literal",
+              "symbolic",
+              "abstract"
+            ],
+            "title": "Interpretation",
+            "type": "string"
+          },
+          "maturity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "playful",
+                  "balanced",
+                  "mature"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maturity"
+          }
+        },
+        "title": "ArtControls",
+        "type": "object"
+      },
+      "ArtDirection": {
+        "additionalProperties": false,
+        "description": "A run's art direction (GenerationConfig.art_direction), composed from a saved\ncreative direction and the settings chosen for the batch.",
+        "properties": {
+          "audience": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Audience",
+            "type": "string"
+          },
+          "avoid_look": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Avoid Look",
+            "type": "array"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ArtControls"
+          },
+          "garments": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Garments",
+            "type": "array"
+          },
+          "interpretations": {
+            "items": {
+              "enum": [
+                "literal",
+                "symbolic",
+                "metaphorical",
+                "psychological",
+                "mythological",
+                "abstract",
+                "narrative",
+                "atmospheric",
+                "minimalist"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Interpretations",
+            "type": "array"
+          },
+          "lettering": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Lettering",
+            "type": "string"
+          },
+          "meaning": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Meaning",
+            "type": "string"
+          },
+          "pair_with": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pair With"
+          },
+          "placement": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Placement",
+            "type": "string"
+          },
+          "reference_guidance": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Reference Guidance",
+            "type": "string"
+          },
+          "subject": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Subject",
+            "type": "string"
+          },
+          "type_layout": {
+            "default": "above",
+            "enum": [
+              "above",
+              "behind"
+            ],
+            "title": "Type Layout",
+            "type": "string"
+          }
+        },
+        "title": "ArtDirection",
         "type": "object"
       },
       "ArtTopic": {
@@ -3607,6 +3829,18 @@
       },
       "ComposeRequest": {
         "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
           "artwork_id": {
             "anyOf": [
               {
@@ -3627,6 +3861,16 @@
             "title": "Combine",
             "type": "array"
           },
+          "controls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtControls"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "direction_id": {
             "format": "uuid",
             "title": "Direction Id",
@@ -3637,6 +3881,32 @@
             "maxLength": 800,
             "title": "Idea",
             "type": "string"
+          },
+          "interpretations": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "literal",
+                    "symbolic",
+                    "metaphorical",
+                    "psychological",
+                    "mythological",
+                    "abstract",
+                    "narrative",
+                    "atmospheric",
+                    "minimalist"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interpretations"
           },
           "project_id": {
             "anyOf": [
@@ -3686,7 +3956,8 @@
               "surprise",
               "keep_slogan",
               "collection",
-              "combine"
+              "combine",
+              "front_emblem"
             ],
             "title": "Start",
             "type": "string"
@@ -3723,6 +3994,13 @@
           },
           "direction": {
             "$ref": "#/components/schemas/DirectionView"
+          },
+          "learned": {
+            "items": {
+              "$ref": "#/components/schemas/LearnedItem"
+            },
+            "title": "Learned",
+            "type": "array"
           },
           "summary": {
             "title": "Summary",
@@ -4499,6 +4777,12 @@
             "title": "Art Styles",
             "type": "array"
           },
+          "audience": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Audience",
+            "type": "string"
+          },
           "avoid": {
             "items": {
               "type": "string"
@@ -4514,6 +4798,17 @@
             "maxItems": 40,
             "title": "Avoid Areas",
             "type": "array"
+          },
+          "avoid_look": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Avoid Look",
+            "type": "array"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ArtControls"
           },
           "equipment_preset_id": {
             "anyOf": [
@@ -4552,6 +4847,25 @@
             "title": "Include Areas",
             "type": "array"
           },
+          "interpretations": {
+            "items": {
+              "enum": [
+                "literal",
+                "symbolic",
+                "metaphorical",
+                "psychological",
+                "mythological",
+                "abstract",
+                "narrative",
+                "atmospheric",
+                "minimalist"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Interpretations",
+            "type": "array"
+          },
           "lettering": {
             "default": "separate",
             "enum": [
@@ -4560,6 +4874,12 @@
               "none"
             ],
             "title": "Lettering",
+            "type": "string"
+          },
+          "meaning": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Meaning",
             "type": "string"
           },
           "name": {
@@ -4610,16 +4930,45 @@
             "title": "Reference Artwork Ids",
             "type": "array"
           },
+          "reference_guidance": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Reference Guidance",
+            "type": "string"
+          },
           "reference_notes": {
             "default": "",
             "maxLength": 600,
             "title": "Reference Notes",
             "type": "string"
           },
+          "reference_traits": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceTraitIn"
+            },
+            "maxItems": 12,
+            "title": "Reference Traits",
+            "type": "array"
+          },
           "slogan_tone": {
             "default": "",
             "maxLength": 300,
             "title": "Slogan Tone",
+            "type": "string"
+          },
+          "subject_matter": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Subject Matter",
+            "type": "string"
+          },
+          "type_layout": {
+            "default": "above",
+            "enum": [
+              "above",
+              "behind"
+            ],
+            "title": "Type Layout",
             "type": "string"
           },
           "variety": {
@@ -4649,6 +4998,10 @@
             "title": "Art Styles",
             "type": "array"
           },
+          "audience": {
+            "title": "Audience",
+            "type": "string"
+          },
           "avoid": {
             "items": {
               "type": "string"
@@ -4662,6 +5015,16 @@
             },
             "title": "Avoid Areas",
             "type": "array"
+          },
+          "avoid_look": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avoid Look",
+            "type": "array"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ArtControls"
           },
           "created_by": {
             "title": "Created By",
@@ -4709,8 +5072,23 @@
             "title": "Include Areas",
             "type": "array"
           },
+          "interpretations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Interpretations",
+            "type": "array"
+          },
           "lettering": {
             "title": "Lettering",
+            "type": "string"
+          },
+          "look": {
+            "title": "Look",
+            "type": "string"
+          },
+          "meaning": {
+            "title": "Meaning",
             "type": "string"
           },
           "name": {
@@ -4748,9 +5126,20 @@
             "title": "Reference Artwork Ids",
             "type": "array"
           },
+          "reference_guidance": {
+            "title": "Reference Guidance",
+            "type": "string"
+          },
           "reference_notes": {
             "title": "Reference Notes",
             "type": "string"
+          },
+          "reference_traits": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceTraitView"
+            },
+            "title": "Reference Traits",
+            "type": "array"
           },
           "slogan_tone": {
             "title": "Slogan Tone",
@@ -4760,8 +5149,16 @@
             "title": "Status",
             "type": "string"
           },
+          "subject_matter": {
+            "title": "Subject Matter",
+            "type": "string"
+          },
           "summary": {
             "title": "Summary",
+            "type": "string"
+          },
+          "type_layout": {
+            "title": "Type Layout",
             "type": "string"
           },
           "updated_at": {
@@ -4802,7 +5199,17 @@
           "created_by",
           "updated_by",
           "updated_at",
-          "projects"
+          "projects",
+          "controls",
+          "interpretations",
+          "audience",
+          "subject_matter",
+          "meaning",
+          "avoid_look",
+          "reference_traits",
+          "reference_guidance",
+          "type_layout",
+          "look"
         ],
         "title": "DirectionView",
         "type": "object"
@@ -5484,6 +5891,16 @@
             "maxItems": 80,
             "title": "Areas",
             "type": "array"
+          },
+          "art_direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtDirection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "art_knowledge": {
             "anyOf": [
@@ -6787,7 +7204,8 @@
               "studio_pass",
               "studio_mockup",
               "review_art",
-              "write_slogans"
+              "write_slogans",
+              "study_references"
             ],
             "title": "Kind",
             "type": "string"
@@ -7624,6 +8042,53 @@
         "title": "LeadPick",
         "type": "object"
       },
+      "LearnedItem": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "guidance": {
+            "title": "Guidance",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "label",
+          "count",
+          "scopes",
+          "guidance"
+        ],
+        "title": "LearnedItem",
+        "type": "object"
+      },
       "LearnedPreference": {
         "properties": {
           "artwork_id": {
@@ -7647,6 +8112,29 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
+          "direction_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Name"
           },
           "id": {
             "title": "Id",
@@ -10532,6 +11020,18 @@
             "title": "Actor",
             "type": "string"
           },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
           "on": {
             "default": true,
             "title": "On",
@@ -10554,6 +11054,7 @@
             "enum": [
               "design",
               "project",
+              "direction",
               "future"
             ],
             "title": "Scope",
@@ -10563,8 +11064,17 @@
             "enum": [
               "favorite",
               "would_wear",
+              "more_like_this",
+              "too_literal",
+              "too_cartoony",
               "too_generic",
+              "too_childish",
               "too_cluttered",
+              "too_simple",
+              "too_much_gym",
+              "needs_symbolism",
+              "more_mature",
+              "more_artistic",
               "wrong_style",
               "weak_slogan"
             ],
@@ -10980,6 +11490,156 @@
         "title": "RefUpdate",
         "type": "object"
       },
+      "ReferenceTraitIn": {
+        "description": "What the person likes about one reference image (ADR 0033).",
+        "properties": {
+          "aspects": {
+            "items": {
+              "enum": [
+                "illustration_style",
+                "composition",
+                "typography",
+                "palette",
+                "character_design",
+                "texture",
+                "mood",
+                "placement",
+                "detail_level"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Aspects",
+            "type": "array"
+          },
+          "guidance": {
+            "default": "",
+            "maxLength": 900,
+            "title": "Guidance",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "artwork",
+              "upload"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ReferenceTraitIn",
+        "type": "object"
+      },
+      "ReferenceTraitView": {
+        "properties": {
+          "aspects": {
+            "items": {
+              "enum": [
+                "illustration_style",
+                "composition",
+                "typography",
+                "palette",
+                "character_design",
+                "texture",
+                "mood",
+                "placement",
+                "detail_level"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Aspects",
+            "type": "array"
+          },
+          "guidance": {
+            "default": "",
+            "maxLength": 900,
+            "title": "Guidance",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "kind": {
+            "enum": [
+              "artwork",
+              "upload"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "image"
+        ],
+        "title": "ReferenceTraitView",
+        "type": "object"
+      },
+      "ReferenceUpload": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "data_base64": {
+            "maxLength": 16000000,
+            "minLength": 8,
+            "title": "Data Base64",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "filename",
+          "data_base64"
+        ],
+        "title": "ReferenceUpload",
+        "type": "object"
+      },
       "Related": {
         "properties": {
           "direction": {
@@ -11209,6 +11869,18 @@
             "title": "Actor",
             "type": "string"
           },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
           "ids": {
             "items": {
               "type": "integer"
@@ -11235,6 +11907,7 @@
                 "enum": [
                   "design",
                   "project",
+                  "direction",
                   "future",
                   "all"
                 ],
@@ -13653,6 +14326,21 @@
         "title": "StrategyView",
         "type": "object"
       },
+      "StudyReferences": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "StudyReferences",
+        "type": "object"
+      },
       "SubjectProfile": {
         "properties": {
           "id": {
@@ -14734,6 +15422,37 @@
           "data_base64"
         ],
         "title": "Upload",
+        "type": "object"
+      },
+      "UploadedReference": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "format": "uuid",
+            "title": "Image",
+            "type": "string"
+          },
+          "kind": {
+            "const": "upload",
+            "default": "upload",
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "image"
+        ],
+        "title": "UploadedReference",
         "type": "object"
       },
       "ValidationError": {
@@ -17426,6 +18145,45 @@
         "summary": "Compose"
       }
     },
+    "/api/creative-directions/reference-uploads": {
+      "post": {
+        "description": "A person's own reference image for a direction (ADR 0033). Stored like a project\nupload (rights not verified); add it to a direction's references to use it.",
+        "operationId": "upload_reference_api_creative_directions_reference_uploads_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedReference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Reference"
+      }
+    },
     "/api/creative-directions/runs/{run_id}/results": {
       "get": {
         "description": "A run's artwork, each with its slogan (chosen or the concept's), the asking person's\nquick feedback and whether it is already in the run's project.",
@@ -17571,6 +18329,57 @@
         "summary": "Update Direction"
       }
     },
+    "/api/creative-directions/{direction_id}/apply-starter": {
+      "post": {
+        "description": "Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan\ntone, palette, the six settings, audience, subject matter, meaning, looks to avoid and\ntype layout; the starter's notes are added after the person's own. Its name, garments,\nplacement, words, references, content exclusions, areas, equipment and batch defaults\nstay as they are; the previous values are kept in the audit log.",
+        "operationId": "apply_starter_api_creative_directions__direction_id__apply_starter_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "direction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Direction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyStarter"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Starter"
+      }
+    },
     "/api/creative-directions/{direction_id}/archive": {
       "post": {
         "description": "Archived directions leave the list; projects and runs keep their link to them.",
@@ -17620,6 +18429,57 @@
           }
         },
         "summary": "Archive Direction"
+      }
+    },
+    "/api/creative-directions/{direction_id}/references/study": {
+      "post": {
+        "description": "Look at the direction's reference images and write reusable guidance for the traits\nthe person chose on each (ADR 0033): one image-reading call by the critic.",
+        "operationId": "study_references_api_creative_directions__direction_id__references_study_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "direction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Direction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyReferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study References"
       }
     },
     "/api/creative/pipeline": {
@@ -17712,6 +18572,23 @@
                 }
               ],
               "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction Id"
             }
           }
         ],

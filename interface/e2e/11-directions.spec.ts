@@ -10,7 +10,10 @@ test("save Anime Gym Streetwear, check the summary, and start a batch from it", 
   await page.getByTestId("starter-anime_gym_streetwear").click();
   const editor = page.getByTestId("direction-editor");
   await expect(editor.getByLabel("Direction name")).toHaveValue("Anime Gym Streetwear");
-  await expect(editor.getByLabel("Slogan tone")).toHaveValue(/serious lifting slang/);
+  await expect(editor.getByLabel("Slogan tone")).toHaveValue(/serious lifting language/);
+  // The starter is the mature look: symbolic, mature, no chibi; the type sits behind the art.
+  await expect(editor.getByTestId("control-maturity-mature")).toHaveAttribute("aria-checked", "true");
+  await expect(editor.getByLabel("Looks to avoid")).toHaveValue(/chibi characters/);
   await editor.getByRole("button", { name: "Save direction" }).click();
   await expect(page).toHaveURL(/direction=/);
   const card = page.getByTestId("direction-card").filter({ hasText: "Anime Gym Streetwear" });

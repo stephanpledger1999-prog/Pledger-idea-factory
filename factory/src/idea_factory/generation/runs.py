@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from idea_factory.generation import equipment_gen as eg
 from idea_factory.generation.constraints import Effective, Rule, exclusion_direction, resolve
+from idea_factory.generation.creative.art_direction import ArtDirection
 from idea_factory.knowledge import equipment as eq
 from idea_factory.knowledge import taxonomy as taxo
 from idea_factory.knowledge.taxonomy import Taxonomy
@@ -203,6 +204,10 @@ class GenerationConfig(BaseModel):
     direction_id: UUID | None = None
     # Advanced art direction: knowledge entries to build on or keep out (ADR 0032).
     art_knowledge: KnowledgePicks | None = None
+    # Art direction settings (ADR 0033): interpretation, maturity, intensity, detail, gym
+    # imagery, anime influence, audience/subject/meaning, looks to avoid, reference
+    # guidance and the garment it is designed for.
+    art_direction: ArtDirection | None = None
 
     def art_quality(self) -> str:
         return "quick" if self.direct_image else self.quality_mode

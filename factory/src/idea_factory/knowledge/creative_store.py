@@ -138,6 +138,21 @@ def save_concepts(
     return out
 
 
+def revise_concept(conn: psycopg.Connection, concept_id: UUID, concept: dict[str, Any]) -> None:
+    """Replace a concept with the rewrite the art director asked for (ADR 0033). The
+    original stays readable in concept.revision (title and idea) and in the review."""
+    conn.execute(
+        """UPDATE creative_concept SET title = %s, concept = %s, fingerprint = %s
+           WHERE id = %s""",
+        (
+            str(concept["title"])[:100],
+            Jsonb({k: v for k, v in concept.items() if k != "fingerprint"}),
+            Jsonb(concept.get("fingerprint") or {}),
+            concept_id,
+        ),
+    )
+
+
 def link_concept(conn: psycopg.Connection, concept_id: str, artwork_id: str) -> None:
     conn.execute(
         "UPDATE creative_concept SET artwork_id = %s WHERE id = %s AND artwork_id IS NULL",

@@ -187,6 +187,36 @@ export function headline(text: string, side: Side): ShowLayer {
   return l;
 }
 
+/** A large headline across the top of the print area, set to sit behind the artwork
+ *  (ADR 0033: type behind art). */
+export function bigHeadline(text: string, side: Side): ShowLayer {
+  const l = headline(text, side);
+  const max = GARMENT.areas[side].width_in - 0.6;
+  const big = { ...l, h: 3.2 };
+  big.w = textWidth(big);
+  if (big.w > max) {
+    big.h = (big.h * max) / big.w;
+    big.w = max;
+  }
+  return { ...big, y: 0.3 + big.h / 2 };
+}
+
+/** Fit an art layer so it overlaps the lower part of a headline set behind it: the figure
+ *  covers about a third of the letter height, so the words still read. */
+export function artOver(art: ShowLayer, text: ShowLayer, side: Side): ShowLayer {
+  const a = GARMENT.areas[side];
+  const top = text.y + text.h * 0.15;
+  const room = a.height_in - 0.2 - top;
+  const aspect = art.w / art.h;
+  let h = Math.min(art.h, room);
+  let w = h * aspect;
+  if (w > a.width_in - 0.4) {
+    w = a.width_in - 0.4;
+    h = w / aspect;
+  }
+  return { ...art, w, h, x: a.width_in / 2, y: top + h / 2 };
+}
+
 /** Fit an art layer below a headline: inside the placement's width, starting under the
  *  lettering, so the words stay readable and nothing leaves the print area. */
 export function artBelow(art: ShowLayer, text: ShowLayer, side: Side): ShowLayer {

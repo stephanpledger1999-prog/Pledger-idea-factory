@@ -13,8 +13,12 @@ export type Starter = S["Starter"];
 
 export type StartWay = "idea" | "references" | "surprise";
 export type Variety = "close" | "balanced" | "explore";
-export type Scope = "design" | "project" | "future";
-export type Tag = "favorite" | "would_wear" | "too_generic" | "too_cluttered" | "wrong_style" | "weak_slogan";
+export type Scope = S["Reaction"]["scope"];
+export type Tag = S["Reaction"]["tag"];
+export type Controls = S["ArtControls"];
+export type ReferenceTrait = S["ReferenceTraitIn"];
+export type ReferenceTraitView = S["ReferenceTraitView"];
+export type Aspect = ReferenceTrait["aspects"] extends (infer A)[] | undefined ? A : never;
 
 export const GARMENTS: { key: NonNullable<DirectionIn["garments"]>[number]; label: string }[] = [
   { key: "oversized_tee", label: "Oversized tees" },
@@ -46,19 +50,49 @@ export const VARIETY: { key: Variety; label: string; hint: string }[] = [
   { key: "explore", label: "Explore further", hint: "Push each piece somewhere unexpected." },
 ];
 
-export const TAGS: { key: Tag; label: string; good: boolean }[] = [
-  { key: "favorite", label: "Favorite", good: true },
-  { key: "would_wear", label: "Would wear this", good: true },
-  { key: "too_generic", label: "Too generic", good: false },
-  { key: "too_cluttered", label: "Too cluttered", good: false },
+/** Quick feedback beside every result. `good` ones say "more of this"; the rest say what to
+ * change. The first row is always shown; the rest open with "More feedback". */
+export const TAGS: { key: Tag; label: string; good: boolean; first?: boolean }[] = [
+  { key: "favorite", label: "Favorite", good: true, first: true },
+  { key: "would_wear", label: "Would wear this", good: true, first: true },
+  { key: "more_like_this", label: "More like this", good: true, first: true },
+  { key: "too_literal", label: "Too literal", good: false, first: true },
+  { key: "too_cartoony", label: "Too cartoony", good: false, first: true },
+  { key: "too_generic", label: "Too generic", good: false, first: true },
+  { key: "too_childish", label: "Too childish", good: false },
+  { key: "too_cluttered", label: "Too busy", good: false },
+  { key: "too_simple", label: "Too simple", good: false },
+  { key: "too_much_gym", label: "Too much gym imagery", good: false },
+  { key: "needs_symbolism", label: "Needs more symbolism", good: false },
+  { key: "more_mature", label: "More mature", good: false },
+  { key: "more_artistic", label: "More artistic", good: false },
   { key: "wrong_style", label: "Wrong style", good: false },
   { key: "weak_slogan", label: "Weak slogan", good: false },
 ];
 
-export const SCOPES: { key: Scope; label: string }[] = [
-  { key: "design", label: "This design only" },
-  { key: "project", label: "This project" },
-  { key: "future", label: "Future batches" },
+export const SCOPES: { key: Scope; label: string; hint: string }[] = [
+  { key: "design", label: "This design", hint: "Used only when refining this one piece." },
+  { key: "project", label: "This collection", hint: "Steers new work in this project only." },
+  { key: "direction", label: "This direction", hint: "Steers every batch made from this creative direction." },
+  { key: "future", label: "Everything", hint: "Steers all your new work, whatever the direction." },
+];
+
+/** What a person can like about a reference image (ADR 0033). */
+export const ASPECTS: { key: Aspect; label: string }[] = [
+  { key: "illustration_style", label: "Illustration style" },
+  { key: "composition", label: "Composition" },
+  { key: "typography", label: "Typography" },
+  { key: "palette", label: "Colour palette" },
+  { key: "character_design", label: "Character design" },
+  { key: "texture", label: "Texture" },
+  { key: "mood", label: "Mood" },
+  { key: "placement", label: "Artwork placement" },
+  { key: "detail_level", label: "Level of detail" },
+];
+
+export const TYPE_LAYOUTS: { key: NonNullable<DirectionIn["type_layout"]>; label: string; hint: string }[] = [
+  { key: "above", label: "Slogan above or below the art", hint: "The classic layout: words and picture side by side." },
+  { key: "behind", label: "Slogan behind the art", hint: "Big lettering with the figure overlapping it, like premium streetwear backs." },
 ];
 
 export const ELEMENTS: { key: "subject" | "style" | "composition" | "palette" | "slogan" | "mood"; label: string }[] = [
@@ -79,10 +113,27 @@ export const SHIRT_COLORS: { key: "washed_black" | "charcoal" | "gray"; label: s
 ];
 
 /** The Front + Back try-on for one result, laid out the way the direction asks. */
-export function tryOnUrl(o: { artworkId: string; title: string; slogan: string; sloganChosen?: boolean; placement: string; lettering: string; projectId: string | null; color?: string }): string {
+export function tryOnUrl(o: {
+  artworkId: string;
+  title: string;
+  slogan: string;
+  sloganChosen?: boolean;
+  placement: string;
+  lettering: string;
+  projectId: string | null;
+  color?: string;
+  typeLayout?: string;
+  /** A front emblem made for a back piece: emblem on the chest, its back piece on the back. */
+  pairWith?: string | null;
+}): string {
   const p = new URLSearchParams({ new: "1" });
   const place = o.placement || "front_emblem_back_print";
-  if (place === "front_emblem_back_print" || place === "artwork_only") {
+  if (o.pairWith) {
+    p.set("front", o.artworkId);
+    p.set("front_placement", "left_chest");
+    p.set("back", o.pairWith);
+    p.set("back_placement", "full_back");
+  } else if (place === "front_emblem_back_print" || place === "artwork_only") {
     p.set("front", o.artworkId);
     p.set("front_placement", "center_chest");
     p.set("back", o.artworkId);
@@ -101,6 +152,7 @@ export function tryOnUrl(o: { artworkId: string; title: string; slogan: string; 
     p.set("headline", o.slogan.trim());
     // The words go on the side that carries the print.
     p.set("headline_side", p.has("back") ? "back" : "front");
+    if (o.typeLayout === "behind") p.set("headline_layout", "behind");
   }
   p.set("color", o.color ?? "washed_black");
   p.set("name", `${o.title} tee`.slice(0, 120));
@@ -128,6 +180,15 @@ export function blankDirection(): DirectionIn {
     notes: "",
     variety: "balanced",
     quantity: 4,
+    controls: { interpretation: "symbolic" },
+    interpretations: [],
+    audience: "",
+    subject_matter: "",
+    meaning: "",
+    avoid_look: [],
+    reference_traits: [],
+    reference_guidance: "",
+    type_layout: "above",
   };
 }
 
@@ -150,5 +211,14 @@ export function toInput(d: Direction): DirectionIn {
     notes: d.notes,
     variety: d.variety as Variety,
     quantity: d.quantity,
+    controls: d.controls,
+    interpretations: d.interpretations as DirectionIn["interpretations"],
+    audience: d.audience,
+    subject_matter: d.subject_matter,
+    meaning: d.meaning,
+    avoid_look: d.avoid_look,
+    reference_traits: d.reference_traits.map((t) => ({ kind: t.kind, id: t.id, aspects: t.aspects, guidance: t.guidance })),
+    reference_guidance: d.reference_guidance,
+    type_layout: d.type_layout as DirectionIn["type_layout"],
   };
 }

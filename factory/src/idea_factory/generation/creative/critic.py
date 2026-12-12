@@ -118,6 +118,23 @@ class FixCheck(BaseModel):
     note: str = Field(default="", max_length=300)
 
 
+class DirectionCheck(BaseModel):
+    """Does the finished image match the person's art direction settings (ADR 0033)?"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    matches: bool
+    too_literal: bool = False
+    avoided_seen: list[str] = Field(default_factory=list, max_length=6)
+    off_settings: list[
+        Literal[
+            "interpretation", "maturity", "intensity", "detail", "gym_imagery",
+            "anime_influence", "garment",
+        ]
+    ] = Field(default_factory=list, max_length=7)  # fmt: skip
+    note: str = Field(default="", max_length=300)
+
+
 class Critique(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -132,6 +149,7 @@ class Critique(BaseModel):
     fixes: list[Fix] = Field(default_factory=list, max_length=4)
     summary: str = Field(default="", max_length=600)
     fix_check: FixCheck | None = None
+    direction_check: DirectionCheck | None = None
 
 
 def _brief_context(brief: dict[str, Any]) -> dict[str, Any]:
@@ -157,6 +175,7 @@ def prompt(
     study: str = "",
     knowledge: str = "",
     check: dict[str, Any] | None = None,
+    direction: str = "",
 ) -> str:
     """The critique instruction (the image is attached). `expected_text` None means the
     brief predates structured lettering. `check` is the fix being verified
@@ -189,6 +208,18 @@ def prompt(
         parts.append(
             "Principles behind this piece and what to look for (cite keys in findings when "
             "one explains what you see):\n" + knowledge[:4000]
+        )
+    if direction:
+        parts.append(
+            "The person's art direction for this piece (compare the image with it):\n"
+            + direction[:2000]
+            + "\nFill direction_check: matches (true only if the image follows these "
+            "settings), too_literal (it just illustrates the words or the obvious props), "
+            "avoided_seen (looks from the avoid list you can actually see), off_settings "
+            "(which settings it misses: interpretation, maturity, intensity, detail, "
+            "gym_imagery, anime_influence, garment), note (one sentence). When it misses "
+            "the direction, make fixes[0] the change that brings it closest without "
+            "redrawing the whole piece."
         )
     parts.append(
         "Write:\n"
@@ -238,6 +269,7 @@ def prompt(
         '"intentional_breaks": [...], "ai_habits": [...], "text_found": "", '
         '"spelling_ok": true|false|null, "defects": [...], "fixes": [...], "summary": ""'
         + (', "fix_check": {...}' if check else "")
+        + (', "direction_check": {...}' if direction else "")
         + "}"
     )
     return "\n\n".join(parts)
@@ -256,6 +288,7 @@ def counts(review: dict[str, Any]) -> dict[str, int]:
         ),
         "ai_habits": len(review.get("ai_habits") or []),
         "misspelled": 1 if review.get("spelling_ok") is False else 0,
+        "off_direction": 1 if (review.get("direction_check") or {}).get("matches") is False else 0,
     }
 
 
@@ -328,6 +361,13 @@ def needs_fix(review: dict[str, Any]) -> dict[str, Any] | None:
                 "priority": 1,
                 "box": d["box"],
             }
+    dc = review.get("direction_check") or {}
+    if dc.get("matches") is False:
+        # Missing the person's art direction is the next most important problem; the
+        # critic puts the change that brings it closest first.
+        for f in fixes:
+            if usable(f):
+                return dict(f)
     weak = {f["dimension"] for f in review.get("findings") or [] if f["assessment"] == "weak"}
     for f in fixes:
         if usable(f) and f["dimension"] in weak:

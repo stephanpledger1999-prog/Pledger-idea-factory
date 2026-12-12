@@ -92,6 +92,7 @@ JOB_WHAT: dict[str, str] = {
     "run_due": "scheduled run",
     "review_art": "quality review",
     "write_slogans": "slogan writing",
+    "study_references": "reference study",
 }
 
 IMAGE_OUTPUTS = frozenset(
@@ -545,6 +546,12 @@ def _write_slogans(req: JobRequest, img: list[str], d: list[str], actor: str) ->
     ]  # fmt: skip
 
 
+def _study_references(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    if req.direction_id is None:
+        raise JobError("choose a creative direction")
+    return ["study-references", f"--direction-id={req.direction_id}", f"--by={actor}", *img]
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -585,12 +592,14 @@ _BUILDERS: dict[str, _Builder] = {
     "studio_mockup": _studio_mockup,
     "review_art": _review_art,
     "write_slogans": _write_slogans,
+    "study_references": _study_references,
 }
 
 
 SINGLE_STEP = {
     "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
     "expand_projects", "research_equipment", "studio_pass", "studio_mockup", "review_art",
+    "study_references",
 }  # fmt: skip
 
 

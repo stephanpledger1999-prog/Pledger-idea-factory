@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 import psycopg
 from dbos import DBOS
 
+from idea_factory.generation.creative import art_direction as adm
 from idea_factory.generation.creative import concepts as cc
 from idea_factory.generation.creative import critic as cr
 from idea_factory.generation.creative import director as dr
@@ -94,6 +95,7 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
         usage = store.strategy_usage(conn, business)
         library = library_fingerprints(conn, business, limit=40)
         taste_note, explore = _taste(conn, business, req.taste_of, count)
+        feedback = _feedback(conn, business, req.taste_of) if req.engine == "v2" else ""
     preferred: list[str] = []
     low = req.extra_direction.lower()
     if any(w in low for w in ("slogan", "typography", "lettering", "text", "quote", "word")):
@@ -114,11 +116,20 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
             ordered.append(found_s)
     ordered += [s for s in pool if s not in ordered]
     picked = [ordered[i % len(ordered)] for i in range(count)]
+    # Pipeline v2: one interpretation method per concept (ADR 0033), rotating through the
+    # methods the Interpretation setting allows.
+    interps = (
+        adm.assign(count, adm.for_request(req.art_direction, req.mode))
+        if req.engine == "v2"
+        else []
+    )
     assignments = []
     for i, s in enumerate(picked):
         a = {"strategy": s.name, "angle": angles[i] if i < len(angles) else ""}
         if s not in cs.BUILTIN:
             a["method"] = f"{s.label}: {s.method}"
+        if interps:
+            a["interpretation"] = interps[i]
         assignments.append(a)
     summary = [
         f"{x['title']} — {x['fingerprint'].get('concept', '')}; composition: "
@@ -136,7 +147,25 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
         "mode_direction": ART_MODES.get(req.mode, ""),
         "taste": taste_note,
         "explore_from": explore,
+        "feedback": feedback,
     }
+
+
+def _feedback(conn: Any, business: UUID, taste_of: dict[str, str]) -> str:
+    """What the person's quick feedback says to change (ADR 0033), for every concept."""
+    from idea_factory.knowledge import taste
+
+    if not taste_of:
+        return ""
+    return taste.feedback_text(
+        taste.feedback_guidance(
+            conn,
+            business,
+            actor=taste_of.get("actor"),
+            direction_id=UUID(taste_of["direction_id"]) if taste_of.get("direction_id") else None,
+            project_id=UUID(taste_of["project_id"]) if taste_of.get("project_id") else None,
+        )
+    )
 
 
 def _taste(
@@ -158,6 +187,11 @@ def _taste(
     if taste_of.get("project_id"):
         pr = UUID(taste_of["project_id"])
         profiles.append(("The project's direction", taste.profile(conn, business, project_id=pr)))
+    if taste_of.get("direction_id"):
+        di = UUID(taste_of["direction_id"])
+        profiles.append(
+            ("Feedback on this creative direction", taste.profile(conn, business, direction_id=di))
+        )
     note = taste.taste_text(profiles, explore, count)
     return (note, explore) if note else ("", None)
 
@@ -302,7 +336,7 @@ def select_step(
             reviews=reviews,
             scores=scores,
             selected={c["ref"]: c["selection"] for c in chosen},
-            version=cc.CONCEPT_VERSION_V2 if known else cc.CONCEPT_VERSION,
+            version=cc.CONCEPT_VERSION_V3 if known else cc.CONCEPT_VERSION,
         )
         if known:
             uses = []
@@ -349,6 +383,63 @@ def select_step(
         )
         c["template"] = t.key
     return {"selected": chosen, "reviews": {str(k): v for k, v in reviews.items()}}
+
+
+@DBOS.step()
+def revise_step(
+    req_fields: dict[str, Any],
+    selected: list[dict[str, Any]],
+    fails: dict[str, list[dict[str, Any]]],
+    structured: Any,
+    known: list[str],
+) -> list[dict[str, Any]]:
+    """Put the rewritten concepts in place of the ones the art director sent back, and keep
+    the rewrite (with what failed and the original) on the stored concept (ADR 0033). A
+    concept the rewrite did not return stays as it was."""
+    from idea_factory.generation.art import ArtRequest
+    from idea_factory.knowledge import creative_store as store
+
+    req = ArtRequest(**req_fields)
+    revised = cc.parse_revisions(structured, {int(k) for k in fails})
+    if not revised:
+        return selected
+    ks = set(known)
+    out: list[dict[str, Any]] = []
+    with _db() as conn:
+        for c in selected:
+            new = revised.get(c["ref"])
+            if new is None:
+                out.append(c)
+                continue
+            if ks:
+                _clean_concept_knowledge(new, ks)
+            new["interpretation"] = new.get("interpretation") or c.get("interpretation", "")
+            new["revision"] = {
+                "failed": [f["criterion"] for f in fails[str(c["ref"])]],
+                "notes": [f.get("note", "") for f in fails[str(c["ref"])]][:4],
+                "from_title": c["title"],
+                "from_idea": c["core_idea"],
+                "version": cc.REVISION_VERSION,
+            }
+            t = tp.choose(
+                req.mode,
+                req.output_type,
+                typography_led=new["typography_role"] in ("headline", "primary"),
+            )
+            merged = {
+                **new,
+                "ref": c["ref"],
+                "concept_id": c["concept_id"],
+                "selection": c["selection"],
+                "template": t.key,
+            }
+            store.revise_concept(
+                conn,
+                UUID(c["concept_id"]),
+                {k: v for k, v in merged.items() if k not in ("selection", "concept_id")},
+            )
+            out.append(merged)
+    return out
 
 
 # Art direction ----------------------------------------------------------------------------
@@ -495,8 +586,14 @@ def directed_step(
             ks = set(known)
             final["engine"] = "v2"
             final["prompt_version"] = (
-                f"{ENGINE_VERSION_V2}/{cc.DIRECTION_VERSION_V2}/{c['template']}"
+                f"{ENGINE_VERSION_V2}/{cc.DIRECTION_VERSION_V3}/{c['template']}"
             )
+            # The settings it was made with, the concept's interpretation, and (when the
+            # person set any) the fixed art-direction rule of the render (ADR 0033).
+            ad = adm.for_request(req.art_direction, req.mode)
+            final["art_direction"] = ad.model_dump(mode="json")
+            final["interpretation"] = c.get("interpretation", "")
+            final["look"] = adm.render_rules(ad) if req.art_direction else ""
             final["decisions"] = [
                 {**d, "knowledge": ak.valid_keys(d.get("knowledge") or [], ks, 3)}
                 for d in (b.get("decisions") or [])
@@ -587,6 +684,14 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
     study: dict[str, Any] | None = None
     study_text = ""
     known: list[str] | None = None
+    # The person's art direction settings (ADR 0033), read by every stage of v2.
+    settings = (
+        adm.settings_text(
+            adm.for_request(req.art_direction, req.mode), feedback=plan.get("feedback", "")
+        )
+        if v2
+        else ""
+    )
     if v2:
         kn = knowledge_step(req_fields, plan)
         known = kn["known"]
@@ -603,6 +708,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 avoided=kn["avoided"],
                 taste=plan["taste"],
                 count=plan["count"],
+                art_direction=settings,
             ),
             st.STUDY_SYSTEM,
             st.schema(),
@@ -644,6 +750,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         study=study_text,
         study_directions=st.direction_lines(study) if study else None,
         knowledge=knowledge or (kn["catalog"] if v2 else ""),
+        art_direction=settings,
     )
     first = _call(req, CONCEPT_WORKFLOW, "concepts", prompt, cc.CONCEPT_SYSTEM, cc.concept_schema())
     out["calls"] += 1
@@ -656,10 +763,20 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         out["status"] = "concepts_unusable"
         return out
     concepts = [c.model_dump() for c in batch.concepts]
+    if v2:
+        # A concept that does not name its interpretation keeps the one it was assigned.
+        assigned = plan["assignments"]
+        for c in concepts:
+            if not c.get("interpretation") and c["ref"] < len(assigned):
+                c["interpretation"] = assigned[c["ref"]].get("interpretation", "")
     if quality.alternatives and len(concepts) >= 2:
         k = max(2, len(concepts) // 2)
         names = [s.name for s in cs.assign(k, offset=len(concepts) + 3)]
-        brief_alt = _brief_text(req, plan) + (f"\n{study_text}" if study_text else "")
+        brief_alt = (
+            _brief_text(req, plan)
+            + (f"\n{study_text}" if study_text else "")
+            + (f"\n{settings}" if settings else "")
+        )
         alt = _call(
             req,
             CONCEPT_WORKFLOW,
@@ -689,6 +806,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
             req.output_type == "collections" or quality.brand_locked,
             study=study_text,
             panel=v2,
+            art_direction=settings,
         ),
         cc.CRITIC_SYSTEM,
         cc.critique_schema(),
@@ -708,12 +826,50 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
     sel = select_step(req_fields, mode_name, plan, batch_dump, structured, batch_key)
     selected = sel["selected"]
     reviews = {int(k): v for k, v in sel["reviews"].items()}
+    if v2:
+        # The art director's review sent some concepts back: rewrite them before any image
+        # is made (ADR 0033). Only the pieces that will be rendered are worth a rewrite.
+        todo = [
+            (c, reviews.get(c["ref"]), adm.needs_revision(reviews.get(c["ref"])))
+            for c in selected[: req.count]
+        ]
+        todo = [t for t in todo if t[2]]
+        if todo:
+            rev = _call(
+                req,
+                cc.REVISION_WORKFLOW,
+                "revision",
+                cc.revision_prompt(
+                    todo,
+                    brief=_brief_text(req, plan) + (f"\n{study_text}" if study_text else ""),
+                    art_direction=settings,
+                    taste=plan["taste"],
+                ),
+                cc.CONCEPT_SYSTEM,
+                cc.concept_schema(),
+            )
+            out["calls"] += 1
+            if rev.get("status") not in ("succeeded", "failed"):
+                out["status"] = f"revision_{rev.get('status')}"
+                return out
+            if rev.get("status") == "succeeded":
+                selected = revise_step(
+                    req_fields,
+                    selected,
+                    {str(c["ref"]): fails for c, _r, fails in todo},
+                    rev["result"].get("structured_output"),
+                    known or [],
+                )
+            else:
+                out["rejected"].append({"stage": "revision", "error": "revision call failed"})
     out["concepts"] = {
         "written": len(concepts),
         "selected": [
             {"title": c["title"], "strategy": c["strategy"], "angle": c.get("angle", ""),
              "quality": c["selection"]["quality"],
-             **({"direction": c.get("direction", ""), "influences": c.get("influences", [])}
+             **({"direction": c.get("direction", ""), "influences": c.get("influences", []),
+                 "interpretation": c.get("interpretation", ""),
+                 "revised": bool(c.get("revision"))}
                 if v2 else {})}
             for c in selected
         ],
@@ -742,6 +898,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
             aspect=aspect,
             knowledge=per_concept or None,
             decisions=v2,
+            art_direction=settings,
         ),
         cc.DIRECTOR_SYSTEM,
         directed_schema(len(selected), decisions=v2),
@@ -848,7 +1005,16 @@ def _critique_context(
         piece += [p["key"] for p in study.get("pitfalls") or []]
     piece = [k for k in dict.fromkeys(piece) if k in entries][:12]
     keys = [k for k in dict.fromkeys([*piece, *ALWAYS_CHECK]) if k in entries]
+    # The settings it was made with (ADR 0033): the critique says whether the image
+    # follows them. Briefs from before the settings have none.
+    settings = brief.get("art_direction")
+    direction = (
+        adm.critique_text(adm.parse(settings), str(brief.get("interpretation") or ""))
+        if isinstance(settings, dict)
+        else ""
+    )
     return {
+        "direction": direction,
         "study": st.as_text(study) if study else "",
         "knowledge": ak.signals(entries, keys, limit=len(keys)),
         "known": sorted(entries),
@@ -965,6 +1131,7 @@ def review(
             study=vin.get("study", ""),
             knowledge=vin.get("knowledge", ""),
             check=check,
+            direction=vin.get("direction", ""),
         )
     else:
         payload["prompt"] = dr.prompt(

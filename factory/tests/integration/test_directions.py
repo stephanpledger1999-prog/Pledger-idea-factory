@@ -51,7 +51,11 @@ def test_save_and_reuse_a_direction(client: TestClient, setup_db: UUID, db_url: 
     d = _save(client)
     assert d["name"] == "Anime Gym Streetwear"
     assert "small front emblem and a bold back print" in d["summary"]
-    assert "serious lifting slang" in d["summary"]
+    assert "serious lifting language" in d["summary"]
+    assert "Look: Symbolic" in d["summary"]
+    assert d["controls"]["maturity"] == "mature"
+    assert d["type_layout"] == "behind"
+    assert "chibi characters" in d["avoid_look"]
     # The same name twice is refused; the list holds it once.
     assert client.post("/api/creative-directions", json={**starter, "actor": "Dani"},
                        headers=H).status_code == 409  # fmt: skip
@@ -258,7 +262,7 @@ def test_quick_feedback_scopes_and_reset(client: TestClient, setup_db: UUID, db_
         "/api/creative-directions/compose",
         json={"direction_id": _save(client)["id"], "start": "collection", "artwork_id": str(a)},
     ).json()
-    assert "too cluttered; wrong style" in c["summary"]
+    assert "too busy; wrong style" in c["summary"]
     # Review, remove one, reset a scope.
     prefs = client.get("/api/creative/preferences", params={"actor": "Stephan"}).json()["items"]
     assert {(x["tag"], x["scope"]) for x in prefs} == {

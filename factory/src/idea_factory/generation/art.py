@@ -117,7 +117,7 @@ class Decision(BaseModel):
 
     aspect: Literal[
         "composition", "hierarchy", "typography", "color", "illustration", "symbolism",
-        "light", "texture", "space", "production",
+        "light", "texture", "space", "production", "interpretation", "garment",
     ]  # fmt: skip
     choice: str = Field(min_length=3, max_length=240)
     purpose: str = Field(min_length=10, max_length=240)
@@ -163,6 +163,11 @@ class ArtBrief(BaseModel):
     # Pipeline v2: every key decision with its purpose and the knowledge it applies.
     decisions: list[Decision] | None = Field(default=None, max_length=8)
     engine: str = Field(default="", max_length=20)  # "v2" for pipeline v2 briefs
+    # Art direction settings (ADR 0033): the rule added to the render instruction, the
+    # concept's interpretation method and the settings it was made with.
+    look: str = Field(default="", max_length=700)
+    interpretation: str = Field(default="", max_length=20)
+    art_direction: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _honest_ip(self) -> ArtBrief:
@@ -177,7 +182,7 @@ class ArtBrief(BaseModel):
 # Fields the engine fills in itself; never asked of a model.
 INTERNAL_FIELDS = (
     "concept_ref", "concept_id", "template", "fingerprint", "prompt_version", "brief_source",
-    "refinement", "engine",
+    "refinement", "engine", "look", "interpretation", "art_direction",
 )  # fmt: skip
 
 
@@ -312,6 +317,9 @@ def render_instruction(brief: ArtBrief) -> str:
         t = tp.TEMPLATES.get(brief.template.split("@", 1)[0])
         if t is not None and t.render_rules:
             parts.append(t.render_rules)
+    if brief.look:
+        # The person's art direction settings (ADR 0033), in fixed words.
+        parts.append(brief.look)
     if brief.typography is not None:
         parts.append(tp.text_rule(brief.typography.text))
     return image_prompt(" ".join(parts))
@@ -352,6 +360,8 @@ class ArtRequest:
     critic_model: str | None = None  # model name when the critic is the Claude CLI
     # Advanced art direction: knowledge entries to build on or keep out.
     art_knowledge: dict[str, list[str]] = field(default_factory=dict)
+    # Art direction settings (ADR 0033), as GenerationConfig.art_direction (v2 only).
+    art_direction: dict[str, Any] = field(default_factory=dict)
     # Set by generation runs (ADR 0020): exclusion checks, references, lineage, projects.
     run_id: str | None = None
     run_ctx: dict[str, Any] = field(default_factory=dict)
@@ -602,6 +612,14 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
     from idea_factory.generation.creative import templates as tp
 
     n = req.count + (1 if req.run_id else 0)  # spares when briefs are screened
+    extra = req.extra_direction
+    ad = None
+    if req.engine == "v2" and not req.legacy:
+        # Art direction settings (ADR 0033) also steer the one-call briefs.
+        from idea_factory.generation.creative import art_direction as adm
+
+        ad = adm.for_request(req.art_direction, req.mode)
+        extra = f"{extra}\n\n{adm.settings_text(ad)}".strip()
     outcome = dispatch(
         {
             "environment": req.environment,
@@ -617,7 +635,7 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
                     n,
                     req.avoid_styles,
                     req.recent_titles,
-                    req.extra_direction,
+                    extra,
                     legacy=req.legacy,
                 ),
                 "system_prompt": old.LEGACY_SYSTEM_PROMPT if req.legacy else SYSTEM_PROMPT,
@@ -648,6 +666,11 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
             if req.engine == "v2":
                 # Reviewed with the v2 critique (also when a resumed run still owes it).
                 b["engine"] = "v2"
+            if ad is not None and req.art_direction:
+                from idea_factory.generation.creative import art_direction as adm
+
+                b["look"] = adm.render_rules(ad)
+                b["art_direction"] = ad.model_dump(mode="json")
         briefs.append(b)
     return briefs
 

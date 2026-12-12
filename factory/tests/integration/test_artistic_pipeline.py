@@ -63,7 +63,7 @@ def test_v2_studies_builds_on_knowledge_critiques_and_fixes_one_region(  # type:
             "SELECT status, origin FROM art_knowledge WHERE name = 'Chalk dust as tone'"
         ).fetchone() == ("proposed", "model")
         concepts = c.execute("SELECT concept, version FROM creative_concept").fetchall()
-        assert {v for _, v in concepts} == {"concepts-v2"}
+        assert {v for _, v in concepts} == {"concepts-v3"}
         # Unknown keys a model invents are dropped.
         assert all("not_a_key" not in k["influences"] for k, _ in concepts)
         arts = c.execute(
@@ -76,7 +76,7 @@ def test_v2_studies_builds_on_knowledge_critiques_and_fixes_one_region(  # type:
         assert len(revisions) == 2
         for _id, brief, *_ in originals:
             assert brief["engine"] == "v2"
-            assert brief["prompt_version"].startswith("creative-engine-v2/direction-v2/")
+            assert brief["prompt_version"].startswith("creative-engine-v2/direction-v3/")
             assert brief["decisions"]
             assert all(d["purpose"] for d in brief["decisions"])
             assert all("made_up_key" not in d["knowledge"] for d in brief["decisions"])

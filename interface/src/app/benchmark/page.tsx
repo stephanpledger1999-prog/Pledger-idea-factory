@@ -36,6 +36,8 @@ type ArmStats = {
     ai_habits_per_piece: number | null;
     misspelled: number;
     with_text: number;
+    off_direction?: number;
+    with_direction?: number;
     intentional_breaks: number;
     dimensions: Record<string, Record<string, number>>;
   };
@@ -108,6 +110,7 @@ const ROWS_V2: Row[] = [
   { label: "Major defects per piece", get: (a) => a.critique?.major_defects_per_piece ?? null, show: num, higher: false },
   { label: "Familiar AI-art habits per piece", get: (a) => a.critique?.ai_habits_per_piece ?? null, show: num, higher: false },
   { label: "Misspelled lettering (pieces)", get: (a) => a.critique?.misspelled ?? null, show: num, higher: false },
+  { label: "Missed its art direction (pieces checked against one)", get: (a) => (a.critique?.with_direction ? (a.critique?.off_direction ?? null) : null), show: num, higher: false },
   { label: "Intentional rule breaks noticed", get: (a) => a.critique?.intentional_breaks ?? null, show: num, higher: true },
   { label: "Repeats an earlier idea or layout", get: (a) => a.concept_or_composition_repeats, show: pct, higher: false },
   { label: "Production checks passed", get: (a) => a.technical_ready_rate, show: pct, higher: true },

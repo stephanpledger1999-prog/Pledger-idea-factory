@@ -25,6 +25,8 @@ import {
   blankSide,
   headline,
   artBelow,
+  artOver,
+  bigHeadline,
   loadImage,
   outside,
   placeInto,
@@ -279,7 +281,18 @@ function emptySides(): Sides {
 
 /** A try-on prepared elsewhere (a result's "Try on a shirt"): art for each side, the
  *  slogan as back lettering, the shirt colour and the project it is for. */
-export type ShowcaseStart = { front?: ArtPick; back?: ArtPick; frontPlacement?: string; backPlacement?: string; headline?: string; headlineSide?: "front" | "back"; color?: ShirtColor; name?: string };
+export type ShowcaseStart = {
+  front?: ArtPick;
+  back?: ArtPick;
+  frontPlacement?: string;
+  backPlacement?: string;
+  headline?: string;
+  headlineSide?: "front" | "back";
+  /** "behind": large lettering the artwork overlaps (ADR 0033). */
+  headlineLayout?: "above" | "behind";
+  color?: ShirtColor;
+  name?: string;
+};
 
 export function ShowcaseEditor({
   existing,
@@ -490,8 +503,10 @@ export function ShowcaseEditor({
     }
     if (initialSet.headline?.trim()) {
       const side = initialSet.headlineSide ?? (initialSet.back ? "back" : "front");
-      const words = headline(initialSet.headline.trim(), side);
-      const layers = next[side].layers.map((l) => (l.kind === "art" ? artBelow(l, words, side) : l));
+      const behind = initialSet.headlineLayout === "behind";
+      const words = behind ? bigHeadline(initialSet.headline.trim(), side) : headline(initialSet.headline.trim(), side);
+      // The words are the first layer, so the art is drawn over them either way.
+      const layers = next[side].layers.map((l) => (l.kind === "art" ? (behind ? artOver(l, words, side) : artBelow(l, words, side)) : l));
       next[side] = { ...next[side], layers: [words, ...layers] };
     }
     setSides(next);

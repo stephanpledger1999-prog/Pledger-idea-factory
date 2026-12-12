@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from idea_factory.api.context import DB, Ctx
 from idea_factory.api.models import Acting, Job, JobRequest
 from idea_factory.generation import runs as gr
+from idea_factory.generation.creative import art_direction as adm
 from idea_factory.knowledge import directions as dr
 from idea_factory.knowledge import taste
 
@@ -35,6 +36,25 @@ def _words(v: list[str], n: int = 60) -> list[str]:
     return out
 
 
+class ReferenceTraitIn(BaseModel):
+    """What the person likes about one reference image (ADR 0033)."""
+
+    kind: Literal["artwork", "upload"]
+    id: UUID
+    aspects: list[adm.Aspect] = Field(default_factory=list, max_length=9)
+    guidance: str = Field(default="", max_length=900)
+
+    @field_validator("aspects")
+    @classmethod
+    def _once(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(v))
+
+
+class ReferenceTraitView(ReferenceTraitIn):
+    title: str
+    image: UUID | None
+
+
 class DirectionIn(Acting):
     name: str = Field(min_length=2, max_length=80)
     art_styles: list[str] = Field(default_factory=list, max_length=8)
@@ -52,11 +72,31 @@ class DirectionIn(Acting):
     notes: str = Field(default="", max_length=600)
     variety: Literal["close", "balanced", "explore"] = "balanced"
     quantity: int = Field(default=4, ge=1, le=12)
+    # Art direction settings (ADR 0033).
+    controls: adm.ArtControls = Field(default_factory=adm.ArtControls)
+    interpretations: list[adm.Interpretation] = Field(default_factory=list, max_length=9)
+    audience: str = Field(default="", max_length=300)
+    subject_matter: str = Field(default="", max_length=300)
+    meaning: str = Field(default="", max_length=300)
+    avoid_look: list[str] = Field(default_factory=list, max_length=20)
+    reference_traits: list[ReferenceTraitIn] = Field(default_factory=list, max_length=12)
+    reference_guidance: str = Field(default="", max_length=1500)
+    type_layout: Literal["above", "behind"] = "above"
 
     @field_validator("art_styles", "palette", "avoid")
     @classmethod
     def _clean(cls, v: list[str]) -> list[str]:
         return _words(v)
+
+    @field_validator("avoid_look")
+    @classmethod
+    def _looks(cls, v: list[str]) -> list[str]:
+        return _words(v, 80)
+
+    @field_validator("interpretations")
+    @classmethod
+    def _methods(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(v))
 
     @field_validator("avoid_areas", "include_areas")
     @classmethod
@@ -94,6 +134,16 @@ class DirectionView(BaseModel):
     updated_by: str
     updated_at: datetime
     projects: int
+    controls: adm.ArtControls
+    interpretations: list[str]
+    audience: str
+    subject_matter: str
+    meaning: str
+    avoid_look: list[str]
+    reference_traits: list[ReferenceTraitView]
+    reference_guidance: str
+    type_layout: str
+    look: str
 
 
 _VIEW = """
@@ -101,12 +151,59 @@ SELECT d.id, d.name, d.art_styles, d.slogan_tone, d.garments, d.placement, d.let
        d.palette, d.reference_artwork_ids, d.reference_notes, d.avoid, d.avoid_areas,
        d.include_areas, d.equipment_preset_id, p.name, d.notes, d.variety, d.quantity,
        d.status, d.created_by, d.updated_by, d.updated_at,
-       (SELECT count(*) FROM collection c WHERE c.creative_direction_id = d.id)
+       (SELECT count(*) FROM collection c WHERE c.creative_direction_id = d.id),
+       d.controls, d.interpretations, d.audience, d.subject_matter, d.meaning, d.avoid_look,
+       d.reference_traits, d.reference_guidance, d.type_layout
 FROM creative_direction d LEFT JOIN equipment_preset p ON p.id = d.equipment_preset_id
 """
 
 
-def _view(r: Any) -> DirectionView:
+def _controls(raw: Any) -> adm.ArtControls:
+    try:
+        return adm.ArtControls.model_validate(
+            {k: v for k, v in dict(raw or {}).items() if k in adm.ArtControls.model_fields}
+        )
+    except ValueError:
+        return adm.ArtControls()
+
+
+def _trait_views(ctx: Ctx | None, raw: Any) -> list[ReferenceTraitView]:
+    """The stored reference traits with a title and image to show."""
+    items = [t for t in (raw or []) if isinstance(t, dict) and t.get("id")]
+    if not items:
+        return []
+    shown: dict[str, tuple[str, Any]] = {}
+    if ctx is not None:
+        ids = [str(t["id"]) for t in items]
+        for i, title, image in ctx.conn.execute(
+            """SELECT w.id::text, w.title, coalesce(w.thumbnail_asset_id, w.master_asset_id)
+               FROM artwork w WHERE w.id::text = ANY(%s) AND w.business_id = %s
+               UNION ALL
+               SELECT a.id::text, coalesce(nullif(a.brief, ''), 'Uploaded reference'), a.id
+               FROM asset a WHERE a.id::text = ANY(%s) AND a.business_id = %s""",
+            (ids, ctx.business_id, ids, ctx.business_id),
+        ).fetchall():
+            shown[i] = (title, image)
+    out = []
+    for t in items:
+        title, image = shown.get(str(t["id"]), ("(missing)", None))
+        try:
+            out.append(
+                ReferenceTraitView(
+                    kind=t.get("kind", "artwork"),
+                    id=t["id"],
+                    aspects=[a for a in t.get("aspects") or [] if a in adm.ASPECTS],
+                    guidance=str(t.get("guidance") or "")[:900],
+                    title=str(title)[:200],
+                    image=image,
+                )
+            )
+        except ValueError:
+            continue
+    return out
+
+
+def _view(r: Any, ctx: Ctx | None = None) -> DirectionView:
     d = dr.Direction(
         id=r[0],
         name=r[1],
@@ -125,6 +222,15 @@ def _view(r: Any) -> DirectionView:
         notes=r[15],
         variety=r[16],
         quantity=r[17],
+        controls=_controls(r[23]).model_dump(),
+        interpretations=list(r[24] or []),
+        audience=r[25],
+        subject_matter=r[26],
+        meaning=r[27],
+        avoid_look=list(r[28] or []),
+        reference_traits=list(r[29] or []),
+        reference_guidance=r[30],
+        type_layout=r[31],
     )
     return DirectionView(
         id=r[0],
@@ -151,6 +257,16 @@ def _view(r: Any) -> DirectionView:
         updated_by=r[20],
         updated_at=r[21],
         projects=int(r[22]),
+        controls=_controls(r[23]),
+        interpretations=d.interpretations,
+        audience=d.audience,
+        subject_matter=d.subject_matter,
+        meaning=d.meaning,
+        avoid_look=d.avoid_look,
+        reference_traits=_trait_views(ctx, d.reference_traits),
+        reference_guidance=d.reference_guidance,
+        type_layout=d.type_layout,
+        look=dr.short_look(dr.art_direction(d, dr.Brief())),
     )
 
 
@@ -160,7 +276,7 @@ def direction_view(ctx: Ctx, direction_id: UUID) -> DirectionView:
     ).fetchone()
     if r is None:
         raise HTTPException(404, "no such creative direction")
-    return _view(r)
+    return _view(r, ctx)
 
 
 @router.get("/creative-directions")
@@ -170,7 +286,7 @@ def list_directions(ctx: DB, archived: bool = False) -> list[DirectionView]:
         "ORDER BY d.updated_at DESC",
         (ctx.business_id, archived),
     ).fetchall()
-    return [_view(r) for r in rows]
+    return [_view(r, ctx) for r in rows]
 
 
 @router.get("/creative-directions/{direction_id}")
@@ -194,6 +310,16 @@ def _check_refs(ctx: Ctx, body: DirectionIn) -> None:
         ).fetchone()
         if not n or n[0] != len(set(body.reference_artwork_ids)):
             raise HTTPException(404, "a reference artwork was not found")
+    uploads = [t.id for t in body.reference_traits if t.kind == "upload"]
+    if uploads:
+        from idea_factory.knowledge import projects as pj
+
+        n = ctx.conn.execute(
+            "SELECT count(*) FROM asset WHERE id = ANY(%s) AND business_id = %s AND provider = %s",
+            (uploads, ctx.business_id, pj.UPLOAD_PROVIDER),
+        ).fetchone()
+        if not n or n[0] != len(set(uploads)):
+            raise HTTPException(404, "an uploaded reference was not found")
     slugs = [*body.avoid_areas, *body.include_areas]
     if slugs:
         from idea_factory.knowledge import taxonomy as taxo
@@ -214,6 +340,23 @@ def _check_refs(ctx: Ctx, body: DirectionIn) -> None:
             raise HTTPException(422, f"no creative area named {missing[0]}")
 
 
+def _traits(body: DirectionIn) -> list[dict[str, Any]]:
+    """Traits of the direction's own references only: an artwork trait whose artwork is no
+    longer a reference is dropped; uploads are references by themselves."""
+    refs = {str(x) for x in body.reference_artwork_ids}
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for t in body.reference_traits:
+        if str(t.id) in seen or (t.kind == "artwork" and str(t.id) not in refs):
+            continue
+        seen.add(str(t.id))
+        out.append(
+            {"kind": t.kind, "id": str(t.id), "aspects": list(t.aspects),
+             "guidance": " ".join(t.guidance.split())}
+        )  # fmt: skip
+    return out
+
+
 def _values(body: DirectionIn) -> tuple[Any, ...]:
     return (
         " ".join(body.name.split()),
@@ -232,6 +375,15 @@ def _values(body: DirectionIn) -> tuple[Any, ...]:
         body.notes.strip(),
         body.variety,
         body.quantity,
+        Jsonb(body.controls.model_dump(exclude_none=True)),
+        Jsonb(list(body.interpretations)),
+        " ".join(body.audience.split()),
+        " ".join(body.subject_matter.split()),
+        " ".join(body.meaning.split()),
+        Jsonb(body.avoid_look),
+        Jsonb(_traits(body)),
+        body.reference_guidance.strip(),
+        body.type_layout,
     )
 
 
@@ -253,8 +405,10 @@ def create_direction(body: DirectionIn, ctx: DB) -> DirectionView:
         """INSERT INTO creative_direction (business_id, name, art_styles, slogan_tone, garments,
                placement, lettering, palette, reference_artwork_ids, reference_notes, avoid,
                avoid_areas, include_areas, equipment_preset_id, notes, variety, quantity,
-               created_by, updated_by)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+               controls, interpretations, audience, subject_matter, meaning, avoid_look,
+               reference_traits, reference_guidance, type_layout, created_by, updated_by)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                   %s, %s, %s, %s, %s, %s, %s, %s, %s)
            RETURNING id""",
         (ctx.business_id, *_values(body), actor, actor),
     ).fetchone()
@@ -274,7 +428,10 @@ def update_direction(direction_id: UUID, body: DirectionIn, ctx: DB) -> Directio
                garments = %s, placement = %s, lettering = %s, palette = %s,
                reference_artwork_ids = %s, reference_notes = %s, avoid = %s, avoid_areas = %s,
                include_areas = %s, equipment_preset_id = %s, notes = %s, variety = %s,
-               quantity = %s, updated_by = %s, updated_at = now()
+               quantity = %s, controls = %s, interpretations = %s, audience = %s,
+               subject_matter = %s, meaning = %s, avoid_look = %s, reference_traits = %s,
+               reference_guidance = %s, type_layout = %s, updated_by = %s,
+               updated_at = now()
            WHERE id = %s AND business_id = %s""",
         (*_values(body), actor, direction_id, ctx.business_id),
     )
@@ -327,42 +484,86 @@ def starters(ctx: DB) -> list[Starter]:
            ORDER BY (name ILIKE '%%planned%%') DESC, updated_at DESC LIMIT 1""",
         (ctx.business_id,),
     ).fetchone()
-    return [
-        Starter(
-            key="anime_gym_streetwear",
-            name="Anime Gym Streetwear",
-            description="Oversized tees and hoodies with original anime-inspired lifting "
-            "illustrations: small front emblem, bold back print.",
-            direction={
-                "name": "Anime Gym Streetwear",
-                "art_styles": [
-                    "original anime-inspired illustration",
-                    "bold clean linework with cel shading",
-                ],
-                "slogan_tone": "serious lifting slang with occasional humor",
-                "garments": ["oversized_tee", "hoodie"],
-                "placement": "front_emblem_back_print",
-                "lettering": "separate",
-                "palette": [],
-                "reference_artwork_ids": [],
-                "reference_notes": "",
-                "avoid": [
-                    "existing anime characters or franchises",
-                    "copyrighted logos",
-                    "generic stock gym clip art",
-                ],
-                "avoid_areas": [a for a in ("anime_fan_art",) if a in areas],
-                "include_areas": [
-                    a for a in ("original_anime", "gym_apparel", "streetwear") if a in areas
-                ],
-                "equipment_preset_id": str(preset[0]) if preset else None,
-                "notes": "Own characters only. Each piece should feel like a real gym-culture "
-                "moment (PRs, chalk, early mornings, grind), drawn with anime energy.",
-                "variety": "balanced",
-                "quantity": 4,
-            },
-        )
-    ]
+    return [Starter(**ANIME_GYM_STREETWEAR, direction=anime_gym_direction(areas, preset))]
+
+
+# The Anime Gym Streetwear starter (ADR 0031, updated by ADR 0033): mature seinen-inspired
+# dark fantasy ink, symbolic rather than literal, restrained palette, premium Japanese
+# streetwear. Other styles stay available in any direction that chooses them.
+ANIME_GYM_STREETWEAR: dict[str, str] = {
+    "key": "anime_gym_streetwear",
+    "name": "Anime Gym Streetwear",
+    "description": "Oversized tees and hoodies with mature, seinen-inspired dark fantasy ink "
+    "illustration: symbolic rather than literal, restrained palette, a small front emblem "
+    "and a bold back print.",
+}
+ANIME_GYM_LOOK: dict[str, Any] = {
+    "art_styles": [
+        "mature seinen-inspired dark fantasy manga ink illustration",
+        "detailed black ink with intricate engraved linework",
+        "gothic and medieval influences",
+        "distressed vintage screen-print texture",
+    ],
+    "slogan_tone": "short, serious lifting language with dry humour; never generic motivational",
+    "palette": ["bone white", "ink black", "aged gold", "muted oxblood"],
+    "notes": "Premium Japanese streetwear: dramatic shadows, expressive silhouettes, mature "
+    "anatomical proportions, strong negative space, visually powerful compositions. The "
+    "link to lifting comes through symbolism and the slogan, not by drawing a gym.",
+    "controls": {
+        "interpretation": "symbolic",
+        "maturity": "mature",
+        "intensity": "bold",
+        "detail": "intricate",
+        "gym_imagery": "subtle",
+        "anime_influence": "recognizable",
+    },
+    "interpretations": [],
+    "audience": "People who train seriously (lifters, powerlifters, early-morning regulars) "
+    "and love manga and dark fantasy.",
+    "subject_matter": "Fallen and wandering knights, armoured figures, dragons and mythic "
+    "beasts, chains, blades, ruined cathedrals, burdens carried, abstract forms of endurance; "
+    "original characters only.",
+    "meaning": "Perseverance, discipline, the solitude of the grind, carrying weight, rising "
+    "after defeat.",
+    "avoid_look": [
+        "chibi characters",
+        "cute mascots",
+        "cartoon gym equipment",
+        "oversized expressive eyes",
+        "childish proportions",
+        "generic cel shading",
+        "sticker-style artwork",
+        "generic motivational gym graphics",
+        "excessively literal interpretations",
+        "unnecessary gym equipment",
+        "generic AI fantasy artwork",
+    ],
+    "type_layout": "behind",
+}
+
+
+def anime_gym_direction(areas: set[str], preset: Any) -> dict[str, Any]:
+    return {
+        "name": ANIME_GYM_STREETWEAR["name"],
+        **ANIME_GYM_LOOK,
+        "garments": ["oversized_tee", "hoodie"],
+        "placement": "front_emblem_back_print",
+        "lettering": "separate",
+        "reference_artwork_ids": [],
+        "reference_notes": "",
+        "avoid": [
+            "existing anime characters or franchises",
+            "copyrighted logos",
+            "generic stock gym clip art",
+        ],
+        "avoid_areas": [a for a in ("anime_fan_art",) if a in areas],
+        "include_areas": [a for a in ("original_anime", "gym_apparel", "streetwear") if a in areas],
+        "equipment_preset_id": str(preset[0]) if preset else None,
+        "variety": "balanced",
+        "quantity": 4,
+        "reference_traits": [],
+        "reference_guidance": "",
+    }
 
 
 # Composing a brief -----------------------------------------------------------------------
@@ -386,12 +587,28 @@ class ComposeRequest(BaseModel):
     variety: Literal["close", "balanced", "explore"] | None = None
     quantity: int | None = Field(default=None, ge=1, le=12)
     project_id: UUID | None = None
+    # The six settings for this batch (they start from the direction's), ADR 0033.
+    controls: adm.ArtControls | None = None
+    interpretations: list[adm.Interpretation] | None = Field(default=None, max_length=9)
+    # Whose quick feedback to show as learned (the person composing).
+    actor: str | None = Field(default=None, max_length=80)
+
+
+class LearnedItem(BaseModel):
+    tag: str
+    label: str
+    count: int
+    scopes: list[str]
+    guidance: str
+    artwork_id: str | None = None
 
 
 class Composed(BaseModel):
     summary: str
     config: dict[str, Any]
     direction: DirectionView
+    # What the person's quick feedback will change in this batch (ADR 0033).
+    learned: list[LearnedItem] = Field(default_factory=list)
 
 
 def _titles(ctx: Ctx, ids: list[UUID]) -> dict[str, str]:
@@ -423,6 +640,8 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         variety=body.variety,
         quantity=body.quantity,
         equipment_name=v.equipment_name or "",
+        controls=body.controls.model_dump(exclude_none=True) if body.controls else None,
+        interpretations=list(body.interpretations) if body.interpretations is not None else None,
     )
     refs = [str(x) for x in body.reference_ids]
     if body.start == "references":
@@ -430,7 +649,7 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         if not refs:
             raise HTTPException(422, "choose at least one reference artwork")
     source: str | None = None
-    if body.start in ("keep_slogan", "collection"):
+    if body.start in ("keep_slogan", "collection", "front_emblem"):
         if body.artwork_id is None:
             raise HTTPException(422, "choose the result to start from")
         t = _titles(ctx, [body.artwork_id])
@@ -486,7 +705,109 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         parsed = gr.GenerationConfig.model_validate(cfg)
     except ValueError as exc:
         raise HTTPException(422, f"this direction can't be used as it is: {exc}") from exc
-    return Composed(summary=text, config=parsed.model_dump(mode="json"), direction=v)
+    learned = taste.feedback_guidance(
+        ctx.conn,
+        ctx.business_id,
+        actor=body.actor or None,
+        direction_id=body.direction_id,
+        project_id=body.project_id,
+    )
+    return Composed(
+        summary=text,
+        config=parsed.model_dump(mode="json"),
+        direction=v,
+        learned=[LearnedItem(**i) for i in learned],
+    )
+
+
+class ApplyStarter(Acting):
+    starter: Literal["anime_gym_streetwear"] = "anime_gym_streetwear"
+
+
+_LOOK_FIELDS = {
+    "art_styles", "slogan_tone", "palette", "notes", "controls", "interpretations", "audience",
+    "subject_matter", "meaning", "avoid_look", "type_layout",
+}  # fmt: skip
+
+
+@router.post("/creative-directions/{direction_id}/apply-starter")
+def apply_starter(direction_id: UUID, body: ApplyStarter, ctx: DB) -> DirectionView:
+    """Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan
+    tone, palette, the six settings, audience, subject matter, meaning, looks to avoid and
+    type layout; the starter's notes are added after the person's own. Its name, garments,
+    placement, words, references, content exclusions, areas, equipment and batch defaults
+    stay as they are; the previous values are kept in the audit log."""
+    actor = ctx.actor(body.actor)
+    before = direction_view(ctx, direction_id)
+    look = ANIME_GYM_LOOK
+    avoid_look = list(dict.fromkeys([*before.avoid_look, *look["avoid_look"]]))[:20]
+    # The person's own notes stay, ahead of the starter's (applied once, not repeated).
+    own = before.notes.replace(look["notes"], "").strip()
+    notes = (f"{own}\n{look['notes']}" if own else look["notes"])[:600]
+    ctx.conn.execute(
+        """UPDATE creative_direction SET art_styles = %s, slogan_tone = %s, palette = %s,
+               notes = %s, controls = %s, interpretations = %s, audience = %s,
+               subject_matter = %s, meaning = %s, avoid_look = %s, type_layout = %s,
+               updated_by = %s, updated_at = now()
+           WHERE id = %s AND business_id = %s""",
+        (Jsonb(look["art_styles"]), look["slogan_tone"], Jsonb(look["palette"]), notes,
+         Jsonb(look["controls"]), Jsonb(look["interpretations"]), look["audience"],
+         look["subject_matter"], look["meaning"], Jsonb(avoid_look), look["type_layout"],
+         actor, direction_id, ctx.business_id),
+    )  # fmt: skip
+    ctx.audit(
+        actor,
+        "direction.apply_starter",
+        str(direction_id),
+        {"starter": body.starter, "before": before.model_dump(mode="json", include=_LOOK_FIELDS)},
+    )
+    return direction_view(ctx, direction_id)
+
+
+class UploadedReference(BaseModel):
+    kind: Literal["upload"] = "upload"
+    id: UUID
+    title: str
+    image: UUID
+
+
+class ReferenceUpload(Acting):
+    filename: str = Field(min_length=1, max_length=200)
+    data_base64: str = Field(min_length=8, max_length=16_000_000)
+    description: str = Field(default="", max_length=500)
+
+
+@router.post("/creative-directions/reference-uploads")
+def upload_reference(body: ReferenceUpload, ctx: DB) -> UploadedReference:
+    """A person's own reference image for a direction (ADR 0033). Stored like a project
+    upload (rights not verified); add it to a direction's references to use it."""
+    from idea_factory.api.projects import store_upload
+
+    actor = ctx.actor(body.actor)
+    label = " ".join((body.description or body.filename).split())[:200]
+    asset = store_upload(ctx, body.data_base64, label, actor)
+    ctx.audit(actor, "direction.reference_upload", str(asset), {"file": body.filename[:200]})
+    return UploadedReference(id=asset, title=label, image=asset)
+
+
+class StudyReferences(Acting):
+    pass
+
+
+@router.post("/creative-directions/{direction_id}/references/study")
+def study_references(direction_id: UUID, body: StudyReferences, ctx: DB) -> Job:
+    """Look at the direction's reference images and write reusable guidance for the traits
+    the person chose on each (ADR 0033): one image-reading call by the critic."""
+    from idea_factory.api.routes import start_job
+
+    v = direction_view(ctx, direction_id)
+    if not any(t.aspects for t in v.reference_traits):
+        raise HTTPException(422, "choose what you like about at least one reference first")
+    actor = ctx.actor(body.actor)
+    return start_job(
+        JobRequest(actor=actor, kind="study_references", count=1, direction_id=direction_id),
+        ctx,
+    )
 
 
 # Results with their actions ---------------------------------------------------------------
@@ -732,9 +1053,13 @@ def write_slogans(artwork_id: UUID, body: WriteSlogans, ctx: DB) -> Job:
 # Quick feedback ---------------------------------------------------------------------------
 
 Tag = Literal[
-    "favorite", "would_wear", "too_generic", "too_cluttered", "wrong_style", "weak_slogan"
-]
-Scope = Literal["design", "project", "future"]
+    "favorite", "would_wear", "more_like_this", "too_literal", "too_cartoony", "too_generic",
+    "too_childish", "too_cluttered", "too_simple", "too_much_gym", "needs_symbolism",
+    "more_mature", "more_artistic", "wrong_style", "weak_slogan",
+]  # fmt: skip
+Scope = Literal["design", "project", "direction", "future"]
+# "More like this" captures the piece as a whole: its style, composition and meaning.
+WHOLE_PIECE = ("style", "composition", "meaning")
 
 
 class Reaction(Acting):
@@ -744,6 +1069,8 @@ class Reaction(Acting):
     # The project the person is working in: stored with project-scoped feedback, and the
     # context in which a tag is shown, replaced or taken back.
     project_id: UUID | None = None
+    # The saved direction the feedback is for (scope 'direction').
+    direction_id: UUID | None = None
 
 
 class Reactions(BaseModel):
@@ -761,6 +1088,10 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
     _project(ctx, body.project_id)
     if body.scope == "project" and body.project_id is None:
         raise HTTPException(422, "choose the project this feedback is for")
+    if body.scope == "direction":
+        if body.direction_id is None:
+            raise HTTPException(422, "choose the creative direction this feedback is for")
+        direction_view(ctx, body.direction_id)
     # One reaction per tag in this context: the person's own (design and future) plus the
     # current project's. Another project's reaction is left alone.
     ctx.conn.execute(
@@ -770,25 +1101,27 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
     )
     if body.on:
         label, aspect, verdict = dr.TAGS[body.tag]
-        taste.record(
-            ctx.conn,
-            ctx.business_id,
-            artwork_id,
-            actor=actor,
-            aspect=aspect,
-            verdict=verdict,
-            note=label,
-            project_id=body.project_id if body.scope == "project" else None,
-            tag=body.tag,
-            scope=body.scope,
-            # The line on screen, which may be a newer one than the concept's.
-            value=(
-                dr.chosen_slogan(ctx.conn, artwork_id, body.project_id)
-                or dr.concept_slogan(ctx.conn, artwork_id)
-                if body.tag == "weak_slogan"
-                else None
-            ),
-        )
+        for asp in WHOLE_PIECE if body.tag == "more_like_this" else (aspect,):
+            taste.record(
+                ctx.conn,
+                ctx.business_id,
+                artwork_id,
+                actor=actor,
+                aspect=asp,
+                verdict=verdict,
+                note=label,
+                project_id=body.project_id if body.scope == "project" else None,
+                tag=body.tag,
+                scope=body.scope,
+                direction_id=body.direction_id if body.scope == "direction" else None,
+                # The line on screen, which may be a newer one than the concept's.
+                value=(
+                    dr.chosen_slogan(ctx.conn, artwork_id, body.project_id)
+                    or dr.concept_slogan(ctx.conn, artwork_id)
+                    if body.tag == "weak_slogan"
+                    else None
+                ),
+            )
     return Reactions(
         artwork_id=artwork_id,
         tags=_tags(ctx, [artwork_id], actor, body.project_id).get(str(artwork_id), {}),
@@ -809,6 +1142,8 @@ class LearnedPreference(BaseModel):
     scope: str
     project_id: UUID | None
     project_name: str | None
+    direction_id: UUID | None = None
+    direction_name: str | None = None
     created_at: datetime
 
 
@@ -819,11 +1154,14 @@ class LearnedPreferences(BaseModel):
 
 @router.get("/creative/preferences")
 def preferences(
-    ctx: DB, actor: str | None = None, project_id: UUID | None = None
+    ctx: DB,
+    actor: str | None = None,
+    project_id: UUID | None = None,
+    direction_id: UUID | None = None,
 ) -> LearnedPreferences:
     """Every learned preference behind a Creative DNA, to review or remove."""
-    if not (actor or project_id):
-        raise HTTPException(400, "name a person or a project")
+    if not (actor or project_id or direction_id):
+        raise HTTPException(400, "name a person, a project or a direction")
     where = ["f.business_id = %s"]
     params: list[object] = [ctx.business_id]
     if actor:
@@ -832,11 +1170,15 @@ def preferences(
     if project_id:
         where.append("f.project_id = %s")
         params.append(project_id)
+    if direction_id:
+        where.append("f.direction_id = %s")
+        params.append(direction_id)
     rows = ctx.conn.execute(
         f"""SELECT f.id, f.artwork_id, w.title, f.aspect, f.verdict, f.value, f.tag, f.scope,
-                   f.project_id, c.name, f.created_at
+                   f.project_id, c.name, f.created_at, f.direction_id, d.name
             FROM creative_feedback f JOIN artwork w ON w.id = f.artwork_id
             LEFT JOIN collection c ON c.id = f.project_id
+            LEFT JOIN creative_direction d ON d.id = f.direction_id
             WHERE {" AND ".join(where)} ORDER BY f.created_at DESC LIMIT 300""",  # noqa: S608
         params,
     ).fetchall()
@@ -855,19 +1197,23 @@ def preferences(
                 scope=r[7],
                 project_id=r[8],
                 project_name=r[9],
+                direction_id=r[11],
+                direction_name=r[12],
                 created_at=r[10],
             )
             for r in rows
         ],
-        note="Future-batch feedback steers your new concepts; project feedback steers only "
-        "that project; design feedback is used only when refining that one design.",
+        note="Everything (global) feedback steers all your new concepts; direction feedback "
+        "steers runs from that saved direction; project feedback steers only that project; "
+        "design feedback is used only when refining that one design.",
     )
 
 
 class ResetPreferences(Acting):
     ids: list[int] = Field(default_factory=list, max_length=300)
-    scope: Literal["design", "project", "future", "all"] | None = None
+    scope: Literal["design", "project", "direction", "future", "all"] | None = None
     project_id: UUID | None = None
+    direction_id: UUID | None = None
 
 
 class ResetResult(BaseModel):
@@ -891,6 +1237,9 @@ def reset_preferences(body: ResetPreferences, ctx: DB) -> ResetResult:
     if body.project_id:
         where.append("project_id = %s")
         params.append(body.project_id)
+    if body.direction_id:
+        where.append("direction_id = %s")
+        params.append(body.direction_id)
     cur = ctx.conn.execute(
         f"DELETE FROM creative_feedback WHERE {' AND '.join(where)}",  # noqa: S608
         params,
@@ -899,7 +1248,12 @@ def reset_preferences(body: ResetPreferences, ctx: DB) -> ResetResult:
         actor,
         "taste.reset",
         actor,
-        {"ids": len(body.ids), "scope": body.scope, "project": str(body.project_id or "")},
+        {
+            "ids": len(body.ids),
+            "scope": body.scope,
+            "project": str(body.project_id or ""),
+            "direction": str(body.direction_id or ""),
+        },
     )
     return ResetResult(removed=cur.rowcount)
 

@@ -75,6 +75,14 @@ Last updated: 2026-12-11. The capability-level view with evidence is in [status-
 - The critic is a model: its observations, boxes and fix checks can be wrong. A wrong box edits the wrong place (the rest is proven unchanged and a failed fix check discards the revision). Blind votes and feedback outrank it.
 - Analysis of selected or uploaded artwork, learning from it, an originality monitor (Build 2), live lettering layers in generation and vectorization (Build 3) are not built.
 
+## Art direction settings (ADR 0033)
+- The settings, the art director review and the image check were tested with simulated CLIs only. Whether the art is less literal and less cartoony is decided on the PC (a real batch with the mature look, then a fresh benchmark with blind votes).
+- The short art-direction rule is added to render prompts only when the person set explicit settings; runs with only the defaults rely on the concepts and art direction, as before.
+- The image check runs for every pipeline v2 piece (every brief stores the art direction, defaults included). The critic is a model and can miss or invent a mismatch.
+- Learning from references gives text guidance (traits only); the image model never sees the reference images. Claude as the reference reader needs its vision check to pass on the PC; Codex is the default.
+- One revision round per batch: a concept that still fails after it is drawn anyway, and the critique reports the miss.
+- Hoodie try-on is not built (print files only).
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

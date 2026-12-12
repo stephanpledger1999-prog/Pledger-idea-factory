@@ -22,10 +22,11 @@ def test_call_estimates_count_every_batch_and_item() -> None:
     # Eight artworks are two batches of four: briefs + check for each, then eight renders.
     assert _estimate(Slice("artwork", 8), cfg, False, "art") == 2 * 2 + 8
     assert _estimate(Slice("artwork", 8), cfg, True, "art") == 2 * 2 + 16
-    # Balanced (the default): the creative study (pipeline v2), concepts, critique and art
-    # direction + check per batch, then a render and a review per piece.
+    # Balanced (the default): the creative study (pipeline v2), concepts, critique, the
+    # art director's revision round (counted although it runs only for weak concepts) and
+    # art direction + check per batch, then a render and a review per piece.
     balanced = GenerationConfig()
-    assert _estimate(Slice("artwork", 8), balanced, False, "art") == 2 * 5 + 8 * 2
+    assert _estimate(Slice("artwork", 8), balanced, False, "art") == 2 * 6 + 8 * 2
     # Straight to images costs what quick does.
     direct = GenerationConfig(direct_image=True)
     assert _estimate(Slice("artwork", 8), direct, False, "art") == 2 * 2 + 8
