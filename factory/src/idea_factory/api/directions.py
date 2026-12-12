@@ -455,6 +455,13 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         if len(t) != len(set(ids)):
             raise HTTPException(404, "a result to combine was not found")
         b.combine = [(t[str(c.artwork_id)], list(c.elements)) for c in body.combine]
+        # A picked slogan is the line chosen for it (in this project), not just its name.
+        b.combine_slogans = {
+            t[str(c.artwork_id)]: dr.chosen_slogan(ctx.conn, c.artwork_id, body.project_id)
+            or dr.concept_slogan(ctx.conn, c.artwork_id)
+            for c in body.combine
+            if "slogan" in c.elements
+        }
         refs = [str(x) for x in ids]
     if refs:
         t = _titles(ctx, [UUID(x) for x in refs])
@@ -507,14 +514,19 @@ class Results(BaseModel):
     note: str
 
 
-def _tags(ctx: Ctx, artwork_ids: list[UUID], actor: str | None) -> dict[str, dict[str, str]]:
+def _tags(
+    ctx: Ctx, artwork_ids: list[UUID], actor: str | None, project_id: UUID | None = None
+) -> dict[str, dict[str, str]]:
+    """The asking person's reactions as seen in one context: design and future ones, plus
+    the given project's (never another project's)."""
     if not actor or not artwork_ids:
         return {}
     out: dict[str, dict[str, str]] = {}
     for a, tag, scope in ctx.conn.execute(
         """SELECT artwork_id, tag, scope FROM creative_feedback
-           WHERE artwork_id = ANY(%s) AND actor = %s AND tag IS NOT NULL""",
-        (artwork_ids, actor),
+           WHERE artwork_id = ANY(%s) AND actor = %s AND tag IS NOT NULL
+             AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)""",
+        (artwork_ids, actor, project_id),
     ).fetchall():
         out.setdefault(str(a), {})[tag] = scope
     return out
@@ -546,7 +558,7 @@ def run_results(run_id: UUID, ctx: DB, actor: str | None = None) -> Results:
         "SELECT count(*) FROM generation_output WHERE run_id = %s AND artwork_id IS NULL",
         (run_id,),
     ).fetchone()
-    tags = _tags(ctx, [r[0] for r in rows], actor)
+    tags = _tags(ctx, [r[0] for r in rows], actor, project)
     cards = []
     for r in rows:
         chosen = dr.chosen_slogan(ctx.conn, r[0], project)
@@ -723,6 +735,8 @@ class Reaction(Acting):
     tag: Tag
     on: bool = True
     scope: Scope = "future"
+    # The project the person is working in: stored with project-scoped feedback, and the
+    # context in which a tag is shown, replaced or taken back.
     project_id: UUID | None = None
 
 
@@ -741,9 +755,12 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
     _project(ctx, body.project_id)
     if body.scope == "project" and body.project_id is None:
         raise HTTPException(422, "choose the project this feedback is for")
+    # One reaction per tag in this context: the person's own (design and future) plus the
+    # current project's. Another project's reaction is left alone.
     ctx.conn.execute(
-        "DELETE FROM creative_feedback WHERE artwork_id = %s AND actor = %s AND tag = %s",
-        (artwork_id, actor, body.tag),
+        """DELETE FROM creative_feedback WHERE artwork_id = %s AND actor = %s AND tag = %s
+           AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)""",
+        (artwork_id, actor, body.tag, body.project_id),
     )
     if body.on:
         label, aspect, verdict = dr.TAGS[body.tag]
@@ -755,7 +772,7 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
             aspect=aspect,
             verdict=verdict,
             note=label,
-            project_id=body.project_id,
+            project_id=body.project_id if body.scope == "project" else None,
             tag=body.tag,
             scope=body.scope,
             # The line on screen, which may be a newer one than the concept's.
@@ -768,7 +785,7 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
         )
     return Reactions(
         artwork_id=artwork_id,
-        tags=_tags(ctx, [artwork_id], actor).get(str(artwork_id), {}),
+        tags=_tags(ctx, [artwork_id], actor, body.project_id).get(str(artwork_id), {}),
         labels={k: v[0] for k, v in dr.TAGS.items()},
     )
 

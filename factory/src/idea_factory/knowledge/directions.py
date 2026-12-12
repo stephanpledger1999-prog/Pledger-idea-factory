@@ -138,6 +138,7 @@ class Brief:
     slogan: str = ""
     design_feedback: list[str] = field(default_factory=list)
     combine: list[tuple[str, list[str]]] = field(default_factory=list)  # (title, elements)
+    combine_slogans: dict[str, str] = field(default_factory=dict)  # title -> chosen slogan
     variety: str | None = None
     quantity: int | None = None
     equipment_name: str = ""
@@ -148,6 +149,8 @@ def summary(d: Direction, b: Brief) -> str:
     n = b.quantity or d.quantity
     variety = b.variety or d.variety
     lines = [f"Creative direction: {d.name}."]
+    # Lines that must survive shortening: what to make, how words are handled, what to avoid.
+    keep: set[int] = {0, 1}
     if b.start == "keep_slogan":
         lines.append(
             f'Keep this slogan exactly: "{b.slogan}". Make {n} new artworks for it, each a '
@@ -159,7 +162,15 @@ def summary(d: Direction, b: Brief) -> str:
             "style and palette, a different subject or angle in each piece."
         )
     elif b.start == "combine":
-        parts = [f"{_join([ELEMENTS.get(e, e) for e in els])} of “{t}”" for t, els in b.combine]
+        parts = []
+        for t, els in b.combine:
+            names = [
+                f'the slogan "{b.combine_slogans[t]}"'
+                if e == "slogan" and b.combine_slogans.get(t)
+                else ELEMENTS.get(e, e)
+                for e in els
+            ]
+            parts.append(f"{_join(names)} of “{t}”")
         lines.append(f"Combine {_join(parts)} into {n} new pieces.")
     else:
         lines.append(
@@ -187,6 +198,7 @@ def summary(d: Direction, b: Brief) -> str:
     if d.lettering != "none" and d.slogan_tone.strip() and b.start != "keep_slogan":
         lines.append(f"Slogan tone: {d.slogan_tone.strip()}.")
     if b.start != "keep_slogan":
+        keep.add(len(lines))
         lines.append(LETTERING[d.lettering])
     if d.reference_notes.strip():
         lines.append(f"References: {d.reference_notes.strip()}")
@@ -195,10 +207,28 @@ def summary(d: Direction, b: Brief) -> str:
     if b.design_feedback:
         lines.append(f"Feedback on the source design: {'; '.join(b.design_feedback)}.")
     if d.avoid:
+        keep.add(len(lines))
         lines.append(f"Avoid: {_join(d.avoid)}.")
     if b.equipment_name:
         lines.append(f"Equipment: {b.equipment_name}.")
-    return "\n".join(lines)[:1500]
+    return _fit(lines, keep, SUMMARY_MAX)
+
+
+SUMMARY_MAX = 1500
+
+
+def _fit(lines: list[str], keep: set[int], limit: int) -> str:
+    """Shorten optional lines, last first, so the required ones always fit."""
+    out = list(lines)
+    for i in reversed(range(len(out))):
+        over = len("\n".join(x for x in out if x)) - limit
+        if over <= 0:
+            break
+        if i in keep:
+            continue
+        cut = len(out[i]) - over - 1
+        out[i] = out[i][:cut].rstrip() + "…" if cut > 40 else ""
+    return "\n".join(x for x in out if x)[:limit]
 
 
 def config(

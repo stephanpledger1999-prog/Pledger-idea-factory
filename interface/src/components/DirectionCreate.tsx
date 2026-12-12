@@ -493,7 +493,7 @@ function ResultCard({
   const react = (tag: string) =>
     act.run(async () => {
       const on = !(tag in tags);
-      const out = await send<{ tags: Record<string, string> }>("POST", `/artwork/${r.artwork_id}/reactions`, { actor: operator, tag, on, scope, project_id: scope === "project" ? projectId : null });
+      const out = await send<{ tags: Record<string, string> }>("POST", `/artwork/${r.artwork_id}/reactions`, { actor: operator, tag, on, scope, project_id: projectId });
       setTags(out.tags);
     });
   const addToProject = () =>
@@ -569,6 +569,10 @@ function ResultCard({
           <button type="button" className="rounded border border-line px-2 py-1 text-left hover:border-gold disabled:opacity-60" disabled={inProject || held || act.busy} onClick={() => void addToProject()}>
             {inProject ? "In the project ✓" : "Add to project"}
           </button>
+        ) : held ? (
+          <span className="rounded border border-line px-2 py-1 text-mute" title="Held by an exclusion: release it in the Library first">
+            Held, not addable
+          </span>
         ) : (
           <div className="rounded border border-line px-2 py-1">
             <AddToProject kind="artwork" id={r.artwork_id} title={r.title} />

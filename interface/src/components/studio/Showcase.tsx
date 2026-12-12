@@ -278,7 +278,7 @@ function emptySides(): Sides {
 
 /** A try-on prepared elsewhere (a result's "Try on a shirt"): art for each side, the
  *  slogan as back lettering, the shirt colour and the project it is for. */
-export type ShowcaseStart = { front?: ArtPick; back?: ArtPick; frontPlacement?: string; backPlacement?: string; headline?: string; color?: ShirtColor; name?: string };
+export type ShowcaseStart = { front?: ArtPick; back?: ArtPick; frontPlacement?: string; backPlacement?: string; headline?: string; headlineSide?: "front" | "back"; color?: ShirtColor; name?: string };
 
 export function ShowcaseEditor({
   existing,
@@ -487,7 +487,10 @@ export function ShowcaseEditor({
       const key = placement && PLACEMENTS[side].some((q) => q.key === placement) ? placement : next[side].placement;
       next[side] = { ...next[side], placement: key, layers: [artLayer(p, side, key)] };
     }
-    if (initialSet.headline?.trim()) next.back = { ...next.back, layers: [headline(initialSet.headline.trim(), "back"), ...next.back.layers] };
+    if (initialSet.headline?.trim()) {
+      const side = initialSet.headlineSide ?? (initialSet.back ? "back" : "front");
+      next[side] = { ...next[side], layers: [headline(initialSet.headline.trim(), side), ...next[side].layers] };
+    }
     setSides(next);
     go(3);
   }, []);

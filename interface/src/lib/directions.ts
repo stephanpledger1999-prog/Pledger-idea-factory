@@ -94,7 +94,11 @@ export function tryOnUrl(o: { artworkId: string; title: string; slogan: string; 
     p.set("front", o.artworkId);
     p.set("front_placement", "full_front");
   }
-  if (o.slogan.trim() && o.lettering !== "none") p.set("headline", o.slogan.trim());
+  if (o.slogan.trim() && o.lettering !== "none") {
+    p.set("headline", o.slogan.trim());
+    // The words go on the side that carries the print.
+    p.set("headline_side", p.has("back") ? "back" : "front");
+  }
   p.set("color", o.color ?? "washed_black");
   p.set("name", `${o.title} tee`.slice(0, 120));
   if (o.projectId) p.set("project", o.projectId);

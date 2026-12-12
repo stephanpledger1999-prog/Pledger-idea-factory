@@ -327,6 +327,40 @@ def test_choices_and_feedback_stay_with_their_project(
     c1 = client.post("/api/creative-directions/compose", json={**body, "project_id": str(p1)})
     assert "weak slogan" in c2.json()["summary"]
     assert "weak slogan" not in c1.json()["summary"]
+    # A reaction in one project is not shown, replaced or removed from another.
+    rx = f"/api/artwork/{a}/reactions"
+    r = client.post(rx, json={"actor": "Stephan", "tag": "favorite", "scope": "project",
+                              "project_id": str(p1)}, headers=H)  # fmt: skip
+    assert r.json()["tags"] == {"favorite": "project"}
+    r = client.post(rx, json={"actor": "Stephan", "tag": "favorite", "on": False,
+                              "scope": "project", "project_id": str(p2)}, headers=H)  # fmt: skip
+    assert r.json()["tags"] == {"weak_slogan": "project"}  # project two's own, nothing of one
+    tags = client.post(rx, json={"actor": "Stephan", "tag": "too_generic",
+                                 "project_id": str(p1)}, headers=H).json()["tags"]  # fmt: skip
+    assert tags == {"favorite": "project", "too_generic": "future"}
+    # Combining a picked slogan uses the line chosen for it in that project.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        b = _artwork(conn, setup_db, "Second piece")
+    c = client.post(
+        "/api/creative-directions/compose",
+        json={"direction_id": d, "start": "combine", "project_id": str(p2),
+              "combine": [{"artwork_id": str(a), "elements": ["slogan"]},
+                          {"artwork_id": str(b), "elements": ["style"]}]},
+    ).json()  # fmt: skip
+    assert 'the slogan "QUIET REPS" of “Twin projects ronin”' in c["summary"]
+
+
+def test_long_briefs_keep_the_word_rules(client: TestClient) -> None:  # noqa: F811
+    d = _save(client, name="Wordy one", lettering="none",
+              art_styles=[f"style number {i} " + "x" * 45 for i in range(8)],
+              notes="n" * 600, reference_notes="r" * 600)["id"]  # fmt: skip
+    c = client.post(
+        "/api/creative-directions/compose",
+        json={"direction_id": d, "start": "idea", "idea": "y" * 800},
+    ).json()
+    assert len(c["summary"]) <= 1500
+    assert "Words: none. Pure illustration" in c["summary"]
+    assert "Avoid:" in c["summary"]
 
 
 def test_write_slogans_keeps_the_artwork(db_url: str, fake_cli) -> None:  # type: ignore[no-untyped-def]  # noqa: F811

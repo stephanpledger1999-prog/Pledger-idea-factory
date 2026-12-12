@@ -54,6 +54,7 @@ function Page() {
   const color = params.get("color") as ShirtColor | null;
   const tryOn: Omit<ShowcaseStart, "front" | "back"> = {
     headline: params.get("headline") ?? undefined,
+    headlineSide: params.get("headline_side") === "front" ? "front" : params.get("headline_side") === "back" ? "back" : undefined,
     color: color && SHIRT_COLORS.includes(color) ? color : undefined,
     name: params.get("name") ?? undefined,
     frontPlacement: params.get("front_placement") ?? undefined,
