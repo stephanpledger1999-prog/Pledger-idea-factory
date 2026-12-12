@@ -18186,7 +18186,7 @@
     },
     "/api/creative-directions/runs/{run_id}/results": {
       "get": {
-        "description": "A run's artwork, each with its slogan (chosen or the concept's), the asking person's\nquick feedback and whether it is already in the run's project.",
+        "description": "A run's artwork, each with its slogan (chosen or the concept's), the asking person's\nquick feedback and whether it is already in the run's project. The feedback is shown\nas seen from `direction_id` (the direction open on screen), else the run's direction.",
         "operationId": "run_results_api_creative_directions_runs__run_id__results_get",
         "parameters": [
           {
@@ -18213,6 +18213,23 @@
                 }
               ],
               "title": "Actor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction Id"
             }
           }
         ],

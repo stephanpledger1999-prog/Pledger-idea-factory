@@ -1324,6 +1324,7 @@ def cmd_study_references(args: argparse.Namespace) -> None:
             "by": args.by,
             "images": got["images"],
             "ids": got["ids"],
+            "snapshot": got["snapshot"],
             "model": (critic_model or route.target.model) if claude else None,
             "effort": route.target.effort if claude else None,
         }

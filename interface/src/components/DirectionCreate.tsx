@@ -492,7 +492,11 @@ function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runI
   const [scope, setScope] = useState<Scope>(projectId ? "project" : "direction");
   const [picks, setPicks] = useState<Record<string, Element[]>>({});
   const [running, setRunning] = useState(true);
-  const res = useData(() => get<Results>(`/creative-directions/runs/${runId}/results`, { actor: operator || undefined }), [runId, operator], running ? 5000 : 0);
+  const res = useData(
+    () => get<Results>(`/creative-directions/runs/${runId}/results`, { actor: operator || undefined, direction_id: direction.id || undefined }),
+    [runId, operator, direction.id],
+    running ? 5000 : 0,
+  );
   useEffect(() => {
     if (res.data) setRunning(RUNNING.has(res.data.status));
   }, [res.data?.status]);
@@ -643,7 +647,8 @@ function ResultCard({
         on,
         scope,
         project_id: projectId,
-        direction_id: scope === "direction" ? direction.id : null,
+        // The direction is the context (like the project); stored only with "This direction".
+        direction_id: direction.id ?? null,
       });
       setTags(out.tags);
     });

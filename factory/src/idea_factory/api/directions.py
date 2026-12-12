@@ -640,7 +640,8 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         variety=body.variety,
         quantity=body.quantity,
         equipment_name=v.equipment_name or "",
-        controls=body.controls.model_dump(exclude_none=True) if body.controls else None,
+        # Explicit nulls stay: "Open" for one batch clears the direction's saved setting.
+        controls=body.controls.model_dump(exclude_unset=True) if body.controls else None,
         interpretations=list(body.interpretations) if body.interpretations is not None else None,
     )
     refs = [str(x) for x in body.reference_ids]
@@ -841,27 +842,35 @@ class Results(BaseModel):
 
 
 def _tags(
-    ctx: Ctx, artwork_ids: list[UUID], actor: str | None, project_id: UUID | None = None
+    ctx: Ctx,
+    artwork_ids: list[UUID],
+    actor: str | None,
+    project_id: UUID | None = None,
+    direction_id: UUID | None = None,
 ) -> dict[str, dict[str, str]]:
     """The asking person's reactions as seen in one context: design and future ones, plus
-    the given project's (never another project's)."""
+    the given project's and direction's (never another project's or direction's)."""
     if not actor or not artwork_ids:
         return {}
     out: dict[str, dict[str, str]] = {}
     for a, tag, scope in ctx.conn.execute(
         """SELECT artwork_id, tag, scope FROM creative_feedback
            WHERE artwork_id = ANY(%s) AND actor = %s AND tag IS NOT NULL
-             AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)""",
-        (artwork_ids, actor, project_id),
+             AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)
+             AND (scope <> 'direction' OR direction_id IS NOT DISTINCT FROM %s)""",
+        (artwork_ids, actor, project_id, direction_id),
     ).fetchall():
         out.setdefault(str(a), {})[tag] = scope
     return out
 
 
 @router.get("/creative-directions/runs/{run_id}/results")
-def run_results(run_id: UUID, ctx: DB, actor: str | None = None) -> Results:
+def run_results(
+    run_id: UUID, ctx: DB, actor: str | None = None, direction_id: UUID | None = None
+) -> Results:
     """A run's artwork, each with its slogan (chosen or the concept's), the asking person's
-    quick feedback and whether it is already in the run's project."""
+    quick feedback and whether it is already in the run's project. The feedback is shown
+    as seen from `direction_id` (the direction open on screen), else the run's direction."""
     row = ctx.conn.execute(
         """SELECT status, config, project_id, failure_reason FROM generation_run
            WHERE id = %s AND business_id = %s""",
@@ -884,7 +893,9 @@ def run_results(run_id: UUID, ctx: DB, actor: str | None = None) -> Results:
         "SELECT count(*) FROM generation_output WHERE run_id = %s AND artwork_id IS NULL",
         (run_id,),
     ).fetchone()
-    tags = _tags(ctx, [r[0] for r in rows], actor, project)
+    run_direction = (cfg or {}).get("direction_id")
+    seen_from = direction_id or (UUID(run_direction) if run_direction else None)
+    tags = _tags(ctx, [r[0] for r in rows], actor, project, seen_from)
     cards = []
     for r in rows:
         chosen = dr.chosen_slogan(ctx.conn, r[0], project)
@@ -1069,7 +1080,9 @@ class Reaction(Acting):
     # The project the person is working in: stored with project-scoped feedback, and the
     # context in which a tag is shown, replaced or taken back.
     project_id: UUID | None = None
-    # The saved direction the feedback is for (scope 'direction').
+    # The saved direction the person is working in: stored with direction-scoped feedback,
+    # and, like the project, the context in which a tag is shown, replaced or taken back
+    # (another direction's reaction is left alone).
     direction_id: UUID | None = None
 
 
@@ -1096,8 +1109,9 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
     # current project's. Another project's reaction is left alone.
     ctx.conn.execute(
         """DELETE FROM creative_feedback WHERE artwork_id = %s AND actor = %s AND tag = %s
-           AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)""",
-        (artwork_id, actor, body.tag, body.project_id),
+           AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)
+           AND (scope <> 'direction' OR direction_id IS NOT DISTINCT FROM %s)""",
+        (artwork_id, actor, body.tag, body.project_id, body.direction_id),
     )
     if body.on:
         label, aspect, verdict = dr.TAGS[body.tag]
@@ -1124,7 +1138,9 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
             )
     return Reactions(
         artwork_id=artwork_id,
-        tags=_tags(ctx, [artwork_id], actor, body.project_id).get(str(artwork_id), {}),
+        tags=_tags(ctx, [artwork_id], actor, body.project_id, body.direction_id).get(
+            str(artwork_id), {}
+        ),
         labels={k: v[0] for k, v in dr.TAGS.items()},
     )
 

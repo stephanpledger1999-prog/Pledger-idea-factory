@@ -460,18 +460,26 @@ def render_rules(ad: ArtDirection) -> str:
     out = ""
     if parts:
         out = "Art direction: " + "; ".join(parts) + "."
-    looks = avoid_looks(ad)
-    if looks:
-        out += " Avoid: " + ", ".join(looks[:12]) + "."
-    if ad.placement in (
-        "front_emblem_back_print",
-        "back_only",
-        "front_only",
-        "full_front",
-        "front_emblem",
-    ):
-        out += " Garment graphic for a dark tee: light inks, the shirt itself is the shadow."
-    return out.strip()
+    garment = (
+        " Garment graphic for a dark tee: light inks, the shirt itself is the shadow."
+        if ad.placement
+        in ("front_emblem_back_print", "back_only", "front_only", "full_front", "front_emblem")
+        else ""
+    )
+    # Looks to avoid fill what is left of the brief's limit (ArtBrief.look), in the order
+    # the person gave them; the full list still reaches every reasoning stage.
+    room = RENDER_RULES_MAX - len(out) - len(garment) - len(" Avoid: .")
+    kept: list[str] = []
+    for look in avoid_looks(ad)[:12]:
+        if len(", ".join([*kept, look])) > room:
+            break
+        kept.append(look)
+    if kept:
+        out += " Avoid: " + ", ".join(kept) + "."
+    return (out + garment).strip()[:RENDER_RULES_MAX]
+
+
+RENDER_RULES_MAX = 700  # ArtBrief.look
 
 
 def critique_text(ad: ArtDirection, interpretation: str = "") -> str:

@@ -118,3 +118,22 @@ def test_a_saved_direction_becomes_the_runs_art_direction() -> None:
     assert "Look: Symbolic · Art maturity mature" in text
     # The structured settings are not repeated in the editable text.
     assert "lifters" not in text
+
+
+def test_render_rules_fit_the_brief_whatever_the_avoid_list() -> None:
+    from idea_factory.generation.art import ArtBrief
+
+    long_looks = [f"an overly specific look to avoid number {i} " + "x" * 50 for i in range(20)]
+    ad = adm.ArtDirection(
+        controls=adm.ArtControls(
+            interpretation="symbolic", maturity="mature", intensity="extreme",
+            detail="intricate", gym_imagery="none", anime_influence="full_manga",
+        ),
+        avoid_look=long_looks,
+        placement="front_emblem_back_print",
+    )  # fmt: skip
+    rule = adm.render_rules(ad)
+    assert len(rule) <= ArtBrief.model_fields["look"].metadata[0].max_length
+    assert rule.startswith("Art direction: conceptual and symbolic")
+    assert rule.endswith("the shirt itself is the shadow.")
+    assert "Avoid: an overly specific look to avoid number 0" in rule

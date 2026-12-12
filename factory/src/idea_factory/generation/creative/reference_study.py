@@ -30,7 +30,7 @@ from idea_factory.ops.dispatch import dispatch
 
 WORKFLOW = "reference_study"
 PROMPT_VERSION = "reference-study-v1"
-MAX_IMAGES = 8
+MAX_IMAGES = 12  # as many as a direction keeps references (api ReferenceTraitIn list)
 
 
 class RefGuidance(BaseModel):
@@ -59,6 +59,10 @@ class StudyRequest:
     by: str
     images: list[str] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)  # reference id of each image, in order
+    # What the study was asked for: each picked reference's aspects and guidance, and the
+    # combined guidance, when it started. A study whose picks or guidance changed while it
+    # ran is discarded rather than overwrite the person's newer edits.
+    snapshot: dict[str, Any] = field(default_factory=dict)
     model: str | None = None  # the Claude CLI (structured output); None = Codex analysis
     effort: str | None = None
 
@@ -123,7 +127,19 @@ def inputs(
         adm.settings_text(ad),
         'Return JSON only: {"references": [{"n": 1, "guidance": "..."}], "combined": "..."}',
     ]
-    return {"prompt": "\n\n".join(parts), "images": images, "ids": ids}
+    return {
+        "prompt": "\n\n".join(parts), "images": images, "ids": ids,
+        "snapshot": snapshot(d.reference_traits, d.reference_guidance),
+    }  # fmt: skip
+
+
+def snapshot(traits: list[Any], guidance: str) -> dict[str, Any]:
+    picked = {
+        str(t["id"]): [sorted(t.get("aspects") or []), str(t.get("guidance") or "")]
+        for t in traits
+        if isinstance(t, dict) and t.get("id") and t.get("aspects")
+    }
+    return {"picked": picked, "guidance": guidance or ""}
 
 
 def normalize(data: Any) -> Any:
@@ -162,12 +178,16 @@ def store_step(req_fields: dict[str, Any], operation_id: str, data: Any) -> dict
     combined = " ".join(study.combined.split())[:1500]
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn, conn.transaction():
         row = conn.execute(
-            "SELECT reference_traits FROM creative_direction "
+            "SELECT reference_traits, reference_guidance FROM creative_direction "
             "WHERE id = %s AND business_id = %s FOR UPDATE",
             (UUID(req.direction_id), UUID(req.business_id)),
         ).fetchone()
         if row is None:
             return {"status": "direction_gone", "learned": 0}
+        if req.snapshot and snapshot(list(row[0] or []), str(row[1] or "")) != req.snapshot:
+            # The references, the picks or the guidance changed while the study ran.
+            return {"status": "stale", "learned": 0,
+                    "detail": "the references changed while it ran; run it again"}  # fmt: skip
         traits = [dict(t) for t in row[0] or [] if isinstance(t, dict)]
         learned = 0
         for t in traits:

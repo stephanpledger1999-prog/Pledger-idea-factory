@@ -131,6 +131,7 @@ def test_study_references_writes_reusable_guidance(  # type: ignore[no-untyped-d
     db_url: str,
     fake_cli,  # noqa: F811
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _ready(db_url, fake_cli)
     record = _codex(fake_cli, "ok")
@@ -177,6 +178,26 @@ def test_study_references_writes_reusable_guidance(  # type: ignore[no-untyped-d
         assert conn.execute(
             "SELECT count(*) FROM audit_log WHERE action = 'direction.references_studied'"
         ).fetchone() == (1,)
+    # A study whose references changed while it ran is discarded, not written over the
+    # person's newer edits.
+    from idea_factory.generation.creative import reference_study as rs
+
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    stale = {
+        "business_id": str(biz), "environment": "development", "backend": "codex_cli",
+        "category": "subscription_usage", "idempotency_key": "k", "direction_id": str(d[0]),
+        "prompt": "p", "by": "Stephan", "images": ["x.png"], "ids": [str(art)],
+        "snapshot": rs.snapshot(traits, ""),  # what it was before the first study
+    }  # fmt: skip
+    out2 = rs.store_step(stale, "", {"references": [{"n": 1, "guidance": "Old."}],
+                                     "combined": "Old look."})  # fmt: skip
+    assert out2["status"] == "stale"
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        row = conn.execute(
+            "SELECT reference_guidance FROM creative_direction WHERE id = %s", (d[0],)
+        ).fetchone()
+        assert row is not None
+        assert row[0].startswith("Heavy black ink")
 
 
 def _png_b64() -> str:
@@ -241,6 +262,19 @@ def test_direction_settings_references_and_scoped_feedback(
                                "direction_id": did}, headers=H)  # fmt: skip
     assert r.status_code == 200, r.text
     assert r.json()["tags"] == {"too_literal": "direction"}
+    # The same tag for another direction is its own reaction: it neither replaces this
+    # direction's nor shows up from here.
+    other = _save(client, name="Quiet ink")["id"]
+    r = client.post(url, json={"actor": "Stephan", "tag": "too_literal", "scope": "direction",
+                               "direction_id": other}, headers=H)  # fmt: skip
+    assert r.json()["tags"] == {"too_literal": "direction"}
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        assert conn.execute(
+            "SELECT count(*) FROM creative_feedback WHERE tag = 'too_literal'"
+        ).fetchone() == (2,)
+    r = client.post(url, json={"actor": "Stephan", "tag": "too_literal", "on": False,
+                               "scope": "direction", "direction_id": other}, headers=H)  # fmt: skip
+    assert r.json()["tags"] == {}
     client.post(url, json={"actor": "Stephan", "tag": "more_mature"}, headers=H)
     c = client.post(
         "/api/creative-directions/compose",
@@ -251,6 +285,13 @@ def test_direction_settings_references_and_scoped_feedback(
     assert ad["controls"]["interpretation"] == "abstract"  # this batch only
     assert ad["controls"]["maturity"] == "mature"
     assert ad["reference_guidance"] == "Small figure, huge dark sky."
+    # "Open" for one batch clears the saved setting for that batch only.
+    opened = client.post(
+        "/api/creative-directions/compose",
+        json={"direction_id": did, "start": "surprise", "controls": {"maturity": None}},
+    ).json()  # fmt: skip
+    assert opened["config"]["art_direction"]["controls"]["maturity"] is None
+    assert opened["config"]["art_direction"]["controls"]["detail"] == "intricate"
     assert ad["type_layout"] == "behind"
     learned = {x["tag"]: x for x in c["learned"]}
     assert set(learned) == {"too_literal", "more_mature"}

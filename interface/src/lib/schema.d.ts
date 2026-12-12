@@ -893,7 +893,8 @@ export interface paths {
         /**
          * Run Results
          * @description A run's artwork, each with its slogan (chosen or the concept's), the asking person's
-         *     quick feedback and whether it is already in the run's project.
+         *     quick feedback and whether it is already in the run's project. The feedback is shown
+         *     as seen from `direction_id` (the direction open on screen), else the run's direction.
          */
         get: operations["run_results_api_creative_directions_runs__run_id__results_get"];
         put?: never;
@@ -11090,6 +11091,7 @@ export interface operations {
         parameters: {
             query?: {
                 actor?: string | null;
+                direction_id?: string | null;
             };
             header?: never;
             path: {
