@@ -305,7 +305,8 @@ def test_blend_honours_a_named_intensity() -> None:
             "intensities": {"realism": 10},
         }
     )
-    assert a and b
+    assert a
+    assert b
     out = dna.blend(
         [
             {"profile": a, "weight": 50, "only": ["realism"], "name": "A"},
