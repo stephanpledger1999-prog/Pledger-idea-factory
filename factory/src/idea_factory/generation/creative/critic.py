@@ -25,9 +25,12 @@ preserved, it says whether the problem is gone and whether anything got worse.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from idea_factory.generation.creative import lenient
 
 CRITIC_VERSION = "critique-v2"
 DIMENSIONS = (
@@ -265,14 +268,41 @@ def prompt(
             "defects); note = one sentence."
         )
     parts.append(
-        'Reply with only JSON: {"seen": "", "findings": [...], "preserve": [...], '
-        '"intentional_breaks": [...], "ai_habits": [...], "text_found": "", '
-        '"spelling_ok": true|false|null, "defects": [...], "fixes": [...], "summary": ""'
-        + (', "fix_check": {...}' if check else "")
-        + (', "direction_check": {...}' if direction else "")
+        "Reply with only JSON in exactly this shape, with these keys and no others "
+        "(severity is minor, major or critical; scope is region, whole, typography or "
+        "color; dimension is one of the eleven keys above; box values are fractions "
+        "from 0 to 1, or null):\n"
+        + SHAPE
+        + (',\n "fix_check": {"resolved": true, "regressions": [""], "note": ""}' if check else "")
+        + (
+            ',\n "direction_check": {"matches": true, "too_literal": false, '
+            '"avoided_seen": [""], "off_settings": [""], "note": ""}'
+            if direction
+            else ""
+        )
         + "}"
     )
     return "\n\n".join(parts)
+
+
+# The answer's shape, spelled out: a model without schema enforcement (Codex) follows it.
+SHAPE = (
+    '{"seen": "",\n'
+    ' "findings": [{"dimension": "composition", "observation": "", '
+    '"assessment": "strong|works|mixed|weak|not_applicable", "why": "", "knowledge": [""], '
+    '"improvement": ""}],\n'
+    ' "preserve": [""],\n'
+    ' "intentional_breaks": [{"rule": "", "effect": ""}],\n'
+    ' "ai_habits": [""],\n'
+    ' "text_found": "",\n'
+    ' "spelling_ok": null,\n'
+    ' "defects": [{"kind": "", "where": "", "severity": "minor", '
+    '"box": {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}}],\n'
+    ' "fixes": [{"target": "", "instruction": "", "scope": "region", '
+    '"dimension": "execution", "priority": 1, "box": {"x0": 0.0, "y0": 0.0, "x1": 1.0, '
+    '"y1": 1.0}}],\n'
+    ' "summary": ""'
+)
 
 
 def counts(review: dict[str, Any]) -> dict[str, int]:
@@ -292,11 +322,132 @@ def counts(review: dict[str, Any]) -> dict[str, int]:
     }
 
 
+# Names models use for the eleven dimensions -> the dimension.
+DIMENSION_WORDS: dict[str, str] = {
+    **{d: d for d in DIMENSIONS},
+    **{v.lower(): k for k, v in LABELS.items()},
+    "conceptual depth": "concept", "conceptual_depth": "concept", "concept depth": "concept",
+    "idea": "concept", "meaning": "concept", "colour": "color", "color harmony": "color",
+    "color_harmony": "color", "colour harmony": "color", "colour_harmony": "color",
+    "palette": "color", "visual impact": "impact", "visual_impact": "impact",
+    "emotional expression": "emotion", "emotional_expression": "emotion",
+    "emotional impact": "emotion", "emotional_impact": "emotion", "mood": "emotion",
+    "audience relevance": "audience", "audience_relevance": "audience",
+    "technical quality": "technical", "technical_quality": "technical",
+    "craft": "execution", "rendering": "execution", "type": "typography",
+    "lettering": "typography", "text": "typography",
+}  # fmt: skip
+_SETTINGS = (
+    "interpretation", "maturity", "intensity", "detail", "gym_imagery", "anime_influence",
+    "garment",
+)  # fmt: skip
+
+
+def _finding(f: Any, dim: str | None = None) -> dict[str, Any] | None:
+    if not isinstance(f, dict):
+        return None
+    dim = dim or lenient.word(lenient.first(f, "dimension", "criterion", "name"), DIMENSION_WORDS)
+    observation = lenient.text(lenient.first(f, "observation", "finding", "note", "comment"), 400)
+    assessment = lenient.word(
+        lenient.first(f, "assessment", "verdict", "rating", "level"), lenient.ASSESSMENT
+    )
+    if dim is None or assessment is None or len(observation) < 10:
+        return None
+    return {
+        "dimension": dim,
+        "observation": observation,
+        "assessment": assessment,
+        "why": lenient.text(lenient.first(f, "why", "principle", "reason"), 300),
+        "knowledge": lenient.strings(f.get("knowledge"), items=3, limit=80),
+        "improvement": lenient.text(lenient.first(f, "improvement", "suggestion", "fix"), 300),
+    }
+
+
+def _rule_break(b: Any) -> dict[str, str] | None:
+    if isinstance(b, str):
+        # "Off-centre figure: the empty side carries the silence" -> rule and effect.
+        parts = re.split(r"\s*(?::| \u2014 | \u2013 | - )\s*", b, maxsplit=1)
+        rule, effect = (parts[0], parts[1]) if len(parts) == 2 else (b, b)
+        b = {"rule": rule, "effect": effect}
+    if not isinstance(b, dict):
+        return None
+    rule = lenient.text(lenient.first(b, "rule", "break", "name", "what"), 120)
+    effect = lenient.text(lenient.first(b, "effect", "why", "reason", "description"), 240)
+    if len(rule) < 3:
+        return None
+    if len(effect) < 5:
+        effect = lenient.text(rule, 240)
+    return {"rule": rule, "effect": effect} if len(effect) >= 5 else None
+
+
+def normalize(data: dict[str, Any]) -> dict[str, Any]:
+    """The model's answer mapped onto the Critique shape (see lenient.py): unknown keys
+    dropped, common variants read, items that cannot be read dropped one by one."""
+    raw = data.get("findings")
+    found: list[dict[str, Any]] = []
+    if isinstance(raw, dict):
+        # {"composition": {...}, ...} instead of a list.
+        for k, v in raw.items():
+            f = _finding(v, lenient.word(k, DIMENSION_WORDS)) if isinstance(v, dict) else None
+            if f:
+                found.append(f)
+    elif isinstance(raw, list):
+        found = [f for f in (_finding(x) for x in raw) if f]
+    out: dict[str, Any] = {
+        "seen": lenient.text(lenient.first(data, "seen", "description", "observed"), 700),
+        "findings": found[:11],
+        "preserve": lenient.strings(data.get("preserve"), items=6),
+        "intentional_breaks": [
+            b for b in (_rule_break(x) for x in _items(data.get("intentional_breaks"))) if b
+        ][:3],
+        "ai_habits": lenient.strings(data.get("ai_habits"), items=5),
+        "text_found": lenient.text(data.get("text_found"), 300),
+        "spelling_ok": lenient.boolean(data.get("spelling_ok")),
+        "defects": [d for d in (lenient.defect(x) for x in _items(data.get("defects"))) if d][:12],
+        "fixes": [
+            f
+            for f in (
+                lenient.fix(x, i, dimensions=DIMENSION_WORDS)
+                for i, x in enumerate(_items(data.get("fixes")))
+            )
+            if f
+        ][:4],
+        "summary": lenient.text(data.get("summary"), 600),
+    }
+    fc = data.get("fix_check")
+    if isinstance(fc, dict) and lenient.boolean(fc.get("resolved")) is not None:
+        out["fix_check"] = {
+            "resolved": lenient.boolean(fc.get("resolved")),
+            "regressions": lenient.strings(fc.get("regressions"), items=4),
+            "note": lenient.text(fc.get("note"), 300),
+        }
+    dc = data.get("direction_check")
+    if isinstance(dc, dict) and lenient.boolean(dc.get("matches")) is not None:
+        off = [
+            s.strip().lower().replace(" ", "_")
+            for s in lenient.strings(dc.get("off_settings"), items=7, limit=40)
+        ]
+        out["direction_check"] = {
+            "matches": lenient.boolean(dc.get("matches")),
+            "too_literal": bool(lenient.boolean(dc.get("too_literal"))),
+            "avoided_seen": lenient.strings(dc.get("avoided_seen"), items=6, limit=120),
+            "off_settings": [s for s in dict.fromkeys(off) if s in _SETTINGS],
+            "note": lenient.text(dc.get("note"), 300),
+        }
+    return out
+
+
+def _items(v: Any) -> list[Any]:
+    if v in (None, "", "none"):
+        return []
+    return list(v) if isinstance(v, (list, tuple)) else [v]
+
+
 def parse(data: Any, known_keys: set[str] | None = None) -> dict[str, Any] | None:
     if not isinstance(data, dict):
         return None
     try:
-        r = Critique.model_validate(data)
+        r = Critique.model_validate(normalize(data))
     except ValidationError:
         return None
     out: dict[str, Any] = r.model_dump()

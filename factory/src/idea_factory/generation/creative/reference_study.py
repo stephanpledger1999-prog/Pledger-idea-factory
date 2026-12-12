@@ -24,6 +24,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from idea_factory.generation.creative import art_direction as adm
+from idea_factory.generation.creative import lenient
 from idea_factory.knowledge import directions as dr
 from idea_factory.ops.dispatch import dispatch
 
@@ -125,13 +126,35 @@ def inputs(
     return {"prompt": "\n\n".join(parts), "images": images, "ids": ids}
 
 
+def normalize(data: Any) -> Any:
+    """Codex answers without a schema: accept "image"/"index" for n, "notes"/"traits" for
+    guidance, guidance given as a list, and a missing combined paragraph (then the
+    per-image guidance joined). See lenient.py."""
+    if not isinstance(data, dict):
+        return data
+    refs = []
+    for i, r in enumerate(data.get("references") or []):
+        if isinstance(r, str):
+            r = {"n": i + 1, "guidance": r}
+        if not isinstance(r, dict):
+            continue
+        n = lenient.number(lenient.first(r, "n", "image", "index", "number"))
+        guidance = lenient.text(lenient.first(r, "guidance", "notes", "traits", "advice"), 900)
+        if n is not None and guidance:
+            refs.append({"n": int(n), "guidance": guidance})
+    combined = lenient.text(lenient.first(data, "combined", "summary", "overall"), 1500)
+    if not combined:
+        combined = lenient.text([r["guidance"] for r in refs], 1500)
+    return {"references": refs[:MAX_IMAGES], "combined": combined}
+
+
 @DBOS.step()
 def store_step(req_fields: dict[str, Any], operation_id: str, data: Any) -> dict[str, Any]:
     """Write the guidance onto the direction's references (matched by id, so an edit made
     while the call ran is kept) and the combined paragraph; audited."""
     req = StudyRequest(**req_fields)
     try:
-        study = ReferenceStudy.model_validate(data)
+        study = ReferenceStudy.model_validate(normalize(data))
     except ValidationError:
         return {"status": "unusable_output", "learned": 0}
     n = len(req.ids)

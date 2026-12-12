@@ -25,6 +25,7 @@ The inspection found why the art was literal: nothing told any stage how to inte
 
 ### 3. Image check against the direction (`critic.py`)
 - Critique v2 receives the art direction and the piece's interpretation method and returns `direction_check`: whether the image matches, which avoided looks it shows, and which settings it misses. Misses count as `off_direction` (a fix reason) and appear on the artwork page and in benchmark summaries.
+- Found on the PC while this was built: every Codex critique (v1 and v2) was rejected, because Codex has no schema enforcement and writes its own shapes (plain strings for rule breaks, `type`/`change` for fixes, severity "moderate", defects with a description and no kind). So no critique was stored and no automatic fix ran. Now the prompts spell out the exact answer shape, and `creative/lenient.py` maps the common variants onto the strict models item by item (unknown keys dropped, unreadable items dropped, nothing invented; "moderate" counts as minor). The reference study reads its answer the same way.
 
 ### 4. Saved directions carry the look (`knowledge/directions.py`, `api/directions.py`, migration `0027_art_direction_settings.sql`)
 - New `creative_direction` columns: controls, interpretation methods, audience, subject, meaning, looks to avoid, reference traits and reference guidance, type layout. Existing directions keep their values; empty columns mean defaults.
