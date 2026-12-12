@@ -145,6 +145,7 @@ function CompareTab({ meta, first }: { meta: Meta; first: string | null }) {
         <Button small tone="gold" disabled={chosen.length < 2 || act.busy} onClick={run}>
           Compare {chosen.length}
         </Button>
+        {chosen.length < 2 && <span className="text-mute">Pick 2 to 6 analysed pieces below.</span>}
       </div>
       <AnalysedPicker chosen={chosen.map((c) => c.artwork_id)} onPick={(a) => setChosen((c) => [...c, a])} />
       {out && (

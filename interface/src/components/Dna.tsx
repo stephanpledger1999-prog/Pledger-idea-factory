@@ -224,12 +224,14 @@ export function DnaPanel({ artworkId, quarantined }: { artworkId: string; quaran
       d.setData(await send<ArtworkDna>("POST", `/dna/artwork/${artworkId}/reset`, { actor: operator }));
     });
   const src: Source = { artwork_id: artworkId };
+  const latest = v.revisions.reduce<{ revision: number; note: string } | null>((a, r) => (!a || r.revision > a.revision ? r : a), null);
+  const restored = latest?.note === "restored the original analysis";
   return (
     <div className="mt-4 space-y-2" data-testid="dna-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-[11px] uppercase tracking-[0.14em] text-mute">Artwork DNA</div>
         {v.effective_source && (
-          <Badge tone={v.effective_source === "edited" ? "gold" : "plain"}>{v.effective_source === "edited" ? `adjusted (rev ${v.edited?.revision})` : "as analysed"}</Badge>
+          <Badge tone={v.effective_source === "edited" && !restored ? "gold" : "plain"}>{v.effective_source === "edited" && !restored ? `adjusted (rev ${v.edited?.revision})` : restored ? "as analysed (restored)" : "as analysed"}</Badge>
         )}
       </div>
       <ErrorBox error={act.error} />
@@ -672,6 +674,7 @@ export function GenerateForm({
                   <td key={s} className="text-center">
                     <input
                       type="radio"
+                      className="accent-[#c8a24a]"
                       name={`dna-${g.key}`}
                       aria-label={`${s} ${g.label}`}
                       disabled={s === "keep" && g.only}
@@ -688,7 +691,7 @@ export function GenerateForm({
       <div className="flex flex-wrap gap-3">
         {meta.fidelity.map((f) => (
           <label key={f.key} className="flex items-start gap-1" title={f.hint}>
-            <input type="radio" name="dna-fidelity" checked={fidelity === f.key} onChange={() => setFidelity(f.key)} />
+            <input type="radio" className="accent-[#c8a24a]" name="dna-fidelity" checked={fidelity === f.key} onChange={() => setFidelity(f.key)} />
             <span>{f.label}</span>
           </label>
         ))}
