@@ -351,3 +351,44 @@ def test_analyze_job_command(tmp_path: Path) -> None:
     assert args.index("--") < args.index(ids[0])
     args = jobs.command_args(JobRequest(kind="analyze_dna", actor="Stephan"), "Stephan", tmp_path)
     assert "--missing" in " ".join(args)
+
+
+def test_generate_refuses_quarantined_profile_and_v1_engine(
+    client: TestClient,  # noqa: F811
+    two: tuple[UUID, UUID],
+    db_url: str,
+) -> None:
+    from idea_factory.generation.creative import settings as cset
+
+    a, _ = two
+    prof = client.get(f"/api/dna/artwork/{a}").json()["effective"]
+    e = client.post(
+        f"/api/dna/artwork/{a}/edit", json={"actor": "Stephan", "profile": prof}, headers=H
+    ).json()
+    pid = e["edited"]["id"]
+    body = {
+        "actor": "Stephan",
+        "source": {"profile_id": pid},
+        "keep": ["style"],
+        "change": ["subject"],
+        "quantity": 1,
+        "start": False,
+    }
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        cset._put(conn, cset.ENGINE_KEY, "v1", "Stephan")
+    r = client.post("/api/dna/generate", json=body, headers=H)
+    assert r.status_code == 409
+    assert "v2" in r.json()["detail"]
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        cset._put(conn, cset.ENGINE_KEY, "v2", "Stephan")
+        conn.execute("UPDATE artwork SET status = 'quarantined' WHERE id = %s", (a,))
+    # The adjusted profile of a quarantined artwork is refused like the artwork itself.
+    r = client.post("/api/dna/generate", json=body, headers=H)
+    assert r.status_code == 409
+    assert "quarantined" in r.json()["detail"]
+    r = client.post(
+        "/api/dna/blend/preview",
+        json={"sources": [{"profile_id": pid, "weight": 100}]},
+        headers=H,
+    )
+    assert r.status_code == 409

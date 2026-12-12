@@ -735,7 +735,42 @@ def blend(sources: list[dict[str, Any]]) -> dict[str, Any]:
             )
         provenance[key] = [str(srcs[k].get("name") or f"source {k + 1}") for k in ks]
     conflicts += style_conflicts(dists, ints)
-    profile = {"version": DNA_VERSION, "summary": "", "distributions": dists, "intensities": ints}
+    # "Never use" travels with the sources that supply a category; a kept trait that one
+    # source excludes is a conflict for the person to settle (the exclusion wins until then).
+    excluded: dict[str, list[str]] = {}
+    for cat in DISTRIBUTIONS:
+        seen: dict[str, str] = {}
+        for k in contributors(cat):
+            for x in (profiles[k].get("excluded") or {}).get(cat, []):
+                seen.setdefault(x.lower(), x)
+        if seen:
+            excluded[cat] = list(seen.values())[:12]
+    for cat, words in excluded.items():
+        for i in dists.get(cat, []):
+            lab = i["label"].lower()
+            hit = next((w for w in words if w.lower() in lab or lab in w.lower()), None)
+            if hit:
+                conflicts.append(
+                    {
+                        "kind": "exclusion",
+                        "key": f"exclusion:{cat}:{i['label'].lower()}",
+                        "category": cat,
+                        "trait": i["label"],
+                        "excluded": hit,
+                        "label": f"{i['label']} vs never use {hit}",
+                        "detail": f"one source uses “{i['label']}” and another never uses "
+                        f"“{hit}”; the exclusion wins unless you choose otherwise",
+                        "options": ["keep the exclusion", f"use {i['label']}"],
+                    }
+                )
+    profile: Profile = {
+        "version": DNA_VERSION,
+        "summary": "",
+        "distributions": dists,
+        "intensities": ints,
+    }
+    if excluded:
+        profile["excluded"] = excluded
     return {"profile": profile, "conflicts": conflicts, "provenance": provenance}
 
 
@@ -780,7 +815,7 @@ def style_conflicts(
             out.append(
                 {
                     "kind": "style",
-                    "key": f"{a[0][0]}:{b[0][0]}",
+                    "key": f"{a[0][0]}:{b[0][0]}:{a[0][1].lower()}|{b[0][1].lower()}",
                     "label": f"{a[0][1]} vs {b[0][1]}",
                     "detail": f"“{a[0][1]}” and “{b[0][1]}” pull in opposite directions",
                     "options": [
@@ -816,6 +851,26 @@ def resolve(
     notes: list[str] = []
     for c in conflicts:
         choice = choices.get(c["key"])
+        if c["kind"] == "exclusion":
+            cat = c["category"]
+            if choice and choice.startswith("use "):
+                ex = q.get("excluded") or {}
+                left = [x for x in ex.get(cat, []) if x.lower() != c["excluded"].lower()]
+                if left:
+                    ex[cat] = left
+                else:
+                    ex.pop(cat, None)
+                if not ex:
+                    q.pop("excluded", None)
+                notes.append(f"Use {c['trait']} despite an earlier “never use”.")
+                continue
+            items = q["distributions"].get(cat) or []
+            kept_items = [i for i in items if i["label"].lower() != c["trait"].lower()]
+            if kept_items:
+                q["distributions"][cat] = normalize(kept_items)
+            else:
+                q["distributions"].pop(cat, None)
+            continue
         if not choice or choice == "average":
             continue
         if choice == "coherent interpretation":
@@ -1117,7 +1172,10 @@ def guidance(
     def keep_line(per_cat: int) -> str:
         kept: list[str] = []
         for cat in cats:
-            items = [i for i in (q["distributions"].get(cat) or []) if i["share"] >= 5]
+            items = sorted(
+                (i for i in (q["distributions"].get(cat) or []) if i["share"] >= 5),
+                key=lambda i: -i["share"],
+            )
             if not items:
                 continue
             kept.append(
@@ -1149,10 +1207,18 @@ def guidance(
                 out.append(f"- {label} guideline: {_clip(g, limit)}")
         return out
 
+    def kept_by_lock(group: str) -> bool:
+        if group not in INHERIT_GROUPS:
+            return False
+        _, g_cats, g_keys = INHERIT_GROUPS[group]
+        return any(x in cats for x in g_cats) or any(x in keys for x in g_keys)
+
+    # A group holding a locked characteristic is kept (see above), so it is not also
+    # sent as "change completely".
     ch = [
         INHERIT_GROUPS[c][0] if c in INHERIT_GROUPS else CHANGE_ONLY.get(c, c)
         for c in change
-        if c not in keep
+        if c not in keep and not kept_by_lock(c)
     ]
     change_line = (
         "- Change completely (invent new, do not carry over): "
@@ -1192,7 +1258,8 @@ def render_hint(p: Profile, keep: list[str], max_len: int = 220) -> str:
     cats, keys = groups_to_keys(keep)
     top: list[tuple[float, str]] = []
     for cat in cats:
-        for i in (q["distributions"].get(cat) or [])[:2]:
+        strongest = sorted(q["distributions"].get(cat) or [], key=lambda i: -i["share"])
+        for i in strongest[:2]:
             if i["share"] >= 20:
                 top.append((i["share"], i["label"].lower()))
     top.sort(key=lambda t: -t[0])

@@ -451,7 +451,21 @@ def _source(ctx: Ctx, ref: SourceRef) -> tuple[str, dict[str, Any], dict[str, An
     if ref.profile_id is None:
         raise HTTPException(422, "give an artwork_id or a profile_id")
     p = _profile(ctx, ref.profile_id)
-    return str(p["name"]), dict(p["profile"]), {"profile_id": str(p["id"])}
+    ids = {"profile_id": str(p["id"])}
+    if p.get("artwork_id"):
+        ids["artwork_id"] = str(p["artwork_id"])
+    return str(p["name"]), dict(p["profile"]), ids
+
+
+def _usable_artwork(ctx: Ctx, ids: dict[str, Any]) -> tuple[str, str] | None:
+    """(ip basis, status) of the artwork behind a source, refusing quarantined artwork
+    whether it is picked directly or through its adjusted profile."""
+    if not ids.get("artwork_id"):
+        return None
+    _, _, ip, status = _artwork(ctx, UUID(ids["artwork_id"]))
+    if status == "quarantined":
+        raise HTTPException(409, "this artwork is quarantined; release it first")
+    return ip, status
 
 
 # --- blending ------------------------------------------------------------------------------
@@ -479,6 +493,7 @@ def _blend(ctx: Ctx, body: BlendRequest) -> tuple[DnaBlendPreview, list[dict[str
     used = []
     for s in body.sources:
         name, prof, ids = _source(ctx, s)
+        _usable_artwork(ctx, ids)
         valid_only = [c for c in s.only if c in dna.DISTRIBUTIONS or c in dna.INTENSITIES]
         srcs.append({"profile": prof, "weight": s.weight, "only": valid_only, "name": name})
         used.append({**ids, "name": name, "weight": s.weight, "only": valid_only})
@@ -792,10 +807,9 @@ def compose(
     """(name, requested profile, provenance, notes) for a DNA generation request."""
     name, prof, ids = _source(ctx, body.source)
     notes: list[str] = []
-    if body.source.artwork_id is not None:
-        _, _, ip, status = _artwork(ctx, body.source.artwork_id)
-        if status == "quarantined":
-            raise HTTPException(409, "this artwork is quarantined; release it first")
+    backing = _usable_artwork(ctx, ids)
+    if backing is not None:
+        ip = backing[0]
         if ip != "original":
             notes.append(
                 f"The source is {ip.replace('_', ' ')}: only its artistic treatment is used; "
@@ -830,8 +844,16 @@ def generate(body: GenerateRequest, ctx: DB) -> GenerateResult:
     from idea_factory.api import generation as gen
     from idea_factory.api import models_creative as mc
     from idea_factory.generation import runs as gr
+    from idea_factory.generation.creative import settings as cset
 
     actor = ctx.actor(body.actor)
+    if cset.engine_version(ctx.conn, ctx.env) != "v2":
+        # Only the v2 pipeline reads art direction, which is where the DNA guidance goes.
+        raise HTTPException(
+            409,
+            "Generating from Artwork DNA needs the v2 creative pipeline; switch it on in "
+            "Settings > Creative pipeline",
+        )
     name, prof, ids, notes = compose(ctx, body)
     keep, change = list(body.keep), list(body.change)
     guidance = dna.guidance(prof, keep=keep, change=change, fidelity=body.fidelity, name=name)

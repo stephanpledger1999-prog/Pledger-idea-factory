@@ -363,3 +363,58 @@ def test_search_zero_max_and_favour_survives_normalizing() -> None:
     q, _ = dna.resolve(p, [conflict], {"x": "favour photographic realism"})
     assert "illustration" not in q["distributions"]
     assert q["distributions"]["influences"][0]["share"] == 100
+
+
+def test_blend_keeps_exclusions_and_flags_kept_excluded_traits() -> None:
+    a = {
+        "distributions": {"palette": [{"label": "Neon green", "share": 100}]},
+        "excluded": {"palette": ["neon"], "textures": ["glitter"]},
+    }
+    b = {"distributions": {"palette": [{"label": "Bone white", "share": 100}]}}
+    alone = dna.blend([{"profile": a, "weight": 100, "name": "A"}])
+    assert alone["profile"]["excluded"]["textures"] == ["glitter"]
+    out = dna.blend([{"profile": a, "weight": 50, "name": "A"}, {"profile": b, "weight": 50}])
+    ex = [c for c in out["conflicts"] if c["kind"] == "exclusion"]
+    assert len(ex) == 1
+    assert ex[0]["trait"] == "Neon green"
+    # Unresolved: the exclusion wins.
+    q, _ = dna.resolve(out["profile"], out["conflicts"], {})
+    assert [i["label"] for i in q["distributions"]["palette"]] == ["Bone white"]
+    assert "neon" in q["excluded"]["palette"]
+    # Chosen: the trait stays and the exclusion goes.
+    q, _ = dna.resolve(out["profile"], out["conflicts"], {ex[0]["key"]: "use Neon green"})
+    assert {i["label"] for i in q["distributions"]["palette"]} == {"Neon green", "Bone white"}
+    assert "palette" not in (q.get("excluded") or {})
+
+
+def test_conflict_keys_unique_per_pair() -> None:
+    dists = {
+        "influences": [
+            {"label": "Minimalist", "share": 25},
+            {"label": "Baroque", "share": 25},
+            {"label": "Neon", "share": 25},
+            {"label": "Monochrome", "share": 25},
+        ]
+    }
+    keys = [c["key"] for c in dna.style_conflicts(dists, {})]
+    assert len(keys) == 2
+    assert len(set(keys)) == 2
+
+
+def test_locked_group_not_also_changed_and_hint_uses_strongest() -> None:
+    p = {
+        "distributions": {
+            "palette": [{"label": "Monochrome", "share": 100, "locked": True}],
+            "influences": [
+                {"label": "Ink", "share": 5},
+                {"label": "Watercolour", "share": 5},
+                {"label": "Woodcut", "share": 90},
+            ],
+        }
+    }
+    text = dna.guidance(p, keep=["style"], change=["palette", "subject"])
+    assert "monochrome" in text.lower()
+    change = next(x for x in text.splitlines() if x.startswith("- Change completely"))
+    assert "palette" not in change
+    assert "subject" in change
+    assert "woodcut" in dna.render_hint(p, ["style"])
