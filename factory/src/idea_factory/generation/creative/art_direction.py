@@ -233,6 +233,12 @@ GARMENT_LAYOUT: dict[str, str] = {
         "with a large back graphic: one strong shape, few lines, readable small, the same "
         "palette and line quality as the back piece."
     ),
+    "headwear": (
+        "Designed for the front of a cap or hat: one compact mark about 2 to 2.5 inches "
+        "wide that can be embroidered or printed small: few shapes, bold simple lines, no "
+        "fine hatching or tiny lettering, readable from across a room, in the same visual "
+        "identity as the rest of the line."
+    ),
     "artwork_only": "",
 }
 DARK_GARMENT = (
@@ -318,14 +324,19 @@ def parse(data: Any) -> ArtDirection:
 LITERAL_MODES = frozenset({"fan_art", "character_design", "pattern_texture"})
 
 
-def for_request(data: Any, mode: str) -> ArtDirection:
+def for_request(data: Any, mode: str, output_type: str = "") -> ArtDirection:
     """The art direction a run works with: its settings, or (with none) the defaults for
-    its mode: symbolic and conceptual, except where the subject itself is the point."""
+    its mode: symbolic and conceptual, except where the subject itself is the point. A
+    headwear slice of a direction designs for the hat, not for the tee's front and back."""
     if data:
-        return parse(data)
-    if mode in LITERAL_MODES:
-        return ArtDirection(controls=ArtControls(interpretation="literal"))
-    return ArtDirection()
+        ad = parse(data)
+    elif mode in LITERAL_MODES:
+        ad = ArtDirection(controls=ArtControls(interpretation="literal"))
+    else:
+        ad = ArtDirection()
+    if output_type == "headwear" and ad.placement not in ("", "artwork_only"):
+        ad = ad.model_copy(update={"placement": "headwear", "garments": ["hat"]})
+    return ad
 
 
 def methods(ad: ArtDirection) -> list[str]:
@@ -373,7 +384,7 @@ def garment_lines(ad: ArtDirection) -> list[str]:
         lines.append(layout)
     if layout and any(g != "hat" for g in ad.garments or ["oversized_tee"]):
         lines.append(DARK_GARMENT)
-    if ad.type_layout == "behind" and ad.lettering == "separate":
+    if ad.type_layout == "behind" and ad.lettering == "separate" and ad.placement != "headwear":
         lines.append(TYPE_BEHIND)
     return lines
 

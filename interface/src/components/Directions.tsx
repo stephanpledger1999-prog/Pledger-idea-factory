@@ -393,8 +393,10 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
           <summary className="cursor-pointer text-gold">
             References ({traits.length}){picked ? ` · liked traits on ${picked}` : ""}
           </summary>
-          <div className="mt-2 space-y-2">
+          {/* Locked while the references are being studied, so nothing typed meanwhile is lost when the result arrives. */}
+          <fieldset disabled={learning} className="m-0 mt-2 min-w-0 space-y-2 border-0 p-0" data-testid="references-editor">
             <p className="text-[11px] text-mute">Pick your artwork or upload images, then mark what you like about each one. The factory turns those traits into guidance for new, original work; images are never copied or sent to the image model.</p>
+            {learning && <p className="text-[11px] text-gold">Learning from your references… editing them is paused until it finishes.</p>}
             <ReferencePicker value={refIds} onChange={setRefs} onInfo={(id, title, image) => setInfo((i) => ({ ...i, [id]: { title, image } }))} />
             <label className="inline-flex cursor-pointer items-center gap-2 rounded border border-line px-2 py-1 text-xs hover:border-gold">
               Upload reference images
@@ -417,7 +419,7 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
               </label>
             )}
             <input value={d.reference_notes ?? ""} onChange={(e) => setD({ ...d, reference_notes: e.target.value })} maxLength={600} className={`${input} w-full`} placeholder="Anything else to take from them (optional)" aria-label="Reference notes" />
-          </div>
+          </fieldset>
         </details>
         <div className="rounded border border-line p-2">
           <button type="button" className="text-gold hover:underline" onClick={() => setShowAreas(!showAreas)} aria-expanded={showAreas}>

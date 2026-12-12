@@ -275,6 +275,12 @@ def test_direction_settings_references_and_scoped_feedback(
     r = client.post(url, json={"actor": "Stephan", "tag": "too_literal", "on": False,
                                "scope": "direction", "direction_id": other}, headers=H)  # fmt: skip
     assert r.json()["tags"] == {}
+    # Follow-ups (collections, emblems, slogans) read only the current direction's.
+    from idea_factory.knowledge import directions as dr
+
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        assert dr.design_feedback(conn, art, None, UUID(did)) == ["too literal"]
+        assert dr.design_feedback(conn, art, None, UUID(other)) == []
     client.post(url, json={"actor": "Stephan", "tag": "more_mature"}, headers=H)
     c = client.post(
         "/api/creative-directions/compose",

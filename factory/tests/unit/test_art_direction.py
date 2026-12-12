@@ -137,3 +137,20 @@ def test_render_rules_fit_the_brief_whatever_the_avoid_list() -> None:
     assert rule.startswith("Art direction: conceptual and symbolic")
     assert rule.endswith("the shirt itself is the shadow.")
     assert "Avoid: an overly specific look to avoid number 0" in rule
+
+
+def test_a_headwear_slice_designs_for_the_hat() -> None:
+    data = {"placement": "front_emblem_back_print", "garments": ["oversized_tee", "hat"],
+            "type_layout": "behind", "lettering": "separate",
+            "controls": {"interpretation": "symbolic"}}  # fmt: skip
+    tee = adm.for_request(data, "gym_apparel", "apparel")
+    hat = adm.for_request(data, "gym_apparel", "headwear")
+    assert "12 x 16" in " ".join(adm.garment_lines(tee))
+    lines = " ".join(adm.garment_lines(hat))
+    assert "cap or hat" in lines
+    assert "12 x 16" not in lines
+    assert "behind the figure" not in lines
+    assert "dark tee" not in adm.render_rules(hat)
+    assert adm.for_request({"placement": "artwork_only"}, "fine_art", "headwear").placement == (
+        "artwork_only"
+    )

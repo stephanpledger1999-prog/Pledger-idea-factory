@@ -618,7 +618,7 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
         # Art direction settings (ADR 0033) also steer the one-call briefs.
         from idea_factory.generation.creative import art_direction as adm
 
-        ad = adm.for_request(req.art_direction, req.mode)
+        ad = adm.for_request(req.art_direction, req.mode, req.output_type)
         extra = f"{extra}\n\n{adm.settings_text(ad)}".strip()
     outcome = dispatch(
         {

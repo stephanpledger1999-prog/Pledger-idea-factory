@@ -119,7 +119,7 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
     # Pipeline v2: one interpretation method per concept (ADR 0033), rotating through the
     # methods the Interpretation setting allows.
     interps = (
-        adm.assign(count, adm.for_request(req.art_direction, req.mode))
+        adm.assign(count, adm.for_request(req.art_direction, req.mode, req.output_type))
         if req.engine == "v2"
         else []
     )
@@ -590,7 +590,7 @@ def directed_step(
             )
             # The settings it was made with, the concept's interpretation, and (when the
             # person set any) the fixed art-direction rule of the render (ADR 0033).
-            ad = adm.for_request(req.art_direction, req.mode)
+            ad = adm.for_request(req.art_direction, req.mode, req.output_type)
             final["art_direction"] = ad.model_dump(mode="json")
             final["interpretation"] = c.get("interpretation", "")
             final["look"] = adm.render_rules(ad) if req.art_direction else ""
@@ -687,7 +687,8 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
     # The person's art direction settings (ADR 0033), read by every stage of v2.
     settings = (
         adm.settings_text(
-            adm.for_request(req.art_direction, req.mode), feedback=plan.get("feedback", "")
+            adm.for_request(req.art_direction, req.mode, req.output_type),
+            feedback=plan.get("feedback", ""),
         )
         if v2
         else ""

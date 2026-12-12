@@ -480,15 +480,20 @@ def chosen_slogan(conn: psycopg.Connection, artwork_id: UUID, project_id: UUID |
 
 
 def design_feedback(
-    conn: psycopg.Connection, artwork_id: UUID, project_id: UUID | None = None
+    conn: psycopg.Connection,
+    artwork_id: UUID,
+    project_id: UUID | None = None,
+    direction_id: UUID | None = None,
 ) -> list[str]:
     """Quick feedback on one design, in plain words, for refining it. Feedback kept for one
-    project only counts when refining in that project."""
+    project or one creative direction only counts when refining in that project or
+    direction."""
     rows = conn.execute(
         """SELECT DISTINCT tag FROM creative_feedback
            WHERE artwork_id = %s AND tag IS NOT NULL
              AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)
+             AND (scope <> 'direction' OR direction_id IS NOT DISTINCT FROM %s)
            ORDER BY tag""",
-        (artwork_id, project_id),
+        (artwork_id, project_id, direction_id),
     ).fetchall()
     return [TAGS[r[0]][0].lower() for r in rows if r[0] in TAGS]

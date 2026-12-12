@@ -658,7 +658,9 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
             raise HTTPException(404, "no such artwork")
         source = str(body.artwork_id)
         b.artwork_title = t[source]
-        b.design_feedback = dr.design_feedback(ctx.conn, body.artwork_id, body.project_id)
+        b.design_feedback = dr.design_feedback(
+            ctx.conn, body.artwork_id, body.project_id, body.direction_id
+        )
         if body.start == "keep_slogan":
             b.slogan = (
                 " ".join(body.slogan.split())
