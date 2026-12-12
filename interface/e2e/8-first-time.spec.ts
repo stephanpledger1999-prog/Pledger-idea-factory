@@ -86,6 +86,8 @@ test("Create: a business idea on a saved equipment preset shows what is in effec
   await page.goto("/");
   await page.locator("aside select").selectOption("Stephan");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Create/ }).click();
+  // Create opens on saved creative directions; the four plain choices are one click away.
+  await page.getByTestId("start-from-scratch").click();
   await expect(page.getByText("Choose one of the four above")).toBeVisible();
   await page.getByTestId("make-business").click();
   // Only what a business idea needs; the rest is under Advanced.

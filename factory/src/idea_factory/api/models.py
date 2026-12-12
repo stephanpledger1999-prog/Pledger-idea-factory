@@ -529,6 +529,7 @@ JobKind = Literal[
     "studio_pass",
     "studio_mockup",
     "review_art",
+    "write_slogans",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -579,6 +580,9 @@ class JobRequest(Acting):
     # studio_pass / studio_mockup: a pass or layout recorded by /api/studio.
     pass_id: UUID | None = None
     layout_id: UUID | None = None
+    # write_slogans: slogans for artwork_id in a saved direction's tone, for a project.
+    direction_id: UUID | None = None
+    project_id: UUID | None = None
 
     @field_validator("version_kinds", "redraw")
     @classmethod

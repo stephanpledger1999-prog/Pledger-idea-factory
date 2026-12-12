@@ -1,0 +1,346 @@
+"""Saved creative directions (ADR 0031).
+
+A direction is a reusable brief: artwork styles, slogan tone, garments, placement,
+references, things to avoid and an equipment preset. `compose` turns a direction plus a
+way of starting (an idea, references, "surprise me", or a follow-up action on one result)
+into a short summary the person can edit and the generation configuration it stands for.
+The summary *is* the run's direction text, so what the person reads is what the model is
+told.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal
+from uuid import UUID
+
+import psycopg
+
+GARMENTS: dict[str, str] = {
+    "oversized_tee": "oversized tees",
+    "tee": "classic tees",
+    "hoodie": "hoodies",
+    "crewneck": "crewneck sweatshirts",
+    "tank": "tank tops",
+    "long_sleeve": "long-sleeve tees",
+    "hat": "hats",
+}
+PLACEMENTS: dict[str, str] = {
+    "front_emblem_back_print": "a small front emblem and a bold back print",
+    "front_only": "one front print",
+    "back_only": "one back print",
+    "full_front": "a large full-front graphic",
+    "artwork_only": "artwork on its own (no garment yet)",
+}
+LETTERING: dict[str, str] = {
+    "separate": (
+        "Words: write one original slogan line for every piece in the tone above, but keep "
+        "the picture itself free of lettering (typography_role none); the slogan is set "
+        "separately as its own text layer so art and words can change independently."
+    ),
+    "in_art": "Words: slogan lettering may be drawn into the artwork when it helps.",
+    "none": "Words: none. Pure illustration, no slogan.",
+}
+VARIETY: dict[str, tuple[str, int, int, int]] = {
+    # label, creative_freedom, originality, similarity (lower = more different)
+    "close": ("Stay close: keep every piece near the brief and the references.", 2, 2, 3),
+    "balanced": ("Balanced: clearly different takes, all recognisably this direction.", 3, 3, 2),
+    "explore": ("Explore further: push each piece somewhere unexpected.", 5, 5, 1),
+}
+TAGS: dict[str, tuple[str, str, str]] = {
+    # tag -> (label, aspect, verdict)
+    "favorite": ("Favorite", "subject", "like"),
+    "would_wear": ("Would wear this", "product_suitability", "like"),
+    "too_generic": ("Too generic", "meaning", "dislike"),
+    "too_cluttered": ("Too cluttered", "composition", "dislike"),
+    "wrong_style": ("Wrong style", "style", "dislike"),
+    "weak_slogan": ("Weak slogan", "slogan", "dislike"),
+}
+ELEMENTS: dict[str, str] = {
+    "subject": "the subject or character",
+    "style": "the illustration style",
+    "composition": "the composition",
+    "palette": "the colour palette",
+    "slogan": "the slogan",
+    "mood": "the mood",
+}
+
+Start = Literal["idea", "references", "surprise", "keep_slogan", "collection", "combine"]
+
+
+@dataclass
+class Direction:
+    id: UUID | None
+    name: str
+    art_styles: list[str] = field(default_factory=list)
+    slogan_tone: str = ""
+    garments: list[str] = field(default_factory=list)
+    placement: str = "front_emblem_back_print"
+    lettering: str = "separate"
+    palette: list[str] = field(default_factory=list)
+    reference_artwork_ids: list[str] = field(default_factory=list)
+    reference_notes: str = ""
+    avoid: list[str] = field(default_factory=list)
+    avoid_areas: list[str] = field(default_factory=list)
+    include_areas: list[str] = field(default_factory=list)
+    equipment_preset_id: UUID | None = None
+    notes: str = ""
+    variety: str = "balanced"
+    quantity: int = 4
+
+
+COLUMNS = (
+    "id", "name", "art_styles", "slogan_tone", "garments", "placement", "lettering", "palette",
+    "reference_artwork_ids", "reference_notes", "avoid", "avoid_areas", "include_areas",
+    "equipment_preset_id", "notes", "variety", "quantity",
+)  # fmt: skip
+
+
+def load(conn: psycopg.Connection, business: UUID, direction_id: UUID) -> Direction | None:
+    row = conn.execute(
+        f"SELECT {', '.join(COLUMNS)} FROM creative_direction "  # noqa: S608 - fixed names
+        "WHERE id = %s AND business_id = %s",
+        (direction_id, business),
+    ).fetchone()
+    if row is None:
+        return None
+    d = dict(zip(COLUMNS, row, strict=True))
+    d["reference_artwork_ids"] = [str(x) for x in d["reference_artwork_ids"] or []]
+    return Direction(**d)
+
+
+def output_types(d: Direction) -> list[str]:
+    """What a run from this direction makes."""
+    if d.placement == "artwork_only" or not d.garments:
+        return ["artwork"]
+    out = []
+    if any(g != "hat" for g in d.garments):
+        out.append("apparel")
+    if "hat" in d.garments:
+        out.append("headwear")
+    return out
+
+
+def _join(xs: list[str]) -> str:
+    xs = [x for x in xs if x]
+    if len(xs) <= 1:
+        return "".join(xs)
+    return ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+@dataclass
+class Brief:
+    start: Start = "surprise"
+    idea: str = ""
+    reference_ids: list[str] = field(default_factory=list)
+    reference_titles: list[str] = field(default_factory=list)
+    artwork_title: str = ""
+    slogan: str = ""
+    design_feedback: list[str] = field(default_factory=list)
+    combine: list[tuple[str, list[str]]] = field(default_factory=list)  # (title, elements)
+    variety: str | None = None
+    quantity: int | None = None
+    equipment_name: str = ""
+
+
+def summary(d: Direction, b: Brief) -> str:
+    """The short brief shown (and editable) before generating; it is the run's direction."""
+    n = b.quantity or d.quantity
+    variety = b.variety or d.variety
+    lines = [f"Creative direction: {d.name}."]
+    if b.start == "keep_slogan":
+        lines.append(
+            f'Keep this slogan exactly: "{b.slogan}". Make {n} new artworks for it, each a '
+            f"different visual idea (not a redraw of “{b.artwork_title}”)."
+        )
+    elif b.start == "collection":
+        lines.append(
+            f"Build a coordinated collection of {n} pieces around “{b.artwork_title}”: shared "
+            "style and palette, a different subject or angle in each piece."
+        )
+    elif b.start == "combine":
+        parts = [f"{_join([ELEMENTS.get(e, e) for e in els])} of “{t}”" for t, els in b.combine]
+        lines.append(f"Combine {_join(parts)} into {n} new pieces.")
+    else:
+        lines.append(
+            f"Make {n} clearly different interpretations of the brief: vary the subject, "
+            "composition and concept, not just the colours."
+        )
+    lines.append(VARIETY.get(variety, VARIETY["balanced"])[0])
+    if b.start == "idea" and b.idea.strip():
+        lines.append(f"Idea: {' '.join(b.idea.split())}")
+    elif b.start == "surprise":
+        lines.append(
+            "No fixed idea: surprise me with directions I have not seen, inside this direction."
+        )
+    if b.start == "references" and b.reference_titles:
+        lines.append(
+            f"Use these references for mood and quality, never copied: {_join(b.reference_titles)}."
+        )
+    garments = [GARMENTS.get(g, g.replace("_", " ")) for g in d.garments]
+    if garments and d.placement != "artwork_only":
+        lines.append(f"Garments: {_join(garments)}. Layout: {PLACEMENTS[d.placement]}.")
+    if d.art_styles:
+        lines.append(f"Artwork: {_join(d.art_styles)}.")
+    if d.palette:
+        lines.append(f"Colours: {_join(d.palette)}.")
+    if d.lettering != "none" and d.slogan_tone.strip() and b.start != "keep_slogan":
+        lines.append(f"Slogan tone: {d.slogan_tone.strip()}.")
+    if b.start != "keep_slogan":
+        lines.append(LETTERING[d.lettering])
+    if d.reference_notes.strip():
+        lines.append(f"References: {d.reference_notes.strip()}")
+    if d.notes.strip():
+        lines.append(d.notes.strip())
+    if b.design_feedback:
+        lines.append(f"Feedback on the source design: {'; '.join(b.design_feedback)}.")
+    if d.avoid:
+        lines.append(f"Avoid: {_join(d.avoid)}.")
+    if b.equipment_name:
+        lines.append(f"Equipment: {b.equipment_name}.")
+    return "\n".join(lines)[:1500]
+
+
+def config(
+    d: Direction,
+    b: Brief,
+    text: str,
+    *,
+    project_id: UUID | None,
+    equipment: dict[str, Any] | None,
+    source_id: str | None = None,
+) -> dict[str, Any]:
+    """The generation configuration a direction and a way of starting stand for."""
+    variety = b.variety or d.variety
+    _, freedom, originality, similarity = VARIETY.get(variety, VARIETY["balanced"])
+    outputs = ["collections"] if b.start == "collection" else output_types(d)
+    cfg: dict[str, Any] = {
+        "output_types": outputs,
+        "quantity": b.quantity or d.quantity,
+        "direction": text[:1500],
+        "creative_freedom": freedom,
+        "originality": originality,
+        "similarity": similarity,
+        "styles": d.art_styles[:8],
+        "palette": d.palette[:8],
+        "areas": [
+            *({"area": a, "state": "include", "strength": "soft"} for a in d.include_areas),
+            *({"area": a, "state": "exclude", "strength": "strict"} for a in d.avoid_areas),
+        ],
+        "keywords": [
+            {"keyword": w[:80], "state": "exclude", "strength": "soft"}
+            for w in d.avoid
+            if len(w.strip()) >= 2
+        ][:40],
+        "exploration": "hybrid" if d.include_areas else "unrestricted",
+        "direction_id": str(d.id) if d.id else None,
+    }
+    if project_id is not None:
+        cfg["project_id"] = str(project_id)
+        cfg["exploration"] = "project"
+    if equipment:
+        cfg["equipment"] = equipment
+    refs = b.reference_ids if b.start in ("references", "combine") else []
+    if refs:
+        cfg["similar_to"] = [{"kind": "artwork", "id": r} for r in refs[:12]]
+        cfg["exploration"] = "similarity"
+        if b.start == "combine":
+            cfg["novelty"] = "combination"
+    if source_id and b.start in ("keep_slogan", "collection"):
+        cfg["source"] = {"kind": "artwork", "id": source_id}
+    if b.start == "collection":
+        cfg["collection_name"] = f"{b.artwork_title[:60]} collection" if b.artwork_title else ""
+    return cfg
+
+
+# Slogans ---------------------------------------------------------------------------------
+
+
+def concept_slogan(conn: psycopg.Connection, artwork_id: UUID) -> str:
+    """The slogan the concept that made this artwork wrote (also when it was kept out of the
+    picture), or the lettering in its brief."""
+    row = conn.execute(
+        """SELECT c.concept->'slogan'->>'text', w.brief->'typography'->>'text'
+           FROM artwork w
+           LEFT JOIN creative_concept c
+             ON c.artwork_id = w.id OR c.id::text = w.brief->>'concept_id'
+           WHERE w.id = %s LIMIT 1""",
+        (artwork_id,),
+    ).fetchone()
+    if row is None:
+        return ""
+    return str(row[0] or row[1] or "").strip()[:80]
+
+
+def ensure_concept_slogan(
+    conn: psycopg.Connection, business: UUID, artwork_id: UUID, by: str
+) -> None:
+    """Record the concept's own slogan as the first option, once."""
+    text = concept_slogan(conn, artwork_id)
+    if not text:
+        return
+    conn.execute(
+        """INSERT INTO design_slogan (business_id, artwork_id, text, source, created_by)
+           VALUES (%s, %s, %s, 'concept', %s) ON CONFLICT DO NOTHING""",
+        (business, artwork_id, text, by),
+    )
+
+
+def slogans(
+    conn: psycopg.Connection, artwork_id: UUID, project_id: UUID | None
+) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """SELECT id, text, why, source, chosen AND project_id IS NOT DISTINCT FROM %s,
+                  created_by, created_at
+           FROM design_slogan WHERE artwork_id = %s
+           ORDER BY created_at, (source <> 'concept'), text""",
+        (project_id, artwork_id),
+    ).fetchall()
+    return [
+        {"id": r[0], "text": r[1], "why": r[2], "source": r[3], "chosen": bool(r[4]),
+         "created_by": r[5], "created_at": r[6]}
+        for r in rows
+    ]  # fmt: skip
+
+
+def choose_slogan(
+    conn: psycopg.Connection, artwork_id: UUID, slogan_id: UUID, project_id: UUID | None, by: str
+) -> None:
+    """One chosen slogan per artwork and project (or per artwork without a project)."""
+    found = conn.execute(
+        "SELECT 1 FROM design_slogan WHERE id = %s AND artwork_id = %s", (slogan_id, artwork_id)
+    ).fetchone()
+    if found is None:
+        raise LookupError("no such slogan for this artwork")
+    conn.execute(
+        """UPDATE design_slogan SET chosen = false
+           WHERE artwork_id = %s AND chosen AND project_id IS NOT DISTINCT FROM %s""",
+        (artwork_id, project_id),
+    )
+    # A slogan chosen for a project is recorded against it (it may have been written
+    # without one); one chosen elsewhere keeps its own project.
+    conn.execute(
+        """UPDATE design_slogan SET chosen = true, chosen_by = %s, chosen_at = now(),
+               project_id = %s
+           WHERE id = %s""",
+        (by, project_id, slogan_id),
+    )
+
+
+def chosen_slogan(conn: psycopg.Connection, artwork_id: UUID, project_id: UUID | None) -> str:
+    row = conn.execute(
+        """SELECT text FROM design_slogan WHERE artwork_id = %s AND chosen
+           ORDER BY (project_id IS NOT DISTINCT FROM %s) DESC, chosen_at DESC LIMIT 1""",
+        (artwork_id, project_id),
+    ).fetchone()
+    return str(row[0]) if row else ""
+
+
+def design_feedback(conn: psycopg.Connection, artwork_id: UUID) -> list[str]:
+    """Quick feedback on one design, in plain words, for refining it."""
+    rows = conn.execute(
+        """SELECT DISTINCT tag FROM creative_feedback WHERE artwork_id = %s AND tag IS NOT NULL
+           ORDER BY tag""",
+        (artwork_id,),
+    ).fetchall()
+    return [TAGS[r[0]][0].lower() for r in rows if r[0] in TAGS]

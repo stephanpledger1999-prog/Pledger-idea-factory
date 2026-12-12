@@ -91,6 +91,7 @@ JOB_WHAT: dict[str, str] = {
     "studio_mockup": "product mockup",
     "run_due": "scheduled run",
     "review_art": "quality review",
+    "write_slogans": "slogan writing",
 }
 
 IMAGE_OUTPUTS = frozenset(
@@ -428,7 +429,7 @@ def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
 IMAGE_CAP = {"visualize": 10, "make_art": 12}
 TEXT_CAP = {
     "qualify": 500, "develop": 20, "send_to_review": 20, "discover_topics": 30,
-    "plan_ideas": 48,
+    "plan_ideas": 48, "write_slogans": 12,
 }  # fmt: skip
 
 
@@ -531,6 +532,19 @@ def _studio_mockup(req: JobRequest, img: list[str], direction: list[str], actor:
     return ["studio-mockup", f"--layout={req.layout_id}", f"--by={actor}", *img]
 
 
+def _write_slogans(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    if req.artwork_id is None:
+        raise JobError("choose an artwork to write slogans for")
+    direction = [f"--direction-id={req.direction_id}"] if req.direction_id else []
+    project = [f"--project={req.project_id}"] if req.project_id else []
+    note = [f"--note={req.instruction}"] if req.instruction else []
+    count = str(min(req.count, TEXT_CAP["write_slogans"]))
+    return [
+        "write-slogans", f"--by={actor}", "--count", count, *direction, *project, *note,
+        "--", str(req.artwork_id),
+    ]  # fmt: skip
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -570,6 +584,7 @@ _BUILDERS: dict[str, _Builder] = {
     "studio_pass": _studio_pass,
     "studio_mockup": _studio_mockup,
     "review_art": _review_art,
+    "write_slogans": _write_slogans,
 }
 
 

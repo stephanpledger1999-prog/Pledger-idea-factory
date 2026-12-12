@@ -1462,6 +1462,7 @@ _OWNED_TARGET = {
     "studio pass": "SELECT 1 FROM studio_pass WHERE id = %s AND business_id = %s",
     "layout": "SELECT 1 FROM studio_layout WHERE id = %s AND business_id = %s",
     "brand": "SELECT 1 FROM brand WHERE id = %s AND business_id = %s",
+    "direction": "SELECT 1 FROM creative_direction WHERE id = %s AND business_id = %s",
 }
 
 
@@ -1489,8 +1490,11 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         targets.append((body.universe_id, "universe"))
     if body.kind == "edit_asset":
         targets.append((body.asset_id, "image"))
-    if body.kind in ("adapt", "versions", "review_art"):
+    if body.kind in ("adapt", "versions", "review_art", "write_slogans"):
         targets.append((body.artwork_id, "artwork"))
+    if body.kind == "write_slogans":
+        targets.append((body.project_id, "project"))
+        targets.append((body.direction_id, "direction"))
     if body.kind == "create_run":
         targets.append((body.run_id, "run"))
     if body.kind == "analyze" and body.subject_kind:

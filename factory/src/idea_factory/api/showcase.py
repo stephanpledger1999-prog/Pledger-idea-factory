@@ -100,6 +100,8 @@ class ShowcaseSave(m.Acting):
     front: SideSave
     back: SideSave
     warnings: list[str] = Field(default_factory=list, max_length=40)
+    # The project the try-on was made for (ADR 0031); listed on the project's page.
+    project_id: UUID | None = None
     showcase_png: str = Field(min_length=20, max_length=MAX_B64)
 
 
@@ -180,7 +182,7 @@ def _row(ctx: Ctx, showcase_id: UUID) -> dict[str, Any]:
     r = ctx.conn.execute(
         """SELECT id, name, garment, color, print_look, front, back, warnings, front_asset_id,
                   back_asset_id, showcase_asset_id, created_by, created_at, updated_by,
-                  updated_at
+                  updated_at, project_id
            FROM studio_showcase WHERE id = %s AND business_id = %s""",
         (showcase_id, ctx.business_id),
     ).fetchone()
@@ -202,6 +204,7 @@ def _row(ctx: Ctx, showcase_id: UUID) -> dict[str, Any]:
         "created_at",
         "updated_by",
         "updated_at",
+        "project_id",
     )
     out = dict(zip(keys, r, strict=True))
     arts = {
@@ -449,6 +452,14 @@ def _adaptations(
 
 
 def _prepare(ctx: Ctx, body: ShowcaseSave) -> dict[str, list[UUID]]:
+    if (
+        body.project_id is not None
+        and not ctx.conn.execute(
+            "SELECT 1 FROM collection WHERE id = %s AND business_id = %s",
+            (body.project_id, ctx.business_id),
+        ).fetchone()
+    ):
+        raise HTTPException(404, "no such project")
     arts = {
         "front": _check_side(ctx, "front", body.front),
         "back": _check_side(ctx, "back", body.back),
@@ -498,8 +509,8 @@ def save_showcase(body: ShowcaseSave, ctx: DB) -> dict[str, Any]:
     row = ctx.conn.execute(
         """INSERT INTO studio_showcase (business_id, name, color, print_look, front, back,
                warnings, front_asset_id, back_asset_id, showcase_asset_id, created_by,
-               updated_by)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+               updated_by, project_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (
             ctx.business_id,
             body.name.strip(),
@@ -513,6 +524,7 @@ def save_showcase(body: ShowcaseSave, ctx: DB) -> dict[str, Any]:
             ids["showcase"],
             actor,
             actor,
+            body.project_id,
         ),
     ).fetchone()
     assert row is not None  # noqa: S101
@@ -562,7 +574,8 @@ def update_showcase(showcase_id: UUID, body: ShowcaseSave, ctx: DB) -> dict[str,
     ctx.conn.execute(
         """UPDATE studio_showcase SET name = %s, color = %s, print_look = %s, front = %s,
                back = %s, warnings = %s, front_asset_id = %s, back_asset_id = %s,
-               showcase_asset_id = %s, updated_by = %s, updated_at = now()
+               showcase_asset_id = %s, updated_by = %s, updated_at = now(),
+               project_id = coalesce(%s, project_id)
            WHERE id = %s""",
         (
             body.name.strip(),
@@ -575,6 +588,7 @@ def update_showcase(showcase_id: UUID, body: ShowcaseSave, ctx: DB) -> dict[str,
             ids["back"],
             ids["showcase"],
             actor,
+            body.project_id,
             showcase_id,
         ),
     )

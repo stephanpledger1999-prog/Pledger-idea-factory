@@ -258,6 +258,45 @@
         "title": "AddNote",
         "type": "object"
       },
+      "AddSlogan": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "choose": {
+            "default": true,
+            "title": "Choose",
+            "type": "boolean"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "text": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "text"
+        ],
+        "title": "AddSlogan",
+        "type": "object"
+      },
       "AnalyzeRequest": {
         "properties": {
           "actor": {
@@ -302,6 +341,26 @@
           "id"
         ],
         "title": "AnalyzeRequest",
+        "type": "object"
+      },
+      "ArchiveDirection": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "archived": {
+            "default": true,
+            "title": "Archived",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ArchiveDirection",
         "type": "object"
       },
       "AreaEditSpec": {
@@ -3297,6 +3356,33 @@
         "title": "Character",
         "type": "object"
       },
+      "ChooseSlogan": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ChooseSlogan",
+        "type": "object"
+      },
       "Claim": {
         "properties": {
           "confidence": {
@@ -3449,6 +3535,170 @@
           "color"
         ],
         "title": "ColorwaySave",
+        "type": "object"
+      },
+      "CombinePick": {
+        "properties": {
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "elements": {
+            "items": {
+              "enum": [
+                "subject",
+                "style",
+                "composition",
+                "palette",
+                "slogan",
+                "mood"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Elements",
+            "type": "array"
+          }
+        },
+        "required": [
+          "artwork_id",
+          "elements"
+        ],
+        "title": "CombinePick",
+        "type": "object"
+      },
+      "ComposeRequest": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "combine": {
+            "items": {
+              "$ref": "#/components/schemas/CombinePick"
+            },
+            "maxItems": 4,
+            "title": "Combine",
+            "type": "array"
+          },
+          "direction_id": {
+            "format": "uuid",
+            "title": "Direction Id",
+            "type": "string"
+          },
+          "idea": {
+            "default": "",
+            "maxLength": 800,
+            "title": "Idea",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "maximum": 12.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "reference_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Reference Ids",
+            "type": "array"
+          },
+          "slogan": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Slogan",
+            "type": "string"
+          },
+          "start": {
+            "default": "surprise",
+            "enum": [
+              "idea",
+              "references",
+              "surprise",
+              "keep_slogan",
+              "collection",
+              "combine"
+            ],
+            "title": "Start",
+            "type": "string"
+          },
+          "variety": {
+            "anyOf": [
+              {
+                "enum": [
+                  "close",
+                  "balanced",
+                  "explore"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variety"
+          }
+        },
+        "required": [
+          "direction_id"
+        ],
+        "title": "ComposeRequest",
+        "type": "object"
+      },
+      "Composed": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/DirectionView"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "config",
+          "direction"
+        ],
+        "title": "Composed",
         "type": "object"
       },
       "ControlEvent": {
@@ -4197,6 +4447,330 @@
         "title": "DigestLine",
         "type": "object"
       },
+      "DirectionIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "art_styles": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Art Styles",
+            "type": "array"
+          },
+          "avoid": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Avoid",
+            "type": "array"
+          },
+          "avoid_areas": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Avoid Areas",
+            "type": "array"
+          },
+          "equipment_preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment Preset Id"
+          },
+          "garments": {
+            "items": {
+              "enum": [
+                "oversized_tee",
+                "tee",
+                "hoodie",
+                "crewneck",
+                "tank",
+                "long_sleeve",
+                "hat"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "title": "Garments",
+            "type": "array"
+          },
+          "include_areas": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Include Areas",
+            "type": "array"
+          },
+          "lettering": {
+            "default": "separate",
+            "enum": [
+              "separate",
+              "in_art",
+              "none"
+            ],
+            "title": "Lettering",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Notes",
+            "type": "string"
+          },
+          "palette": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Palette",
+            "type": "array"
+          },
+          "placement": {
+            "default": "front_emblem_back_print",
+            "enum": [
+              "front_emblem_back_print",
+              "front_only",
+              "back_only",
+              "full_front",
+              "artwork_only"
+            ],
+            "title": "Placement",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 4,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reference_artwork_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Reference Artwork Ids",
+            "type": "array"
+          },
+          "reference_notes": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Reference Notes",
+            "type": "string"
+          },
+          "slogan_tone": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Slogan Tone",
+            "type": "string"
+          },
+          "variety": {
+            "default": "balanced",
+            "enum": [
+              "close",
+              "balanced",
+              "explore"
+            ],
+            "title": "Variety",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name"
+        ],
+        "title": "DirectionIn",
+        "type": "object"
+      },
+      "DirectionView": {
+        "properties": {
+          "art_styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Art Styles",
+            "type": "array"
+          },
+          "avoid": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avoid",
+            "type": "array"
+          },
+          "avoid_areas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avoid Areas",
+            "type": "array"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "equipment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment Name"
+          },
+          "equipment_preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment Preset Id"
+          },
+          "garments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Garments",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "include_areas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Include Areas",
+            "type": "array"
+          },
+          "lettering": {
+            "title": "Lettering",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "palette": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Palette",
+            "type": "array"
+          },
+          "placement": {
+            "title": "Placement",
+            "type": "string"
+          },
+          "projects": {
+            "title": "Projects",
+            "type": "integer"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reference_artwork_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Reference Artwork Ids",
+            "type": "array"
+          },
+          "reference_notes": {
+            "title": "Reference Notes",
+            "type": "string"
+          },
+          "slogan_tone": {
+            "title": "Slogan Tone",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          },
+          "variety": {
+            "title": "Variety",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "art_styles",
+          "slogan_tone",
+          "garments",
+          "placement",
+          "lettering",
+          "palette",
+          "reference_artwork_ids",
+          "reference_notes",
+          "avoid",
+          "avoid_areas",
+          "include_areas",
+          "equipment_preset_id",
+          "equipment_name",
+          "notes",
+          "variety",
+          "quantity",
+          "status",
+          "summary",
+          "created_by",
+          "updated_by",
+          "updated_at",
+          "projects"
+        ],
+        "title": "DirectionView",
+        "type": "object"
+      },
       "EditProfile": {
         "properties": {
           "actor": {
@@ -4776,6 +5350,18 @@
             "maxLength": 1500,
             "title": "Direction",
             "type": "string"
+          },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
           },
           "distribution": {
             "default": "independent",
@@ -5869,6 +6455,18 @@
             ],
             "title": "Direction"
           },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
           "edges": {
             "default": "dither",
             "enum": [
@@ -5934,7 +6532,8 @@
               "plan_ideas",
               "studio_pass",
               "studio_mockup",
-              "review_art"
+              "review_art",
+              "write_slogans"
             ],
             "title": "Kind",
             "type": "string"
@@ -6009,6 +6608,18 @@
             "maxItems": 12,
             "title": "Products",
             "type": "array"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "quality": {
             "default": "balanced",
@@ -6620,6 +7231,131 @@
           "version_id"
         ],
         "title": "LeadPick",
+        "type": "object"
+      },
+      "LearnedPreference": {
+        "properties": {
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "artwork_title": {
+            "title": "Artwork Title",
+            "type": "string"
+          },
+          "aspect": {
+            "title": "Aspect",
+            "type": "string"
+          },
+          "aspect_label": {
+            "title": "Aspect Label",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "tag_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Label"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "artwork_id",
+          "artwork_title",
+          "aspect",
+          "aspect_label",
+          "verdict",
+          "value",
+          "tag",
+          "tag_label",
+          "scope",
+          "project_id",
+          "project_name",
+          "created_at"
+        ],
+        "title": "LearnedPreference",
+        "type": "object"
+      },
+      "LearnedPreferences": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LearnedPreference"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "note"
+        ],
+        "title": "LearnedPreferences",
         "type": "object"
       },
       "LoginRequest": {
@@ -8425,6 +9161,54 @@
         "title": "Profile",
         "type": "object"
       },
+      "ProjectCreative": {
+        "properties": {
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run Id"
+          },
+          "showcases": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectShowcase"
+            },
+            "title": "Showcases",
+            "type": "array"
+          },
+          "slogans": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectSlogan"
+            },
+            "title": "Slogans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "direction",
+          "slogans",
+          "showcases",
+          "last_run_id"
+        ],
+        "title": "ProjectCreative",
+        "type": "object"
+      },
       "ProjectDetail": {
         "properties": {
           "autonomy": {
@@ -8652,6 +9436,34 @@
         "title": "ProjectDetail",
         "type": "object"
       },
+      "ProjectDirection": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          }
+        },
+        "required": [
+          "actor",
+          "direction_id"
+        ],
+        "title": "ProjectDirection",
+        "type": "object"
+      },
       "ProjectLayout": {
         "description": "A saved product layout (Studio arrangement) of the project's artwork.",
         "properties": {
@@ -8705,6 +9517,98 @@
           "updated_at"
         ],
         "title": "ProjectLayout",
+        "type": "object"
+      },
+      "ProjectShowcase": {
+        "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "showcase_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Showcase Asset Id"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color",
+          "showcase_asset_id",
+          "updated_at"
+        ],
+        "title": "ProjectShowcase",
+        "type": "object"
+      },
+      "ProjectSlogan": {
+        "properties": {
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "artwork_title": {
+            "title": "Artwork Title",
+            "type": "string"
+          },
+          "chosen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen At"
+          },
+          "chosen_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen By"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artwork_id",
+          "artwork_title",
+          "text",
+          "chosen_by",
+          "chosen_at"
+        ],
+        "title": "ProjectSlogan",
         "type": "object"
       },
       "ProjectSummary": {
@@ -9077,6 +9981,91 @@
           "created_at"
         ],
         "title": "Quarantined",
+        "type": "object"
+      },
+      "Reaction": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "on": {
+            "default": true,
+            "title": "On",
+            "type": "boolean"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "scope": {
+            "default": "future",
+            "enum": [
+              "design",
+              "project",
+              "future"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "tag": {
+            "enum": [
+              "favorite",
+              "would_wear",
+              "too_generic",
+              "too_cluttered",
+              "wrong_style",
+              "weak_slogan"
+            ],
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "tag"
+        ],
+        "title": "Reaction",
+        "type": "object"
+      },
+      "Reactions": {
+        "properties": {
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "object"
+          }
+        },
+        "required": [
+          "artwork_id",
+          "tags",
+          "labels"
+        ],
+        "title": "Reactions",
         "type": "object"
       },
       "ReadRequest": {
@@ -9669,6 +10658,242 @@
           "query"
         ],
         "title": "ResearchIn",
+        "type": "object"
+      },
+      "ResetPreferences": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 300,
+            "title": "Ids",
+            "type": "array"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "design",
+                  "project",
+                  "future",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ResetPreferences",
+        "type": "object"
+      },
+      "ResetResult": {
+        "properties": {
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "ResetResult",
+        "type": "object"
+      },
+      "ResultCard": {
+        "properties": {
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "in_project": {
+            "title": "In Project",
+            "type": "boolean"
+          },
+          "slogan": {
+            "title": "Slogan",
+            "type": "string"
+          },
+          "slogan_chosen": {
+            "title": "Slogan Chosen",
+            "type": "boolean"
+          },
+          "slogan_count": {
+            "title": "Slogan Count",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "object"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "artwork_id",
+          "title",
+          "state",
+          "image",
+          "thumbnail",
+          "width",
+          "height",
+          "slogan",
+          "slogan_chosen",
+          "slogan_count",
+          "tags",
+          "in_project"
+        ],
+        "title": "ResultCard",
+        "type": "object"
+      },
+      "Results": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "other_outputs": {
+            "title": "Other Outputs",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ResultCard"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "direction_id",
+          "project_id",
+          "config",
+          "results",
+          "other_outputs",
+          "note"
+        ],
+        "title": "Results",
         "type": "object"
       },
       "ReviewItem": {
@@ -11089,6 +12314,18 @@
             "title": "Print Look",
             "type": "string"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
           "showcase_png": {
             "maxLength": 41943040,
             "minLength": 20,
@@ -11285,6 +12522,78 @@
         "title": "SimilarityUpdate",
         "type": "object"
       },
+      "SloganList": {
+        "properties": {
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "chosen": {
+            "title": "Chosen",
+            "type": "string"
+          },
+          "slogans": {
+            "items": {
+              "$ref": "#/components/schemas/SloganView"
+            },
+            "title": "Slogans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "artwork_id",
+          "slogans",
+          "chosen"
+        ],
+        "title": "SloganList",
+        "type": "object"
+      },
+      "SloganView": {
+        "properties": {
+          "chosen": {
+            "title": "Chosen",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "why",
+          "source",
+          "chosen",
+          "created_by",
+          "created_at"
+        ],
+        "title": "SloganView",
+        "type": "object"
+      },
       "SpecChanges": {
         "properties": {
           "actor": {
@@ -11459,6 +12768,35 @@
           "message"
         ],
         "title": "StartedRun",
+        "type": "object"
+      },
+      "Starter": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "direction": {
+            "additionalProperties": true,
+            "title": "Direction",
+            "type": "object"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "direction"
+        ],
+        "title": "Starter",
         "type": "object"
       },
       "Status": {
@@ -12897,6 +14235,58 @@
         "title": "Violation",
         "type": "object"
       },
+      "WriteSlogans": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "count": {
+            "default": 6,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "WriteSlogans",
+        "type": "object"
+      },
       "idea_factory__api__notifications__ItemRef": {
         "properties": {
           "id": {
@@ -13366,6 +14756,57 @@
         "summary": "Artwork Quality"
       }
     },
+    "/api/artwork/{artwork_id}/reactions": {
+      "post": {
+        "description": "Favorite, Would wear this, Too generic, Too cluttered, Wrong style, Weak slogan,\nfor this design only, this project, or future batches.",
+        "operationId": "react_api_artwork__artwork_id__reactions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reaction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reactions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "React"
+      }
+    },
     "/api/artwork/{artwork_id}/similar": {
       "get": {
         "description": "Artwork that looks most alike (local image model; empty until `embeddings artwork`\nhas run). Similarity is a cosine of image vectors, not a judgement of originality.",
@@ -13419,6 +14860,223 @@
           }
         },
         "summary": "Similar Artwork"
+      }
+    },
+    "/api/artwork/{artwork_id}/slogans": {
+      "get": {
+        "operationId": "list_slogans_api_artwork__artwork_id__slogans_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SloganList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Slogans"
+      },
+      "post": {
+        "description": "A slogan a person typed (or the concept's, recorded on first use).",
+        "operationId": "add_slogan_api_artwork__artwork_id__slogans_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddSlogan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SloganList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Slogan"
+      }
+    },
+    "/api/artwork/{artwork_id}/slogans/write": {
+      "post": {
+        "description": "Keep the artwork, try new slogans: one text call on the Claude plan.",
+        "operationId": "write_slogans_api_artwork__artwork_id__slogans_write_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteSlogans"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Slogans"
+      }
+    },
+    "/api/artwork/{artwork_id}/slogans/{slogan_id}/choose": {
+      "post": {
+        "operationId": "choose_slogan_api_artwork__artwork_id__slogans__slogan_id__choose_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slogan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Slogan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseSlogan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SloganList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Slogan"
       }
     },
     "/api/artwork/{artwork_id}/status": {
@@ -14422,6 +16080,447 @@
           }
         },
         "summary": "Control"
+      }
+    },
+    "/api/creative-directions": {
+      "get": {
+        "operationId": "list_directions_api_creative_directions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DirectionView"
+                  },
+                  "title": "Response List Directions Api Creative Directions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Directions"
+      },
+      "post": {
+        "operationId": "create_direction_api_creative_directions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Direction"
+      }
+    },
+    "/api/creative-directions-starters": {
+      "get": {
+        "description": "Ready-made directions a person can save as they are or change first.",
+        "operationId": "starters_api_creative_directions_starters_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Starter"
+                  },
+                  "title": "Response Starters Api Creative Directions Starters Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Starters"
+      }
+    },
+    "/api/creative-directions/compose": {
+      "post": {
+        "description": "The short summary to show (and edit) before generating, and the configuration it\nstands for. Nothing is started.",
+        "operationId": "compose_api_creative_directions_compose_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComposeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Composed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compose"
+      }
+    },
+    "/api/creative-directions/runs/{run_id}/results": {
+      "get": {
+        "description": "A run's artwork, each with its slogan (chosen or the concept's), the asking person's\nquick feedback and whether it is already in the run's project.",
+        "operationId": "run_results_api_creative_directions_runs__run_id__results_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Results"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Results"
+      }
+    },
+    "/api/creative-directions/{direction_id}": {
+      "get": {
+        "operationId": "get_direction_api_creative_directions__direction_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "direction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Direction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Direction"
+      },
+      "put": {
+        "operationId": "update_direction_api_creative_directions__direction_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "direction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Direction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Direction"
+      }
+    },
+    "/api/creative-directions/{direction_id}/archive": {
+      "post": {
+        "description": "Archived directions leave the list; projects and runs keep their link to them.",
+        "operationId": "archive_direction_api_creative_directions__direction_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "direction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Direction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveDirection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Direction"
+      }
+    },
+    "/api/creative/preferences": {
+      "get": {
+        "description": "Every learned preference behind a Creative DNA, to review or remove.",
+        "operationId": "preferences_api_creative_preferences_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnedPreferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preferences"
+      }
+    },
+    "/api/creative/preferences/reset": {
+      "post": {
+        "description": "Remove one's own learned preferences: chosen ones, one scope, a project's, or all.",
+        "operationId": "reset_preferences_api_creative_preferences_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPreferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Preferences"
       }
     },
     "/api/creative/repetition": {
@@ -18488,6 +20587,99 @@
           }
         },
         "summary": "Update Project"
+      }
+    },
+    "/api/projects/{project_id}/creative": {
+      "get": {
+        "description": "The project's creative direction and what was chosen in it: slogans and try-ons.",
+        "operationId": "get_project_creative_api_projects__project_id__creative_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCreative"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Project Creative"
+      }
+    },
+    "/api/projects/{project_id}/direction": {
+      "put": {
+        "operationId": "set_project_direction_api_projects__project_id__direction_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDirection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Project Direction Api Projects  Project Id  Direction Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Project Direction"
       }
     },
     "/api/projects/{project_id}/export": {

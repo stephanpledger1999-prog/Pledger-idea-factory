@@ -276,14 +276,32 @@ function emptySides(): Sides {
   return { front: { placement: "center_chest", layers: [], ink: "original", swap: false }, back: { placement: "full_back", layers: [], ink: "original", swap: false } };
 }
 
-export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: { existing: Showcase | null; onSaved: (s: Showcase) => void; initialStep?: number; initialArt?: { side: Side; pick: ArtPick } }) {
+/** A try-on prepared elsewhere (a result's "Try on a shirt"): art for each side, the
+ *  slogan as back lettering, the shirt colour and the project it is for. */
+export type ShowcaseStart = { front?: ArtPick; back?: ArtPick; frontPlacement?: string; backPlacement?: string; headline?: string; color?: ShirtColor; name?: string };
+
+export function ShowcaseEditor({
+  existing,
+  onSaved,
+  initialStep,
+  initialArt,
+  initialSet,
+  projectId,
+}: {
+  existing: Showcase | null;
+  onSaved: (s: Showcase) => void;
+  initialStep?: number;
+  initialArt?: { side: Side; pick: ArtPick };
+  initialSet?: ShowcaseStart;
+  projectId?: string | null;
+}) {
   const { operator } = useOperator();
   const act = useAction();
   const [step, setStep] = useState(initialStep ?? (existing ? 3 : 0));
   const [view, setView] = useState<"edit" | "preview">((initialStep ?? 0) >= 4 ? "preview" : "edit");
-  const [color, setColor] = useState<ShirtColor>(existing?.color ?? "washed_black");
+  const [color, setColor] = useState<ShirtColor>(existing?.color ?? initialSet?.color ?? "washed_black");
   const [look, setLook] = useState<PrintLook>(existing?.print_look ?? "soft_wash");
-  const [name, setName] = useState(existing?.name ?? "Front + back tee");
+  const [name, setName] = useState(existing?.name ?? initialSet?.name ?? "Front + back tee");
   const [sides, setSides] = useState<Sides>(() =>
     existing
       ? {
@@ -455,6 +473,24 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
     pickArt(initialArt.side, initialArt.pick);
     go(3);
   }, []);
+  // Opened from a result's "Try on a shirt": both sides and the lettering at once.
+  useEffect(() => {
+    if (!initialSet || existing) return;
+    const next = emptySides();
+    const picks: [Side, ArtPick | undefined, string | undefined][] = [
+      ["front", initialSet.front, initialSet.frontPlacement],
+      ["back", initialSet.back, initialSet.backPlacement],
+    ];
+    for (const [side, p, placement] of picks) {
+      if (!p) continue;
+      setInfo((i) => ({ ...i, [p.artwork_id]: { image: p.image, width: p.width, height: p.height, title: p.title } }));
+      const key = placement && PLACEMENTS[side].some((q) => q.key === placement) ? placement : next[side].placement;
+      next[side] = { ...next[side], placement: key, layers: [artLayer(p, side, key)] };
+    }
+    if (initialSet.headline?.trim()) next.back = { ...next.back, layers: [headline(initialSet.headline.trim(), "back"), ...next.back.layers] };
+    setSides(next);
+    go(3);
+  }, []);
   const clearArt = (side: Side) => setLayers(side, sides[side].layers.filter((l) => l.kind !== "art"));
   const choosePlacement = (side: Side, key: string) => {
     const cur = mainArt(side);
@@ -530,7 +566,7 @@ export function ShowcaseEditor({ existing, onSaved, initialStep, initialArt }: {
         ink_swap: sides[s].swap,
         print_png: sides[s].layers.length ? printFile(s, sides[s].layers, imgs, sides[s].ink, sides[s].swap).toDataURL("image/png") : null,
       });
-      const body = { actor: operator, name, color, print_look: look, front: side("front"), back: side("back"), warnings, showcase_png: showcase.toDataURL("image/png") };
+      const body = { actor: operator, name, color, print_look: look, front: side("front"), back: side("back"), warnings, showcase_png: showcase.toDataURL("image/png"), project_id: projectId ?? existing?.project_id ?? null };
       const r = saved && !asNew ? await send<Showcase>("PUT", `/studio/showcases/${saved.id}`, body) : await send<Showcase>("POST", "/studio/showcases", body);
       setSaved(r);
       onSaved(r);

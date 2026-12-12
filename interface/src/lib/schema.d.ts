@@ -132,6 +132,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/artwork/{artwork_id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * React
+         * @description Favorite, Would wear this, Too generic, Too cluttered, Wrong style, Weak slogan,
+         *     for this design only, this project, or future batches.
+         */
+        post: operations["react_api_artwork__artwork_id__reactions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artwork/{artwork_id}/similar": {
         parameters: {
             query?: never;
@@ -147,6 +168,64 @@ export interface paths {
         get: operations["similar_artwork_api_artwork__artwork_id__similar_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}/slogans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Slogans */
+        get: operations["list_slogans_api_artwork__artwork_id__slogans_get"];
+        put?: never;
+        /**
+         * Add Slogan
+         * @description A slogan a person typed (or the concept's, recorded on first use).
+         */
+        post: operations["add_slogan_api_artwork__artwork_id__slogans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}/slogans/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Slogans
+         * @description Keep the artwork, try new slogans: one text call on the Claude plan.
+         */
+        post: operations["write_slogans_api_artwork__artwork_id__slogans_write_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}/slogans/{slogan_id}/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose Slogan */
+        post: operations["choose_slogan_api_artwork__artwork_id__slogans__slogan_id__choose_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -586,6 +665,164 @@ export interface paths {
         put?: never;
         /** Control */
         post: operations["control_api_control_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative-directions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Directions */
+        get: operations["list_directions_api_creative_directions_get"];
+        put?: never;
+        /** Create Direction */
+        post: operations["create_direction_api_creative_directions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative-directions-starters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Starters
+         * @description Ready-made directions a person can save as they are or change first.
+         */
+        get: operations["starters_api_creative_directions_starters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative-directions/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compose
+         * @description The short summary to show (and edit) before generating, and the configuration it
+         *     stands for. Nothing is started.
+         */
+        post: operations["compose_api_creative_directions_compose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative-directions/runs/{run_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Results
+         * @description A run's artwork, each with its slogan (chosen or the concept's), the asking person's
+         *     quick feedback and whether it is already in the run's project.
+         */
+        get: operations["run_results_api_creative_directions_runs__run_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative-directions/{direction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Direction */
+        get: operations["get_direction_api_creative_directions__direction_id__get"];
+        /** Update Direction */
+        put: operations["update_direction_api_creative_directions__direction_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative-directions/{direction_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Direction
+         * @description Archived directions leave the list; projects and runs keep their link to them.
+         */
+        post: operations["archive_direction_api_creative_directions__direction_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preferences
+         * @description Every learned preference behind a Creative DNA, to review or remove.
+         */
+        get: operations["preferences_api_creative_preferences_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/preferences/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Preferences
+         * @description Remove one's own learned preferences: chosen ones, one scope, a project's, or all.
+         */
+        post: operations["reset_preferences_api_creative_preferences_reset_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1969,6 +2206,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/creative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Creative
+         * @description The project's creative direction and what was chosen in it: slogans and try-ons.
+         */
+        get: operations["get_project_creative_api_projects__project_id__creative_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/direction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Project Direction */
+        put: operations["set_project_direction_api_projects__project_id__direction_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/export": {
         parameters: {
             query?: never;
@@ -3216,6 +3490,20 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** AddSlogan */
+        AddSlogan: {
+            /** Actor */
+            actor: string;
+            /**
+             * Choose
+             * @default true
+             */
+            choose: boolean;
+            /** Project Id */
+            project_id?: string | null;
+            /** Text */
+            text: string;
+        };
         /** AnalyzeRequest */
         AnalyzeRequest: {
             /** Actor */
@@ -3237,6 +3525,16 @@ export interface components {
              * @default false
              */
             text_only: boolean;
+        };
+        /** ArchiveDirection */
+        ArchiveDirection: {
+            /** Actor */
+            actor: string;
+            /**
+             * Archived
+             * @default true
+             */
+            archived: boolean;
         };
         /** AreaEditSpec */
         AreaEditSpec: {
@@ -4371,6 +4669,13 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** ChooseSlogan */
+        ChooseSlogan: {
+            /** Actor */
+            actor: string;
+            /** Project Id */
+            project_id?: string | null;
+        };
         /** Claim */
         Claim: {
             /** Confidence */
@@ -4439,6 +4744,62 @@ export interface components {
              * @enum {string}
              */
             print_look: "clean" | "soft_wash";
+        };
+        /** CombinePick */
+        CombinePick: {
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /** Elements */
+            elements: ("subject" | "style" | "composition" | "palette" | "slogan" | "mood")[];
+        };
+        /** ComposeRequest */
+        ComposeRequest: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /** Combine */
+            combine?: components["schemas"]["CombinePick"][];
+            /**
+             * Direction Id
+             * Format: uuid
+             */
+            direction_id: string;
+            /**
+             * Idea
+             * @default
+             */
+            idea: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Reference Ids */
+            reference_ids?: string[];
+            /**
+             * Slogan
+             * @default
+             */
+            slogan: string;
+            /**
+             * Start
+             * @default surprise
+             * @enum {string}
+             */
+            start: "idea" | "references" | "surprise" | "keep_slogan" | "collection" | "combine";
+            /** Variety */
+            variety?: ("close" | "balanced" | "explore") | null;
+        };
+        /** Composed */
+        Composed: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            direction: components["schemas"]["DirectionView"];
+            /** Summary */
+            summary: string;
         };
         /** ControlEvent */
         ControlEvent: {
@@ -4750,6 +5111,124 @@ export interface components {
             /** Priority */
             priority: string;
         };
+        /** DirectionIn */
+        DirectionIn: {
+            /** Actor */
+            actor: string;
+            /** Art Styles */
+            art_styles?: string[];
+            /** Avoid */
+            avoid?: string[];
+            /** Avoid Areas */
+            avoid_areas?: string[];
+            /** Equipment Preset Id */
+            equipment_preset_id?: string | null;
+            /** Garments */
+            garments?: ("oversized_tee" | "tee" | "hoodie" | "crewneck" | "tank" | "long_sleeve" | "hat")[];
+            /** Include Areas */
+            include_areas?: string[];
+            /**
+             * Lettering
+             * @default separate
+             * @enum {string}
+             */
+            lettering: "separate" | "in_art" | "none";
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Palette */
+            palette?: string[];
+            /**
+             * Placement
+             * @default front_emblem_back_print
+             * @enum {string}
+             */
+            placement: "front_emblem_back_print" | "front_only" | "back_only" | "full_front" | "artwork_only";
+            /**
+             * Quantity
+             * @default 4
+             */
+            quantity: number;
+            /** Reference Artwork Ids */
+            reference_artwork_ids?: string[];
+            /**
+             * Reference Notes
+             * @default
+             */
+            reference_notes: string;
+            /**
+             * Slogan Tone
+             * @default
+             */
+            slogan_tone: string;
+            /**
+             * Variety
+             * @default balanced
+             * @enum {string}
+             */
+            variety: "close" | "balanced" | "explore";
+        };
+        /** DirectionView */
+        DirectionView: {
+            /** Art Styles */
+            art_styles: string[];
+            /** Avoid */
+            avoid: string[];
+            /** Avoid Areas */
+            avoid_areas: string[];
+            /** Created By */
+            created_by: string;
+            /** Equipment Name */
+            equipment_name: string | null;
+            /** Equipment Preset Id */
+            equipment_preset_id: string | null;
+            /** Garments */
+            garments: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Include Areas */
+            include_areas: string[];
+            /** Lettering */
+            lettering: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string;
+            /** Palette */
+            palette: string[];
+            /** Placement */
+            placement: string;
+            /** Projects */
+            projects: number;
+            /** Quantity */
+            quantity: number;
+            /** Reference Artwork Ids */
+            reference_artwork_ids: string[];
+            /** Reference Notes */
+            reference_notes: string;
+            /** Slogan Tone */
+            slogan_tone: string;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+            /** Variety */
+            variety: string;
+        };
         /** EditProfile */
         EditProfile: {
             /** Actor */
@@ -4985,6 +5464,8 @@ export interface components {
              * @default
              */
             direction: string;
+            /** Direction Id */
+            direction_id?: string | null;
             /**
              * Distribution
              * @default independent
@@ -5373,6 +5854,8 @@ export interface components {
             count: number;
             /** Direction */
             direction?: string | null;
+            /** Direction Id */
+            direction_id?: string | null;
             /**
              * Edges
              * @default dither
@@ -5389,7 +5872,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -5407,6 +5890,8 @@ export interface components {
             pass_id?: string | null;
             /** Products */
             products?: string[];
+            /** Project Id */
+            project_id?: string | null;
             /**
              * Quality
              * @default balanced
@@ -5651,6 +6136,48 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+        };
+        /** LearnedPreference */
+        LearnedPreference: {
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /** Artwork Title */
+            artwork_title: string;
+            /** Aspect */
+            aspect: string;
+            /** Aspect Label */
+            aspect_label: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Project Id */
+            project_id: string | null;
+            /** Project Name */
+            project_name: string | null;
+            /** Scope */
+            scope: string;
+            /** Tag */
+            tag: string | null;
+            /** Tag Label */
+            tag_label: string | null;
+            /** Value */
+            value: string;
+            /** Verdict */
+            verdict: string;
+        };
+        /** LearnedPreferences */
+        LearnedPreferences: {
+            /** Items */
+            items: components["schemas"]["LearnedPreference"][];
+            /** Note */
+            note: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -6337,6 +6864,16 @@ export interface components {
             /** Visual */
             visual: boolean;
         };
+        /** ProjectCreative */
+        ProjectCreative: {
+            direction: components["schemas"]["DirectionView"] | null;
+            /** Last Run Id */
+            last_run_id: string | null;
+            /** Showcases */
+            showcases: components["schemas"]["ProjectShowcase"][];
+            /** Slogans */
+            slogans: components["schemas"]["ProjectSlogan"][];
+        };
         /** ProjectDetail */
         ProjectDetail: {
             /** Autonomy */
@@ -6409,6 +6946,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /** ProjectDirection */
+        ProjectDirection: {
+            /** Actor */
+            actor: string;
+            /** Direction Id */
+            direction_id: string | null;
+        };
         /**
          * ProjectLayout
          * @description A saved product layout (Studio arrangement) of the project's artwork.
@@ -6437,6 +6981,41 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ProjectShowcase */
+        ProjectShowcase: {
+            /** Color */
+            color: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Showcase Asset Id */
+            showcase_asset_id: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ProjectSlogan */
+        ProjectSlogan: {
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /** Artwork Title */
+            artwork_title: string;
+            /** Chosen At */
+            chosen_at: string | null;
+            /** Chosen By */
+            chosen_by: string | null;
+            /** Text */
+            text: string;
         };
         /** ProjectSummary */
         ProjectSummary: {
@@ -6567,6 +7146,45 @@ export interface components {
             title: string;
             /** Violations */
             violations: components["schemas"]["Violation"][];
+        };
+        /** Reaction */
+        Reaction: {
+            /** Actor */
+            actor: string;
+            /**
+             * On
+             * @default true
+             */
+            on: boolean;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Scope
+             * @default future
+             * @enum {string}
+             */
+            scope: "design" | "project" | "future";
+            /**
+             * Tag
+             * @enum {string}
+             */
+            tag: "favorite" | "would_wear" | "too_generic" | "too_cluttered" | "wrong_style" | "weak_slogan";
+        };
+        /** Reactions */
+        Reactions: {
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /** Labels */
+            labels: {
+                [key: string]: string;
+            };
+            /** Tags */
+            tags: {
+                [key: string]: string;
+            };
         };
         /** ReadRequest */
         ReadRequest: {
@@ -6785,6 +7403,78 @@ export interface components {
             actor: string;
             /** Query */
             query: string;
+        };
+        /** ResetPreferences */
+        ResetPreferences: {
+            /** Actor */
+            actor: string;
+            /** Ids */
+            ids?: number[];
+            /** Project Id */
+            project_id?: string | null;
+            /** Scope */
+            scope?: ("design" | "project" | "future" | "all") | null;
+        };
+        /** ResetResult */
+        ResetResult: {
+            /** Removed */
+            removed: number;
+        };
+        /** ResultCard */
+        ResultCard: {
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /** Height */
+            height: number | null;
+            /** Image */
+            image: string | null;
+            /** In Project */
+            in_project: boolean;
+            /** Slogan */
+            slogan: string;
+            /** Slogan Chosen */
+            slogan_chosen: boolean;
+            /** Slogan Count */
+            slogan_count: number;
+            /** State */
+            state: string;
+            /** Tags */
+            tags: {
+                [key: string]: string;
+            };
+            /** Thumbnail */
+            thumbnail: string | null;
+            /** Title */
+            title: string;
+            /** Width */
+            width: number | null;
+        };
+        /** Results */
+        Results: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Direction Id */
+            direction_id: string | null;
+            /** Note */
+            note: string;
+            /** Other Outputs */
+            other_outputs: number;
+            /** Project Id */
+            project_id: string | null;
+            /** Results */
+            results: components["schemas"]["ResultCard"][];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Status */
+            status: string;
         };
         /** ReviewItem */
         ReviewItem: {
@@ -7255,6 +7945,8 @@ export interface components {
              * @enum {string}
              */
             print_look: "clean" | "soft_wash";
+            /** Project Id */
+            project_id?: string | null;
             /** Showcase Png */
             showcase_png: string;
             /** Warnings */
@@ -7333,6 +8025,41 @@ export interface components {
             /** Model */
             model?: string | null;
         };
+        /** SloganList */
+        SloganList: {
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /** Chosen */
+            chosen: string;
+            /** Slogans */
+            slogans: components["schemas"]["SloganView"][];
+        };
+        /** SloganView */
+        SloganView: {
+            /** Chosen */
+            chosen: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Source */
+            source: string;
+            /** Text */
+            text: string;
+            /** Why */
+            why: string;
+        };
         /** SpecChanges */
         SpecChanges: {
             /** Actor */
@@ -7387,6 +8114,19 @@ export interface components {
             /** Message */
             message: string;
             run: components["schemas"]["RunDetail"];
+        };
+        /** Starter */
+        Starter: {
+            /** Description */
+            description: string;
+            /** Direction */
+            direction: {
+                [key: string]: unknown;
+            };
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
         };
         /** Status */
         Status: {
@@ -7888,6 +8628,25 @@ export interface components {
             /** Subject */
             subject: string;
         };
+        /** WriteSlogans */
+        WriteSlogans: {
+            /** Actor */
+            actor: string;
+            /**
+             * Count
+             * @default 6
+             */
+            count: number;
+            /** Direction Id */
+            direction_id?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Project Id */
+            project_id?: string | null;
+        };
         /** ItemRef */
         idea_factory__api__notifications__ItemRef: {
             /**
@@ -8139,6 +8898,41 @@ export interface operations {
             };
         };
     };
+    react_api_artwork__artwork_id__reactions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reaction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reactions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     similar_artwork_api_artwork__artwork_id__similar_get: {
         parameters: {
             query?: {
@@ -8161,6 +8955,145 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_slogans_api_artwork__artwork_id__slogans_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SloganList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_slogan_api_artwork__artwork_id__slogans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddSlogan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SloganList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_slogans_api_artwork__artwork_id__slogans_write_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteSlogans"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_slogan_api_artwork__artwork_id__slogans__slogan_id__choose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+                slogan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseSlogan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SloganList"];
                 };
             };
             /** @description Validation Error */
@@ -8923,6 +9856,322 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_directions_api_creative_directions_get: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_direction_api_creative_directions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    starters_api_creative_directions_starters_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Starter"][];
+                };
+            };
+        };
+    };
+    compose_api_creative_directions_compose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComposeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Composed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_results_api_creative_directions_runs__run_id__results_get: {
+        parameters: {
+            query?: {
+                actor?: string | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Results"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_direction_api_creative_directions__direction_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                direction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_direction_api_creative_directions__direction_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                direction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_direction_api_creative_directions__direction_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                direction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveDirection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preferences_api_creative_preferences_get: {
+        parameters: {
+            query?: {
+                actor?: string | null;
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnedPreferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_preferences_api_creative_preferences_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPreferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetResult"];
                 };
             };
             /** @description Validation Error */
@@ -11697,6 +12946,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_creative_api_projects__project_id__creative_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCreative"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_project_direction_api_projects__project_id__direction_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectDirection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

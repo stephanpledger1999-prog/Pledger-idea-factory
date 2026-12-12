@@ -288,6 +288,27 @@ elif scenario.startswith("idea_batch:") and "Invent one complete, original brand
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured=concept)
+elif scenario.startswith("idea_batch:") and stdin.startswith("SLOGAN WRITING."):
+    import re
+
+    m = re.search(r"Write (\d+) new slogan", stdin)
+    k = int(m.group(1)) if m else 3
+    lines = [
+        "CHALK UP, SHUT UP",
+        "RACK IT RIGHT",
+        "BAR BENDS FIRST",
+        "SLEEP. EAT. DEADLIFT.",
+        "NO SPOTTER NEEDED",
+        "PR OR NAP",
+        "LIGHT WEIGHT, BABY",
+    ]
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(
+        structured={
+            "slogans": [{"text": lines[i % len(lines)], "why": "gym slang"} for i in range(k)]
+        }
+    )
 elif scenario.startswith("idea_batch:") and "Write the development packet" in stdin:
     packet = {
         "refined_concept": "A brass-inlaid walnut lantern box that holds a family's handwritten "

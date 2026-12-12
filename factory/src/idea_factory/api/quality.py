@@ -198,7 +198,7 @@ class ArtworkTaste(BaseModel):
 def _marks(ctx: Any, artwork_id: UUID, actor: str) -> ArtworkTaste:
     rows = ctx.conn.execute(
         """SELECT DISTINCT ON (aspect) aspect, verdict, value FROM creative_feedback
-           WHERE artwork_id = %s AND actor = %s AND business_id = %s
+           WHERE artwork_id = %s AND actor = %s AND business_id = %s AND tag IS NULL
            ORDER BY aspect, created_at DESC""",
         (artwork_id, actor, ctx.business_id),
     ).fetchall()
@@ -220,7 +220,8 @@ def give_taste(artwork_id: UUID, body: TasteFeedback, ctx: DB) -> ArtworkTaste:
     back. Personal taste only: it never counts as evidence of demand."""
     actor = ctx.actor(body.actor)
     ctx.conn.execute(
-        "DELETE FROM creative_feedback WHERE artwork_id = %s AND actor = %s AND aspect = %s",
+        "DELETE FROM creative_feedback WHERE artwork_id = %s AND actor = %s AND aspect = %s "
+        "AND tag IS NULL",
         (artwork_id, actor, body.aspect),
     )
     if body.verdict != "clear":
