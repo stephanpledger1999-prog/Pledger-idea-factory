@@ -121,6 +121,15 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
   const [quality, setQuality] = useState<NonNullable<GenConfig["quality_mode"]>>("balanced");
   const [carry, setCarry] = useState<Carry | null>(null);
   const [advanced, setAdvanced] = useState(false);
+  const restore = (cfg: Record<string, unknown>) => {
+    if (typeof cfg.quantity === "number" && cfg.quantity > 0) setQuantity(cfg.quantity);
+    const q = QUALITY_MODES.find((m) => m.value === cfg.quality_mode);
+    if (q) setQuality(q.value as typeof quality);
+    const freedom = cfg.creative_freedom;
+    if (freedom === 2) setVariety("close");
+    else if (freedom === 3) setVariety("balanced");
+    else if (freedom === 5) setVariety("explore");
+  };
   const [composed, setComposed] = useState<Composed | null>(null);
   const [composeError, setComposeError] = useState<string | null>(null);
   const [edited, setEdited] = useState<string | null>(null);
@@ -382,12 +391,12 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
           </Card>
         </div>
       </div>
-      {url.run && <RunResults key={url.run} runId={url.run} direction={direction} projectId={projectId} onCarry={carryOver} />}
+      {url.run && <RunResults key={url.run} runId={url.run} direction={direction} projectId={projectId} onCarry={carryOver} onSettings={restore} />}
     </>
   );
 }
 
-function RunResults({ runId, direction, projectId, onCarry }: { runId: string; direction: Direction; projectId: string | null; onCarry: (c: Carry) => void }) {
+function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runId: string; direction: Direction; projectId: string | null; onCarry: (c: Carry) => void; onSettings: (cfg: Record<string, unknown>) => void }) {
   const { operator } = useOperator();
   const [scope, setScope] = useState<Scope>(projectId ? "project" : "future");
   const [picks, setPicks] = useState<Record<string, Element[]>>({});
@@ -396,6 +405,13 @@ function RunResults({ runId, direction, projectId, onCarry }: { runId: string; d
   useEffect(() => {
     if (res.data) setRunning(RUNNING.has(res.data.status));
   }, [res.data?.status]);
+  // Reopening a run picks up its settings, so the next step carries them over.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!res.data || restored.current) return;
+    restored.current = true;
+    onSettings(res.data.config ?? {});
+  }, [res.data]);
   const project = res.data?.project_id ?? projectId;
   const picked = Object.entries(picks).filter(([, els]) => els.length);
   const titles = new Map((res.data?.results ?? []).map((r) => [r.artwork_id, r.title]));
@@ -502,7 +518,7 @@ function ResultCard({
   useEffect(() => setInProject(r.in_project), [r.in_project]);
   const held = r.state === "quarantined";
   const tryOn = (color?: string) =>
-    tryOnUrl({ artworkId: r.artwork_id, title: r.title, slogan: r.slogan, placement: direction.placement, lettering: direction.lettering, projectId, color });
+    tryOnUrl({ artworkId: r.artwork_id, title: r.title, slogan: r.slogan, sloganChosen: r.slogan_chosen, placement: direction.placement, lettering: direction.lettering, projectId, color });
 
   const react = (tag: string) =>
     act.run(async () => {

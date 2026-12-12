@@ -34,7 +34,7 @@ CREATE TABLE creative_direction (
     avoid               jsonb NOT NULL DEFAULT '[]',   -- plain words to stay away from
     avoid_areas         jsonb NOT NULL DEFAULT '[]',   -- creative-area slugs excluded
     include_areas       jsonb NOT NULL DEFAULT '[]',   -- creative-area slugs focused on
-    equipment_preset_id uuid REFERENCES equipment_preset(id),
+    equipment_preset_id uuid REFERENCES equipment_preset(id) ON DELETE SET NULL,
     notes               text NOT NULL DEFAULT '' CHECK (length(notes) <= 600),
     variety             text NOT NULL DEFAULT 'balanced'
                         CHECK (variety IN ('close', 'balanced', 'explore')),

@@ -79,7 +79,7 @@ export const SHIRT_COLORS: { key: "washed_black" | "charcoal" | "gray"; label: s
 ];
 
 /** The Front + Back try-on for one result, laid out the way the direction asks. */
-export function tryOnUrl(o: { artworkId: string; title: string; slogan: string; placement: string; lettering: string; projectId: string | null; color?: string }): string {
+export function tryOnUrl(o: { artworkId: string; title: string; slogan: string; sloganChosen?: boolean; placement: string; lettering: string; projectId: string | null; color?: string }): string {
   const p = new URLSearchParams({ new: "1" });
   const place = o.placement || "front_emblem_back_print";
   if (place === "front_emblem_back_print" || place === "artwork_only") {
@@ -94,7 +94,10 @@ export function tryOnUrl(o: { artworkId: string; title: string; slogan: string; 
     p.set("front", o.artworkId);
     p.set("front_placement", "full_front");
   }
-  if (o.slogan.trim() && o.lettering !== "none") {
+  // Words drawn into the art are already on it; only a separately set line (or one picked
+  // to replace them) becomes its own headline.
+  const separate = o.lettering === "separate" || (o.lettering === "in_art" && !!o.sloganChosen);
+  if (o.slogan.trim() && separate) {
     p.set("headline", o.slogan.trim());
     // The words go on the side that carries the print.
     p.set("headline_side", p.has("back") ? "back" : "front");

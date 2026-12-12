@@ -421,3 +421,17 @@ def test_follow_ups_keep_references_and_combined_slogans_by_pick() -> None:
     text = dirs.summary(d, both)
     assert 'the slogan "FIRST REP"' in text
     assert 'the slogan "LAST REP"' in text
+
+
+def test_removing_an_equipment_preset_keeps_the_direction(client: TestClient) -> None:  # noqa: F811
+    sel = {"strategy": "combined", "picks": [{"kind": "type", "ref": "dtf_printer"}]}
+    body = {"actor": "Stephan", "name": "Preset to remove", "selection": sel}
+    r = client.post("/api/equipment/presets", headers=H, json=body)
+    assert r.status_code == 200, r.text
+    pid = next(p["id"] for p in r.json()["presets"] if p["name"] == "Preset to remove")
+    d = _save(client, name="On a preset", equipment_preset_id=pid)
+    assert d["equipment_preset_id"] == pid
+    r = client.post(f"/api/equipment/presets/{pid}/remove", json={"actor": "Stephan"}, headers=H)
+    assert r.status_code == 200, r.text
+    again = next(x for x in client.get("/api/creative-directions").json() if x["id"] == d["id"])
+    assert again["equipment_preset_id"] is None
