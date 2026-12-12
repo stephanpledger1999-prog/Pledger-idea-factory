@@ -543,6 +543,7 @@ JobKind = Literal[
     "studio_mockup",
     "review_art",
     "write_slogans",
+    "study_references",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -594,6 +595,7 @@ class JobRequest(Acting):
     pass_id: UUID | None = None
     layout_id: UUID | None = None
     # write_slogans: slogans for artwork_id in a saved direction's tone, for a project.
+    # study_references: guidance from the reference images of direction_id (ADR 0033).
     direction_id: UUID | None = None
     project_id: UUID | None = None
 

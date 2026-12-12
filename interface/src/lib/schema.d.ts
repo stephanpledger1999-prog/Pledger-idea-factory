@@ -862,6 +862,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/creative-directions/reference-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Reference
+         * @description A person's own reference image for a direction (ADR 0033). Stored like a project
+         *     upload (rights not verified); add it to a direction's references to use it.
+         */
+        post: operations["upload_reference_api_creative_directions_reference_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/creative-directions/runs/{run_id}/results": {
         parameters: {
             query?: never;
@@ -872,7 +893,8 @@ export interface paths {
         /**
          * Run Results
          * @description A run's artwork, each with its slogan (chosen or the concept's), the asking person's
-         *     quick feedback and whether it is already in the run's project.
+         *     quick feedback and whether it is already in the run's project. The feedback is shown
+         *     as seen from `direction_id` (the direction open on screen), else the run's direction.
          */
         get: operations["run_results_api_creative_directions_runs__run_id__results_get"];
         put?: never;
@@ -901,6 +923,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/creative-directions/{direction_id}/apply-starter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Starter
+         * @description Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan
+         *     tone, palette, the six settings, audience, subject matter, meaning, looks to avoid and
+         *     type layout; the starter's notes are added after the person's own. Its name, garments,
+         *     placement, words, references, content exclusions, areas, equipment and batch defaults
+         *     stay as they are; the previous values are kept in the audit log.
+         */
+        post: operations["apply_starter_api_creative_directions__direction_id__apply_starter_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/creative-directions/{direction_id}/archive": {
         parameters: {
             query?: never;
@@ -915,6 +961,27 @@ export interface paths {
          * @description Archived directions leave the list; projects and runs keep their link to them.
          */
         post: operations["archive_direction_api_creative_directions__direction_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative-directions/{direction_id}/references/study": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Study References
+         * @description Look at the direction's reference images and write reusable guidance for the traits
+         *     the person chose on each (ADR 0033): one image-reading call by the critic.
+         */
+        post: operations["study_references_api_creative_directions__direction_id__references_study_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3701,6 +3768,17 @@ export interface components {
              */
             text_only: boolean;
         };
+        /** ApplyStarter */
+        ApplyStarter: {
+            /** Actor */
+            actor: string;
+            /**
+             * Starter
+             * @default anime_gym_streetwear
+             * @constant
+             */
+            starter: "anime_gym_streetwear";
+        };
         /** ArchiveDirection */
         ArchiveDirection: {
             /** Actor */
@@ -3867,6 +3945,81 @@ export interface components {
             production_png: string;
             /** Warnings */
             warnings?: string[];
+        };
+        /**
+         * ArtControls
+         * @description The six simple settings. Gym imagery and anime influence are None when they do not
+         *     apply; maturity, intensity and detail are None when the person left them open.
+         */
+        ArtControls: {
+            /** Anime Influence */
+            anime_influence?: ("subtle" | "recognizable" | "full_manga") | null;
+            /** Detail */
+            detail?: ("minimal" | "detailed" | "intricate") | null;
+            /** Gym Imagery */
+            gym_imagery?: ("none" | "subtle" | "prominent") | null;
+            /** Intensity */
+            intensity?: ("subtle" | "bold" | "extreme") | null;
+            /**
+             * Interpretation
+             * @default symbolic
+             * @enum {string}
+             */
+            interpretation: "literal" | "symbolic" | "abstract";
+            /** Maturity */
+            maturity?: ("playful" | "balanced" | "mature") | null;
+        };
+        /**
+         * ArtDirection
+         * @description A run's art direction (GenerationConfig.art_direction), composed from a saved
+         *     creative direction and the settings chosen for the batch.
+         */
+        ArtDirection: {
+            /**
+             * Audience
+             * @default
+             */
+            audience: string;
+            /** Avoid Look */
+            avoid_look?: string[];
+            controls?: components["schemas"]["ArtControls"];
+            /** Garments */
+            garments?: string[];
+            /** Interpretations */
+            interpretations?: ("literal" | "symbolic" | "metaphorical" | "psychological" | "mythological" | "abstract" | "narrative" | "atmospheric" | "minimalist")[];
+            /**
+             * Lettering
+             * @default
+             */
+            lettering: string;
+            /**
+             * Meaning
+             * @default
+             */
+            meaning: string;
+            /** Pair With */
+            pair_with?: string | null;
+            /**
+             * Placement
+             * @default
+             */
+            placement: string;
+            /**
+             * Reference Guidance
+             * @default
+             */
+            reference_guidance: string;
+            /**
+             * Subject
+             * @default
+             */
+            subject: string;
+            /**
+             * Type Layout
+             * @default above
+             * @enum {string}
+             */
+            type_layout: "above" | "behind";
         };
         /** ArtTopic */
         ArtTopic: {
@@ -4942,10 +5095,13 @@ export interface components {
         };
         /** ComposeRequest */
         ComposeRequest: {
+            /** Actor */
+            actor?: string | null;
             /** Artwork Id */
             artwork_id?: string | null;
             /** Combine */
             combine?: components["schemas"]["CombinePick"][];
+            controls?: components["schemas"]["ArtControls"] | null;
             /**
              * Direction Id
              * Format: uuid
@@ -4956,6 +5112,8 @@ export interface components {
              * @default
              */
             idea: string;
+            /** Interpretations */
+            interpretations?: ("literal" | "symbolic" | "metaphorical" | "psychological" | "mythological" | "abstract" | "narrative" | "atmospheric" | "minimalist")[] | null;
             /** Project Id */
             project_id?: string | null;
             /** Quantity */
@@ -4972,7 +5130,7 @@ export interface components {
              * @default surprise
              * @enum {string}
              */
-            start: "idea" | "references" | "surprise" | "keep_slogan" | "collection" | "combine";
+            start: "idea" | "references" | "surprise" | "keep_slogan" | "collection" | "combine" | "front_emblem";
             /** Variety */
             variety?: ("close" | "balanced" | "explore") | null;
         };
@@ -4983,6 +5141,8 @@ export interface components {
                 [key: string]: unknown;
             };
             direction: components["schemas"]["DirectionView"];
+            /** Learned */
+            learned?: components["schemas"]["LearnedItem"][];
             /** Summary */
             summary: string;
         };
@@ -5302,22 +5462,37 @@ export interface components {
             actor: string;
             /** Art Styles */
             art_styles?: string[];
+            /**
+             * Audience
+             * @default
+             */
+            audience: string;
             /** Avoid */
             avoid?: string[];
             /** Avoid Areas */
             avoid_areas?: string[];
+            /** Avoid Look */
+            avoid_look?: string[];
+            controls?: components["schemas"]["ArtControls"];
             /** Equipment Preset Id */
             equipment_preset_id?: string | null;
             /** Garments */
             garments?: ("oversized_tee" | "tee" | "hoodie" | "crewneck" | "tank" | "long_sleeve" | "hat")[];
             /** Include Areas */
             include_areas?: string[];
+            /** Interpretations */
+            interpretations?: ("literal" | "symbolic" | "metaphorical" | "psychological" | "mythological" | "abstract" | "narrative" | "atmospheric" | "minimalist")[];
             /**
              * Lettering
              * @default separate
              * @enum {string}
              */
             lettering: "separate" | "in_art" | "none";
+            /**
+             * Meaning
+             * @default
+             */
+            meaning: string;
             /** Name */
             name: string;
             /**
@@ -5341,15 +5516,33 @@ export interface components {
             /** Reference Artwork Ids */
             reference_artwork_ids?: string[];
             /**
+             * Reference Guidance
+             * @default
+             */
+            reference_guidance: string;
+            /**
              * Reference Notes
              * @default
              */
             reference_notes: string;
+            /** Reference Traits */
+            reference_traits?: components["schemas"]["ReferenceTraitIn"][];
             /**
              * Slogan Tone
              * @default
              */
             slogan_tone: string;
+            /**
+             * Subject Matter
+             * @default
+             */
+            subject_matter: string;
+            /**
+             * Type Layout
+             * @default above
+             * @enum {string}
+             */
+            type_layout: "above" | "behind";
             /**
              * Variety
              * @default balanced
@@ -5361,10 +5554,15 @@ export interface components {
         DirectionView: {
             /** Art Styles */
             art_styles: string[];
+            /** Audience */
+            audience: string;
             /** Avoid */
             avoid: string[];
             /** Avoid Areas */
             avoid_areas: string[];
+            /** Avoid Look */
+            avoid_look: string[];
+            controls: components["schemas"]["ArtControls"];
             /** Created By */
             created_by: string;
             /** Equipment Name */
@@ -5380,8 +5578,14 @@ export interface components {
             id: string;
             /** Include Areas */
             include_areas: string[];
+            /** Interpretations */
+            interpretations: string[];
             /** Lettering */
             lettering: string;
+            /** Look */
+            look: string;
+            /** Meaning */
+            meaning: string;
             /** Name */
             name: string;
             /** Notes */
@@ -5396,14 +5600,22 @@ export interface components {
             quantity: number;
             /** Reference Artwork Ids */
             reference_artwork_ids: string[];
+            /** Reference Guidance */
+            reference_guidance: string;
             /** Reference Notes */
             reference_notes: string;
+            /** Reference Traits */
+            reference_traits: components["schemas"]["ReferenceTraitView"][];
             /** Slogan Tone */
             slogan_tone: string;
             /** Status */
             status: string;
+            /** Subject Matter */
+            subject_matter: string;
             /** Summary */
             summary: string;
+            /** Type Layout */
+            type_layout: string;
             /**
              * Updated At
              * Format: date-time
@@ -5641,6 +5853,7 @@ export interface components {
             add_to_brand: boolean;
             /** Areas */
             areas?: components["schemas"]["AreaPick"][];
+            art_direction?: components["schemas"]["ArtDirection"] | null;
             art_knowledge?: components["schemas"]["KnowledgePicks"] | null;
             /**
              * Aspect
@@ -6103,7 +6316,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -6425,6 +6638,21 @@ export interface components {
              */
             version_id: string;
         };
+        /** LearnedItem */
+        LearnedItem: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /** Count */
+            count: number;
+            /** Guidance */
+            guidance: string;
+            /** Label */
+            label: string;
+            /** Scopes */
+            scopes: string[];
+            /** Tag */
+            tag: string;
+        };
         /** LearnedPreference */
         LearnedPreference: {
             /**
@@ -6443,6 +6671,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Direction Id */
+            direction_id?: string | null;
+            /** Direction Name */
+            direction_name?: string | null;
             /** Id */
             id: number;
             /** Project Id */
@@ -7495,6 +7727,8 @@ export interface components {
         Reaction: {
             /** Actor */
             actor: string;
+            /** Direction Id */
+            direction_id?: string | null;
             /**
              * On
              * @default true
@@ -7507,12 +7741,12 @@ export interface components {
              * @default future
              * @enum {string}
              */
-            scope: "design" | "project" | "future";
+            scope: "design" | "project" | "direction" | "future";
             /**
              * Tag
              * @enum {string}
              */
-            tag: "favorite" | "would_wear" | "too_generic" | "too_cluttered" | "wrong_style" | "weak_slogan";
+            tag: "favorite" | "would_wear" | "more_like_this" | "too_literal" | "too_cartoony" | "too_generic" | "too_childish" | "too_cluttered" | "too_simple" | "too_much_gym" | "needs_symbolism" | "more_mature" | "more_artistic" | "wrong_style" | "weak_slogan";
         };
         /** Reactions */
         Reactions: {
@@ -7665,6 +7899,67 @@ export interface components {
             /** Strength */
             strength?: number | null;
         };
+        /**
+         * ReferenceTraitIn
+         * @description What the person likes about one reference image (ADR 0033).
+         */
+        ReferenceTraitIn: {
+            /** Aspects */
+            aspects?: ("illustration_style" | "composition" | "typography" | "palette" | "character_design" | "texture" | "mood" | "placement" | "detail_level")[];
+            /**
+             * Guidance
+             * @default
+             */
+            guidance: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "artwork" | "upload";
+        };
+        /** ReferenceTraitView */
+        ReferenceTraitView: {
+            /** Aspects */
+            aspects?: ("illustration_style" | "composition" | "typography" | "palette" | "character_design" | "texture" | "mood" | "placement" | "detail_level")[];
+            /**
+             * Guidance
+             * @default
+             */
+            guidance: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Image */
+            image: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "artwork" | "upload";
+            /** Title */
+            title: string;
+        };
+        /** ReferenceUpload */
+        ReferenceUpload: {
+            /** Actor */
+            actor: string;
+            /** Data Base64 */
+            data_base64: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Filename */
+            filename: string;
+        };
         /** Related */
         Related: {
             /**
@@ -7752,12 +8047,14 @@ export interface components {
         ResetPreferences: {
             /** Actor */
             actor: string;
+            /** Direction Id */
+            direction_id?: string | null;
             /** Ids */
             ids?: number[];
             /** Project Id */
             project_id?: string | null;
             /** Scope */
-            scope?: ("design" | "project" | "future" | "all") | null;
+            scope?: ("design" | "project" | "direction" | "future" | "all") | null;
         };
         /** ResetResult */
         ResetResult: {
@@ -7810,6 +8107,16 @@ export interface components {
             note: string;
             /** Other Outputs */
             other_outputs: number;
+            /**
+             * Pair Slogan
+             * @default
+             */
+            pair_slogan: string;
+            /**
+             * Pair Slogan Chosen
+             * @default false
+             */
+            pair_slogan_chosen: boolean;
             /** Project Id */
             project_id: string | null;
             /** Results */
@@ -8609,6 +8916,11 @@ export interface components {
             /** Used 30D */
             used_30d: number;
         };
+        /** StudyReferences */
+        StudyReferences: {
+            /** Actor */
+            actor: string;
+        };
         /** SubjectProfile */
         SubjectProfile: {
             /**
@@ -8970,6 +9282,27 @@ export interface components {
              * @enum {string}
              */
             role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "supporting" | "excluded";
+        };
+        /** UploadedReference */
+        UploadedReference: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Image
+             * Format: uuid
+             */
+            image: string;
+            /**
+             * Kind
+             * @default upload
+             * @constant
+             */
+            kind: "upload";
+            /** Title */
+            title: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -10731,10 +11064,44 @@ export interface operations {
             };
         };
     };
+    upload_reference_api_creative_directions_reference_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedReference"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_results_api_creative_directions_runs__run_id__results_get: {
         parameters: {
             query?: {
                 actor?: string | null;
+                direction_id?: string | null;
             };
             header?: never;
             path: {
@@ -10830,6 +11197,41 @@ export interface operations {
             };
         };
     };
+    apply_starter_api_creative_directions__direction_id__apply_starter_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                direction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyStarter"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     archive_direction_api_creative_directions__direction_id__archive_post: {
         parameters: {
             query?: never;
@@ -10852,6 +11254,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    study_references_api_creative_directions__direction_id__references_study_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                direction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyReferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Validation Error */
@@ -10923,6 +11360,7 @@ export interface operations {
             query?: {
                 actor?: string | null;
                 project_id?: string | null;
+                direction_id?: string | null;
             };
             header?: never;
             path?: never;

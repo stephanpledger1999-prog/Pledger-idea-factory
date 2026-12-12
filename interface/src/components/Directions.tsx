@@ -2,23 +2,30 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { assetUrl, get, send, type ArtworkPage, type TaxonomyView } from "@/lib/api";
+import { assetUrl, get, send, type ArtworkPage, type Job, type TaxonomyView } from "@/lib/api";
 import type { Overview } from "@/lib/equipment";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { AreaPicker, PickSummary, type Picks } from "@/components/AreaPicker";
 import { Button, Card, ErrorBox, cx, input, when } from "@/components/ui";
+import { ArtControls } from "@/components/ArtControls";
+import { lookLine } from "@/lib/artDirection";
 import {
+  ASPECTS,
   GARMENTS,
   LETTERING,
   PLACEMENTS,
   QUANTITIES,
   SCOPES,
+  TYPE_LAYOUTS,
   VARIETY,
   blankDirection,
   toInput,
+  type Aspect,
+  type Controls,
   type Direction,
   type DirectionIn,
   type Preferences,
+  type ReferenceTrait,
   type Starter,
 } from "@/lib/directions";
 
@@ -29,11 +36,33 @@ const list = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
+/** A direction keeps at most this many references, artwork and uploads together (the API's limit). */
+export const REF_LIMIT = 12;
+
 /** Recent artwork to tick as references (a direction's own, or a batch's). */
-export function ReferencePicker({ value, onChange, projectId }: { value: string[]; onChange: (ids: string[]) => void; projectId?: string | null }) {
+export function ReferencePicker({
+  value,
+  onChange,
+  projectId,
+  onInfo,
+  max = REF_LIMIT,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  projectId?: string | null;
+  onInfo?: (id: string, title: string, image: string | null) => void;
+  /** How many may be ticked (fewer when uploads already use some of a direction's 12). */
+  max?: number;
+}) {
   const [q, setQ] = useState("");
   const page = useData(() => get<ArtworkPage>("/artwork", { q, limit: 24, collection: projectId || undefined }), [q, projectId]);
-  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id].slice(0, 12));
+  const toggle = (id: string) => {
+    if (value.includes(id)) return onChange(value.filter((x) => x !== id));
+    if (value.length >= max) return;
+    const a = page.data?.items.find((x) => x.id === id);
+    if (a && onInfo) onInfo(id, a.title, a.thumbnail_asset_id ?? a.master_asset_id ?? null);
+    onChange([...value, id]);
+  };
   return (
     <div className="space-y-2" data-testid="reference-picker">
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={projectId ? "Search this project's artwork" : "Search your artwork"} className={`${input} w-full`} aria-label="Search references" />
@@ -56,20 +85,99 @@ export function ReferencePicker({ value, onChange, projectId }: { value: string[
           );
         })}
       </div>
-      <p className="text-[11px] text-mute">{value.length ? `${value.length} chosen. ` : ""}Used for mood and quality, never copied.</p>
+      <p className="text-[11px] text-mute">
+        {value.length ? `${value.length} chosen. ` : ""}
+        {value.length >= max ? `That is the most (${REF_LIMIT} references in all); untick one to choose another. ` : ""}Used for mood and quality, never copied.
+      </p>
     </div>
   );
 }
+
+type RefInfo = Record<string, { title: string; image: string | null }>;
+
+/** Each reference with what the person likes about it, uploads included (ADR 0033). The
+ * chosen traits are turned into reusable guidance by "Learn from these references". */
+function ReferenceTraits({ traits, info, onChange }: { traits: ReferenceTrait[]; info: RefInfo; onChange: (t: ReferenceTrait[]) => void }) {
+  if (!traits.length) return null;
+  const set = (i: number, t: Partial<ReferenceTrait>) => onChange(traits.map((x, j) => (j === i ? { ...x, ...t } : x)));
+  return (
+    <ul className="space-y-2" data-testid="reference-traits">
+      {traits.map((t, i) => {
+        const shown = info[t.id];
+        const aspects = (t.aspects ?? []) as Aspect[];
+        return (
+          <li key={t.id} className="flex gap-2 rounded border border-line p-2" data-testid="reference-trait">
+            {shown?.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={assetUrl(shown.image)} alt={shown.title} className="art-surface h-16 w-16 shrink-0 rounded object-contain" />
+            ) : (
+              <div className="h-16 w-16 shrink-0 rounded bg-ink" />
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate">
+                  {shown?.title ?? "Reference"} <span className="text-mute">{t.kind === "upload" ? "(your upload)" : "(your artwork)"}</span>
+                </span>
+                {t.kind === "upload" && (
+                  <button type="button" className="text-mute hover:text-bad" onClick={() => onChange(traits.filter((_, j) => j !== i))} aria-label={`Remove ${shown?.title ?? "upload"}`}>
+                    ✕
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1" role="group" aria-label={`What you like about ${shown?.title ?? "this reference"}`}>
+                {ASPECTS.map((a) => {
+                  const on = aspects.includes(a.key);
+                  return (
+                    <button
+                      key={a.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => set(i, { aspects: on ? aspects.filter((x) => x !== a.key) : [...aspects, a.key] })}
+                      className={cx("rounded-full border px-1.5 py-0.5 text-[11px]", on ? "border-gold bg-gold/10 text-gold" : "border-line text-mute hover:border-gold/60")}
+                    >
+                      {a.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {t.guidance ? (
+                <textarea
+                  value={t.guidance}
+                  onChange={(e) => set(i, { guidance: e.target.value })}
+                  maxLength={900}
+                  rows={2}
+                  className={`${input} w-full text-[11px]`}
+                  aria-label={`What was learned from ${shown?.title ?? "this reference"}`}
+                />
+              ) : (
+                aspects.length > 0 && <p className="text-[11px] text-mute">Not learned yet: use “Learn from these references”.</p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const isAnimeGym = (name: string) => /anime\s*gym/i.test(name);
 
 /** Create or change a saved creative direction. */
 export function DirectionEditor({ existing, start, onSaved, onCancel }: { existing: Direction | null; start?: Partial<DirectionIn>; onSaved: (d: Direction) => void; onCancel: () => void }) {
   const { operator } = useOperator();
   const act = useAction();
   const [d, setD] = useState<DirectionIn>(() => ({ ...blankDirection(), ...(existing ? toInput(existing) : {}), ...(start ?? {}) }));
+  const [saved, setSaved] = useState<Direction | null>(existing);
   const [styles, setStyles] = useState(d.art_styles?.join(", ") ?? "");
   const [palette, setPalette] = useState(d.palette?.join(", ") ?? "");
   const [avoid, setAvoid] = useState(d.avoid?.join(", ") ?? "");
+  const [looks, setLooks] = useState(d.avoid_look?.join(", ") ?? "");
   const [showAreas, setShowAreas] = useState(false);
+  const [info, setInfo] = useState<RefInfo>(() => Object.fromEntries((existing?.reference_traits ?? []).map((t) => [t.id, { title: t.title, image: t.image ?? null }])));
+  const [study, setStudy] = useState<Job | null>(null);
+  // A reference study is running: saving waits for it, so its result is not overwritten.
+  const learning = study?.state === "running";
+  const [refNote, setRefNote] = useState("");
   const eq = useData(() => get<Overview>("/equipment"), []);
   const taxonomy = useData(() => get<TaxonomyView>("/taxonomy"), []);
   const areas = (taxonomy.data?.areas ?? []).filter((a) => !EQUIPMENT_KINDS.has(a.kind) && a.slug !== "equipment");
@@ -85,33 +193,139 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
         .map(([k]) => k),
     });
   const garments = d.garments ?? [];
-  const save = () =>
-    act.run(async () => {
-      const body = { ...d, actor: operator, art_styles: list(styles), palette: list(palette), avoid: list(avoid) };
-      const r = existing ? await send<Direction>("PUT", `/creative-directions/${existing.id}`, body) : await send<Direction>("POST", "/creative-directions", body);
-      onSaved(r);
-    });
+  const traits = (d.reference_traits ?? []) as ReferenceTrait[];
+  const refIds = (d.reference_artwork_ids ?? []) as string[];
+  // Artwork references and their traits move together; uploads are references by themselves.
+  const uploads = traits.filter((t) => t.kind === "upload").length;
+  const setRefs = (all: string[]) => {
+    const ids = all.slice(0, Math.max(0, REF_LIMIT - uploads));
+    const kept = traits.filter((t) => t.kind === "upload" || ids.includes(t.id));
+    const added = ids.filter((id) => !kept.some((t) => t.id === id)).map((id) => ({ kind: "artwork" as const, id, aspects: [], guidance: "" }));
+    setD({ ...d, reference_artwork_ids: ids, reference_traits: [...kept, ...added] });
+  };
+  const body = () => ({ ...d, actor: operator, art_styles: list(styles), palette: list(palette), avoid: list(avoid), avoid_look: list(looks) });
+  const persist = async () => {
+    if (learning) throw new Error("Still learning from your references; save again when it finishes.");
+    const r = saved ? await send<Direction>("PUT", `/creative-directions/${saved.id}`, body()) : await send<Direction>("POST", "/creative-directions", body());
+    setSaved(r);
+    return r;
+  };
+  const save = () => act.run(async () => onSaved(await persist()));
   const archive = () =>
     act.run(async () => {
-      if (!existing) return;
-      onSaved(await send<Direction>("POST", `/creative-directions/${existing.id}/archive`, { actor: operator, archived: true }));
+      if (!saved) return;
+      onSaved(await send<Direction>("POST", `/creative-directions/${saved.id}/archive`, { actor: operator, archived: true }));
     });
+  const upload = (files: FileList | null) =>
+    act.run(async () => {
+      const chosen = Array.from(files ?? []);
+      const room = Math.max(0, REF_LIMIT - traits.length);
+      setRefNote(chosen.length > room ? `A direction keeps ${REF_LIMIT} references at most, so ${room ? `only the first ${room}` : "none"} of these ${chosen.length === 1 ? "was" : "were"} added.` : "");
+      for (const f of chosen.slice(0, room)) {
+        const data = await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result));
+          r.onerror = () => reject(new Error(`could not read ${f.name}`));
+          r.readAsDataURL(f);
+        });
+        const up = await send<{ id: string; title: string; image: string }>("POST", "/creative-directions/reference-uploads", { actor: operator, filename: f.name, data_base64: data });
+        setInfo((i) => ({ ...i, [up.id]: { title: up.title, image: up.image } }));
+        setD((cur) => ({ ...cur, reference_traits: [...((cur.reference_traits ?? []) as ReferenceTrait[]), { kind: "upload", id: up.id, aspects: [], guidance: "" }] }));
+      }
+    });
+  // Save, then let the art critic look at the references and write the guidance.
+  const learn = () =>
+    act.run(async () => {
+      const r = await persist();
+      setStudy(await send<Job>("POST", `/creative-directions/${r.id}/references/study`, { actor: operator }));
+    });
+  useEffect(() => {
+    if (!learning || !study) return;
+    const t = setInterval(() => {
+      void get<Job[]>("/jobs").then(async (all) => {
+        const mine = all.find((j) => j.id === study.id);
+        if (!mine || mine.state === "running") return;
+        // Take in what the study wrote before saving is allowed again, so a save never
+        // sends the references as they were before the study.
+        if (saved) {
+          const fresh = await get<Direction>(`/creative-directions/${saved.id}`);
+          setSaved(fresh);
+          setD((cur) => ({ ...cur, reference_traits: toInput(fresh).reference_traits, reference_guidance: fresh.reference_guidance }));
+        }
+        setStudy(mine);
+      });
+    }, 3000);
+    return () => clearInterval(t);
+  }, [learning, study?.id]);
+  const applyStarter = () =>
+    act.run(async () => {
+      if (!saved) return;
+      // Save what was typed first, so the starter only changes the look and keeps every other edit.
+      const base = await persist();
+      const r = await send<Direction>("POST", `/creative-directions/${base.id}/apply-starter`, { actor: operator, starter: "anime_gym_streetwear" });
+      setSaved(r);
+      const next = toInput(r);
+      setD(next);
+      setStyles(next.art_styles?.join(", ") ?? "");
+      setPalette(next.palette?.join(", ") ?? "");
+      setLooks(next.avoid_look?.join(", ") ?? "");
+    });
+  const picked = traits.filter((t) => (t.aspects ?? []).length > 0).length;
   return (
-    <Card title={existing ? `Edit “${existing.name}”` : "New creative direction"}>
+    <Card title={saved ? `Edit “${saved.name}”` : "New creative direction"}>
       <div className="space-y-3 text-sm" data-testid="direction-editor">
         <label className="block">
           Name
           <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} maxLength={80} className={`${input} mt-1 w-full`} aria-label="Direction name" placeholder="For example: Anime Gym Streetwear" />
         </label>
+        {saved && isAnimeGym(saved.name) && (
+          <div className="flex flex-wrap items-center gap-2 rounded border border-gold/50 bg-gold/5 p-2 text-xs" data-testid="apply-starter">
+            <span className="flex-1">Update this direction to the latest Anime Gym Streetwear look: mature seinen and dark fantasy ink, symbolic, no chibi or cartoon gym gear. Your name, garments, references and exclusions stay.</span>
+            <Button small tone="gold" disabled={!operator || act.busy || learning} onClick={() => void applyStarter()}>
+              Apply the mature look
+            </Button>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             Artwork styles <span className="text-xs text-mute">(comma separated)</span>
-            <input value={styles} onChange={(e) => setStyles(e.target.value)} className={`${input} mt-1 w-full`} aria-label="Artwork styles" placeholder="original anime-inspired illustration, bold linework" />
+            <input value={styles} onChange={(e) => setStyles(e.target.value)} className={`${input} mt-1 w-full`} aria-label="Artwork styles" placeholder="mature dark fantasy ink, engraved linework" />
           </label>
           <label className="block">
             Slogan tone
-            <input value={d.slogan_tone ?? ""} onChange={(e) => setD({ ...d, slogan_tone: e.target.value })} maxLength={300} className={`${input} mt-1 w-full`} aria-label="Slogan tone" placeholder="serious lifting slang with occasional humor" />
+            <input value={d.slogan_tone ?? ""} onChange={(e) => setD({ ...d, slogan_tone: e.target.value })} maxLength={300} className={`${input} mt-1 w-full`} aria-label="Slogan tone" placeholder="serious lifting language with dry humour" />
           </label>
+        </div>
+        <div className="rounded border border-line p-2" data-testid="look-and-feel">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-gold">Look and feel</h3>
+          <ArtControls
+            value={(d.controls ?? {}) as Partial<Controls>}
+            onChange={(c) => setD({ ...d, controls: c })}
+            methods={(d.interpretations ?? []) as string[]}
+            onMethods={(m) => setD({ ...d, interpretations: m as DirectionIn["interpretations"] })}
+          />
+          <label className="mt-3 block text-sm">
+            Looks to avoid <span className="text-xs text-mute">(comma separated; art direction, not content rules)</span>
+            <input value={looks} onChange={(e) => setLooks(e.target.value)} className={`${input} mt-1 w-full`} aria-label="Looks to avoid" placeholder="chibi characters, cute mascots, cartoon gym equipment" />
+          </label>
+        </div>
+        <div className="rounded border border-line p-2" data-testid="separate-inputs">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-gold">Who it's for, what it shows, what it means</h3>
+          <p className="mb-2 text-[11px] text-mute">Kept apart on purpose: a shirt for lifters can show a fallen knight or a dragon; the link to lifting can come from the meaning and the slogan.</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="block text-xs">
+              For (audience)
+              <textarea value={d.audience ?? ""} onChange={(e) => setD({ ...d, audience: e.target.value })} maxLength={300} rows={2} className={`${input} mt-1 w-full`} aria-label="Audience" placeholder="people who train seriously and love manga" />
+            </label>
+            <label className="block text-xs">
+              Shows (subject matter)
+              <textarea value={d.subject_matter ?? ""} onChange={(e) => setD({ ...d, subject_matter: e.target.value })} maxLength={300} rows={2} className={`${input} mt-1 w-full`} aria-label="Subject matter" placeholder="fallen knights, dragons, ruined cathedrals" />
+            </label>
+            <label className="block text-xs">
+              Means (emotional meaning)
+              <textarea value={d.meaning ?? ""} onChange={(e) => setD({ ...d, meaning: e.target.value })} maxLength={300} rows={2} className={`${input} mt-1 w-full`} aria-label="Meaning" placeholder="perseverance, carrying weight, rising after defeat" />
+            </label>
+          </div>
         </div>
         <fieldset>
           <legend>Garments</legend>
@@ -155,6 +369,19 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
             <span className="text-xs text-mute">{LETTERING.find((x) => x.key === d.lettering)?.hint}</span>
           </label>
         </div>
+        {d.lettering === "separate" && d.placement !== "artwork_only" && (
+          <label className="block">
+            Slogan layout
+            <select value={d.type_layout ?? "above"} onChange={(e) => setD({ ...d, type_layout: e.target.value as DirectionIn["type_layout"] })} className={`${input} mt-1 w-full`} aria-label="Slogan layout">
+              {TYPE_LAYOUTS.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-mute">{TYPE_LAYOUTS.find((t) => t.key === (d.type_layout ?? "above"))?.hint}</span>
+          </label>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             Equipment
@@ -174,23 +401,60 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
           </label>
           <label className="block">
             Colours <span className="text-xs text-mute">(optional)</span>
-            <input value={palette} onChange={(e) => setPalette(e.target.value)} className={`${input} mt-1 w-full`} aria-label="Colours" placeholder="bone white, crimson" />
+            <input value={palette} onChange={(e) => setPalette(e.target.value)} className={`${input} mt-1 w-full`} aria-label="Colours" placeholder="bone white, ink black, aged gold" />
           </label>
         </div>
         <label className="block">
-          Avoid <span className="text-xs text-mute">(comma separated)</span>
+          Avoid <span className="text-xs text-mute">(content: characters, logos, subjects; comma separated)</span>
           <input value={avoid} onChange={(e) => setAvoid(e.target.value)} className={`${input} mt-1 w-full`} aria-label="Avoid" placeholder="existing anime characters, copyrighted logos" />
         </label>
         <label className="block">
           Notes for every batch <span className="text-xs text-mute">(optional)</span>
           <textarea value={d.notes ?? ""} onChange={(e) => setD({ ...d, notes: e.target.value })} maxLength={600} rows={2} className={`${input} mt-1 w-full`} aria-label="Notes" />
         </label>
-        <details className="rounded border border-line p-2">
-          <summary className="cursor-pointer text-gold">References ({d.reference_artwork_ids?.length ?? 0})</summary>
-          <div className="mt-2 space-y-2">
-            <ReferencePicker value={(d.reference_artwork_ids ?? []) as string[]} onChange={(ids) => setD({ ...d, reference_artwork_ids: ids })} />
-            <input value={d.reference_notes ?? ""} onChange={(e) => setD({ ...d, reference_notes: e.target.value })} maxLength={600} className={`${input} w-full`} placeholder="What to take from them (optional)" aria-label="Reference notes" />
-          </div>
+        <details className="rounded border border-line p-2" open={traits.length > 0}>
+          <summary className="cursor-pointer text-gold">
+            References ({traits.length}){picked ? ` · liked traits on ${picked}` : ""}
+          </summary>
+          {/* Locked while the references are being studied, so nothing typed meanwhile is lost when the result arrives. */}
+          <fieldset disabled={learning} className="m-0 mt-2 min-w-0 space-y-2 border-0 p-0" data-testid="references-editor">
+            <p className="text-[11px] text-mute">Pick your artwork or upload images, then mark what you like about each one. The factory turns those traits into guidance for new, original work; images are never copied or sent to the image model.</p>
+            {learning && <p className="text-[11px] text-gold">Learning from your references… editing them is paused until it finishes.</p>}
+            <ReferencePicker value={refIds} max={REF_LIMIT - uploads} onChange={setRefs} onInfo={(id, title, image) => setInfo((i) => ({ ...i, [id]: { title, image } }))} />
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded border border-line px-2 py-1 text-xs hover:border-gold">
+              Upload reference images
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  void upload(e.target.files);
+                  e.target.value = "";
+                }}
+                disabled={!operator || act.busy || traits.length >= REF_LIMIT}
+                data-testid="reference-upload"
+              />
+            </label>
+            {refNote && <p className="text-[11px] text-warn" data-testid="reference-limit">{refNote}</p>}
+            <ReferenceTraits traits={traits} info={info} onChange={(t) => setD({ ...d, reference_traits: t })} />
+            {traits.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <Button small tone="gold" disabled={!operator || act.busy || learning || picked === 0 || (d.name ?? "").trim().length < 2} onClick={() => void learn()}>
+                  {learning ? "Learning…" : "Learn from these references"}
+                </Button>
+                <span className="text-mute">{picked === 0 ? "Mark what you like on at least one first." : "Saves the direction, then one image-reading call on your plan."}</span>
+              </div>
+            )}
+            {study && study.state !== "running" && study.state !== "finished" && <p className="text-xs text-warn">Reference study {study.state}. {study.log_tail.slice(-1)[0] ?? ""}</p>}
+            {(d.reference_guidance || study?.state === "finished") && (
+              <label className="block text-xs">
+                What your references taught <span className="text-mute">(used in every batch; edit freely)</span>
+                <textarea value={d.reference_guidance ?? ""} onChange={(e) => setD({ ...d, reference_guidance: e.target.value })} maxLength={1500} rows={3} className={`${input} mt-1 w-full`} aria-label="Reference guidance" />
+              </label>
+            )}
+            <input value={d.reference_notes ?? ""} onChange={(e) => setD({ ...d, reference_notes: e.target.value })} maxLength={600} className={`${input} w-full`} placeholder="Anything else to take from them (optional)" aria-label="Reference notes" />
+          </fieldset>
         </details>
         <div className="rounded border border-line p-2">
           <button type="button" className="text-gold hover:underline" onClick={() => setShowAreas(!showAreas)} aria-expanded={showAreas}>
@@ -221,11 +485,11 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
         </div>
         <ErrorBox error={act.error} />
         <div className="flex flex-wrap gap-2">
-          <Button tone="gold" disabled={!operator || act.busy || (d.name ?? "").trim().length < 2} onClick={() => void save()}>
-            {existing ? "Save changes" : "Save direction"}
+          <Button tone="gold" disabled={!operator || act.busy || learning || (d.name ?? "").trim().length < 2} onClick={() => void save()}>
+            {saved ? "Save changes" : "Save direction"}
           </Button>
           <Button onClick={onCancel}>Cancel</Button>
-          {existing && (
+          {saved && (
             <Button tone="ghost" onClick={() => void archive()}>
               Archive
             </Button>
@@ -265,6 +529,7 @@ export function DirectionPicker({
             <p className="mt-1 line-clamp-3 text-xs text-mute">
               {[d.art_styles.join(", "), d.garments.map((g) => GARMENTS.find((x) => x.key === g)?.label ?? g).join(", "), d.slogan_tone].filter(Boolean).join(" · ")}
             </p>
+            {lookLine(d.controls) && <p className="mt-1 text-[11px] text-gold/80">Look: {lookLine(d.controls)}</p>}
             {d.equipment_name && <p className="mt-1 text-[11px] text-mute">Equipment: {d.equipment_name}</p>}
           </button>
           <button type="button" onClick={() => onEdit(d)} className="mt-1 text-xs text-gold hover:underline">
@@ -309,7 +574,7 @@ export function LearnedPreferences({ projectId, compact }: { projectId?: string 
           <p className="text-mute">{prefs.data?.note}</p>
           <ErrorBox error={act.error} />
           {items.length === 0 ? (
-            <p className="text-mute">Nothing learned yet. Use Favorite, Would wear this, Too generic and the other buttons beside results.</p>
+            <p className="text-mute">Nothing learned yet. Use Favorite, More like this, Too literal and the other buttons beside results.</p>
           ) : (
             <ul className="max-h-64 divide-y divide-line/50 overflow-y-auto">
               {items.map((p) => (
@@ -321,7 +586,8 @@ export function LearnedPreferences({ projectId, compact }: { projectId?: string 
                   <span className="truncate text-mute">{p.value}</span>
                   <span className="ml-auto shrink-0 text-mute">
                     {SCOPES.find((s) => s.key === p.scope)?.label}
-                    {p.project_name ? ` · ${p.project_name}` : ""} · {when(p.created_at)}
+                    {p.project_name ? ` · ${p.project_name}` : ""}
+                    {p.direction_name ? ` · ${p.direction_name}` : ""} · {when(p.created_at)}
                   </span>
                   <button type="button" className="shrink-0 text-mute hover:text-bad" onClick={() => void reset({ ids: [p.id] })} aria-label={`Forget ${p.tag_label ?? p.aspect_label} on ${p.artwork_title}`}>
                     ✕
@@ -339,7 +605,7 @@ export function LearnedPreferences({ projectId, compact }: { projectId?: string 
               ) : (
                 <>
                   <Button small onClick={() => void reset({ scope: "future" })} disabled={act.busy}>
-                    Reset future-batch learning
+                    Reset “Everything” learning
                   </Button>
                   <Button small tone="danger" onClick={() => void reset({ scope: "all" })} disabled={act.busy}>
                     Reset everything

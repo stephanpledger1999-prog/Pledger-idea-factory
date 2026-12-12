@@ -109,11 +109,14 @@ def prompt(
     avoided: list[str],
     taste: str = "",
     count: int,
+    art_direction: str = "",
 ) -> str:
     parts = [
         "CREATIVE STUDY. Study this request before any concept is written.",
         "The request:\n" + brief.strip()[:3000],
     ]
+    if art_direction:
+        parts.append(art_direction)
     if taste:
         parts.append(taste)
     parts.append(
@@ -136,6 +139,13 @@ def prompt(
         "for this brief. Each has a name, the idea (what it says and how it looks, in two "
         "sentences), the keys of the entries it is built on, and the emotion it aims for. "
         "Directions must differ in idea and structure, not only in style or colour."
+        + (
+            " Build them on the interpretation methods in the settings above (symbol, "
+            "metaphor, myth, inner state, mood, story, abstraction), not on the obvious "
+            "picture of the audience, the activity or the slogan."
+            if art_direction
+            else ""
+        )
     )
     parts.append(
         "4. pitfalls: the clichés and failure modes this brief invites (keys from the list, "

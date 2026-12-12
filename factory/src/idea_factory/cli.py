@@ -1034,7 +1034,30 @@ def _art_pipeline(args: argparse.Namespace, conn: psycopg.Connection, env: str) 
         "critic_backend": critic,
         "critic_model": critic_model,
         "art_knowledge": picks if picks["pin"] or picks["avoid"] else {},
+        "art_direction": _look(args),
     }
+
+
+def _look(args: argparse.Namespace) -> dict[str, Any]:
+    """Art direction settings from the command line (ADR 0033): --look interpretation=
+    symbolic maturity=mature ... and --avoid-look "chibi characters" ..."""
+    from idea_factory.generation.creative import art_direction as adm
+
+    controls: dict[str, str] = {}
+    for item in getattr(args, "look", None) or []:
+        key, _, value = item.partition("=")
+        if key not in adm.CONTROLS or value not in adm.CONTROLS[key][1]:
+            sys.exit(
+                f"--look {item}: use SETTING=LEVEL, e.g. interpretation=symbolic; settings: "
+                + "; ".join(f"{k} ({'/'.join(v[1])})" for k, v in adm.CONTROLS.items())
+            )
+        controls[key] = value
+    avoid = list(getattr(args, "avoid_look", None) or [])
+    if not (controls or avoid):
+        return {}
+    return adm.ArtDirection.model_validate({"controls": controls, "avoid_look": avoid}).model_dump(
+        mode="json"
+    )
 
 
 def _review_line(review: dict[str, Any]) -> str:
@@ -1256,6 +1279,62 @@ def cmd_review_art(args: argparse.Namespace) -> None:
         else:
             line = _review_line({"counts": result.get("counts") or {}})
             print(f"Critique ({result.get('critic')}): {line}. {result['summary']}")
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_study_references(args: argparse.Namespace) -> None:
+    """Learn from a direction's reference images (ADR 0033): the art critic looks at each
+    reference and writes reusable guidance for the traits the person picked on it."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.creative import settings as cset
+    from idea_factory.generation.creative.reference_study import inputs, reference_study
+
+    env = current_environment()
+    conn = _conn()
+    critic, critic_model = cset.critic(conn, env)
+    claude = critic == cset.CLAUDE_CRITIC
+    gate = (
+        _launch_reasoning(args, conn, env, route=ART_BRIEFS)
+        if claude
+        else _launch_images(args, conn, env, route=ART_RENDER)
+    )
+    try:
+        business = _business(conn)
+        try:
+            got = inputs(conn, business, UUID(args.direction_id), _asset_root(conn, args.assets))
+        except LookupError as exc:
+            sys.exit(str(exc))
+        route = resolve(conn, env, ART_BRIEFS if claude else ART_RENDER,
+                        lambda b: gate.check().allowed)  # fmt: skip
+        if route.target is None:
+            print(f"Waiting: {route.reason} ({'; '.join(route.skipped)})")
+            sys.exit(EXIT_INCOMPLETE)
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business),
+            "environment": env,
+            "backend": critic if claude else route.target.backend,
+            "category": "subscription_usage",
+            "idempotency_key": job_prefix() + key,
+            "direction_id": args.direction_id,
+            "prompt": got["prompt"],
+            "by": args.by,
+            "images": got["images"],
+            "ids": got["ids"],
+            "snapshot": got["snapshot"],
+            "model": (critic_model or route.target.model) if claude else None,
+            "effort": route.target.effort if claude else None,
+        }
+        with SetWorkflowID(f"{job_prefix()}refstudy-{key}"):
+            result = DBOS.start_workflow(reference_study, req).get_result()
+        if result["status"] != "learned":
+            detail = f" ({result['detail']})" if result.get("detail") else ""
+            print(f"Reference study: {result['status']}{detail}")
+            sys.exit(EXIT_INCOMPLETE)
+        print(f"Learned from {result['learned']} reference(s). {result['combined']}")
     finally:
         DBOS.destroy()
         conn.close()
@@ -2427,6 +2506,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--avoid", nargs="+", metavar="KEY", help="art-knowledge entries to keep out (keys)"
     )
+    s.add_argument(
+        "--look",
+        nargs="+",
+        metavar="SETTING=LEVEL",
+        help="art direction settings, e.g. interpretation=symbolic maturity=mature (ADR 0033)",
+    )
+    s.add_argument("--avoid-look", nargs="+", metavar="LOOK", help="looks to avoid")
     s.add_argument("--benchmark", help=argparse.SUPPRESS)
     s.add_argument("--bench-category", help=argparse.SUPPRESS)
     s.add_argument("--bench-arm", choices=["baseline", "engine"], help=argparse.SUPPRESS)
@@ -2481,6 +2567,14 @@ def build_parser() -> argparse.ArgumentParser:
     image_args(s)
     art_pipeline_args(s)
     s.set_defaults(func=cmd_review_art)
+
+    s = sub.add_parser(
+        "study-references", help="learn reusable guidance from a direction's reference images"
+    )
+    s.add_argument("--direction-id", dest="direction_id", required=True)
+    s.add_argument("--by", required=True)
+    image_args(s)
+    s.set_defaults(func=cmd_study_references)
 
     s = sub.add_parser("discover-topics", help="find new art topics for a niche")
     s.add_argument("--niche", default="gym_apparel")

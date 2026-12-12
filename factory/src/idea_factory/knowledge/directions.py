@@ -51,8 +51,17 @@ TAGS: dict[str, tuple[str, str, str]] = {
     # tag -> (label, aspect, verdict)
     "favorite": ("Favorite", "subject", "like"),
     "would_wear": ("Would wear this", "product_suitability", "like"),
+    "more_like_this": ("More like this", "style", "like"),
+    "too_literal": ("Too literal", "meaning", "dislike"),
+    "too_cartoony": ("Too cartoony", "style", "dislike"),
     "too_generic": ("Too generic", "meaning", "dislike"),
-    "too_cluttered": ("Too cluttered", "composition", "dislike"),
+    "too_childish": ("Too childish", "style", "dislike"),
+    "too_cluttered": ("Too busy", "composition", "dislike"),
+    "too_simple": ("Too simple", "composition", "dislike"),
+    "too_much_gym": ("Too much gym imagery", "subject", "dislike"),
+    "needs_symbolism": ("Needs more symbolism", "meaning", "dislike"),
+    "more_mature": ("More mature", "style", "dislike"),
+    "more_artistic": ("More artistic", "style", "dislike"),
     "wrong_style": ("Wrong style", "style", "dislike"),
     "weak_slogan": ("Weak slogan", "slogan", "dislike"),
 }
@@ -65,7 +74,9 @@ ELEMENTS: dict[str, str] = {
     "mood": "the mood",
 }
 
-Start = Literal["idea", "references", "surprise", "keep_slogan", "collection", "combine"]
+Start = Literal[
+    "idea", "references", "surprise", "keep_slogan", "collection", "combine", "front_emblem"
+]
 
 
 @dataclass
@@ -87,12 +98,24 @@ class Direction:
     notes: str = ""
     variety: str = "balanced"
     quantity: int = 4
+    # Art direction settings (ADR 0033).
+    controls: dict[str, Any] = field(default_factory=dict)
+    interpretations: list[str] = field(default_factory=list)
+    audience: str = ""
+    subject_matter: str = ""
+    meaning: str = ""
+    avoid_look: list[str] = field(default_factory=list)
+    reference_traits: list[dict[str, Any]] = field(default_factory=list)
+    reference_guidance: str = ""
+    type_layout: str = "above"
 
 
 COLUMNS = (
     "id", "name", "art_styles", "slogan_tone", "garments", "placement", "lettering", "palette",
     "reference_artwork_ids", "reference_notes", "avoid", "avoid_areas", "include_areas",
-    "equipment_preset_id", "notes", "variety", "quantity",
+    "equipment_preset_id", "notes", "variety", "quantity", "controls", "interpretations",
+    "audience", "subject_matter", "meaning", "avoid_look", "reference_traits",
+    "reference_guidance", "type_layout",
 )  # fmt: skip
 
 
@@ -106,7 +129,26 @@ def load(conn: psycopg.Connection, business: UUID, direction_id: UUID) -> Direct
         return None
     d = dict(zip(COLUMNS, row, strict=True))
     d["reference_artwork_ids"] = [str(x) for x in d["reference_artwork_ids"] or []]
+    d["reference_traits"] = with_artwork_traits(d["reference_traits"], d["reference_artwork_ids"])
     return Direction(**d)
+
+
+MAX_REFERENCES = 12  # artwork and uploads together, as the API accepts
+
+
+def with_artwork_traits(traits: Any, artwork_ids: list[str]) -> list[dict[str, Any]]:
+    """The stored reference traits plus an empty one for each artwork reference that has
+    none yet. Directions saved before ADR 0033 kept only `reference_artwork_ids`, so their
+    references would otherwise show no trait controls and could not be studied."""
+    out = [dict(t) for t in traits or [] if isinstance(t, dict) and t.get("id")]
+    have = {str(t["id"]) for t in out}
+    for a in artwork_ids:
+        if len(out) >= MAX_REFERENCES:
+            break
+        if str(a) not in have:
+            out.append({"kind": "artwork", "id": str(a), "aspects": [], "guidance": ""})
+            have.add(str(a))
+    return out
 
 
 def output_types(d: Direction) -> list[str]:
@@ -142,6 +184,50 @@ class Brief:
     variety: str | None = None
     quantity: int | None = None
     equipment_name: str = ""
+    # The six settings chosen for this batch (they start from the direction's).
+    controls: dict[str, Any] | None = None
+    interpretations: list[str] | None = None
+
+
+def reference_text(d: Direction) -> str:
+    """What the direction learned from its reference images: the combined guidance, else
+    each reference's own (ADR 0033)."""
+    text = " ".join(d.reference_guidance.split())
+    if not text:
+        text = " ".join(
+            " ".join(str(t.get("guidance") or "").split())
+            for t in d.reference_traits
+            if isinstance(t, dict) and t.get("guidance")
+        )
+    return text[:1500]
+
+
+def art_direction(d: Direction, b: Brief, pair_with: str | None = None) -> Any:
+    """The run's structured art direction (ADR 0033): the direction's settings, changed
+    by what was chosen for this batch."""
+    from idea_factory.generation.creative import art_direction as adm
+
+    controls = {**(d.controls or {}), **(b.controls or {})}
+    controls = {k: v for k, v in controls.items() if k in adm.ArtControls.model_fields and v}
+    placement = "front_emblem" if b.start == "front_emblem" else d.placement
+    return adm.ArtDirection.model_validate(
+        {
+            "controls": controls,
+            "interpretations": (
+                b.interpretations if b.interpretations is not None else d.interpretations
+            ),
+            "audience": d.audience,
+            "subject": d.subject_matter,
+            "meaning": d.meaning,
+            "avoid_look": d.avoid_look,
+            "reference_guidance": reference_text(d),
+            "placement": placement,
+            "garments": d.garments,
+            "type_layout": d.type_layout,
+            "lettering": d.lettering,
+            "pair_with": pair_with if b.start == "front_emblem" else None,
+        }
+    )
 
 
 def summary(d: Direction, b: Brief) -> str:
@@ -160,6 +246,13 @@ def summary(d: Direction, b: Brief) -> str:
         lines.append(
             f"Build a coordinated collection of {n} pieces around “{b.artwork_title}”: shared "
             "style and palette, a different subject or angle in each piece."
+        )
+    elif b.start == "front_emblem":
+        lines.append(
+            f"Design {n} small front chest emblems that pair with “{b.artwork_title}” on the "
+            "back: take one motif or symbol from it, simplify it, keep its palette and line "
+            "quality, readable at 3 to 4 inches, so front and back read as one identity. "
+            "Not a shrunken copy of the back piece."
         )
     elif b.start == "combine":
         parts = []
@@ -194,9 +287,21 @@ def summary(d: Direction, b: Brief) -> str:
         lines.append(f"Artwork: {_join(d.art_styles)}.")
     if d.palette:
         lines.append(f"Colours: {_join(d.palette)}.")
-    if d.lettering != "none" and d.slogan_tone.strip() and b.start != "keep_slogan":
+    # The look in one line. Audience, subject matter, meaning, looks to avoid and what was
+    # learned from references travel to every stage as the run's structured art direction
+    # (config art_direction), so they are not repeated in this text.
+    keep.add(len(lines))
+    lines.append(f"Look: {short_look(art_direction(d, b))}.")
+    if (
+        d.lettering != "none"
+        and d.slogan_tone.strip()
+        and b.start not in ("keep_slogan", "front_emblem")
+    ):
         lines.append(f"Slogan tone: {d.slogan_tone.strip()}.")
-    if b.start != "keep_slogan":
+    if b.start == "front_emblem":
+        keep.add(len(lines))
+        lines.append("Words: none on the emblem (typography_role none); it is a pure mark.")
+    elif b.start != "keep_slogan":
         keep.add(len(lines))
         lines.append(LETTERING[d.lettering])
     elif d.lettering == "separate":
@@ -220,6 +325,12 @@ def summary(d: Direction, b: Brief) -> str:
 
 
 SUMMARY_MAX = 1500
+
+
+def short_look(ad: Any) -> str:
+    from idea_factory.generation.creative import art_direction as adm
+
+    return adm.short(ad) or "Symbolic"
 
 
 def _fit(lines: list[str], keep: set[int], limit: int) -> str:
@@ -284,10 +395,20 @@ def config(
             cfg["exploration"] = "similarity"
         if b.start == "combine":
             cfg["novelty"] = "combination"
-    if source_id and b.start in ("keep_slogan", "collection"):
+    if source_id and b.start in ("keep_slogan", "collection", "front_emblem"):
         cfg["source"] = {"kind": "artwork", "id": source_id}
+    if b.start == "front_emblem" and source_id:
+        # The back piece is the emblem's reference: its motif and palette, never a copy.
+        cfg["similar_to"] = [{"kind": "artwork", "id": source_id}]
+        cfg["exploration"] = "similarity"
+        cfg["similarity"] = 3
+        cfg["aspect"] = "square"
+        cfg["output_types"] = ["apparel"] if output_types(d) != ["artwork"] else ["artwork"]
     if b.start == "collection":
         cfg["collection_name"] = f"{b.artwork_title[:60]} collection" if b.artwork_title else ""
+    cfg["art_direction"] = art_direction(
+        d, b, pair_with=source_id if b.start == "front_emblem" else None
+    ).model_dump(mode="json")
     return cfg
 
 
@@ -378,15 +499,20 @@ def chosen_slogan(conn: psycopg.Connection, artwork_id: UUID, project_id: UUID |
 
 
 def design_feedback(
-    conn: psycopg.Connection, artwork_id: UUID, project_id: UUID | None = None
+    conn: psycopg.Connection,
+    artwork_id: UUID,
+    project_id: UUID | None = None,
+    direction_id: UUID | None = None,
 ) -> list[str]:
     """Quick feedback on one design, in plain words, for refining it. Feedback kept for one
-    project only counts when refining in that project."""
+    project or one creative direction only counts when refining in that project or
+    direction."""
     rows = conn.execute(
         """SELECT DISTINCT tag FROM creative_feedback
            WHERE artwork_id = %s AND tag IS NOT NULL
              AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)
+             AND (scope <> 'direction' OR direction_id IS NOT DISTINCT FROM %s)
            ORDER BY tag""",
-        (artwork_id, project_id),
+        (artwork_id, project_id, direction_id),
     ).fetchall()
     return [TAGS[r[0]][0].lower() for r in rows if r[0] in TAGS]

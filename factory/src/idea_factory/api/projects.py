@@ -455,18 +455,16 @@ def add_note(project_id: UUID, body: mc.AddNote, ctx: DB) -> mc.ProjectDetail:
     return _detail(ctx, project_id)
 
 
-@router.post("/projects/{project_id}/uploads")
-def upload_reference(project_id: UUID, body: mc.Upload, ctx: DB) -> mc.ProjectDetail:
-    """A person's own reference image. Stored in the asset store (content-addressed) and
-    marked as an uploaded reference: anything derived from it needs a rights review."""
+def store_upload(ctx: Ctx, data_base64: str, label: str, actor: str) -> UUID:
+    """A person's own reference image, checked and stored in the asset store
+    (content-addressed) and marked as an uploaded reference: anything derived from it
+    needs a rights review."""
     from PIL import Image, UnidentifiedImageError
 
     from idea_factory.knowledge.assets import AssetLineage, record_asset, store_file
 
-    actor = ctx.actor(body.actor)
-    _project_row(ctx, project_id)
     try:
-        raw = base64.b64decode(body.data_base64.split(",", 1)[-1], validate=True)
+        raw = base64.b64decode(data_base64.split(",", 1)[-1], validate=True)
     except (binascii.Error, ValueError) as exc:
         raise HTTPException(422, "the file is not valid base64") from exc
     if len(raw) > 12_000_000:
@@ -484,13 +482,13 @@ def upload_reference(project_id: UUID, body: mc.Upload, ctx: DB) -> mc.ProjectDe
         src = Path(tmp) / f"upload{UPLOAD_SUFFIX[fmt]}"
         src.write_bytes(raw)
         stored = store_file(root, src)
-    asset_id = record_asset(
+    return record_asset(
         ctx.conn,
         stored,
         AssetLineage(
             business_id=ctx.business_id,
             kind="other",
-            brief=(body.description or body.filename)[:500],
+            brief=label[:500],
             prompt="",
             prompt_version="upload-v1",
             provider=pj.UPLOAD_PROVIDER,
@@ -499,6 +497,15 @@ def upload_reference(project_id: UUID, body: mc.Upload, ctx: DB) -> mc.ProjectDe
             created_by=actor,
         ),
     )
+
+
+@router.post("/projects/{project_id}/uploads")
+def upload_reference(project_id: UUID, body: mc.Upload, ctx: DB) -> mc.ProjectDetail:
+    """A person's own reference image. Stored in the asset store (content-addressed) and
+    marked as an uploaded reference: anything derived from it needs a rights review."""
+    actor = ctx.actor(body.actor)
+    _project_row(ctx, project_id)
+    asset_id = store_upload(ctx, body.data_base64, body.description or body.filename, actor)
     pj.add_members(
         ctx.conn,
         ctx.business_id,

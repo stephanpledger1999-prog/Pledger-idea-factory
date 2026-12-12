@@ -20,11 +20,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from idea_factory.knowledge.art_seed import craft, culture, foundations, meaning, type_image
+from idea_factory.knowledge.art_seed import (
+    craft,
+    culture,
+    direction,
+    foundations,
+    meaning,
+    type_image,
+)
 
 # Bump when entries change: unedited seed entries are updated to the new text; entries a
 # person edited are left alone.
-SEED_VERSION = 1
+SEED_VERSION = 2  # 2: art direction entries (ADR 0033)
 CHECKED = "2026-12-12"
 
 
@@ -204,4 +211,5 @@ NODES: list[dict[str, Any]] = [
     *meaning.NODES,
     *culture.NODES,
     *craft.NODES,
+    *direction.NODES,
 ]

@@ -557,11 +557,65 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("CONCEPT CRITIQUE")
             "strengths": "clear idea",
             "weaknesses": "plain",
             "improvement": "push the contrast between the object and the space",
+            # The art director's checks (ADR 0033): the first batch illustrates the slogan,
+            # so every concept goes back for a rewrite.
+            "checks": [
+                {
+                    "criterion": "literalness",
+                    "verdict": "fail",
+                    "note": "it just draws the slogan's words",
+                },
+                {"criterion": "maturity", "verdict": "pass", "note": ""},
+            ]
+            if "ART DIRECTION SETTINGS" in stdin
+            else [],
         }
 
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured={"reviews": [review(r) for r in refs]})
+elif scenario.startswith("idea_batch:") and stdin.startswith("CONCEPT REVISION."):
+    # Rewrite each concept sent back: same ref and fields, a symbolic idea instead.
+    revised = []
+    for line in stdin.splitlines():
+        if line.startswith('{"ref"'):
+            c = json.loads(line)
+            c["title"] = "Revised " + c["title"][:80]
+            # A rewrite still reads the batch's context (taste notes and all).
+            keep = " (taste-aware)" if "(taste-aware)" in c.get("core_idea", "") else ""
+            c["core_idea"] = "A fallen knight's cracked shield stands for the effort nobody sees."
+            c["core_idea"] += keep
+            c["visual_idea"] = "A cracked shield half sunk in ash, drawn in dense black ink."
+            c["interpretation"] = c.get("interpretation") or "symbolic"
+            c["fingerprint"] = {
+                "subject": "cracked shield", "concept": "unseen effort as a cracked shield",
+                "composition": "centered emblem", "typography": "none",
+                "slogan_structure": "none", "palette": "bone white and black",
+                "character": "none", "style": "ink", "commercial_concept": "gym tee",
+            }  # fmt: skip
+            revised.append(c)
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured={"niche_map": [], "concepts": revised, "proposed_strategies": []})
+elif stdin.startswith("REFERENCE STUDY."):
+    import re as _re
+
+    n_images = len(_re.findall(r"^Image \d+ \(", stdin, _re.M))
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(
+        structured={
+            "references": [
+                {"n": i + 1, "guidance": f"Dense cross-hatched shadows, image {i + 1}."}
+                for i in range(n_images)
+            ],
+            "combined": "Heavy black ink with cross-hatched shadows and wide negative space.",
+        }
+        if images
+        else None,
+        is_error=not images,
+        api_error=None if images else "no image received",
+    )
 elif scenario.startswith("idea_batch:") and stdin.startswith("ART DIRECTION"):
     import re as _re
 

@@ -215,9 +215,10 @@ def art_calls(count: int, quality_mode: str, visual: bool) -> int:
     q = qm.get(quality_mode)
     batches = -(-count // 4)
     looks = (1 + (q.refine if q.director else 0)) if visual else 0
-    # Pipeline v2 (the default, ADR 0032) adds the creative study before the concepts;
-    # v1 makes one call fewer, so this stays an upper bound for both.
-    study = 1 if q.concept_stage else 0
+    # Pipeline v2 (the default, ADR 0032) adds the creative study before the concepts and
+    # (ADR 0033) at most one rewrite of concepts the art director sent back; v1 makes
+    # neither, so this stays an upper bound for both.
+    study = 2 if q.concept_stage else 0
     return batches * (q.reasoning_calls() + study + 1) + count * (q.calls_per_piece() + looks)
 
 
@@ -679,6 +680,10 @@ def _art_engine(rt: Runtime, st: RunState) -> dict[str, Any]:
         "art_knowledge": {"pin": list(knowledge.pin), "avoid": list(knowledge.avoid)}
         if knowledge
         else {},
+        # Art direction settings (ADR 0033); empty = the mode's defaults.
+        "art_direction": st.cfg.art_direction.model_dump(mode="json")
+        if st.cfg.art_direction
+        else {},
     }
 
 
@@ -693,6 +698,9 @@ def _taste_of(st: RunState) -> dict[str, str]:
         out["brand_id"] = str(st.brand_id)
     if st.project_id:
         out["project_id"] = str(st.project_id)
+    if st.cfg.direction_id:
+        # Feedback given for the saved creative direction steers its runs (ADR 0033).
+        out["direction_id"] = str(st.cfg.direction_id)
     return out
 
 

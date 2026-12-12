@@ -15,6 +15,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from idea_factory.generation.creative import lenient
+
 DIRECTOR_VERSION = "director-v1"
 CRITERIA = (
     "composition", "originality", "aesthetic", "emotional_impact", "typography",
@@ -117,17 +119,65 @@ def prompt(brief: dict[str, Any], *, expected_text: str | None, brand: str = "")
         "specific edits that would most improve THIS image without redrawing it (scope "
         "region = one area, whole = overall adjustment, typography = lettering only, color = "
         "palette only), priority 1 first. summary: two sentences a non-designer understands.\n"
-        'Reply with only JSON: {"scores": {...}, "explanations": {...}, "text_found": "", '
-        '"spelling_ok": true|false|null, "defects": [...], "suggested_edits": [...], '
-        '"summary": ""}'
+        "Reply with only JSON in exactly this shape, with these keys and no others "
+        "(scores are whole numbers 1-10 or null; severity is minor, major or critical; "
+        'scope is region, whole, typography or color): {"scores": {"composition": 7}, '
+        '"explanations": {"composition": ""}, "text_found": "", "spelling_ok": null, '
+        '"defects": [{"kind": "", "where": "", "severity": "minor"}], '
+        '"suggested_edits": [{"target": "", "instruction": "", "scope": "whole", '
+        '"priority": 1}], "summary": ""}'
     )
 
 
+def normalize(data: dict[str, Any]) -> dict[str, Any]:
+    """The model's answer mapped onto the Review shape (see lenient.py): scores given as
+    text, as decimals or as {"score", "explanation"} objects; defects and edits in the
+    shapes Codex writes; unknown keys dropped."""
+    scores: dict[str, int | None] = {}
+    explanations: dict[str, str] = {}
+    raw = data.get("scores")
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            key = str(k).strip().lower().replace(" ", "_")
+            if key not in CRITERIA:
+                continue
+            if isinstance(v, dict):
+                if v.get("explanation") or v.get("why"):
+                    explanations[key] = lenient.text(v.get("explanation") or v.get("why"), 400)
+                v = v.get("score", v.get("value"))
+            n = lenient.number(v)
+            scores[key] = round(n) if n is not None else None
+    ex = data.get("explanations")
+    if isinstance(ex, dict):
+        for k, v in ex.items():
+            key = str(k).strip().lower().replace(" ", "_")
+            if key in CRITERIA and v:
+                explanations[key] = lenient.text(v, 400)
+    edits_raw = data.get("suggested_edits", data.get("fixes", data.get("edits")))
+    defects = [lenient.defect(x) for x in _items(data.get("defects"))]
+    edits = [lenient.fix(x, i) for i, x in enumerate(_items(edits_raw))]
+    return {
+        "scores": scores,
+        "explanations": explanations,
+        "text_found": lenient.text(data.get("text_found"), 300),
+        "spelling_ok": lenient.boolean(data.get("spelling_ok")),
+        "defects": [{k: v for k, v in d.items() if k != "box"} for d in defects if d][:12],
+        "suggested_edits": [e for e in edits if e][:6],
+        "summary": lenient.text(data.get("summary"), 600),
+    }
+
+
+def _items(v: Any) -> list[Any]:
+    if v in (None, "", "none"):
+        return []
+    return list(v) if isinstance(v, (list, tuple)) else [v]
+
+
 def parse(data: Any) -> dict[str, Any] | None:
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not isinstance(data.get("scores"), dict):
         return None
     try:
-        r = Review.model_validate(data)
+        r = Review.model_validate(normalize(data))
     except ValidationError:
         return None
     scores: dict[str, int | None] = {}

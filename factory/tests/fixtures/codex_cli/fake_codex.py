@@ -79,6 +79,17 @@ if scenario in ("ok", "two") and "ART CRITIQUE." in stdin[:200]:
             },
         }
     )
+elif scenario in ("ok", "two") and "REFERENCE STUDY." in stdin[:200]:
+    # ADR 0033: guidance per attached reference, then a combined paragraph.
+    n_images = len(re.findall(r"^Image \d+ \(", stdin, re.M))
+    study = {
+        "references": [
+            {"n": i + 1, "guidance": f"Dense cross-hatched shadows and a bone palette ({i + 1})."}
+            for i in range(n_images)
+        ],
+        "combined": "Heavy black ink, cross-hatched shadows, bone and aged-gold accents.",
+    }
+    emit({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(study)}})
 elif scenario in ("ok", "two") and stdin.startswith("VISION CHECK."):
     seen = {"shapes": 3, "colors": ["red", "blue", "yellow"], "text": "Pledger"}
     emit({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(seen)}})

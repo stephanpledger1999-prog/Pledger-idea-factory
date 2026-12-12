@@ -19,6 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from idea_factory.generation.creative import art_direction as adm
 from idea_factory.generation.creative import strategies as cs
 from idea_factory.generation.creative.templates import Template
 
@@ -31,6 +32,12 @@ DIRECTION_VERSION = "direction-v1"
 CONCEPT_VERSION_V2 = "concepts-v2"
 CRITIQUE_VERSION_V2 = "critique-panel-v1"
 DIRECTION_VERSION_V2 = "direction-v2"
+# Art direction settings (ADR 0033): interpretation methods, the art director's review
+# before anything is drawn, and a rewrite of concepts that fail it.
+CONCEPT_VERSION_V3 = "concepts-v3"
+DIRECTION_VERSION_V3 = "direction-v3"
+REVISION_VERSION = "concept-revision-v1"
+REVISION_WORKFLOW = "creative_revision"
 LENSES = (
     "creative_director", "graphic_designer", "illustrator", "typographer",
     "color_specialist", "cultural_researcher", "art_historian", "visual_storyteller",
@@ -146,6 +153,13 @@ class Concept(BaseModel):
     direction: str = Field(default="", max_length=80)
     influences: list[str] = Field(default_factory=list, max_length=5)
     rule_breaks: list[RuleBreak] = Field(default_factory=list, max_length=2)
+    # Art direction settings (ADR 0033): how the idea is interpreted, and how the piece
+    # connects to its audience and slogan without illustrating them literally.
+    interpretation: Literal[
+        "", "literal", "symbolic", "metaphorical", "psychological", "mythological",
+        "abstract", "narrative", "atmospheric", "minimalist",
+    ] = ""  # fmt: skip
+    bridge: str = Field(default="", max_length=300)
 
 
 class ProposedStrategy(BaseModel):
@@ -188,6 +202,20 @@ class Lens(BaseModel):
     note: str = Field(min_length=5, max_length=240)
 
 
+class Check(BaseModel):
+    """One criterion of the art director's review before anything is drawn (ADR 0033)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    criterion: Literal[
+        "originality", "storytelling", "literalness", "cartoon_traits", "maturity",
+        "streetwear_credibility", "composition", "typography_fit", "preference_fit",
+        "production",
+    ]  # fmt: skip
+    verdict: Literal["pass", "concern", "fail"]
+    note: str = Field(default="", max_length=240)
+
+
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -200,6 +228,7 @@ class Review(BaseModel):
     weaknesses: str = Field(default="", max_length=300)
     improvement: str = Field(default="", max_length=400)
     lenses: list[Lens] = Field(default_factory=list, max_length=6)
+    checks: list[Check] = Field(default_factory=list, max_length=10)
 
 
 class Critique(BaseModel):
@@ -241,6 +270,7 @@ def concept_prompt(
     study: str = "",
     study_directions: list[str] | None = None,
     knowledge: str = "",
+    art_direction: str = "",
 ) -> str:
     parts = [
         "CREATIVE CONCEPTS. Develop concepts before anything is drawn.",
@@ -250,6 +280,8 @@ def concept_prompt(
         parts.append("Direction for this work:\n" + direction.strip())
     if study:
         parts.append("The creative study of this request:\n" + study)
+    if art_direction:
+        parts.append(art_direction)
     if niche_labels:
         parts.append("Niche: " + "; ".join(niche_labels) + ".")
     if write_niche_map:
@@ -270,8 +302,13 @@ def concept_prompt(
         s = cs.get(a["strategy"])
         how = cs.describe(s) if s else a.get("method", a["strategy"])
         angle = f" Angle: {a['angle']}." if a.get("angle") else ""
+        interp = (
+            f" Interpretation: {adm.describe(a['interpretation'])}."
+            if a.get("interpretation")
+            else ""
+        )
         lead = f" Develop study direction: {dirs[i % len(dirs)]}" if dirs else ""
-        lines.append(f"ref {i}: strategy {a['strategy']} — {how}{angle}{lead}")
+        lines.append(f"ref {i}: strategy {a['strategy']} — {how}{angle}{interp}{lead}")
     parts.append("\n".join(lines))
     if dirs:
         parts.append(
@@ -297,6 +334,13 @@ def concept_prompt(
         "character ('none'), style and commercial_concept. Use plain words so concepts can "
         "be compared."
     )
+    if any(a.get("interpretation") for a in assignments):
+        parts.append(
+            "- interpretation: the method named on the concept's line; really use it (a "
+            "symbolic concept is a symbol, not a scene with a symbol in it). bridge: one "
+            "sentence on how the piece connects to its audience and its slogan without "
+            "illustrating either literally."
+        )
     if knowledge:
         parts.append(
             "Knowledge to build on (principles with their reasons; reason with them, do not "
@@ -373,6 +417,7 @@ def critique_prompt(
     *,
     study: str = "",
     panel: bool = False,
+    art_direction: str = "",
 ) -> str:
     items = []
     for c in concepts:
@@ -395,6 +440,11 @@ def critique_prompt(
                         if c.get("rule_breaks")
                         else {}
                     ),
+                    **(
+                        {"interpretation": c["interpretation"], "bridge": c.get("bridge", "")}
+                        if c.get("interpretation")
+                        else {}
+                    ),
                 },
                 ensure_ascii=False,
             )
@@ -413,6 +463,9 @@ def critique_prompt(
     ]
     if study:
         parts.insert(2, "What the person wants (from the study):\n" + study)
+    if art_direction:
+        parts.append(art_direction)
+        parts.append(adm.review_text())
     if panel:
         parts.append(
             "Review as a panel of specialists, each with their own expertise. In lenses, "
@@ -443,6 +496,7 @@ def direction_prompt(
     aspect: str,
     knowledge: dict[int, str] | None = None,
     decisions: bool = False,
+    art_direction: str = "",
 ) -> str:
     blocks = []
     for n, c in enumerate(selected):
@@ -497,10 +551,88 @@ def direction_prompt(
             "reason; drop decoration that has none. The render_prompt must carry out these "
             "decisions in concrete visual terms."
         )
+    if art_direction:
+        parts.append(art_direction)
+        parts.append(
+            "The render_prompt must carry out these settings in concrete visual terms: the "
+            "concept's interpretation method, the maturity, intensity and level of detail, "
+            "how much gym imagery and anime influence, the garment layout and the use of "
+            "the garment colour; and it must not describe any of the looks to avoid. Keep "
+            "the audience out of the picture unless the concept puts them there."
+            + (" Include one decision on the interpretation." if decisions else "")
+        )
     if aspect in ("square", "portrait", "landscape"):
         parts.append(f"Every brief uses aspect {aspect}.")
     parts.append('Return {"briefs": [...]}.')
     return "\n\n".join(parts)
+
+
+# What a revision sees of a concept: its own fields, not the pipeline's bookkeeping (ids,
+# selection, template), which the strict Concept model would reject if echoed back.
+_REVISABLE = frozenset(Concept.model_fields) - {"fingerprint"}
+
+
+def revision_prompt(
+    concepts: list[tuple[dict[str, Any], dict[str, Any] | None, list[dict[str, Any]]]],
+    *,
+    brief: str,
+    art_direction: str,
+    taste: str = "",
+) -> str:
+    """CONCEPT REVISION: the concepts the art director failed, each with what failed, to
+    be rewritten before any image is made. Same refs; the idea may change, the brief and
+    the settings may not. The person's taste applies as it did when the concepts were
+    written: not to exploration concepts, which were written free of it."""
+    blocks = []
+    for c, review, fails in concepts:
+        why = "; ".join(f"{f['criterion']}: {f.get('note', '')}".strip() for f in fails)
+        exploring = bool((c.get("selection") or {}).get("exploration"))
+        blocks.append(
+            json.dumps({k: v for k, v in c.items() if k in _REVISABLE}, ensure_ascii=False)
+            + f"\nWhat failed: {why}"
+            + (f"\nThe critic's improvement: {review['improvement']}"
+               if review and review.get("improvement") else "")
+            + ("\nAn exploration concept: keep it free of the person's taste below."
+               if exploring and taste else "")
+        )  # fmt: skip
+    parts = [
+        "CONCEPT REVISION. The art director sent these concepts back before any image "
+        "was made. Rewrite each one so it passes: keep what works, fix exactly what "
+        "failed, and keep its ref, strategy and interpretation method.",
+        "The brief:\n" + brief.strip()[:2500],
+        art_direction,
+        taste,
+        "Concepts to revise:\n" + "\n\n".join(blocks),
+        "Return every concept complete with the same fields as before (and the same "
+        "ref), including a fresh fingerprint. Do not illustrate the slogan or the "
+        "audience literally; do not use any of the looks to avoid.\n"
+        'Return {"niche_map": [], "concepts": [...], "proposed_strategies": []}.',
+    ]
+    return "\n\n".join(p for p in parts if p)
+
+
+def parse_revisions(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
+    """Revised concepts by their original ref; anything invalid or unknown is dropped (the
+    original then stays)."""
+    out: dict[int, dict[str, Any]] = {}
+    items = data.get("concepts") if isinstance(data, dict) else None
+    for raw in items or []:
+        if isinstance(raw, dict):
+            raw = {k: v for k, v in raw.items() if k in Concept.model_fields}
+        try:
+            c = Concept.model_validate(raw)
+        except ValidationError:
+            continue
+        if c.ref not in refs or c.ref in out:
+            continue
+        if c.ip_basis in ("fan_art", "reference_inspired") and not c.ip_references:
+            continue
+        if c.ip_basis == "original" and c.ip_references:
+            c.ip_basis = "reference_inspired"
+        if c.typography_role != "none" and not (c.slogan and c.slogan.text.strip()):
+            c.typography_role = "none"
+        out[c.ref] = c.model_dump()
+    return out
 
 
 # Parsing and selection -------------------------------------------------------------------
@@ -551,7 +683,7 @@ def parse_critique(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
     return out
 
 
-def quality(review: dict[str, Any] | None, has_words: bool) -> float:
+def quality(review: dict[str, Any] | None, has_words: bool, method: str = "") -> float:
     """One 0-10 number from a review: craft and appeal up, cliché down, verdict counts."""
     if not review:
         return 5.0
@@ -568,6 +700,7 @@ def quality(review: dict[str, Any] | None, has_words: bool) -> float:
     base = sum(v * w for v, w in zip(vals, weights, strict=True)) / sum(weights)
     base -= max(0.0, float(s["cliche_risk"]) - 5) * 0.35
     base += {"develop": 0.3, "revise": 0.0, "drop": -2.0}[review["verdict"]]
+    base -= adm.check_penalty(review, method)
     return round(max(0.0, min(10.0, base)), 3)
 
 
@@ -594,7 +727,14 @@ def select(
     everything. `reserve_within` is how many picks are actually rendered (the rest are
     spares): the reserved exploration picks fall inside that many."""
     scored = [
-        (c, quality(reviews.get(c["ref"]), bool((c.get("slogan") or {}).get("text"))))
+        (
+            c,
+            quality(
+                reviews.get(c["ref"]),
+                bool((c.get("slogan") or {}).get("text")),
+                str(c.get("interpretation") or ""),
+            ),
+        )
         for c in concepts
     ]
     keep = [x for x in scored if (reviews.get(x[0]["ref"]) or {}).get("verdict") != "drop"]

@@ -8,7 +8,9 @@ import { AddToProject } from "@/components/AddToProject";
 import { DirectionEditor, DirectionPicker, LearnedPreferences, ReferencePicker, useDirections } from "@/components/Directions";
 import { Badge, Button, Card, ErrorBox, cx, input } from "@/components/ui";
 import { KnowledgePicker, type KnowledgePicks } from "@/components/Critique";
+import { ArtControls } from "@/components/ArtControls";
 import { QUALITY_MODES } from "@/lib/quality";
+import { lookLine, sameControls } from "@/lib/artDirection";
 import {
   ELEMENTS,
   QUANTITIES,
@@ -16,8 +18,10 @@ import {
   SHIRT_COLORS,
   TAGS,
   VARIETY,
+  toInput,
   tryOnUrl,
   type Composed,
+  type Controls,
   type Direction,
   type DirectionIn,
   type ProjectCreative,
@@ -35,6 +39,7 @@ type Element = (typeof ELEMENTS)[number]["key"];
 type Carry =
   | { start: "keep_slogan"; artworkId: string; title: string; slogan: string }
   | { start: "collection"; artworkId: string; title: string }
+  | { start: "front_emblem"; artworkId: string; title: string }
   | { start: "combine"; picks: { artworkId: string; title: string; elements: Element[] }[] };
 
 const WAYS: { key: StartWay; title: string; body: string }[] = [
@@ -107,13 +112,32 @@ export function DirectionStudio({ url, onUrl, onScratch }: { url: StudioUrl; onU
         )}
       </Card>
       {!operator && <p className="text-xs text-warn">Choose who you are at the bottom of the menu first.</p>}
-      {direction && !editing && <Brief key={direction.id} direction={direction} url={url} onUrl={onUrl} onEdit={() => setEditing({ existing: direction })} />}
+      {direction && !editing && (
+        <Brief key={direction.id} direction={direction} url={url} onUrl={onUrl} onEdit={() => setEditing({ existing: direction })} onDirectionSaved={() => void directions.reload()} />
+      )}
     </div>
   );
 }
 
-function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: StudioUrl; onUrl: (u: StudioUrl) => void; onEdit: () => void }) {
+function Brief({
+  direction,
+  url,
+  onUrl,
+  onEdit,
+  onDirectionSaved,
+}: {
+  direction: Direction;
+  url: StudioUrl;
+  onUrl: (u: StudioUrl) => void;
+  onEdit: () => void;
+  onDirectionSaved: () => void;
+}) {
   const { operator } = useOperator();
+  // The look for this batch starts from the direction's and can change per batch.
+  const [controls, setControls] = useState<Controls>(direction.controls);
+  const [methods, setMethods] = useState<string[]>(direction.interpretations);
+  const [lookOpen, setLookOpen] = useState(false);
+  const lookChanged = !sameControls(controls, direction.controls) || methods.join() !== direction.interpretations.join();
   const [way, setWay] = useState<StartWay>("surprise");
   const [idea, setIdea] = useState("");
   const [refs, setRefs] = useState<string[]>(direction.reference_artwork_ids);
@@ -129,6 +153,9 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
     setArtKnowledge(ak && (ak.pin?.length || ak.avoid?.length) ? { pin: ak.pin ?? [], avoid: ak.avoid ?? [] } : null);
     const q = QUALITY_MODES.find((m) => m.value === cfg.quality_mode);
     if (q) setQuality(q.value as typeof quality);
+    const ad = cfg.art_direction as { controls?: Controls; interpretations?: string[] } | null | undefined;
+    if (ad?.controls) setControls(ad.controls);
+    if (ad?.interpretations) setMethods(ad.interpretations);
     const freedom = cfg.creative_freedom;
     if (freedom === 2) setVariety("close");
     else if (freedom === 3) setVariety("balanced");
@@ -144,16 +171,18 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
   const projectId = url.project;
 
   const request = useMemo(() => {
-    const base = { direction_id: direction.id, variety, quantity, project_id: projectId || null };
+    const look = lookChanged ? { controls, interpretations: methods } : {};
+    const base = { direction_id: direction.id, variety, quantity, project_id: projectId || null, actor: operator || null, ...look };
     // References chosen for the batch carry into its follow-ups.
     const carried = way === "references" ? { reference_ids: refs } : {};
     if (carry?.start === "keep_slogan") return { ...base, ...carried, start: "keep_slogan", artwork_id: carry.artworkId, slogan: carry.slogan };
     if (carry?.start === "collection") return { ...base, ...carried, start: "collection", artwork_id: carry.artworkId };
+    if (carry?.start === "front_emblem") return { ...base, start: "front_emblem", artwork_id: carry.artworkId };
     if (carry?.start === "combine") return { ...base, start: "combine", combine: carry.picks.map((p) => ({ artwork_id: p.artworkId, elements: p.elements })) };
     if (way === "idea") return { ...base, start: "idea", idea };
     if (way === "references") return { ...base, start: "references", reference_ids: refs };
     return { ...base, start: "surprise" };
-  }, [direction.id, variety, quantity, projectId, carry, way, idea, refs]);
+  }, [direction.id, variety, quantity, projectId, carry, way, idea, refs, lookChanged, controls, methods, operator]);
   const key = JSON.stringify(request);
   // The composed brief belongs to one request; while a newer one is pending, nothing can be
   // generated from the old one, and a late answer to an old request is dropped.
@@ -215,6 +244,12 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
       if (!r.job) act.setError(r.message);
     });
 
+  const saveLook = () =>
+    act.run(async () => {
+      await send("PUT", `/creative-directions/${direction.id}`, { ...toInput(direction), actor: operator, controls, interpretations: methods });
+      onDirectionSaved();
+    });
+
   const carryOver = (c: Carry) => {
     setCarry(c);
     readyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -236,6 +271,7 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
                       </>
                     )}
                     {carry.start === "collection" && <>Next batch builds a collection around “{carry.title}”: same world, different pieces.</>}
+                    {carry.start === "front_emblem" && <>Next batch designs small front chest emblems that pair with “{carry.title}” on the back: one motif, simplified, same palette and line quality.</>}
                     {carry.start === "combine" && <>Next batch combines {carry.picks.map((p) => `${p.elements.map((e) => ELEMENTS.find((x) => x.key === e)?.label.toLowerCase()).join(" + ")} from “${p.title}”`).join("; ")}.</>}
                   </p>
                   <button type="button" className="shrink-0 text-xs text-mute hover:text-gold" onClick={() => setCarry(null)}>
@@ -276,6 +312,37 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
                 {way === "references" && <ReferencePicker value={refs} onChange={setRefs} />}
               </>
             )}
+
+            <div className="rounded-md border border-line" data-testid="batch-look">
+              <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm" onClick={() => setLookOpen(!lookOpen)} aria-expanded={lookOpen}>
+                <span>
+                  <span className="text-gold">{lookOpen ? "▾" : "▸"} Look</span> <span className="text-xs text-mute">{lookLine(controls) || "Symbolic"}</span>
+                </span>
+                {lookChanged && <Badge tone="gold">this batch only</Badge>}
+              </button>
+              {lookOpen && (
+                <div className="space-y-2 border-t border-line p-3">
+                  <ArtControls value={controls} onChange={setControls} methods={methods} onMethods={setMethods} />
+                  {lookChanged && (
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <Button small onClick={() => void saveLook()} disabled={!operator || act.busy}>
+                        Save as “{direction.name}” default
+                      </Button>
+                      <button
+                        type="button"
+                        className="text-mute hover:text-gold"
+                        onClick={() => {
+                          setControls(direction.controls);
+                          setMethods(direction.interpretations);
+                        }}
+                      >
+                        Back to the direction&apos;s look
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <fieldset>
@@ -388,6 +455,19 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
                   "Edit anything here before generating. It is what the factory reads."
                 )}
               </p>
+              {current && (composed?.learned ?? []).length > 0 && (
+                <div className="rounded border border-line p-2 text-[11px]" data-testid="learned-feedback">
+                  <p className="text-mute">From your quick feedback, every stage also reads:</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {(composed?.learned ?? []).map((l) => (
+                      <li key={l.tag}>
+                        <span className="text-gold">{l.label}</span>
+                        {l.count > 1 ? ` ×${l.count}` : ""} <span className="text-mute">({l.scopes.map((sc) => SCOPES.find((x) => x.key === sc)?.label ?? sc).join(", ")})</span>: {l.guidance}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {preview?.conflicts.map((c, i) => (
                 <p key={i} className={cx("rounded border px-2 py-1 text-xs", preview.blocked ? "border-bad/60 text-bad" : "border-warn/60 text-warn")}>
                   {String(c.message ?? c.kind)}
@@ -409,10 +489,14 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
 
 function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runId: string; direction: Direction; projectId: string | null; onCarry: (c: Carry) => void; onSettings: (cfg: Record<string, unknown>) => void }) {
   const { operator } = useOperator();
-  const [scope, setScope] = useState<Scope>(projectId ? "project" : "future");
+  const [scope, setScope] = useState<Scope>(projectId ? "project" : "direction");
   const [picks, setPicks] = useState<Record<string, Element[]>>({});
   const [running, setRunning] = useState(true);
-  const res = useData(() => get<Results>(`/creative-directions/runs/${runId}/results`, { actor: operator || undefined }), [runId, operator], running ? 5000 : 0);
+  const res = useData(
+    () => get<Results>(`/creative-directions/runs/${runId}/results`, { actor: operator || undefined, direction_id: direction.id || undefined }),
+    [runId, operator, direction.id],
+    running ? 5000 : 0,
+  );
   useEffect(() => {
     if (res.data) setRunning(RUNNING.has(res.data.status));
   }, [res.data?.status]);
@@ -444,9 +528,9 @@ function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runI
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-mute">Feedback applies to:</span>
           {SCOPES.map((s) => (
-            <label key={s.key} className={cx("flex items-center gap-1", s.key === "project" && !project && "opacity-50")}>
+            <label key={s.key} title={s.hint} className={cx("flex items-center gap-1", s.key === "project" && !project && "opacity-50")}>
               <input type="radio" name={`scope-${runId}`} checked={scope === s.key} disabled={s.key === "project" && !project} onChange={() => setScope(s.key)} />
-              {s.label}
+              {s.key === "direction" ? `“${direction.name}”` : s.label}
             </label>
           ))}
         </div>
@@ -473,6 +557,8 @@ function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runI
               onPick={(els) => setPicks({ ...picks, [r.artwork_id]: els })}
               onCarry={onCarry}
               onChanged={() => void res.reload()}
+              pairWith={((res.data?.config ?? {}) as { art_direction?: { pair_with?: string | null } }).art_direction?.pair_with ?? null}
+              pairSlogan={{ text: res.data?.pair_slogan ?? "", chosen: !!res.data?.pair_slogan_chosen }}
             />
           ))}
         </div>
@@ -514,6 +600,8 @@ function ResultCard({
   onPick,
   onCarry,
   onChanged,
+  pairWith,
+  pairSlogan,
 }: {
   r: ResultCardData;
   direction: Direction;
@@ -524,10 +612,15 @@ function ResultCard({
   onPick: (els: Element[]) => void;
   onCarry: (c: Carry) => void;
   onChanged: () => void;
+  /** This result is a front emblem made for that back artwork. */
+  pairWith: string | null;
+  /** That back artwork's slogan: on a paired try-on the headline goes on its side. */
+  pairSlogan: { text: string; chosen: boolean };
 }) {
   const { operator } = useOperator();
   const act = useAction();
   const [tags, setTags] = useState(r.tags);
+  const [moreFeedback, setMoreFeedback] = useState(false);
   const [slogans, setSlogans] = useState(false);
   const [garment, setGarment] = useState(false);
   const [combine, setCombine] = useState(false);
@@ -536,12 +629,32 @@ function ResultCard({
   useEffect(() => setInProject(r.in_project), [r.in_project]);
   const held = r.state === "quarantined";
   const tryOn = (color?: string) =>
-    tryOnUrl({ artworkId: r.artwork_id, title: r.title, slogan: r.slogan, sloganChosen: r.slogan_chosen, placement: direction.placement, lettering: direction.lettering, projectId, color });
+    tryOnUrl({
+      artworkId: r.artwork_id,
+      title: r.title,
+      // A paired emblem puts the words on its back piece, so they are that piece's words.
+      slogan: pairWith && pairSlogan.text ? pairSlogan.text : r.slogan,
+      sloganChosen: pairWith && pairSlogan.text ? pairSlogan.chosen : r.slogan_chosen,
+      placement: direction.placement,
+      lettering: direction.lettering,
+      projectId,
+      color,
+      typeLayout: direction.type_layout,
+      pairWith,
+    });
 
   const react = (tag: string) =>
     act.run(async () => {
       const on = !(tag in tags);
-      const out = await send<{ tags: Record<string, string> }>("POST", `/artwork/${r.artwork_id}/reactions`, { actor: operator, tag, on, scope, project_id: projectId });
+      const out = await send<{ tags: Record<string, string> }>("POST", `/artwork/${r.artwork_id}/reactions`, {
+        actor: operator,
+        tag,
+        on,
+        scope,
+        project_id: projectId,
+        // The direction is the context (like the project); stored only with "This direction".
+        direction_id: direction.id ?? null,
+      });
       setTags(out.tags);
     });
   const addToProject = () =>
@@ -573,7 +686,7 @@ function ResultCard({
       </p>
 
       <div className="mt-2 flex flex-wrap gap-1" aria-label="Quick feedback">
-        {TAGS.map((t) => {
+        {TAGS.filter((t) => t.first || moreFeedback || t.key in tags).map((t) => {
           const on = t.key in tags;
           return (
             <button
@@ -592,6 +705,9 @@ function ResultCard({
             </button>
           );
         })}
+        <button type="button" className="px-1 text-[11px] text-mute hover:text-gold" onClick={() => setMoreFeedback(!moreFeedback)} aria-expanded={moreFeedback}>
+          {moreFeedback ? "Less" : "More feedback…"}
+        </button>
       </div>
 
       <div className="mt-2 grid grid-cols-2 gap-1 text-xs" data-testid="result-actions">
@@ -629,6 +745,16 @@ function ResultCard({
         <button type="button" className="rounded border border-line px-2 py-1 text-left hover:border-gold" onClick={() => onCarry({ start: "collection", artworkId: r.artwork_id, title: r.title })}>
           Build a collection
         </button>
+        {!pairWith && direction.placement !== "artwork_only" && (
+          <button
+            type="button"
+            className="col-span-2 rounded border border-line px-2 py-1 text-left hover:border-gold"
+            onClick={() => onCarry({ start: "front_emblem", artworkId: r.artwork_id, title: r.title })}
+            data-testid="make-emblem"
+          >
+            Make a matching front emblem
+          </button>
+        )}
       </div>
       <button type="button" className="mt-1 text-left text-[11px] text-mute hover:text-gold" onClick={() => setCombine(!combine)} aria-expanded={combine}>
         {combine ? "▾" : "▸"} Pick elements to combine{picked.length ? ` (${picked.length})` : ""}

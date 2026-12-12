@@ -136,3 +136,11 @@ def test_equipment_jobs_parse() -> None:
     assert args.selection == sel
     with pytest.raises(JobError):
         command_args(JobRequest(actor="S", kind="research_equipment"), "S", ASSETS)
+
+
+def test_study_references_names_the_direction() -> None:
+    d = uuid4()
+    args = parse(kind="study_references", direction_id=d)
+    assert (args.direction_id, args.by, args.assets) == (str(d), "Stephan", str(ASSETS))
+    with pytest.raises(JobError):
+        command_args(JobRequest(actor="S", kind="study_references"), "S", ASSETS)

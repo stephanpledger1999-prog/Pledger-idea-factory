@@ -122,4 +122,13 @@ def critique(prompt: str) -> dict:
     }
     if revision:
         answer["fix_check"] = {"resolved": True, "regressions": [], "note": "The hand is fixed."}
+    if "The person's art direction for this piece" in prompt:
+        # ADR 0033: the first look follows the settings except for one avoided look.
+        answer["direction_check"] = {
+            "matches": revision,
+            "too_literal": False,
+            "avoided_seen": [] if revision else ["cartoon gym equipment"],
+            "off_settings": [] if revision else ["gym_imagery"],
+            "note": "Close to the settings." if revision else "A cartoon barbell is visible.",
+        }
     return answer

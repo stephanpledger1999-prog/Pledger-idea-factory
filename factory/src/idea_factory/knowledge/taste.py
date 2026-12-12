@@ -78,6 +78,7 @@ def record(
     tag: str | None = None,
     scope: str = "future",
     value: str | None = None,
+    direction_id: UUID | None = None,
 ) -> str:
     """Store one like/dislike with a snapshot of the aspect. Returns the snapshot.
 
@@ -108,10 +109,10 @@ def record(
     value = value or "(none)"
     conn.execute(
         """INSERT INTO creative_feedback (business_id, artwork_id, actor, aspect, verdict, value,
-                                          note, brand_id, project_id, tag, scope)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                          note, brand_id, project_id, tag, scope, direction_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (business, artwork_id, actor, aspect, verdict, value, note[:300],
-         brand_id or row[7], project_id, tag, scope),
+         brand_id or row[7], project_id, tag, scope, direction_id),
     )  # fmt: skip
     return value
 
@@ -123,6 +124,7 @@ def profile(
     actor: str | None = None,
     brand_id: UUID | None = None,
     project_id: UUID | None = None,
+    direction_id: UUID | None = None,
     limit: int = 400,
 ) -> dict[str, Any]:
     """Aspect -> liked and disliked values (most frequent first), from explicit feedback and,
@@ -131,7 +133,11 @@ def profile(
     params: list[object] = [business]
     # Feedback meant for one design never steers profiles; project-only feedback steers
     # only that project's.
-    if project_id:
+    if direction_id:
+        # Feedback given for one saved creative direction steers only that direction.
+        where.append("scope = 'direction' AND direction_id = %s")
+        params.append(direction_id)
+    elif project_id:
         where.append("(scope = 'future' OR (scope = 'project' AND project_id = %s))")
         params.append(project_id)
     else:
@@ -163,7 +169,7 @@ def profile(
     ).fetchall()
     signals: list[tuple[str, str, str]] = [(r[0], r[1], r[2]) for r in rows if r[2] != "(none)"]
     notes = [str(r[3]) for r in rows if r[3]][:6]
-    if actor and not brand_id and not project_id:
+    if actor and not brand_id and not project_id and not direction_id:
         for rating, style, subject in conn.execute(
             """SELECT f.rating, w.style, w.subject FROM artwork_feedback f
                JOIN artwork w ON w.id = f.artwork_id
@@ -225,3 +231,108 @@ def taste_text(profiles: list[tuple[str, dict[str, Any]]], explore_from: int, co
 def explore_from(count: int) -> int:
     """First concept ref kept free of taste: about a third of the batch, at least one."""
     return count - max(1, round(count * EXPLORE_SHARE))
+
+
+# Quick feedback as direction for the next batch (ADR 0033) ---------------------------------
+
+# tag -> what the next concepts should do about it
+TAG_GUIDANCE: dict[str, str] = {
+    "too_literal": "interpret further from the words and the niche's obvious props; use "
+    "symbol, metaphor, myth or mood",
+    "too_cartoony": "no cartoon shapes, mascot energy or generic cel shading; draw with "
+    "mature illustration craft",
+    "too_childish": "adult proportions and a serious tone; nothing cute",
+    "too_generic": "find the specific, unexpected idea instead of the familiar one",
+    "too_cluttered": "fewer elements, one focal point, more negative space",
+    "too_simple": "richer craft: layered depth, more detail in the linework",
+    "too_much_gym": "keep training references to one subtle detail, or none",
+    "needs_symbolism": "build on symbols, metaphor and myth rather than scenes",
+    "more_mature": "more restraint, gravity and adult subject matter",
+    "more_artistic": "a stronger point of view and printmaking or painterly craft; less "
+    "commercial clip art",
+    "wrong_style": "stay with the direction's chosen styles",
+}
+POSITIVE = ("more_like_this", "favorite", "would_wear")
+
+
+def feedback_guidance(
+    conn: psycopg.Connection,
+    business: UUID,
+    *,
+    actor: str | None = None,
+    direction_id: UUID | None = None,
+    project_id: UUID | None = None,
+    limit: int = 300,
+) -> list[dict[str, Any]]:
+    """Quick tags that steer the next batch: the person's own for all future work, those
+    given for this creative direction, and those given in this project. Design-only tags
+    never steer a batch. Most frequent first; liked pieces are named as examples."""
+    ors: list[str] = []
+    params: list[object] = [business]
+    if actor:
+        ors.append("(f.scope = 'future' AND f.actor = %s)")
+        params.append(actor)
+    if direction_id:
+        ors.append("(f.scope = 'direction' AND f.direction_id = %s)")
+        params.append(direction_id)
+    if project_id:
+        ors.append("(f.scope = 'project' AND f.project_id = %s)")
+        params.append(project_id)
+    if not ors:
+        return []
+    rows = conn.execute(
+        f"""SELECT f.tag, f.scope, w.title, coalesce(w.style, ''), f.artwork_id
+            FROM creative_feedback f JOIN artwork w ON w.id = f.artwork_id
+            WHERE f.business_id = %s AND f.tag IS NOT NULL AND ({" OR ".join(ors)})
+            ORDER BY f.created_at DESC LIMIT %s""",  # noqa: S608 - fixed clauses
+        (*params, limit),
+    ).fetchall()
+    seen: set[tuple[str, str]] = set()
+    counts: Counter[str] = Counter()
+    scopes: dict[str, set[str]] = {}
+    examples: list[dict[str, str]] = []
+    for tag, scope, title, style, art in rows:
+        # One vote per piece and tag (a tag may be stored for several aspects).
+        if (tag, str(art)) in seen:
+            continue
+        seen.add((tag, str(art)))
+        if tag in POSITIVE:
+            if len(examples) < 4 and str(art) not in {e["id"] for e in examples}:
+                examples.append({"id": str(art), "title": _clip(title, 80),
+                                 "style": _clip(style, 80), "tag": tag})  # fmt: skip
+            continue
+        counts[tag] += 1
+        scopes.setdefault(tag, set()).add(scope)
+    from idea_factory.knowledge.directions import TAGS
+
+    out: list[dict[str, Any]] = [
+        {"tag": t, "label": TAGS[t][0], "count": n, "scopes": sorted(scopes[t]),
+         "guidance": TAG_GUIDANCE[t]}
+        for t, n in counts.most_common()
+        if t in TAG_GUIDANCE
+    ]  # fmt: skip
+    for e in examples:
+        out.append(
+            {"tag": e["tag"], "label": TAGS[e["tag"]][0], "count": 1, "scopes": [],
+             "guidance": f"liked: “{e['title']}”" + (f" ({e['style']})" if e["style"] else ""),
+             "artwork_id": e["id"]}
+        )  # fmt: skip
+    return out
+
+
+def feedback_text(items: list[dict[str, Any]]) -> str:
+    """The block the reasoning stages read; empty without feedback."""
+    fixes = [i for i in items if i["tag"] not in POSITIVE]
+    liked = [i for i in items if i["tag"] in POSITIVE]
+    if not (fixes or liked):
+        return ""
+    lines = ["Learned from the person's quick feedback (apply it to every concept):"]
+    for i in fixes:
+        lines.append(f"- {i['label']} ({i['count']}x): {i['guidance']}.")
+    if liked:
+        lines.append(
+            "- Pieces they want more like (learn why they work, do not copy them): "
+            + "; ".join(i["guidance"].removeprefix("liked: ") for i in liked)
+            + "."
+        )
+    return "\n".join(lines)

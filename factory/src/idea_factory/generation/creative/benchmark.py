@@ -308,6 +308,10 @@ def critique_summary(reviews: list[dict[str, Any]]) -> dict[str, Any]:
         "ai_habits_per_piece": per_piece("ai_habits"),
         "misspelled": sum(1 for r in with_text if r["spelling_ok"] is False),
         "with_text": len(with_text),
+        # ADR 0033: pieces whose critique says they miss their art direction settings
+        # (only pieces made with settings are compared with any).
+        "off_direction": sum(1 for r in found if (r.get("counts") or {}).get("off_direction")),
+        "with_direction": sum(1 for r in found if r.get("direction_check")),
         "intentional_breaks": sum(len(r.get("intentional_breaks") or []) for r in found),
         "dimensions": dims,
     }

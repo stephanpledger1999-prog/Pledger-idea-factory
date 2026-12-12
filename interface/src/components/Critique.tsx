@@ -5,6 +5,7 @@ import { useState } from "react";
 import { get, send, type S } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Card, ErrorBox, Loading, cx, input, when } from "@/components/ui";
+import { METHODS } from "@/lib/artDirection";
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 type Finding = { dimension: string; observation: string; assessment: string; why?: string; knowledge?: string[]; improvement?: string };
@@ -21,7 +22,19 @@ export type CritiqueV2 = {
   fixes?: Fix[];
   summary?: string;
   fix_check?: { resolved: boolean; regressions: string[]; note: string } | null;
+  /** ADR 0033: the picture compared with the person's art direction settings. */
+  direction_check?: { matches: boolean; too_literal: boolean; avoided_seen: string[]; off_settings: string[]; note: string } | null;
   critic?: string;
+};
+
+const SETTING_LABEL: Record<string, string> = {
+  interpretation: "interpretation",
+  maturity: "art maturity",
+  intensity: "visual intensity",
+  detail: "detail",
+  gym_imagery: "gym imagery",
+  anime_influence: "anime influence",
+  garment: "garment layout",
 };
 
 const ASSESS: Record<string, { label: string; cls: string }> = {
@@ -89,6 +102,14 @@ export function CritiqueView({
         <p className={cx("mt-1", review.fix_check.resolved && !review.fix_check.regressions.length ? "text-ok" : "text-warn")}>
           Fix check: {review.fix_check.resolved ? "the problem is gone" : "the problem is still there"}
           {review.fix_check.regressions.length ? `; got worse: ${review.fix_check.regressions.join("; ")}` : ""}. {review.fix_check.note}
+        </p>
+      )}
+      {review.direction_check && (
+        <p className={cx("mt-1", review.direction_check.matches ? "text-ok" : "text-warn")} data-testid="direction-check">
+          Against your art direction: {review.direction_check.matches ? "follows it" : "misses it"}
+          {review.direction_check.too_literal ? "; too literal" : ""}
+          {review.direction_check.off_settings.length ? `; off on ${review.direction_check.off_settings.map((x) => SETTING_LABEL[x] ?? x).join(", ")}` : ""}
+          {review.direction_check.avoided_seen.length ? `; shows looks you avoid: ${review.direction_check.avoided_seen.join(", ")}` : ""}. {review.direction_check.note}
         </p>
       )}
       <div className="mt-2 space-y-1">
@@ -173,7 +194,30 @@ type Study = {
   directions: { name: string; idea: string; keys?: string[] }[];
   pitfalls: { key: string; why: string }[];
 };
-type ConceptWhy = { core_idea?: string; message?: string; audience?: string; direction?: string; influences?: string[]; rule_breaks?: { key: string; why: string }[] };
+type ConceptWhy = {
+  core_idea?: string;
+  message?: string;
+  audience?: string;
+  direction?: string;
+  influences?: string[];
+  rule_breaks?: { key: string; why: string }[];
+  interpretation?: string;
+  bridge?: string;
+  revision?: { failed: string[]; notes: string[]; from_title: string; from_idea: string } | null;
+};
+
+const CRITERION: Record<string, string> = {
+  literalness: "too literal",
+  cartoon_traits: "unwanted cartoon traits",
+  maturity: "not mature enough",
+  preference_fit: "off your settings",
+  originality: "not original enough",
+  storytelling: "weak storytelling",
+  streetwear_credibility: "not credible as streetwear",
+  composition: "composition",
+  typography_fit: "no room for the words",
+  production: "hard to print",
+};
 
 /** "Why it works": the reasoning behind a piece, step by step, with the knowledge each step
  * built on and where that knowledge comes from. */
@@ -221,7 +265,15 @@ export function WhyItWorks({ artworkId }: { artworkId: string }) {
           <div>
             <div className="text-text">2. The idea</div>
             {concept.direction && <p className="text-mute">Direction: {concept.direction}</p>}
+            {concept.interpretation && <p className="text-mute">Interpretation: {METHODS.find((m) => m.key === concept.interpretation)?.label ?? concept.interpretation}</p>}
             {concept.core_idea && <p>{concept.core_idea}</p>}
+            {concept.bridge && <p className="text-mute">How it connects to the audience and words: {concept.bridge}</p>}
+            {concept.revision && (
+              <p className="text-mute" data-testid="concept-revision">
+                The art director sent the first version (“{concept.revision.from_title}”) back before any image was made: {concept.revision.failed.map((f) => CRITERION[f] ?? f).join(", ")}
+                {concept.revision.notes.filter(Boolean).length ? ` (${concept.revision.notes.filter(Boolean).join("; ")})` : ""}. This is the rewrite.
+              </p>
+            )}
             {(concept.influences?.length ?? 0) > 0 && (
               <p className="text-mute">
                 Principles: <KeyChips keys={concept.influences} names={names} />

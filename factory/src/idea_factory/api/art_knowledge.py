@@ -266,6 +266,11 @@ def why_it_works(artwork_id: UUID, ctx: DB) -> WhyItWorks:
             "influences": c.get("influences") or [],
             "rule_breaks": c.get("rule_breaks") or [],
             "originality": c.get("originality", ""),
+            # ADR 0033: how it was interpreted, how it links back to the audience and
+            # slogan, and what the art director sent back before any image was made.
+            "interpretation": c.get("interpretation", ""),
+            "bridge": c.get("bridge", ""),
+            "revision": c.get("revision"),
         }
         keys += concept["influences"] + [r.get("key", "") for r in concept["rule_breaks"]]
     # A revision's brief is a copy of its original's, decisions included.

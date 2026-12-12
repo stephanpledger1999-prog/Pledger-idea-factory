@@ -104,7 +104,9 @@ def build_prompt(
         parts.append(f"Creative direction “{direction.name}”. Slogan tone: {tone}.")
         if direction.avoid:
             parts.append(f"Avoid: {', '.join(direction.avoid)}.")
-    feedback = dr.design_feedback(conn, artwork_id, project_id)
+    feedback = dr.design_feedback(
+        conn, artwork_id, project_id, direction.id if direction is not None else None
+    )
     if feedback:
         parts.append(f"Feedback on this design so far: {'; '.join(feedback)}.")
     profiles = [(f"{by}'s taste", taste.profile(conn, business, actor=by))]

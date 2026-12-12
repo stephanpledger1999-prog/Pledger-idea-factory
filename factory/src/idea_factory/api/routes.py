@@ -1506,6 +1506,10 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
     if body.kind == "write_slogans":
         targets.append((body.project_id, "project"))
         targets.append((body.direction_id, "direction"))
+    if body.kind == "study_references":
+        if body.direction_id is None:
+            raise HTTPException(422, "choose a creative direction")
+        targets.append((body.direction_id, "direction"))
     if body.kind == "create_run":
         targets.append((body.run_id, "run"))
     if body.kind == "analyze" and body.subject_kind:
