@@ -158,14 +158,19 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             Equipment
-            <select value={d.equipment_preset_id ?? ""} onChange={(e) => setD({ ...d, equipment_preset_id: e.target.value || null })} className={`${input} mt-1 w-full`} aria-label="Equipment preset">
-              <option value="">Any equipment (not limited)</option>
-              {eq.data?.presets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            {/* Wait for the presets, so a saved choice never shows as "Any equipment". */}
+            {eq.data ? (
+              <select value={d.equipment_preset_id ?? ""} onChange={(e) => setD({ ...d, equipment_preset_id: e.target.value || null })} className={`${input} mt-1 w-full`} aria-label="Equipment preset">
+                <option value="">Any equipment (not limited)</option>
+                {eq.data.presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="mt-1 text-xs text-mute">Loading equipment presets…</p>
+            )}
           </label>
           <label className="block">
             Colours <span className="text-xs text-mute">(optional)</span>

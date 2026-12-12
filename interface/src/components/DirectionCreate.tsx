@@ -440,7 +440,14 @@ function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runI
           ))}
         </div>
         {res.data && res.data.results.length === 0 && (
-          <p className="text-sm text-mute">{running ? "Working on it. Results appear here as each piece is finished." : "This run made no artwork."}</p>
+          <div className="text-sm text-mute">
+            <p>{running ? "Working on it. Results appear here as each piece is finished." : "This run made no artwork."}</p>
+            {!running && res.data.failure_reason && (
+              <p className="mt-1 text-warn" data-testid="run-failure">
+                Why: {res.data.failure_reason}
+              </p>
+            )}
+          </div>
         )}
         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
           {res.data?.results.map((r) => (
