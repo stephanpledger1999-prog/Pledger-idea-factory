@@ -187,6 +187,7 @@ def test_results_actions_slogans_and_project(
               "project_id": str(proj)},
     ).json()  # fmt: skip
     assert 'Keep this slogan exactly: "BAR BEFORE SUNRISE"' in c["summary"]
+    assert "free of lettering (typography_role none)" in c["summary"]
     assert c["config"]["source"] == {"kind": "artwork", "id": str(a1)}
     r = client.post("/api/creative-directions/compose",
                     json={"direction_id": d["id"], "start": "keep_slogan",

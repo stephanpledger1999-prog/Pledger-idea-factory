@@ -43,6 +43,7 @@ const WAYS: { key: StartWay; title: string; body: string }[] = [
 ];
 
 const RUNNING = new Set(["queued", "running"]);
+const MAX_COMBINE = 4; // the most pieces one combination takes (ComposeRequest.combine)
 
 export interface StudioUrl {
   direction: string | null;
@@ -169,12 +170,20 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
   const summary = edited ?? composed?.summary ?? "";
   const config = useMemo<GenConfig | null>(() => (composed && current ? ({ ...composed.config, direction: summary, quality_mode: quality } as GenConfig) : null), [composed, current, summary, quality]);
   const cfgKey = JSON.stringify(config);
+  const latestCfg = useRef(cfgKey);
+  latestCfg.current = cfgKey;
   useEffect(() => {
     if (!config) return setPreview(null);
+    setPreview(null);
     const t = setTimeout(() => {
+      // Only the answer for the current settings counts; an older one is dropped.
       send<Preview>("POST", "/generation/preview", { config, preset_id: null, action: null })
-        .then(setPreview)
-        .catch(() => setPreview(null));
+        .then((p) => {
+          if (latestCfg.current === cfgKey) setPreview(p);
+        })
+        .catch(() => {
+          if (latestCfg.current === cfgKey) setPreview(null);
+        });
     }, 400);
     return () => clearTimeout(t);
   }, [cfgKey]);
@@ -363,7 +372,7 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
                 </p>
               ))}
               <ErrorBox error={act.error} />
-              <Button tone="gold" disabled={!operator || !config || act.busy || blocked || summary.trim().length === 0} onClick={() => void generate()}>
+              <Button tone="gold" disabled={!operator || !config || !preview || act.busy || blocked || summary.trim().length === 0} onClick={() => void generate()}>
                 {blocked ? "Can't generate with these settings" : `Generate ${quantity}`}
               </Button>
               <p className="text-[11px] text-mute">{preview ? `Up to ${preview.estimated_calls} AI calls on your Claude and ChatGPT plans. ` : ""}Never a paid API.</p>
@@ -424,6 +433,7 @@ function RunResults({ runId, direction, projectId, onCarry }: { runId: string; d
               projectId={project}
               scope={scope}
               picked={picks[r.artwork_id] ?? []}
+              full={picked.length >= MAX_COMBINE && !(picks[r.artwork_id]?.length)}
               onPick={(els) => setPicks({ ...picks, [r.artwork_id]: els })}
               onCarry={onCarry}
               onChanged={() => void res.reload()}
@@ -464,6 +474,7 @@ function ResultCard({
   projectId,
   scope,
   picked,
+  full,
   onPick,
   onCarry,
   onChanged,
@@ -473,6 +484,7 @@ function ResultCard({
   projectId: string | null;
   scope: Scope;
   picked: Element[];
+  full: boolean;
   onPick: (els: Element[]) => void;
   onCarry: (c: Carry) => void;
   onChanged: () => void;
@@ -594,6 +606,8 @@ function ResultCard({
                 key={e.key}
                 type="button"
                 aria-pressed={on}
+                disabled={full && !on}
+                title={full && !on ? `Combine takes up to ${MAX_COMBINE} pieces` : undefined}
                 onClick={() => onPick(on ? picked.filter((x) => x !== e.key) : [...picked, e.key])}
                 className={cx("rounded border px-1.5 py-0.5 text-[11px]", on ? "border-gold bg-gold/10 text-gold" : "border-line text-mute")}
               >

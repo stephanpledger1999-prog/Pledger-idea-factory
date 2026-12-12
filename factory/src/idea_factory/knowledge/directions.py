@@ -200,6 +200,12 @@ def summary(d: Direction, b: Brief) -> str:
     if b.start != "keep_slogan":
         keep.add(len(lines))
         lines.append(LETTERING[d.lettering])
+    elif d.lettering == "separate":
+        keep.add(len(lines))
+        lines.append(
+            "Words: the slogan above is set separately as its own text layer. Keep the "
+            "picture itself free of lettering (typography_role none)."
+        )
     if d.reference_notes.strip():
         lines.append(f"References: {d.reference_notes.strip()}")
     if d.notes.strip():
