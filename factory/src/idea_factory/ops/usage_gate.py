@@ -61,14 +61,10 @@ def save_headroom(
            SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
         (environment, HEADROOM_SETTING, Jsonb(merged), by),
     )
-    raised = [k for k, v in merged.items() if v > before.get(k, 0)]
-    row = conn.execute(
-        "SELECT state FROM usage_gate WHERE environment = %s AND backend = 'claude_cli'",
-        (environment,),
-    ).fetchone()
-    if raised and row is not None and row[0] == "suspended_until":
-        shares = ", ".join(f"{k.replace('_', '-')} {merged[k]:.0%}" for k in sorted(raised))
-        PgUsageGate(conn, environment, "claude_cli").resume_manual(
+    raised = sorted(k for k, v in merged.items() if v > before.get(k, 0))
+    if raised:
+        shares = ", ".join(f"{k.replace('_', '-')} {merged[k]:.0%}" for k in raised)
+        PgUsageGate(conn, environment, "claude_cli").resume_usage_pause(
             f"{by}: share raised ({shares}); checking again"
         )
     return HeadroomPolicy(max_utilization=merged)
@@ -149,6 +145,17 @@ class PgUsageGate:
 
     def resume_manual(self, reason: str = "resumed by a person") -> None:
         self._apply(lambda g: g.resume_manual(reason))
+
+    def resume_usage_pause(self, reason: str) -> None:
+        """Lift the gate only if it is closed because usage reached the share. Checked
+        under the row lock, so a pause a person (or the overage check) set at the same
+        moment stays."""
+
+        def change(g: UsageGate) -> None:
+            if g.snapshot()[0] is GateState.SUSPENDED_UNTIL:
+                g.resume_manual(reason)
+
+        self._apply(change)
 
 
 def _clock_time(at: datetime) -> str:
