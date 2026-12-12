@@ -242,7 +242,9 @@ class CodexRunner:
         before = _snapshot(root)
         events: list[dict[str, Any]] = []
         timed_out = False
-        with tempfile.TemporaryDirectory(prefix="factory-codex-") as workdir:
+        with tempfile.TemporaryDirectory(
+            prefix="factory-codex-", ignore_cleanup_errors=True
+        ) as workdir:
             proc = await asyncio.create_subprocess_exec(
                 *build_command(self.cfg, req, workdir),
                 cwd=workdir,

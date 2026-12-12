@@ -177,7 +177,31 @@ export function placeInto(l: ShowLayer, side: Side, placement: string): ShowLaye
 export function headline(text: string, side: Side): ShowLayer {
   const l: ShowLayer = { id: uid(), kind: "text", x: GARMENT.areas[side].width_in / 2, y: 1.0, w: 1, h: 1.5, rotation: 0, lock_aspect: true, text, font: "Impact", color: "#e8dcbe", bold: false, italic: false };
   l.w = textWidth(l);
+  // A long line is set smaller so it stays inside the print area.
+  const max = GARMENT.areas[side].width_in - 0.6;
+  if (l.w > max) {
+    l.h = (l.h * max) / l.w;
+    l.w = max;
+  }
+  l.y = 0.3 + l.h / 2;
   return l;
+}
+
+/** Fit an art layer below a headline: inside the placement's width, starting under the
+ *  lettering, so the words stay readable and nothing leaves the print area. */
+export function artBelow(art: ShowLayer, text: ShowLayer, side: Side): ShowLayer {
+  const a = GARMENT.areas[side];
+  const top = text.y + text.h / 2 + 0.3;
+  const room = a.height_in - 0.2 - top;
+  if (art.y - art.h / 2 >= top) return art;
+  const aspect = art.w / art.h;
+  let h = Math.min(art.h, room);
+  let w = h * aspect;
+  if (w > art.w) {
+    w = art.w;
+    h = w / aspect;
+  }
+  return { ...art, w, h, y: top + h / 2 };
 }
 
 // ---- images ---------------------------------------------------------------------------

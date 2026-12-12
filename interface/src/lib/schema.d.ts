@@ -7764,6 +7764,8 @@ export interface components {
             };
             /** Direction Id */
             direction_id: string | null;
+            /** Failure Reason */
+            failure_reason?: string | null;
             /** Note */
             note: string;
             /** Other Outputs */
