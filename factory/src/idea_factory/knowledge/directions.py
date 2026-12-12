@@ -138,7 +138,7 @@ class Brief:
     slogan: str = ""
     design_feedback: list[str] = field(default_factory=list)
     combine: list[tuple[str, list[str]]] = field(default_factory=list)  # (title, elements)
-    combine_slogans: dict[str, str] = field(default_factory=dict)  # title -> chosen slogan
+    combine_slogans: list[str] = field(default_factory=list)  # per combine pick, in order
     variety: str | None = None
     quantity: int | None = None
     equipment_name: str = ""
@@ -163,11 +163,10 @@ def summary(d: Direction, b: Brief) -> str:
         )
     elif b.start == "combine":
         parts = []
-        for t, els in b.combine:
+        for i, (t, els) in enumerate(b.combine):
+            line = b.combine_slogans[i] if i < len(b.combine_slogans) else ""
             names = [
-                f'the slogan "{b.combine_slogans[t]}"'
-                if e == "slogan" and b.combine_slogans.get(t)
-                else ELEMENTS.get(e, e)
+                f'the slogan "{line}"' if e == "slogan" and line else ELEMENTS.get(e, e)
                 for e in els
             ]
             parts.append(f"{_join(names)} of “{t}”")
@@ -276,10 +275,13 @@ def config(
         cfg["exploration"] = "project"
     if equipment:
         cfg["equipment"] = equipment
-    refs = b.reference_ids if b.start in ("references", "combine") else []
+    refs = b.reference_ids if b.start != "surprise" or b.reference_ids else []
     if refs:
         cfg["similar_to"] = [{"kind": "artwork", "id": r} for r in refs[:12]]
-        cfg["exploration"] = "similarity"
+        # Follow-ups keep the references they started from; the result they start from
+        # is their source, and the exploration stays as it was.
+        if b.start in ("references", "combine"):
+            cfg["exploration"] = "similarity"
         if b.start == "combine":
             cfg["novelty"] = "combination"
     if source_id and b.start in ("keep_slogan", "collection"):

@@ -397,3 +397,27 @@ def test_write_slogans_keeps_the_artwork(db_url: str, fake_cli) -> None:  # type
         ).fetchone()
         assert prompt is not None
         assert prompt[0] == 2
+
+
+def test_follow_ups_keep_references_and_combined_slogans_by_pick() -> None:
+    from idea_factory.knowledge import directions as dirs
+
+    d = dirs.Direction(id=None, name="Gym", garments=["tee"])
+    refs = ["11111111-1111-4111-8111-111111111111"]
+    keep = dirs.Brief(start="keep_slogan", reference_ids=refs, slogan="LIFT")
+    cfg = dirs.config(d, keep, "x", project_id=None, equipment=None, source_id="a1")
+    assert cfg["similar_to"] == [{"kind": "artwork", "id": refs[0]}]
+    assert cfg["source"] == {"kind": "artwork", "id": "a1"}
+    assert cfg["exploration"] != "similarity"  # a follow-up, not a reference run
+    surprise = dirs.config(d, dirs.Brief(), "x", project_id=None, equipment=None)
+    assert "similar_to" not in surprise
+    # Two picks with the same title keep their own slogans.
+    both = dirs.Brief(
+        start="combine",
+        reference_ids=refs + refs,
+        combine=[("Ronin", ["slogan"]), ("Ronin", ["slogan"])],
+        combine_slogans=["FIRST REP", "LAST REP"],
+    )
+    text = dirs.summary(d, both)
+    assert 'the slogan "FIRST REP"' in text
+    assert 'the slogan "LAST REP"' in text

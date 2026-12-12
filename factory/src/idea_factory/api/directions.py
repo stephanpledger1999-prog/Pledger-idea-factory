@@ -455,13 +455,17 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         if len(t) != len(set(ids)):
             raise HTTPException(404, "a result to combine was not found")
         b.combine = [(t[str(c.artwork_id)], list(c.elements)) for c in body.combine]
-        # A picked slogan is the line chosen for it (in this project), not just its name.
-        b.combine_slogans = {
-            t[str(c.artwork_id)]: dr.chosen_slogan(ctx.conn, c.artwork_id, body.project_id)
-            or dr.concept_slogan(ctx.conn, c.artwork_id)
-            for c in body.combine
+        # A picked slogan is the line chosen for it (in this project), not just its name;
+        # kept per pick, since two pieces may share a title.
+        b.combine_slogans = [
+            (
+                dr.chosen_slogan(ctx.conn, c.artwork_id, body.project_id)
+                or dr.concept_slogan(ctx.conn, c.artwork_id)
+            )
             if "slogan" in c.elements
-        }
+            else ""
+            for c in body.combine
+        ]
         refs = [str(x) for x in ids]
     if refs:
         t = _titles(ctx, [UUID(x) for x in refs])

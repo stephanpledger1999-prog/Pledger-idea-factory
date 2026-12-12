@@ -132,8 +132,10 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
 
   const request = useMemo(() => {
     const base = { direction_id: direction.id, variety, quantity, project_id: projectId || null };
-    if (carry?.start === "keep_slogan") return { ...base, start: "keep_slogan", artwork_id: carry.artworkId, slogan: carry.slogan };
-    if (carry?.start === "collection") return { ...base, start: "collection", artwork_id: carry.artworkId };
+    // References chosen for the batch carry into its follow-ups.
+    const carried = way === "references" ? { reference_ids: refs } : {};
+    if (carry?.start === "keep_slogan") return { ...base, ...carried, start: "keep_slogan", artwork_id: carry.artworkId, slogan: carry.slogan };
+    if (carry?.start === "collection") return { ...base, ...carried, start: "collection", artwork_id: carry.artworkId };
     if (carry?.start === "combine") return { ...base, start: "combine", combine: carry.picks.map((p) => ({ artwork_id: p.artworkId, elements: p.elements })) };
     if (way === "idea") return { ...base, start: "idea", idea };
     if (way === "references") return { ...base, start: "references", reference_ids: refs };
