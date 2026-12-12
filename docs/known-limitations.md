@@ -90,6 +90,7 @@ Last updated: 2026-12-11. The capability-level view with evidence is in [status-
 - Reading styles from an image is one Codex reading; it can name the wrong styles. New looks it adds are custom styles that can be retired.
 - A restyle redraws the whole image through the image model; the preserve paragraph asks it to keep the composition, but only an area edit guarantees untouched pixels outside the selection.
 - Styles remembered for a collection or brand can be saved through the API; the panel offers "my default" and "this project".
+
 ## Artwork DNA (ADR 0035)
 - Built and tested with simulated CLIs only. The 12 acceptance checks run on the PC with real generated images.
 - Shares are a model's estimate from the image, not measurements; two analyses of one image can differ. Only the "measured from the pixels" values are measurements.
