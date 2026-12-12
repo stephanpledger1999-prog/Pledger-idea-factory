@@ -498,3 +498,22 @@ def test_result_check_includes_locked_characteristics() -> None:
     )
     out = dna.requested_vs_observed(req, obs, ["style"])
     assert out["deviated"] >= 1
+
+
+def test_blend_keeps_guidelines_and_flags_differences() -> None:
+    a = {
+        "distributions": {"typography": [{"label": "Hand lettering", "share": 100}]},
+        "guidelines": {"typography": "Use only lowercase letters"},
+    }
+    b = {
+        "distributions": {"typography": [{"label": "Blackletter", "share": 100}]},
+        "guidelines": {"typography": "All caps, tall and narrow"},
+    }
+    alone = dna.blend([{"profile": a, "weight": 100, "name": "A"}])
+    assert alone["profile"]["guidelines"]["typography"] == "Use only lowercase letters"
+    both = dna.blend(
+        [{"profile": a, "weight": 50, "name": "A"}, {"profile": b, "weight": 50, "name": "B"}]
+    )
+    c = next(x for x in both["conflicts"] if x["kind"] == "guideline")
+    q, _ = dna.resolve(both["profile"], both["conflicts"], {c["key"]: "B"})
+    assert q["guidelines"]["typography"] == "All caps, tall and narrow"

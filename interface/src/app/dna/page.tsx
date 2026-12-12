@@ -415,7 +415,9 @@ function SavedTab({ meta }: { meta: Meta }) {
         ) : !d || d.profile.id !== open ? (
           <Loading />
         ) : mode === "edit" ? (
-          <DnaEditor
+          <div className="space-y-2">
+            <ErrorBox error={act.error} />
+            <DnaEditor
             meta={meta}
             initial={d.profile.profile}
             revision={d.profile.revision}
@@ -429,6 +431,7 @@ function SavedTab({ meta }: { meta: Meta }) {
               })
             }
           />
+          </div>
         ) : (
           <div className="space-y-3">
             <ErrorBox error={act.error} />

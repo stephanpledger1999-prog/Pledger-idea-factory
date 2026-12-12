@@ -767,6 +767,35 @@ def blend(sources: list[dict[str, Any]]) -> dict[str, Any]:
                         "options": ["keep the exclusion", f"use {i['label']}"],
                     }
                 )
+    # Written guidelines travel with the category they describe; differing ones from
+    # several sources are a conflict (both are kept, side by side, until one is chosen).
+    guidelines: dict[str, str] = {}
+    for g_key, cat in (("typography", "typography"), ("color", "palette"),
+                       ("emotion", "emotion"), ("notes", "")):  # fmt: skip
+        ks = contributors(cat) if cat else list(range(len(srcs)))
+        texts: list[tuple[str, str]] = []
+        for k in ks:
+            t = (profiles[k].get("guidelines") or {}).get(g_key)
+            if t and all(t.lower() != x.lower() for _, x in texts):
+                texts.append((str(srcs[k].get("name") or f"source {k + 1}"), t))
+        if not texts:
+            continue
+        if len(texts) == 1:
+            guidelines[g_key] = texts[0][1]
+            continue
+        guidelines[g_key] = " / ".join(f"{n}: {t}" for n, t in texts)[:500]
+        if g_key != "notes":
+            conflicts.append(
+                {
+                    "kind": "guideline",
+                    "key": f"guideline:{g_key}",
+                    "guideline": g_key,
+                    "label": f"{g_key.capitalize()} guidelines differ",
+                    "detail": " / ".join(f"{n}: “{t[:80]}”" for n, t in texts),
+                    "options": ["keep both", *[n for n, _ in texts]],
+                    "values": [{"name": n, "text": t} for n, t in texts],
+                }
+            )
     profile: Profile = {
         "version": DNA_VERSION,
         "summary": "",
@@ -775,6 +804,8 @@ def blend(sources: list[dict[str, Any]]) -> dict[str, Any]:
     }
     if excluded:
         profile["excluded"] = excluded
+    if guidelines:
+        profile["guidelines"] = guidelines
     return {"profile": profile, "conflicts": conflicts, "provenance": provenance}
 
 
@@ -874,6 +905,13 @@ def resolve(
                 q["distributions"][cat] = normalize(kept_items)
             else:
                 q["distributions"].pop(cat, None)
+            continue
+        if c["kind"] == "guideline":
+            pick = next((v for v in c.get("values", []) if v.get("name") == choice), None)
+            if pick:
+                g = dict(q.get("guidelines") or {})
+                g[c["guideline"]] = _clip(pick["text"], 500)
+                q["guidelines"] = g
             continue
         if not choice or choice == "average":
             continue
