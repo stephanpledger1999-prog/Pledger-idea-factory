@@ -49,7 +49,8 @@ def to_dispatch_result(outcome: ExecutionOutcome) -> tuple[dict[str, Any], Decim
 def claude_cli_provider(
     runner: ClaudeCliRunner,
 ) -> Callable[[dict[str, Any]], tuple[dict[str, Any], Decimal]]:
-    """Payload keys: prompt, model, effort, json_schema, system_prompt, workflow."""
+    """Payload keys: prompt, model, effort, json_schema, system_prompt, workflow, and
+    input_images (paths of images the model should look at)."""
 
     def provider(payload: dict[str, Any]) -> tuple[dict[str, Any], Decimal]:
         req = ExecutionRequest(
@@ -59,6 +60,7 @@ def claude_cli_provider(
             json_schema=payload.get("json_schema"),
             system_prompt=payload.get("system_prompt"),
             workflow=payload.get("workflow", "unspecified"),
+            images=tuple(str(p) for p in payload.get("input_images") or ()),
         )
         return to_dispatch_result(asyncio.run(runner.run(req)))
 

@@ -936,9 +936,11 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             )
         ]
         key = uuid.uuid4().hex
+        pipeline = _art_pipeline(args, conn, env)
         guard = _guard(conn, business, "artwork", args.count, args.mode)
         run_id, visual = guard.run_id, guard.visual
         req = {
+            **pipeline,
             "business_id": str(business),
             "environment": env,
             "mode": args.mode,
@@ -994,13 +996,62 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             print(f"concept  {c['title']}  [{c['strategy']}] quality {c['quality']}")
         for a in result.get("artworks", []):
             if a.get("review"):
-                print(f"review  {a['title']}: {a['review'].get('overall')}")
+                print(f"review  {a['title']}: {_review_line(a['review'])}")
+            for r in a.get("refinements", []):
+                if r.get("id"):
+                    kept = "kept" if r.get("kept") else "not kept"
+                    target = (r.get("fix") or r.get("edit") or {}).get("target", "")
+                    print(f"  fix  {r['id']}  {target} ({kept})")
         print(f"Artwork run: {result['status']}, {len(result.get('artworks', []))} made.")
         if result["status"] != "done":
             sys.exit(EXIT_INCOMPLETE)
     finally:
         DBOS.destroy()
         conn.close()
+
+
+def _art_pipeline(args: argparse.Namespace, conn: psycopg.Connection, env: str) -> dict[str, Any]:
+    """Engine, critic and knowledge picks for an art command (ADR 0032): the settings of
+    this environment unless the command line says otherwise."""
+    from idea_factory.generation.creative import settings as cset
+
+    engine = getattr(args, "engine", None) or cset.engine_version(conn, env)
+    critic, critic_model = cset.critic(conn, env)
+    want = getattr(args, "critic", None)
+    if want and want != critic:
+        if want == cset.CLAUDE_CRITIC and not cset.vision_ok(conn, want, env):
+            sys.exit(
+                "Claude has not passed the vision check on this computer yet; run "
+                "`vision-check` first"
+            )
+        critic, critic_model = want, None
+    picks = {
+        "pin": list(getattr(args, "pin", None) or []),
+        "avoid": list(getattr(args, "avoid", None) or []),
+    }
+    return {
+        "engine": engine,
+        "critic_backend": critic,
+        "critic_model": critic_model,
+        "art_knowledge": picks if picks["pin"] or picks["avoid"] else {},
+    }
+
+
+def _review_line(review: dict[str, Any]) -> str:
+    """One line for a printed review: v1 has an overall score; v2 says what was found."""
+    if review.get("overall") is not None:
+        return f"{review['overall']}/10"
+    c = review.get("counts") or {}
+    if not c:
+        return str(review.get("status") or "")
+    parts = [f"{c.get('strong', 0)} strong", f"{c.get('weak', 0)} weak"]
+    if c.get("major_defects"):
+        parts.append(f"{c['major_defects']} major defect(s)")
+    if c.get("misspelled"):
+        parts.append("misspelled lettering")
+    if c.get("ai_habits"):
+        parts.append(f"{c['ai_habits']} AI habit(s)")
+    return ", ".join(parts)
 
 
 def cmd_benchmark(args: argparse.Namespace) -> None:
@@ -1015,21 +1066,33 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
     env = current_environment()
     business = _business(conn)
     if args.bench_cmd == "create":
-        cats = args.categories or list(bm.CATEGORIES)
-        unknown = [c for c in cats if c not in bm.CATEGORIES]
+        from idea_factory.generation.creative import critic as cr
+        from idea_factory.generation.creative import settings as cset
+
+        known = bm.categories_for(args.baseline)
+        cats = args.categories or list(known)
+        unknown = [c for c in cats if c not in known]
         if unknown:
-            sys.exit(f"unknown categories {unknown}; choose from {', '.join(bm.CATEGORIES)}")
+            sys.exit(f"unknown categories {unknown}; choose from {', '.join(known)}")
         if not 1 <= args.per_arm <= 8:
             sys.exit("--per-arm must be 1 to 8")
+        # Legacy prompts vs the v1 engine (ADR 0030), or the v1 engine vs pipeline v2
+        # (ADR 0032), judged by the critic configured now.
+        version = "v1" if args.baseline == "legacy" else "v2"
+        judge = f"{cr.CRITIC_VERSION}@{cset.critic(conn, env)[0]}" if version == "v2" else ""
         row = conn.execute(
             """INSERT INTO creative_benchmark (business_id, name, categories, per_arm,
-                                               engine_mode, created_by)
-               VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-            (business, args.name, Jsonb(cats), args.per_arm, args.engine, args.by),
-        ).fetchone()
+                   engine_mode, created_by, baseline, engine_version, judge)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+            (business, args.name, Jsonb(cats), args.per_arm, args.engine, args.by,
+             args.baseline, version, judge),
+        ).fetchone()  # fmt: skip
         assert row is not None  # noqa: S101
         n = len(cats) * args.per_arm
-        print(f"benchmark {row[0]}: {len(cats)} categories, {n} images per arm")
+        labels = bm.arm_labels(args.baseline, version)
+        print(f"benchmark {row[0]}: {len(cats)} categories, {n} images per arm "
+              f"({labels['baseline']} vs {labels['engine']}"
+              + (f", judged by {judge}" if judge else "") + ")")  # fmt: skip
         print(f"Run it with: benchmark run {row[0]}")
         return
     bid = UUID(args.benchmark_id)
@@ -1041,10 +1104,14 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
         print(json.dumps(rep, indent=1, default=str))
         return
     head = conn.execute(
-        "SELECT categories, per_arm, engine_mode FROM creative_benchmark WHERE id = %s", (bid,)
+        """SELECT categories, per_arm, engine_mode, baseline, engine_version, judge
+           FROM creative_benchmark WHERE id = %s""",
+        (bid,),
     ).fetchone()
     if head is None:
         sys.exit("no such benchmark")
+    baseline, version, judge = str(head[3]), str(head[4]), str(head[5] or "")
+    judge_backend = judge.split("@", 1)[1] if "@" in judge else ""
     conn.execute("UPDATE creative_benchmark SET status = 'running' WHERE id = %s", (bid,))
     extra = [f"--log-dir={args.log_dir}"]
     if args.assets:
@@ -1071,7 +1138,9 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
 
     complete = True
     for cat in head[0]:
-        c = bm.CATEGORIES[cat]
+        c = bm.category(cat, baseline)
+        if c is None:
+            sys.exit(f"unknown category {cat!r} in this benchmark")
         for arm in ("baseline", "engine"):
             missing = int(head[1]) - have(cat, arm)
             if missing <= 0:
@@ -1080,7 +1149,14 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
             mode = c.baseline_mode if arm == "baseline" else c.engine_mode
             cmd = ["make-art", "--mode", mode, "--count", str(missing)]
             cmd += ["--direction", c.direction] if c.direction else []
-            cmd += ["--legacy"] if arm == "baseline" else ["--quality", str(head[2])]
+            if arm == "baseline":
+                cmd += (["--legacy"] if baseline == "legacy"
+                        else ["--quality", str(head[2]), "--engine", "v1"])  # fmt: skip
+            else:
+                cmd += ["--quality", str(head[2]), "--engine", version]
+                if judge_backend:
+                    # The engine's own critiques then come from the judge and count.
+                    cmd += ["--critic", judge_backend]
             cmd += ["--benchmark", str(bid), "--bench-category", cat, "--bench-arm", arm]
             code = child(*cmd)
             if code != 0 or have(cat, arm) < int(head[1]):
@@ -1095,12 +1171,13 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
             """SELECT i.artwork_id FROM creative_benchmark_item i
                WHERE i.benchmark_id = %s AND NOT EXISTS (
                    SELECT 1 FROM artwork_evaluation e WHERE e.artwork_id = i.artwork_id
-                   AND e.kind = 'visual_quality')""",
-            (bid,),
+                   AND e.kind = 'visual_quality' AND (%s = '' OR e.evaluator = %s))""",
+            (bid, judge, judge),
         )
     ]
+    judge_args = ["--engine", "v2", "--critic", judge_backend] if judge_backend else []
     for art in todo:
-        if child("review-art", art) != 0:
+        if child("review-art", *judge_args, art) != 0:
             complete = False
     status = "done" if complete else "partial"
     conn.execute(
@@ -1118,10 +1195,15 @@ def cmd_review_art(args: argparse.Namespace) -> None:
     model looks at the picture and scores it, explains, and suggests specific edits."""
     from dbos import DBOS, SetWorkflowID
 
+    from idea_factory.generation.creative import settings as cset
     from idea_factory.generation.creative.engine import quality_review
 
     env = current_environment()
     conn = _conn()
+    pipeline = _art_pipeline(args, conn, env)
+    claude_gate = None
+    if pipeline["critic_backend"] == cset.CLAUDE_CRITIC and pipeline["engine"] == "v2":
+        claude_gate = _launch_reasoning(args, conn, env, launch=False, route=ART_BRIEFS)
     gate = _launch_images(args, conn, env, route=ART_RENDER)
     try:
         row = conn.execute(
@@ -1134,14 +1216,24 @@ def cmd_review_art(args: argparse.Namespace) -> None:
         if render_route.target is None:
             print(f"Waiting: {render_route.reason} ({'; '.join(render_route.skipped)})")
             sys.exit(EXIT_INCOMPLETE)
+        reasoning = render_route.target
+        if claude_gate is not None:
+            cg = claude_gate
+            brief_route = resolve(conn, env, ART_BRIEFS, lambda b: cg.check().allowed)
+            if brief_route.target is None:
+                print(f"Waiting: {brief_route.reason} ({'; '.join(brief_route.skipped)})")
+                sys.exit(EXIT_INCOMPLETE)
+            reasoning = brief_route.target
         key = uuid.uuid4().hex
         req = {
+            **pipeline,
             "business_id": str(row[0]),
             "environment": env,
             "mode": "open_exploration",
             "count": 1,
-            "reasoning_backend": render_route.target.backend,
-            "reasoning_model": render_route.target.model,
+            "reasoning_backend": reasoning.backend,
+            "reasoning_model": reasoning.model,
+            "reasoning_effort": reasoning.effort if claude_gate is not None else None,
             "image_backend": render_route.target.backend,
             "category": "subscription_usage",
             "idempotency_key": job_prefix() + key,
@@ -1156,9 +1248,86 @@ def cmd_review_art(args: argparse.Namespace) -> None:
         if result["status"] != "succeeded":
             print(f"Quality review: {result['status']}")
             sys.exit(EXIT_INCOMPLETE)
-        print(f"Quality review: {result['overall']}/10. {result['summary']}")
+        if result.get("overall") is not None:
+            print(f"Quality review: {result['overall']}/10. {result['summary']}")
+        else:
+            line = _review_line({"counts": result.get("counts") or {}})
+            print(f"Critique ({result.get('critic')}): {line}. {result['summary']}")
     finally:
         DBOS.destroy()
+        conn.close()
+
+
+def cmd_vision_check(args: argparse.Namespace) -> None:
+    """Does a backend really see attached images here? (ADR 0032.) Draws a test picture,
+    asks the backend what is in it, checks the answer and stores the result. With --use
+    and a pass, that backend becomes the art critic."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.creative import settings as cset
+    from idea_factory.generation.creative.vision import vision_check
+
+    env = current_environment()
+    conn = _conn()
+    claude = args.backend == cset.CLAUDE_CRITIC
+    if claude:
+        gate = _launch_reasoning(args, conn, env, launch=False, route=ART_BRIEFS)
+    gate_images = _launch_images(args, conn, env, route=ART_RENDER)
+    try:
+        if claude:
+            route = resolve(conn, env, ART_BRIEFS, lambda b: gate.check().allowed)
+        else:
+            route = resolve(conn, env, ART_RENDER, lambda b: gate_images.check().allowed)
+        if route.target is None:
+            print(f"Waiting: {route.reason} ({'; '.join(route.skipped)})")
+            sys.exit(EXIT_INCOMPLETE)
+        key = uuid.uuid4().hex
+        req = {
+            "environment": env,
+            "backend": args.backend,
+            "model": args.model or route.target.model,
+            "effort": "low",
+            "asset_root": args.assets,
+            "idempotency_key": job_prefix() + "vision-" + key,
+            "by": args.by,
+        }
+        with SetWorkflowID(f"{job_prefix()}vision-{key}"):
+            result = DBOS.start_workflow(vision_check, req).get_result()
+        if result.get("status") != "succeeded":
+            print(f"Vision check could not run: {result.get('status')} {result.get('detail')}")
+            sys.exit(EXIT_INCOMPLETE)
+        print(f"Vision check ({args.backend}): {'PASSED' if result['ok'] else 'FAILED'}. "
+              f"{result['detail']}. Answer: {json.dumps(result.get('answer'))}")  # fmt: skip
+        if not result["ok"]:
+            sys.exit(EXIT_INCOMPLETE)
+        if args.use:
+            cset.set_critic(conn, args.backend, args.by, args.model if claude else None)
+            print(f"Art critic is now {args.backend}.")
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_art_settings(args: argparse.Namespace) -> None:
+    """Show or change the creative pipeline settings (ADR 0032)."""
+    from idea_factory.generation.creative import settings as cset
+
+    conn = _conn()
+    try:
+        if args.engine:
+            cset.set_engine(conn, args.engine, args.by)
+        if args.critic:
+            try:
+                cset.set_critic(conn, args.critic, args.by, args.critic_model)
+            except ValueError as e:
+                sys.exit(str(e))
+        critic, model = cset.critic(conn)
+        print(f"engine: {cset.engine_version(conn)}")
+        print(f"critic: {critic}" + (f" ({model})" if model else ""))
+        for backend, v in sorted(cset.vision_status(conn).items()):
+            print(f"vision check {backend}: {'passed' if v.get('ok') else 'failed'} "
+                  f"at {v.get('at')}: {v.get('detail')}")  # fmt: skip
+    finally:
         conn.close()
 
 
@@ -2172,6 +2341,19 @@ def build_parser() -> argparse.ArgumentParser:
         )
         s.add_argument("--log-dir", default="slice-logs")
 
+    def art_pipeline_args(s: argparse.ArgumentParser) -> None:
+        s.add_argument(
+            "--engine",
+            choices=["v1", "v2"],
+            help="creative pipeline (ADR 0032): v2 = study, knowledge and critique of the "
+            "image; v1 = the ADR 0030 engine. Default: the creative.engine setting",
+        )
+        s.add_argument(
+            "--critic",
+            choices=["codex_cli", "claude_cli"],
+            help="who critiques finished art (v2). Default: the creative.critic setting",
+        )
+
     s = sub.add_parser("visualize", help="make a product visual for ideas without one")
     s.add_argument("--ideas", type=int, default=3)
     s.add_argument("--style", default=DEFAULT_STYLE)
@@ -2212,6 +2394,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --topics: original designs (default, sellable after review) or fan art",
     )
     s.add_argument("--legacy", action="store_true", help="the old prompts (benchmark baseline)")
+    art_pipeline_args(s)
+    s.add_argument(
+        "--pin", nargs="+", metavar="KEY", help="art-knowledge entries to build on (keys)"
+    )
+    s.add_argument(
+        "--avoid", nargs="+", metavar="KEY", help="art-knowledge entries to keep out (keys)"
+    )
     s.add_argument("--benchmark", help=argparse.SUPPRESS)
     s.add_argument("--bench-category", help=argparse.SUPPRESS)
     s.add_argument("--bench-arm", choices=["baseline", "engine"], help=argparse.SUPPRESS)
@@ -2221,8 +2410,15 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("benchmark", help="old art prompts vs the engine on identical briefs")
     bsub = s.add_subparsers(dest="bench_cmd", required=True)
     b = bsub.add_parser("create", help="plan a benchmark")
-    b.add_argument("--name", default="Creative engine benchmark")
-    b.add_argument("--categories", nargs="+", default=None, help="default: all seven")
+    b.add_argument("--name", default="Creative pipeline benchmark")
+    b.add_argument(
+        "--baseline",
+        choices=["engine_v1", "legacy"],
+        default="engine_v1",
+        help="engine_v1: the current engine vs pipeline v2 over twelve categories "
+        "(ADR 0032); legacy: the old prompts vs the v1 engine over seven (ADR 0030)",
+    )
+    b.add_argument("--categories", nargs="+", default=None, help="default: all of them")
     b.add_argument("--per-arm", type=int, default=2, help="pieces per category and arm")
     b.add_argument(
         "--engine",
@@ -2239,9 +2435,25 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("benchmark_id")
     b.set_defaults(func=cmd_benchmark)
 
+    s = sub.add_parser("vision-check", help="check that a backend sees attached images")
+    s.add_argument("--backend", choices=["claude_cli", "codex_cli"], default="claude_cli")
+    s.add_argument("--model", help="Claude model to check (default: the art briefs route)")
+    s.add_argument("--use", action="store_true", help="on a pass, make it the art critic")
+    s.add_argument("--by", default="cli")
+    image_args(s)
+    s.set_defaults(func=cmd_vision_check)
+
+    s = sub.add_parser("art-settings", help="show or change the creative pipeline settings")
+    s.add_argument("--engine", choices=["v1", "v2"])
+    s.add_argument("--critic", choices=["codex_cli", "claude_cli"])
+    s.add_argument("--critic-model")
+    s.add_argument("--by", default="cli")
+    s.set_defaults(func=cmd_art_settings)
+
     s = sub.add_parser("review-art", help="quality review of one artwork (vision + checks)")
     s.add_argument("artwork_id")
     image_args(s)
+    art_pipeline_args(s)
     s.set_defaults(func=cmd_review_art)
 
     s = sub.add_parser("discover-topics", help="find new art topics for a niche")

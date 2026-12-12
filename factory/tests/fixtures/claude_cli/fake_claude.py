@@ -12,10 +12,31 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent))
+import fake_critique  # noqa: E402
+
 scenario, record_path, *argv = sys.argv[1:]
 stdin = sys.stdin.read()
+images: list[dict] = []
+if "--input-format" in argv and argv[argv.index("--input-format") + 1] == "stream-json":
+    # One user message per line; the prompt is its text block, images are counted.
+    msg = json.loads(stdin.splitlines()[0])
+    blocks = msg["message"]["content"]
+    images = [b for b in blocks if b.get("type") == "image"]
+    stdin = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
 Path(record_path).write_text(
-    json.dumps({"argv": argv, "env_keys": sorted(os.environ), "stdin": stdin, "cwd": os.getcwd()})
+    json.dumps(
+        {
+            "argv": argv,
+            "env_keys": sorted(os.environ),
+            "stdin": stdin,
+            "cwd": os.getcwd(),
+            "images": [
+                {"media_type": b["source"]["media_type"], "bytes": len(b["source"]["data"])}
+                for b in images
+            ],
+        }
+    )
 )
 
 
@@ -400,6 +421,25 @@ elif scenario.startswith("idea_batch:") and "Invent one original creative univer
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured=universe)
+elif scenario.startswith("idea_batch:") and stdin.startswith("CREATIVE STUDY."):
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(structured=fake_critique.study(stdin))
+elif stdin.startswith("ART CRITIQUE."):
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(
+        structured=fake_critique.critique(stdin) if images else None,
+        is_error=not images,
+        api_error=None if images else "no image received",
+    )
+elif stdin.startswith("VISION CHECK."):
+    # Answers from the image only when one arrived (a blind model cannot count shapes).
+    init()
+    seen = {"shapes": 3, "colors": ["red", "blue", "yellow"], "text": "PLEDGER"}
+    if scenario == "vision_blind" or not images:
+        seen = {"shapes": 0, "colors": [], "text": ""}
+    result(text=json.dumps(seen))
 elif scenario.startswith("idea_batch:") and stdin.startswith("CREATIVE CONCEPTS"):
     import re as _re
 
@@ -469,6 +509,12 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("CREATIVE CONCEPTS"
                 "commercial_concept": "gym tee",
             },
         }
+        if "Develop study direction" in stdin:
+            known = fake_critique.catalog_keys(stdin)
+            c["direction"] = "Quiet object" if i % 2 == 0 else "Loud type"
+            c["influences"] = [*[k for k in known if not k.startswith("ai_")][:2], "not_a_key"]
+            if i == 0 and known:
+                c["rule_breaks"] = [{"key": known[0], "why": "breaking it makes the object loom"}]
         return c
 
     init()
@@ -557,9 +603,24 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("ART DIRECTION"):
             "strategy": "visual_metaphor",
         }
 
+    def with_decisions(b: dict) -> dict:
+        known = fake_critique.catalog_keys(stdin)
+        b["decisions"] = [
+            {"aspect": "space", "choice": "two thirds of the frame left empty",
+             "purpose": "silence around the object makes the effort feel private",
+             "knowledge": [*known[:1], "made_up_key"]},
+            {"aspect": "color", "choice": "bone white on black only",
+             "purpose": "one ink keeps it honest and cheap to print",
+             "knowledge": []},
+        ]  # fmt: skip
+        return b
+
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
-    result(structured={"briefs": [directed(int(n), int(r)) for n, r in blocks]})
+    made = [directed(int(n), int(r)) for n, r in blocks]
+    if "decisions: 4 to 8" in stdin:
+        made = [with_decisions(b) for b in made]
+    result(structured={"briefs": made})
 elif scenario.startswith("idea_batch:") and "artwork briefs" in stdin:
     fan = "Creative mode: fan_art" in stdin
     in_universe = "original universe" in stdin

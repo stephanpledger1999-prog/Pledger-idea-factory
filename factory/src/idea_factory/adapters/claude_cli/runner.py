@@ -117,6 +117,9 @@ class ExecutionRequest:
     system_prompt: str | None = None
     workflow: str = "unspecified"
     request_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    # Image files the model should look at. They are sent as base64 image blocks of one
+    # stream-json user message on stdin (no file access is given to the CLI).
+    images: tuple[str, ...] = ()
 
 
 @dataclass
@@ -170,7 +173,58 @@ def build_command(cfg: ClaudeCliConfig, req: ExecutionRequest) -> list[str]:
         cmd += ["--json-schema", json.dumps(req.json_schema, separators=(",", ":"))]
     if req.system_prompt:
         cmd += ["--system-prompt", req.system_prompt]
+    if req.images:
+        cmd += ["--input-format", "stream-json"]
     return cmd
+
+
+# Images are scaled so the long edge is at most this many pixels (larger images are
+# scaled down by the model anyway) and kept under the per-image size limit.
+IMAGE_MAX_EDGE = 1568
+IMAGE_MAX_BYTES = 3_500_000
+
+
+def encode_image(path: str | Path) -> dict[str, Any]:
+    """One base64 image content block for a user message."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    with Image.open(path) as im:
+        im.load()
+        img = im.convert("RGBA") if im.mode in ("RGBA", "LA", "P") else im.convert("RGB")
+    if max(img.size) > IMAGE_MAX_EDGE:
+        scale = IMAGE_MAX_EDGE / max(img.size)
+        size = (max(1, round(img.size[0] * scale)), max(1, round(img.size[1] * scale)))
+        img = img.resize(size, Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    media = "image/png"
+    if buf.tell() > IMAGE_MAX_BYTES:
+        # Too large as PNG: JPEG on a mid-grey ground (transparency stays visible as grey).
+        flat = Image.new("RGB", img.size, (128, 128, 128))
+        flat.paste(img, mask=img.getchannel("A") if img.mode == "RGBA" else None)
+        buf = io.BytesIO()
+        flat.save(buf, format="JPEG", quality=88)
+        media = "image/jpeg"
+    data = base64.b64encode(buf.getvalue()).decode()
+    return {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}}
+
+
+def build_stdin(req: ExecutionRequest) -> bytes:
+    """The prompt as plain text, or with images one stream-json user message (images
+    first, then the instruction)."""
+    if not req.images:
+        return req.prompt.encode()
+    content = [encode_image(p) for p in req.images]
+    content.append({"type": "text", "text": req.prompt})
+    message = {
+        "type": "user",
+        "message": {"role": "user", "content": content},
+        "parent_tool_use_id": None,
+    }
+    return (json.dumps(message, separators=(",", ":")) + "\n").encode()
 
 
 def build_env(cfg: ClaudeCliConfig, parent: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -244,7 +298,7 @@ class ClaudeCliRunner:
             if proc.stdin is None or proc.stdout is None or proc.stderr is None:
                 raise RuntimeError("subprocess pipes were not created")
             stderr_task = asyncio.create_task(proc.stderr.read())
-            proc.stdin.write(req.prompt.encode())
+            proc.stdin.write(build_stdin(req))
             with contextlib.suppress(BrokenPipeError, ConnectionResetError):
                 await proc.stdin.drain()
             proc.stdin.close()

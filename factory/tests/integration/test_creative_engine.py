@@ -20,6 +20,7 @@ def test_high_quality_develops_concepts_reviews_and_refines(db_url: str, fake_cl
     out = _cli(
         db_url, fake_cli, "make-art", "--mode", "gym_apparel", "--count", "2",
         "--quality", "high_quality", "--direction", "gym tees with clever slogans",
+        "--engine", "v1",
     )  # fmt: skip
     assert out.returncode == 0, out.stdout + out.stderr
     assert "2 made" in out.stdout
@@ -157,8 +158,8 @@ def test_benchmark_runs_both_arms_and_reports(db_url: str, fake_cli) -> None:  #
     _ready(db_url, fake_cli)
     record = _codex(fake_cli, "ok")
     out = _cli(
-        db_url, fake_cli, "benchmark", "create", "--categories", "gym_apparel",
-        "--per-arm", "1", "--by", "Stephan",
+        db_url, fake_cli, "benchmark", "create", "--baseline", "legacy",
+        "--categories", "gym_apparel", "--per-arm", "1", "--by", "Stephan",
     )  # fmt: skip
     assert out.returncode == 0, out.stdout + out.stderr
     bid = out.stdout.split()[1].rstrip(":")
