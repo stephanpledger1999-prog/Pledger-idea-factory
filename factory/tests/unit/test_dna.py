@@ -269,3 +269,72 @@ def test_clean_profile_survives_odd_shapes() -> None:
     p = dna.clean_profile(odd)
     assert p["distributions"] == {}
     assert "excluded" not in p
+
+
+def test_one_percent_is_one_percent() -> None:
+    p = dna.read_analysis(
+        {
+            "distributions": {"influences": {"Ink": 99, "Wash": 1}, "textures": {"Grain": 100}},
+            "intensities": {"contrast": {"value": 1}, "realism": 0.4, "complexity": 50},
+        }
+    )
+    assert p is not None
+    assert [i["share"] for i in p["distributions"]["influences"]] == [99, 1]
+    assert p["intensities"]["contrast"]["value"] == 1
+    assert p["intensities"]["realism"]["value"] == 40
+
+
+def test_blend_honours_a_named_intensity() -> None:
+    a = dna.read_analysis(
+        {
+            "distributions": {
+                "influences": {"Ink": 100},
+                "textures": {"Grain": 100},
+                "mediums": {"Pen": 100},
+            },
+            "intensities": {"realism": 90},
+        }
+    )
+    b = dna.read_analysis(
+        {
+            "distributions": {
+                "influences": {"Wash": 100},
+                "textures": {"Paper": 100},
+                "mediums": {"Brush": 100},
+            },
+            "intensities": {"realism": 10},
+        }
+    )
+    assert a and b
+    out = dna.blend(
+        [
+            {"profile": a, "weight": 50, "only": ["realism"], "name": "A"},
+            {"profile": b, "weight": 50, "only": ["influences"], "name": "B"},
+        ]
+    )
+    assert out["profile"]["intensities"]["realism"]["value"] == 90
+
+
+def test_guidance_keeps_constraints_when_long() -> None:
+    dists = {
+        cat: {f"{cat} trait number {n} with a long descriptive name": 20 for n in range(5)}
+        for cat in dna.DISTRIBUTIONS
+    }
+    p = dna.clean_profile(dna.read_analysis({"distributions": dists}) or {})
+    p["excluded"] = {"textures": ["glitter"]}
+    p["guidelines"] = {"notes": "x" * 500, "typography": "y" * 500}
+    text = dna.guidance(p, keep=list(dna.INHERIT_GROUPS), change=["subject"])
+    assert len(text) <= 1500
+    assert "Never use: glitter" in text
+    assert "Change completely" in text
+    assert "never reproduce" in text
+
+
+def test_ink_coverage_on_transparent_canvas(tmp_path: Path) -> None:
+    im = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rectangle([0, 0, 49, 99], fill=(0, 0, 0, 255))
+    im.putpixel((0, 0), (0, 0, 0, 0))
+    path = tmp_path / "half.png"
+    im.save(path)
+    m = dna.measure(path)
+    assert 40 <= m["ink_coverage"] <= 60

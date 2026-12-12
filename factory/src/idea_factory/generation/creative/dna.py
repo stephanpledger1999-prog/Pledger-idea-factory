@@ -179,7 +179,8 @@ def _share(v: Any) -> float | None:
     n = lenient.number(v)
     if n is None:
         return None
-    if 0 < n <= 1 and not (isinstance(v, str) and "%" in v):
+    # Only a value strictly between 0 and 1 is a fraction; 1 means 1 on the 0-100 scale.
+    if 0 < n < 1 and not (isinstance(v, str) and "%" in v):
         n = n * 100.0
     return max(0.0, min(100.0, n))
 
@@ -255,7 +256,7 @@ def read_intensity(v: Any) -> dict[str, Any] | None:
         value, conf, ev = lenient.number(v), 0.5, ""
     if value is None:
         return None
-    if 0 < value <= 1 and not isinstance(v, int):
+    if 0 < value < 1:
         value *= 100
     if value <= 10 and isinstance(v, dict) and "/10" in str(v.get("value", "")):
         value *= 10
@@ -466,7 +467,15 @@ def measure(path: Path) -> dict[str, Any]:
     edges = flat.convert("L").filter(ImageFilter.FIND_EDGES)
     ev = cast(Any, edges.get_flattened_data())
     out["edge_density"] = round(100 * sum(1 for v in ev if v > 48) / max(1, len(ev)), 1)
-    if bg["plain"]:
+    w, h = small.size
+    border = [
+        px[y * w + x] for y in range(h) for x in range(w) if x in (0, w - 1) or y in (0, h - 1)
+    ]
+    transparent_canvas = sum(1 for p in border if p[3] < 128) * 2 > len(border)
+    if transparent_canvas:
+        # The hidden colour of transparent pixels means nothing: coverage is what shows.
+        out["ink_coverage"] = round(100 * n / total, 1)
+    elif bg["plain"]:
         c = bg["color"]
         not_bg = sum(
             1
@@ -686,7 +695,9 @@ def blend(sources: list[dict[str, Any]]) -> dict[str, Any]:
     ints: dict[str, dict[str, Any]] = {}
     conflicts: list[dict[str, Any]] = []
     for key in INTENSITIES:
-        ks = [k for k in contributors(key_group(key)) if key in profiles[k]["intensities"]]
+        # An intensity picked by name from a source wins over the category it travels with.
+        named = [k for k in owners.get(key, []) if key in profiles[k]["intensities"]]
+        ks = named or [k for k in contributors(key_group(key)) if key in profiles[k]["intensities"]]
         if not ks:
             ks = [k for k in range(len(srcs)) if not picks[k] and key in profiles[k]["intensities"]]
         if not ks:
@@ -1087,56 +1098,78 @@ def guidance(
     head = (
         f"STYLE DNA{f' from “{name[:60]}”' if name else ''} (creative guidance, not exact weights):"
     )
-    lines = [head, f"- {FIDELITY.get(fidelity, FIDELITY['balanced'])[1]}"]
-    kept: list[str] = []
-    for cat in cats:
-        items = q["distributions"].get(cat) or []
-        if not items:
-            continue
-        kept.append(
-            f"{DISTRIBUTIONS[cat][0]}: "
-            + ", ".join(
-                f"{_strength(i['share'])} {i['label'].lower()} (~{round(i['share'])}%)"
-                for i in items
-                if i["share"] >= 5
+    first = [head, f"- {FIDELITY.get(fidelity, FIDELITY['balanced'])[1]}"]
+
+    def keep_line(per_cat: int) -> str:
+        kept: list[str] = []
+        for cat in cats:
+            items = [i for i in (q["distributions"].get(cat) or []) if i["share"] >= 5]
+            if not items:
+                continue
+            kept.append(
+                f"{DISTRIBUTIONS[cat][0]}: "
+                + ", ".join(
+                    f"{_strength(i['share'])} {i['label'].lower()} (~{round(i['share'])}%)"
+                    for i in items[:per_cat]
+                )
             )
-        )
-    for key in keys:
-        iv = q["intensities"].get(key)
-        if iv:
-            kept.append(f"{INTENSITIES[key][0]}: {_level(iv['value'])} ({iv['value']}/100)")
-    if kept:
-        lines.append("- Keep: " + "; ".join(kept) + ".")
+        for key in keys:
+            iv = q["intensities"].get(key)
+            if iv:
+                kept.append(f"{INTENSITIES[key][0]}: {_level(iv['value'])} ({iv['value']}/100)")
+        return "- Keep: " + "; ".join(kept) + "." if kept else ""
+
     excluded = [f"{x}" for v in (q.get("excluded") or {}).values() for x in v]
-    if excluded:
-        lines.append("- Never use: " + ", ".join(excluded) + ".")
-    for k, label in (
-        ("typography", "Typography"),
-        ("color", "Colour"),
-        ("emotion", "Emotion"),
-        ("notes", "Notes"),
-    ):
-        g = (q.get("guidelines") or {}).get(k)
-        if g:
-            lines.append(f"- {label} guideline: {g}")
+    never = "- Never use: " + ", ".join(excluded) + "." if excluded else ""
+
+    def guideline_lines(limit: int) -> list[str]:
+        out = []
+        for k, label in (
+            ("typography", "Typography"),
+            ("color", "Colour"),
+            ("emotion", "Emotion"),
+            ("notes", "Notes"),
+        ):
+            g = (q.get("guidelines") or {}).get(k)
+            if g:
+                out.append(f"- {label} guideline: {_clip(g, limit)}")
+        return out
+
     ch = [
         INHERIT_GROUPS[c][0] if c in INHERIT_GROUPS else CHANGE_ONLY.get(c, c)
         for c in change
         if c not in keep
     ]
-    if ch:
-        lines.append(
-            "- Change completely (invent new, do not carry over): "
-            + ", ".join(x.lower() for x in ch)
-            + "."
-        )
-    lines.append(
+    change_line = (
+        "- Change completely (invent new, do not carry over): "
+        + ", ".join(x.lower() for x in ch)
+        + "."
+        if ch
+        else ""
+    )
+    original = (
         "- Make a new, original piece: never reproduce the source artwork's "
         "composition, characters, logos or lettering; superficial variations of it "
         "are a failure."
     )
-    text = "\n".join(lines)
-    return text if len(text) <= max_len else text[: max_len - 1] + "…"
+
+    def assemble(per_cat: int, g_limit: int) -> str:
+        parts = [*first, keep_line(per_cat), never, *guideline_lines(g_limit), change_line]
+        return "\n".join(x for x in [*parts, original] if x)
+
+    # The constraints (never use, change, originality) always survive; the kept
+    # characteristics and guidelines shrink to fit.
+    for per_cat, g_limit in ((MAX_ITEMS, 500), (3, 500), (3, 200), (2, 160), (1, 120), (1, 60)):
+        text = assemble(per_cat, g_limit)
+        if len(text) <= max_len:
+            return text
+    fixed = "\n".join(x for x in [*first, never[:300], change_line, original] if x)
+    room = max_len - len(fixed) - 1
+    kl = keep_line(1)
+    if room > 20:
+        kl = kl if len(kl) <= room else kl[: room - 1] + "…"
+        return "\n".join(x for x in [*first, kl, never[:300], change_line, original] if x)
+    return fixed[:max_len]
 
 
 def render_hint(p: Profile, keep: list[str], max_len: int = 220) -> str:

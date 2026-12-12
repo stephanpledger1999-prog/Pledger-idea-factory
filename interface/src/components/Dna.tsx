@@ -442,7 +442,7 @@ export function DnaEditor({
             </summary>
             <div className="mt-1 space-y-1 pl-2">
               {items.map((i, n) => (
-                <div key={i.label} className="flex flex-wrap items-center gap-1.5" data-testid={`dna-edit-${d.key}-${n}`}>
+                <div key={`${d.key}-${n}`} className="flex flex-wrap items-center gap-1.5" data-testid={`dna-edit-${d.key}-${n}`}>
                   <input
                     className={cx(input, "w-36 py-0.5 text-xs")}
                     value={i.label}

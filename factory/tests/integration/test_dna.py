@@ -256,8 +256,20 @@ def test_generate_records_request_and_compares_later(
         gen = ds.generation_for_run(conn, setup_db, UUID(run_id))
         assert gen is not None
         assert str(gen["id"]) == gid
-        # A result piece, analysed: requested vs observed is stored, never called proof.
+        # A result piece: lineage shows it before (and without) any analysis.
         made = _artwork(conn, setup_db, "Keeper", style="ink")
+        conn.execute(
+            """INSERT INTO generation_output (run_id, business_id, output_type, artwork_id,
+                   novelty) VALUES (%s, %s, 'artwork', %s, 'new_concept')""",
+            (run_id, setup_db, made),
+        )
+    lin = client.get(f"/api/dna/artwork/{made}").json()["lineage"]
+    assert [f["generation_id"] for f in lin["made_from"]] == [gid]
+    assert lin["made_from"][0]["comparison"] is None
+    src_lin = client.get(f"/api/dna/artwork/{a}").json()["lineage"]
+    assert src_lin["used_for"][0]["artworks"][0]["title"] == "Keeper"
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        # Analysed: requested vs observed is stored, never called proof.
         obs = _observe(conn, setup_db, made, INK)
         observed = ds.get_dna(conn, setup_db, obs)
         assert observed is not None
@@ -309,6 +321,12 @@ def test_preferences_never_applied(
                VALUES (%s, %s, 'Stephan', 5)""",
             (setup_db, a),
         )
+    # Liked and also adjusted by the same person: still one piece.
+    prof = client.get(f"/api/dna/artwork/{a}").json()["effective"]
+    r = client.post(
+        f"/api/dna/artwork/{a}/edit", json={"actor": "Stephan", "profile": prof}, headers=H
+    )
+    assert r.status_code == 200, r.text
     p = client.get("/api/dna/preferences", params={"person": "Stephan"}).json()
     assert p["liked_pieces"] == 1
     assert "never applied to new runs automatically" in p["note"]

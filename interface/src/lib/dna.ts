@@ -138,7 +138,9 @@ export function normalize(items: Item[]): Item[] {
 
 /** Set one item's share and spread the difference over the unlocked others. */
 export function setShare(items: Item[], index: number, share: number): Item[] {
-  const v = Math.max(0, Math.min(100, Math.round(share)));
+  // Never more than what the other locked items leave free.
+  const lockedOthers = items.reduce((s, i, n) => s + (n !== index && i.locked ? Math.max(0, i.share) : 0), 0);
+  const v = Math.max(0, Math.min(100 - Math.min(100, lockedOthers), Math.round(share)));
   const others = items.map((i, n) => (n === index ? { ...i, share: v, locked: true } : i));
   const out = normalize(others);
   return out.map((i, n) => (n === index ? { ...i, share: v, locked: items[index]?.locked } : i));

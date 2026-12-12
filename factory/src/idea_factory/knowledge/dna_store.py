@@ -531,16 +531,21 @@ def preference_report(
     liked_ids = liked_artwork_ids(
         conn, business, person=person, project_id=project_id, brand_id=brand_id
     )
-    liked = [p for _, _, p in latest_profiles(conn, business, liked_ids)]
+    sample = latest_profiles(conn, business, liked_ids)
+    liked = [p for _, _, p in sample]
     if person and not project_id and not brand_id:
-        liked += [
-            dict(r[0])
-            for r in conn.execute(
-                """SELECT profile FROM dna_profile WHERE business_id = %s AND created_by = %s
-                   AND kind IN ('artwork', 'blend') AND status = 'active'""",
-                (business, person),
-            ).fetchall()
-        ]
+        # An adjusted artwork already in the sample (liked and edited) counts once.
+        seen = {aid for aid, _, _ in sample}
+        for prof, aid in conn.execute(
+            """SELECT profile, artwork_id FROM dna_profile WHERE business_id = %s
+               AND created_by = %s AND kind IN ('artwork', 'blend') AND status = 'active'""",
+            (business, person),
+        ).fetchall():
+            if aid is not None and str(aid) in seen:
+                continue
+            if aid is not None:
+                seen.add(str(aid))
+            liked.append(dict(prof))
     everything = [p for _, _, p in latest_profiles(conn, business)]
     prefs = dna.preferences(liked, everything)
     return {
@@ -663,11 +668,16 @@ def lineage(conn: psycopg.Connection, business: UUID, artwork_id: UUID) -> dict[
     made_from = conn.execute(
         """SELECT g.id, g.source_artwork_id, s.title, g.keep, g.change, g.fidelity, g.run_id,
                   r.comparison, g.created_at, g.profile_id, p.name
-           FROM dna_result r JOIN dna_generation g ON g.id = r.generation_id
+           FROM dna_generation g
+           LEFT JOIN dna_result r ON r.generation_id = g.id AND r.artwork_id = %s
            LEFT JOIN artwork s ON s.id = g.source_artwork_id
            LEFT JOIN dna_profile p ON p.id = g.profile_id
-           WHERE r.business_id = %s AND r.artwork_id = %s ORDER BY g.created_at DESC""",
-        (business, artwork_id),
+           WHERE g.business_id = %s
+             AND (r.artwork_id IS NOT NULL OR EXISTS (
+                   SELECT 1 FROM generation_output o
+                   WHERE o.run_id = g.run_id AND o.artwork_id = %s))
+           ORDER BY g.created_at DESC""",
+        (artwork_id, business, artwork_id),
     ).fetchall()
     keys = [
         "generation_id",
@@ -684,12 +694,12 @@ def lineage(conn: psycopg.Connection, business: UUID, artwork_id: UUID) -> dict[
     ]
     used_for = conn.execute(
         """SELECT g.id, g.run_id, g.fidelity, g.created_at,
-                  coalesce(jsonb_agg(jsonb_build_object('artwork_id', r.artwork_id,
-                                                         'title', w.title))
-                           FILTER (WHERE r.artwork_id IS NOT NULL), '[]')
+                  coalesce(jsonb_agg(DISTINCT jsonb_build_object('artwork_id', w.id,
+                                                                  'title', w.title))
+                           FILTER (WHERE w.id IS NOT NULL), '[]')
            FROM dna_generation g
-           LEFT JOIN dna_result r ON r.generation_id = g.id
-           LEFT JOIN artwork w ON w.id = r.artwork_id
+           LEFT JOIN generation_output o ON o.run_id = g.run_id AND o.artwork_id IS NOT NULL
+           LEFT JOIN artwork w ON w.id = o.artwork_id
            WHERE g.business_id = %s AND g.source_artwork_id = %s
            GROUP BY g.id ORDER BY g.created_at DESC LIMIT 20""",
         (business, artwork_id),
