@@ -159,3 +159,18 @@ def test_why_it_works_and_pipeline_settings(
     r = client.put("/api/creative/pipeline", json={"actor": "Stephan", "engine": "v1"}, headers=H)
     assert r.status_code == 200, r.text
     assert r.json()["engine"] == "v1"
+
+
+def test_sources_whose_names_slug_alike_keep_their_own_citations(client: TestClient) -> None:  # noqa: F811
+    client.get("/api/art-knowledge")  # seeds the knowledge
+    url = "/api/art-knowledge/negative_space/sources"
+    a = {"actor": "Stephan", "title": "留白", "locator": "p. 12"}
+    b = {"actor": "Stephan", "title": "空間", "locator": "p. 40"}
+    assert client.post(url, json=a, headers=H).status_code == 200
+    assert client.post(url, json=b, headers=H).status_code == 200
+    # The same source again is the same source; its citation is updated in place.
+    detail = client.post(url, json={**a, "locator": "p. 13"}, headers=H).json()
+    cited = {x["title"]: x for x in detail["sources"] if x["title"] in ("留白", "空間")}
+    assert set(cited) == {"留白", "空間"}
+    assert cited["留白"]["key"] != cited["空間"]["key"]
+    assert (cited["留白"]["locator"], cited["空間"]["locator"]) == ("p. 13", "p. 40")

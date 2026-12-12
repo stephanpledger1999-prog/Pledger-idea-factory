@@ -722,6 +722,29 @@ def remove_link(
     )
 
 
+def _same_name(a: str, b: str) -> bool:
+    return " ".join(a.casefold().split()) == " ".join(b.casefold().split())
+
+
+def _source_key(
+    conn: psycopg.Connection, business: UUID, name: str, title: str, author: str
+) -> str:
+    """The key of the source with this title and author: its existing key, or the first
+    free one from the slug of `name` (then `_2`, `_3` and so on)."""
+    base = slug(name)[:56]
+    if base == "k_":  # nothing sluggable (e.g. a title in another script)
+        base = "k_source"
+    for n in range(1, 1000):
+        candidate = base if n == 1 else f"{base}_{n}"
+        row = conn.execute(
+            "SELECT title, author FROM art_source WHERE business_id = %s AND key = %s",
+            (business, candidate),
+        ).fetchone()
+        if row is None or (_same_name(row[0], title) and _same_name(row[1] or "", author)):
+            return candidate
+    raise ValueError("too many sources with this name")
+
+
 def add_source(
     conn: psycopg.Connection,
     business: UUID,
@@ -729,24 +752,27 @@ def add_source(
     data: dict[str, Any],
     by: str,
 ) -> str:
-    """Cite a source for an entry (a new source is created from `data` when needed)."""
+    """Cite a source for an entry. The source is the existing one with the same title and
+    author, or a new one created from `data` (with a key of its own: two different sources
+    whose names slug alike never share a key, so one citation never stands for the other)."""
     if entry_row(conn, business, key) is None:
         raise LookupError("no such entry")
-    skey = slug(str(data.get("key") or f"{data.get('author', '')} {data.get('title', '')}"))[:60]
-    title = str(data.get("title", "")).strip()
+    title = str(data.get("title", "")).strip()[:300]
     if not title:
         raise ValueError("a source needs a title")
+    author = str(data.get("author", "")).strip()[:200]
     kind = data.get("kind") or "book"
     if kind not in ("book", "article", "museum", "reference", "person", "observation"):
         raise ValueError("unknown source kind")
     url = str(data.get("url") or "").strip() or None
     if url and not url.startswith(("https://", "http://")):
         raise ValueError("a link must start with https://")
+    skey = _source_key(conn, business, str(data.get("key") or f"{author} {title}"), title, author)
     conn.execute(
         """INSERT INTO art_source (business_id, key, title, author, year, publisher, kind, url,
                origin, created_by)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'person', %s) ON CONFLICT DO NOTHING""",
-        (business, skey, title[:300], str(data.get("author", ""))[:200], data.get("year"),
+        (business, skey, title, author, data.get("year"),
          str(data.get("publisher", ""))[:200], kind, url, by),
     )  # fmt: skip
     conn.execute(

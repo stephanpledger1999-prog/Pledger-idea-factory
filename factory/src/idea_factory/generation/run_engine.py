@@ -1260,6 +1260,7 @@ def _review_unreviewed(rt: Runtime, st: RunState) -> None:
         "asset_root": str(rt.asset_root),
         "brand_id": str(st.brand_id) if st.brand_id else None,
         "run_id": str(st.run_id),
+        **_art_engine(rt, st),
     }
     with SetWorkflowID(wf):
         out: dict[str, Any] = DBOS.start_workflow(finish_reviews, req, ids).get_result()

@@ -15,7 +15,7 @@ here can mark artwork as cleared for commercial use.
 from __future__ import annotations
 
 import os
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -651,7 +651,7 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
 
 @DBOS.workflow()
 def finish_reviews(req_fields: dict[str, Any], art_ids: list[str]) -> dict[str, Any]:
-    """Quality reviews a stopped run still owes (ADR 0030): the originals were kept, so
+    """Quality reviews a stopped run still owes (ADR 0030, 0032): the originals were kept, so
     a resume reviews them instead of rendering them again. Stops at the first deferred
     or stopped call; what is left waits for the next resume."""
     from idea_factory.generation.creative import engine
@@ -659,7 +659,10 @@ def finish_reviews(req_fields: dict[str, Any], art_ids: list[str]) -> dict[str, 
     req = ArtRequest(**req_fields)
     out: dict[str, Any] = {"status": "done", "reviewed": [], "calls": 0}
     for i, art_id in enumerate(art_ids):
-        rv = engine.review(req, art_id, f"resume-review{i}")
+        # The review owed is the one of the pipeline that made the piece (ADR 0032), by
+        # the run's critic, whatever the engine setting is now.
+        made_by = engine.brief_engine_step(art_id)
+        rv = engine.review(replace(req, engine=made_by), art_id, f"resume-review{i}")
         out["calls"] += 1
         if rv.get("status") == "succeeded":
             out["reviewed"].append(art_id)

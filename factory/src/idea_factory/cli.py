@@ -1175,7 +1175,10 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
             (bid, judge, judge),
         )
     ]
-    judge_args = ["--engine", "v2", "--critic", judge_backend] if judge_backend else []
+    # A legacy benchmark compares scored v1 reviews: pin them to v1 whatever the setting.
+    judge_args = (
+        ["--engine", "v2", "--critic", judge_backend] if judge_backend else ["--engine", version]
+    )
     for art in todo:
         if child("review-art", *judge_args, art) != 0:
             complete = False

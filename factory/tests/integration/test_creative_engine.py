@@ -182,6 +182,12 @@ def test_benchmark_runs_both_arms_and_reports(db_url: str, fake_cli) -> None:  #
                JOIN creative_benchmark_item i ON i.artwork_id = e.artwork_id
                WHERE e.kind = 'visual_quality'"""
         ).fetchone() == (2,)
+        # A legacy comparison stays on scored v1 reviews whatever the engine setting.
+        assert c.execute(
+            """SELECT count(*) FROM artwork_evaluation e
+               JOIN creative_benchmark_item i ON i.artwork_id = e.artwork_id
+               WHERE e.kind = 'visual_quality' AND e.evaluator LIKE 'critique-v2%%'"""
+        ).fetchone() == (0,)
         # Every attempt's calls are kept, even an attempt that made nothing.
         assert c.execute(
             "SELECT arm, made FROM creative_benchmark_attempt ORDER BY arm"
@@ -190,6 +196,7 @@ def test_benchmark_runs_both_arms_and_reports(db_url: str, fake_cli) -> None:  #
     for arm in ("baseline", "engine"):
         assert rep["overall"][arm]["pieces"] == 1
         assert rep["overall"][arm]["reviewed"] == 1
+        assert rep["overall"][arm]["overall"] is not None
     assert (
         rep["overall"]["engine"]["calls_per_piece"] > rep["overall"]["baseline"]["calls_per_piece"]
     )

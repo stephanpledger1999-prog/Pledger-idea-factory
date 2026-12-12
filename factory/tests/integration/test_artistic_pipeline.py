@@ -7,11 +7,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
+from uuid import UUID
 
 import psycopg
 import pytest
 from PIL import Image
 
+from tests.integration.test_api import setup_db  # noqa: F401 - fixture
+from tests.integration.test_api_artwork import _artwork
 from tests.integration.test_cli_art import _ready
 from tests.integration.test_cli_images import _cli, _codex
 from tests.integration.test_cli_slice import fake_cli  # noqa: F401 - fixture
@@ -205,3 +209,54 @@ def test_benchmark_v1_engine_against_v2_with_one_judge(db_url: str, fake_cli) ->
         assert o["critique"]["pieces"] == 1
         assert o["critique"]["dimensions"]["execution"]["weak"] == 1
     assert len(rep["pieces"]) == 2
+
+
+def test_resumed_run_reviews_with_its_pipeline_settings(
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A run stopped between a render and its critique owes the review; the resume asks
+    for it with this environment's pipeline settings (the engine and the critic)."""
+    from idea_factory.generation import run_engine as engine_runs
+    from idea_factory.generation.runs import GenerationConfig
+
+    started: dict[str, Any] = {}
+
+    class _Done:
+        def get_result(self) -> dict[str, Any]:
+            return {"calls": 1, "reviewed": started["ids"]}
+
+    def start(_workflow: Any, req: dict[str, Any], ids: list[str]) -> _Done:
+        started.update(req=req, ids=ids)
+        return _Done()
+
+    monkeypatch.setattr(engine_runs.DBOS, "start_workflow", start)
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        art = _artwork(conn, setup_db, "Owed a critique")
+        run = conn.execute(
+            """INSERT INTO generation_run (business_id, config, status, requested_by)
+               VALUES (%s, '{}', 'running', 'Stephan') RETURNING id""",
+            (setup_db,),
+        ).fetchone()
+        assert run is not None
+        conn.execute(
+            """INSERT INTO generation_output (run_id, business_id, output_type, artwork_id,
+                   novelty) VALUES (%s, %s, 'artwork', %s, 'new_concept')""",
+            (run[0], setup_db, art),
+        )
+        rt = engine_runs.Runtime(
+            conn=conn, env="development", business=setup_db, asset_root=tmp_path,
+            reasoning=engine_runs.Target("claude_cli", "sonnet"),
+            image=engine_runs.Target("codex_cli", ""), business_profile="",
+        )  # fmt: skip
+        st = engine_runs.RunState(
+            run_id=run[0], cfg=GenerationConfig(output_types=["artwork"]), project_id=None,
+            action=None,
+        )  # fmt: skip
+        engine_runs._review_unreviewed(rt, st)
+    assert started["ids"] == [str(art)]
+    assert started["req"]["engine"] == "v2"
+    assert started["req"]["critic_backend"] == "codex_cli"
+    assert st.summary["reviewed_on_resume"] == 1

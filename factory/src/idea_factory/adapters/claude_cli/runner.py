@@ -284,6 +284,13 @@ class ClaudeCliRunner:
         events: list[Event] = []
         outcome = ExecutionOutcome(req.request_id, OutcomeStatus.FAILED, "not started")
         abort: tuple[OutcomeStatus, str] | None = None
+        # Attached images are encoded before the CLI starts, so an unreadable file fails
+        # the call without leaving a process behind.
+        try:
+            stdin_bytes = build_stdin(req)
+        except (OSError, ValueError) as e:
+            outcome.detail = f"could not attach an image: {e}"[:300]
+            return outcome
 
         with tempfile.TemporaryDirectory(
             prefix="factory-claude-", ignore_cleanup_errors=True
@@ -300,7 +307,7 @@ class ClaudeCliRunner:
             if proc.stdin is None or proc.stdout is None or proc.stderr is None:
                 raise RuntimeError("subprocess pipes were not created")
             stderr_task = asyncio.create_task(proc.stderr.read())
-            proc.stdin.write(build_stdin(req))
+            proc.stdin.write(stdin_bytes)
             with contextlib.suppress(BrokenPipeError, ConnectionResetError):
                 await proc.stdin.drain()
             proc.stdin.close()

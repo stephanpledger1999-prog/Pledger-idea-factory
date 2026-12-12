@@ -858,6 +858,16 @@ def _critique_context(
 
 
 @DBOS.step()
+def brief_engine_step(art_id: str) -> str:
+    """Which pipeline made an artwork's brief: v2 briefs say so, older ones are v1."""
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT brief->>'engine' FROM artwork WHERE id = %s", (UUID(art_id),)
+        ).fetchone()
+    return "v2" if row and row[0] == "v2" else "v1"
+
+
+@DBOS.step()
 def review_inputs_step(
     art_id: str, asset_root: str, brand_id: str | None, engine: str = "v1"
 ) -> dict[str, Any]:
