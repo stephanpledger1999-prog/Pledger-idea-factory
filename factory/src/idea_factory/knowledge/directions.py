@@ -290,10 +290,12 @@ def slogans(
     conn: psycopg.Connection, artwork_id: UUID, project_id: UUID | None
 ) -> list[dict[str, Any]]:
     rows = conn.execute(
-        """SELECT id, text, why, source, chosen AND project_id IS NOT DISTINCT FROM %s,
-                  created_by, created_at
-           FROM design_slogan WHERE artwork_id = %s
-           ORDER BY created_at, (source <> 'concept'), text""",
+        """SELECT s.id, s.text, s.why, s.source, c.id IS NOT NULL, s.created_by, s.created_at
+           FROM design_slogan s
+           LEFT JOIN design_slogan_choice c ON c.slogan_id = s.id
+                AND c.project_id IS NOT DISTINCT FROM %s
+           WHERE s.artwork_id = %s
+           ORDER BY s.created_at, (s.source <> 'concept'), s.text""",
         (project_id, artwork_id),
     ).fetchall()
     return [
@@ -306,41 +308,47 @@ def slogans(
 def choose_slogan(
     conn: psycopg.Connection, artwork_id: UUID, slogan_id: UUID, project_id: UUID | None, by: str
 ) -> None:
-    """One chosen slogan per artwork and project (or per artwork without a project)."""
+    """One chosen slogan per artwork and project (or per artwork without a project). Each
+    project keeps its own choice."""
     found = conn.execute(
-        "SELECT 1 FROM design_slogan WHERE id = %s AND artwork_id = %s", (slogan_id, artwork_id)
+        "SELECT business_id FROM design_slogan WHERE id = %s AND artwork_id = %s",
+        (slogan_id, artwork_id),
     ).fetchone()
     if found is None:
         raise LookupError("no such slogan for this artwork")
     conn.execute(
-        """UPDATE design_slogan SET chosen = false
-           WHERE artwork_id = %s AND chosen AND project_id IS NOT DISTINCT FROM %s""",
-        (artwork_id, project_id),
-    )
-    # A slogan chosen for a project is recorded against it (it may have been written
-    # without one); one chosen elsewhere keeps its own project.
-    conn.execute(
-        """UPDATE design_slogan SET chosen = true, chosen_by = %s, chosen_at = now(),
-               project_id = %s
-           WHERE id = %s""",
-        (by, project_id, slogan_id),
+        """INSERT INTO design_slogan_choice (business_id, artwork_id, slogan_id, project_id,
+                                             chosen_by)
+           VALUES (%s, %s, %s, %s, %s)
+           ON CONFLICT (artwork_id,
+                        coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid))
+           DO UPDATE SET slogan_id = EXCLUDED.slogan_id, chosen_by = EXCLUDED.chosen_by,
+                         chosen_at = now()""",
+        (found[0], artwork_id, slogan_id, project_id, by),
     )
 
 
 def chosen_slogan(conn: psycopg.Connection, artwork_id: UUID, project_id: UUID | None) -> str:
+    """The slogan chosen for this project; without one, the most recent choice elsewhere."""
     row = conn.execute(
-        """SELECT text FROM design_slogan WHERE artwork_id = %s AND chosen
-           ORDER BY (project_id IS NOT DISTINCT FROM %s) DESC, chosen_at DESC LIMIT 1""",
+        """SELECT s.text FROM design_slogan_choice c JOIN design_slogan s ON s.id = c.slogan_id
+           WHERE c.artwork_id = %s
+           ORDER BY (c.project_id IS NOT DISTINCT FROM %s) DESC, c.chosen_at DESC LIMIT 1""",
         (artwork_id, project_id),
     ).fetchone()
     return str(row[0]) if row else ""
 
 
-def design_feedback(conn: psycopg.Connection, artwork_id: UUID) -> list[str]:
-    """Quick feedback on one design, in plain words, for refining it."""
+def design_feedback(
+    conn: psycopg.Connection, artwork_id: UUID, project_id: UUID | None = None
+) -> list[str]:
+    """Quick feedback on one design, in plain words, for refining it. Feedback kept for one
+    project only counts when refining in that project."""
     rows = conn.execute(
-        """SELECT DISTINCT tag FROM creative_feedback WHERE artwork_id = %s AND tag IS NOT NULL
+        """SELECT DISTINCT tag FROM creative_feedback
+           WHERE artwork_id = %s AND tag IS NOT NULL
+             AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)
            ORDER BY tag""",
-        (artwork_id,),
+        (artwork_id, project_id),
     ).fetchall()
     return [TAGS[r[0]][0].lower() for r in rows if r[0] in TAGS]

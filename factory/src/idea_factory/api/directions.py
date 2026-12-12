@@ -438,7 +438,7 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
             raise HTTPException(404, "no such artwork")
         source = str(body.artwork_id)
         b.artwork_title = t[source]
-        b.design_feedback = dr.design_feedback(ctx.conn, body.artwork_id)
+        b.design_feedback = dr.design_feedback(ctx.conn, body.artwork_id, body.project_id)
         if body.start == "keep_slogan":
             b.slogan = (
                 " ".join(body.slogan.split())
@@ -758,6 +758,13 @@ def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
             project_id=body.project_id,
             tag=body.tag,
             scope=body.scope,
+            # The line on screen, which may be a newer one than the concept's.
+            value=(
+                dr.chosen_slogan(ctx.conn, artwork_id, body.project_id)
+                or dr.concept_slogan(ctx.conn, artwork_id)
+                if body.tag == "weak_slogan"
+                else None
+            ),
         )
     return Reactions(
         artwork_id=artwork_id,
@@ -928,9 +935,10 @@ def project_creative(ctx: Ctx, project_id: UUID) -> ProjectCreative:
             artwork_id=r[0], artwork_title=r[1], text=r[2], chosen_by=r[3], chosen_at=r[4]
         )
         for r in ctx.conn.execute(
-            """SELECT s.artwork_id, w.title, s.text, s.chosen_by, s.chosen_at
-               FROM design_slogan s JOIN artwork w ON w.id = s.artwork_id
-               WHERE s.project_id = %s AND s.chosen ORDER BY s.chosen_at DESC""",
+            """SELECT c.artwork_id, w.title, s.text, c.chosen_by, c.chosen_at
+               FROM design_slogan_choice c JOIN design_slogan s ON s.id = c.slogan_id
+               JOIN artwork w ON w.id = c.artwork_id
+               WHERE c.project_id = %s ORDER BY c.chosen_at DESC""",
             (project_id,),
         ).fetchall()
     ]

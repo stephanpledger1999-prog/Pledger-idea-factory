@@ -62,14 +62,26 @@ CREATE TABLE design_slogan (
     direction_id uuid REFERENCES creative_direction(id),
     project_id   uuid REFERENCES collection(id),
     operation_id uuid REFERENCES external_operation(id),
-    chosen       boolean NOT NULL DEFAULT false,
-    chosen_by    text,
-    chosen_at    timestamptz,
     created_by   text NOT NULL,
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX design_slogan_artwork_idx ON design_slogan (artwork_id, created_at);
 CREATE UNIQUE INDEX design_slogan_text_uniq ON design_slogan (artwork_id, lower(btrim(text)));
+
+-- The slogan chosen for an artwork, once per project (and once with no project), so the
+-- same line can be chosen in two projects without one choice erasing the other.
+CREATE TABLE design_slogan_choice (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    business_id uuid NOT NULL REFERENCES business(id),
+    artwork_id  uuid NOT NULL REFERENCES artwork(id),
+    slogan_id   uuid NOT NULL REFERENCES design_slogan(id),
+    project_id  uuid REFERENCES collection(id),
+    chosen_by   text NOT NULL,
+    chosen_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX design_slogan_choice_uniq ON design_slogan_choice
+    (artwork_id, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid));
+CREATE INDEX design_slogan_choice_project_idx ON design_slogan_choice (project_id, chosen_at DESC);
 
 ALTER TABLE creative_feedback
     ADD COLUMN tag text CHECK (tag IN ('favorite', 'would_wear', 'too_generic', 'too_cluttered',
@@ -79,14 +91,15 @@ ALTER TABLE creative_feedback
 ALTER TABLE creative_feedback ADD CONSTRAINT creative_feedback_project_scope
     CHECK (scope <> 'project' OR project_id IS NOT NULL);
 
-GRANT SELECT, INSERT, UPDATE ON creative_direction, design_slogan TO factory_app;
+GRANT SELECT, INSERT, UPDATE ON creative_direction, design_slogan, design_slogan_choice
+    TO factory_app;
 GRANT UPDATE (creative_direction_id) ON collection TO factory_app;
 
 DO $$
 DECLARE
     t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['creative_direction', 'design_slogan']
+    FOREACH t IN ARRAY ARRAY['creative_direction', 'design_slogan', 'design_slogan_choice']
     LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY %I ON %I FOR SELECT TO factory_app '

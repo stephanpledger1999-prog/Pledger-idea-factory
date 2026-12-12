@@ -77,6 +77,7 @@ def record(
     project_id: UUID | None = None,
     tag: str | None = None,
     scope: str = "future",
+    value: str | None = None,
 ) -> str:
     """Store one like/dislike with a snapshot of the aspect. Returns the snapshot.
 
@@ -100,7 +101,7 @@ def record(
     c = conn.execute(
         "SELECT concept FROM creative_concept WHERE artwork_id = %s LIMIT 1", (artwork_id,)
     ).fetchone()
-    value = aspect_value(aspect, art, c[0] if c else None)
+    value = _clip(value) if value else aspect_value(aspect, art, c[0] if c else None)
     if not value and tag:
         # A quick tag is about the piece as a whole when the aspect left no snapshot.
         value = _clip(f"{art['title']} ({art['style'] or 'unknown style'})")

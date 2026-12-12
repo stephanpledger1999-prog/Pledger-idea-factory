@@ -290,6 +290,45 @@ def test_quick_feedback_scopes_and_reset(client: TestClient, setup_db: UUID, db_
     assert [m["aspect"] for m in r.json()["marks"]] == ["style"]
 
 
+def test_choices_and_feedback_stay_with_their_project(
+    client: TestClient,  # noqa: F811
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        a = _artwork(conn, setup_db, "Twin projects ronin")
+        p1 = _project(conn, setup_db, "Drop one")
+        p2 = _project(conn, setup_db, "Drop two")
+    url = f"/api/artwork/{a}/slogans"
+    one = client.post(url, json={"actor": "Stephan", "text": "LIFT LOUD", "project_id": str(p1)},
+                      headers=H).json()  # fmt: skip
+    sid = one["slogans"][0]["id"]
+    # The same line chosen in a second project, then another line there: the first project's
+    # choice is untouched.
+    client.post(f"{url}/{sid}/choose", json={"actor": "Stephan", "project_id": str(p2)},
+                headers=H)  # fmt: skip
+    client.post(url, json={"actor": "Stephan", "text": "QUIET REPS", "project_id": str(p2)},
+                headers=H)  # fmt: skip
+    assert client.get(url, params={"project_id": str(p1)}).json()["chosen"] == "LIFT LOUD"
+    assert client.get(url, params={"project_id": str(p2)}).json()["chosen"] == "QUIET REPS"
+    assert [s["text"] for s in client.get(f"/api/projects/{p1}/creative").json()["slogans"]] == [
+        "LIFT LOUD"
+    ]
+    # Weak slogan records the line on screen for that project.
+    client.post(f"/api/artwork/{a}/reactions",
+                json={"actor": "Stephan", "tag": "weak_slogan", "scope": "project",
+                      "project_id": str(p2)}, headers=H)  # fmt: skip
+    prefs = client.get("/api/creative/preferences", params={"actor": "Stephan"}).json()["items"]
+    assert [x["value"] for x in prefs if x["tag"] == "weak_slogan"] == ["QUIET REPS"]
+    # Project-only feedback does not shape refinements in another project.
+    d = _save(client, name="Twin check")["id"]
+    body = {"direction_id": d, "start": "collection", "artwork_id": str(a)}
+    c2 = client.post("/api/creative-directions/compose", json={**body, "project_id": str(p2)})
+    c1 = client.post("/api/creative-directions/compose", json={**body, "project_id": str(p1)})
+    assert "weak slogan" in c2.json()["summary"]
+    assert "weak slogan" not in c1.json()["summary"]
+
+
 def test_write_slogans_keeps_the_artwork(db_url: str, fake_cli) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
     """Keep artwork, try new slogans: one text call; the artwork row is untouched."""
     from tests.integration.test_cli_images import _cli

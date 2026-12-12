@@ -59,7 +59,12 @@ export function DirectionStudio({ url, onUrl, onScratch }: { url: StudioUrl; onU
   const projectInfo = useData(() => (url.project ? get<ProjectCreative>(`/projects/${url.project}/creative`) : Promise.resolve(null)), [url.project]);
   // A project remembers its creative direction: opening the project's Create picks it.
   const directionId = url.direction ?? projectInfo.data?.direction?.id ?? null;
-  const direction = directionId ? (byId.get(directionId) ?? (projectInfo.data?.direction?.id === directionId ? projectInfo.data.direction : null)) : null;
+  // A direction archived after its run still opens from the run's link: load it by id.
+  const missing = Boolean(directionId && directions.data && !byId.has(directionId) && projectInfo.data?.direction?.id !== directionId);
+  const archived = useData(() => (missing && directionId ? get<Direction>(`/creative-directions/${directionId}`) : Promise.resolve(null)), [missing, directionId]);
+  const direction = directionId
+    ? (byId.get(directionId) ?? (projectInfo.data?.direction?.id === directionId ? projectInfo.data.direction : null) ?? (archived.data?.id === directionId ? archived.data : null))
+    : null;
   const setDirection = (id: string | null) => onUrl({ ...url, direction: id });
 
   return (
@@ -134,25 +139,35 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
     return { ...base, start: "surprise" };
   }, [direction.id, variety, quantity, projectId, carry, way, idea, refs]);
   const key = JSON.stringify(request);
+  // The composed brief belongs to one request; while a newer one is pending, nothing can be
+  // generated from the old one, and a late answer to an old request is dropped.
+  const [composedKey, setComposedKey] = useState<string | null>(null);
+  const latest = useRef(key);
+  latest.current = key;
 
   useEffect(() => {
     const t = setTimeout(() => {
       send<Composed>("POST", "/creative-directions/compose", request)
         .then((c) => {
+          if (latest.current !== key) return;
           setComposed(c);
+          setComposedKey(key);
           setComposeError(null);
           setEdited(null);
         })
         .catch((e: Error) => {
+          if (latest.current !== key) return;
           setComposed(null);
+          setComposedKey(null);
           setComposeError(e.message);
         });
     }, 300);
     return () => clearTimeout(t);
   }, [key]);
 
+  const current = composed !== null && composedKey === key;
   const summary = edited ?? composed?.summary ?? "";
-  const config = useMemo<GenConfig | null>(() => (composed ? ({ ...composed.config, direction: summary, quality_mode: quality } as GenConfig) : null), [composed, summary, quality]);
+  const config = useMemo<GenConfig | null>(() => (composed && current ? ({ ...composed.config, direction: summary, quality_mode: quality } as GenConfig) : null), [composed, current, summary, quality]);
   const cfgKey = JSON.stringify(config);
   useEffect(() => {
     if (!config) return setPreview(null);
