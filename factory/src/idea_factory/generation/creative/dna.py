@@ -830,12 +830,23 @@ def resolve(
                 loser = "stylization" if keep == "realism" else "realism"
                 q["intensities"][loser]["value"] = min(q["intensities"][loser]["value"], 45)
                 continue
-            for cat, items in q["distributions"].items():
-                for i in items:
-                    lab = i["label"].lower()
-                    if lab in c["label"].lower() and lab != keep and not i.get("locked"):
-                        i["share"] = min(i["share"], 5)
-                q["distributions"][cat] = normalize(items)
+            # The losing trait is dropped (a 5% hint would be scaled back up when it is
+            # alone in its category), and noted so later stages leave it out.
+            for cat in list(q["distributions"]):
+                items = q["distributions"][cat]
+                kept_items = [
+                    i
+                    for i in items
+                    if i.get("locked")
+                    or not (i["label"].lower() in c["label"].lower() and i["label"].lower() != keep)
+                ]
+                if len(kept_items) == len(items):
+                    continue
+                if kept_items:
+                    q["distributions"][cat] = normalize(kept_items)
+                else:
+                    del q["distributions"][cat]
+            notes.append(f"Favour {keep} over the other side of {c['label']}.")
         elif c["kind"] == "intensity":
             # A source's own value for that intensity was picked.
             for v in c.get("values", []):
@@ -928,7 +939,9 @@ def matches(p: Profile, query: list[dict[str, Any]]) -> tuple[bool, float]:
     for t in query:
         if t.get("intensity"):
             v = ((p.get("intensities") or {}).get(t["intensity"]) or {}).get("value")
-            if v is None or v < (t.get("min") or 0) or v > (t.get("max") or 100):
+            lo = 0 if t.get("min") is None else t["min"]
+            hi = 100 if t.get("max") is None else t["max"]
+            if v is None or v < lo or v > hi:
                 return False, 0.0
             score += v / 100
         elif t.get("label") or t.get("text"):

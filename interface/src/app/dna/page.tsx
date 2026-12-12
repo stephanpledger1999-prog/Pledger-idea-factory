@@ -244,6 +244,14 @@ function BlendTab({ meta, first }: { meta: Meta; first: string | null }) {
   const [saved, setSaved] = useState<ProfileView | null>(null);
   const [next, setNext] = useState<"" | "generate" | "style">("");
   const act = useAction();
+  // Any change to the inputs makes the saved blend (and actions built on it) stale.
+  const inputs = JSON.stringify([srcs, choices]);
+  useEffect(() => {
+    setSaved(null);
+    setNext("");
+  }, [inputs]);
+  const sourceKey = JSON.stringify(srcs);
+  useEffect(() => setOut(null), [sourceKey]);
   const seed = useData(() => (first ? get<Analysed[]>("/dna/analysed", { limit: 200 }) : Promise.resolve([] as Analysed[])), [first]);
   useEffect(() => {
     const a = seed.data?.find((x) => x.artwork_id === first);

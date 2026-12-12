@@ -195,6 +195,14 @@ def test_project_brand_dna_and_apply(
                VALUES (%s, %s, 'Lamplight', 'concept') RETURNING id""",
             (ws, setup_db),
         ).fetchone()[0]  # type: ignore[index]
+        # A declined suggestion does not shape the project's DNA.
+        third = _artwork(conn, setup_db, "Declined", style="ink")
+        _observe(conn, setup_db, third, ANSWER)
+        conn.execute(
+            "INSERT INTO collection_member (collection_id, business_id, artwork_id, state) "
+            "VALUES (%s, %s, %s, 'declined')",
+            (proj, setup_db, third),
+        )
     g = client.get(f"/api/dna/project/{proj}").json()
     assert g["report"]["pieces"] == 2
     assert g["working"] is None

@@ -339,3 +339,27 @@ def test_ink_coverage_on_transparent_canvas(tmp_path: Path) -> None:
     im.save(path)
     m = dna.measure(path)
     assert 40 <= m["ink_coverage"] <= 60
+
+
+def test_search_zero_max_and_favour_survives_normalizing() -> None:
+    p = dna.read_analysis(
+        {
+            "distributions": {
+                "influences": {"Photographic realism": 100},
+                "illustration": {"Flat vector": 100},
+                "mediums": {"Pen": 100},
+            },
+            "intensities": {"realism": 90},
+        }
+    )
+    assert p is not None
+    assert dna.matches(p, [{"intensity": "realism", "min": 0, "max": 0}])[0] is False
+    conflict = {
+        "kind": "style",
+        "key": "x",
+        "label": "Photographic realism vs Flat vector",
+        "options": ["favour photographic realism", "favour flat vector"],
+    }
+    q, _ = dna.resolve(p, [conflict], {"x": "favour photographic realism"})
+    assert "illustration" not in q["distributions"]
+    assert q["distributions"]["influences"][0]["share"] == 100

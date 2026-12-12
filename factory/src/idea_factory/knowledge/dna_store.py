@@ -436,7 +436,8 @@ def top_traits(p: dict[str, Any], n: int = 4) -> list[str]:
 def project_artwork_ids(conn: psycopg.Connection, business: UUID, project_id: UUID) -> list[UUID]:
     rows = conn.execute(
         """SELECT artwork_id FROM collection_member
-           WHERE business_id = %s AND collection_id = %s AND artwork_id IS NOT NULL""",
+           WHERE business_id = %s AND collection_id = %s AND artwork_id IS NOT NULL
+             AND state = 'member'""",
         (business, project_id),
     ).fetchall()
     return [UUID(str(r[0])) for r in rows]
@@ -499,7 +500,7 @@ def liked_artwork_ids(
     if project_id:
         fav_where += (
             " AND EXISTS (SELECT 1 FROM collection_member m WHERE m.artwork_id = w.id "
-            "AND m.collection_id = %s)"
+            "AND m.collection_id = %s AND m.state = 'member')"
         )
         fp.append(project_id)
     elif brand_id:
