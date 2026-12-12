@@ -320,7 +320,11 @@ def select_step(
             reserve_within=req.count,
         )
         scores = {
-            c["ref"]: cc.quality(reviews.get(c["ref"]), bool((c.get("slogan") or {}).get("text")))
+            c["ref"]: cc.quality(
+                reviews.get(c["ref"]),
+                bool((c.get("slogan") or {}).get("text")),
+                str(c.get("interpretation") or ""),
+            )
             for c in concepts
         }
         ids = store.save_concepts(
@@ -593,7 +597,11 @@ def directed_step(
             ad = adm.for_request(req.art_direction, req.mode, req.output_type)
             final["art_direction"] = ad.model_dump(mode="json")
             final["interpretation"] = c.get("interpretation", "")
-            final["look"] = adm.render_rules(ad) if req.art_direction else ""
+            final["look"] = (
+                adm.render_rules(ad, str(c.get("interpretation") or ""))
+                if req.art_direction
+                else ""
+            )
             final["decisions"] = [
                 {**d, "knowledge": ak.valid_keys(d.get("knowledge") or [], ks, 3)}
                 for d in (b.get("decisions") or [])
@@ -831,7 +839,11 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         # The art director's review sent some concepts back: rewrite them before any image
         # is made (ADR 0033). Only the pieces that will be rendered are worth a rewrite.
         todo = [
-            (c, reviews.get(c["ref"]), adm.needs_revision(reviews.get(c["ref"])))
+            (
+                c,
+                reviews.get(c["ref"]),
+                adm.needs_revision(reviews.get(c["ref"]), str(c.get("interpretation") or "")),
+            )
             for c in selected[: req.count]
         ]
         todo = [t for t in todo if t[2]]

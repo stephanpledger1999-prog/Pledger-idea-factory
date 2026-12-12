@@ -669,7 +669,7 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
             if ad is not None and req.art_direction:
                 from idea_factory.generation.creative import art_direction as adm
 
-                b["look"] = adm.render_rules(ad)
+                b["look"] = adm.render_rules(ad, str(b.get("interpretation") or ""))
                 b["art_direction"] = ad.model_dump(mode="json")
         briefs.append(b)
     return briefs

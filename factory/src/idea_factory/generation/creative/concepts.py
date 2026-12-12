@@ -683,7 +683,7 @@ def parse_critique(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
     return out
 
 
-def quality(review: dict[str, Any] | None, has_words: bool) -> float:
+def quality(review: dict[str, Any] | None, has_words: bool, method: str = "") -> float:
     """One 0-10 number from a review: craft and appeal up, cliché down, verdict counts."""
     if not review:
         return 5.0
@@ -700,7 +700,7 @@ def quality(review: dict[str, Any] | None, has_words: bool) -> float:
     base = sum(v * w for v, w in zip(vals, weights, strict=True)) / sum(weights)
     base -= max(0.0, float(s["cliche_risk"]) - 5) * 0.35
     base += {"develop": 0.3, "revise": 0.0, "drop": -2.0}[review["verdict"]]
-    base -= adm.check_penalty(review)
+    base -= adm.check_penalty(review, method)
     return round(max(0.0, min(10.0, base)), 3)
 
 
@@ -727,7 +727,14 @@ def select(
     everything. `reserve_within` is how many picks are actually rendered (the rest are
     spares): the reserved exploration picks fall inside that many."""
     scored = [
-        (c, quality(reviews.get(c["ref"]), bool((c.get("slogan") or {}).get("text"))))
+        (
+            c,
+            quality(
+                reviews.get(c["ref"]),
+                bool((c.get("slogan") or {}).get("text")),
+                str(c.get("interpretation") or ""),
+            ),
+        )
         for c in concepts
     ]
     keep = [x for x in scored if (reviews.get(x[0]["ref"]) or {}).get("verdict") != "drop"]

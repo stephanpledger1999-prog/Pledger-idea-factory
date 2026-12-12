@@ -154,3 +154,31 @@ def test_a_headwear_slice_designs_for_the_hat() -> None:
     assert adm.for_request({"placement": "artwork_only"}, "fine_art", "headwear").placement == (
         "artwork_only"
     )
+
+
+def test_methods_picked_by_hand_replace_the_interpretation_setting() -> None:
+    """Only Literal picked under the default Symbolic setting: no stage is told to avoid
+    the literal, and a literal concept is not sent back for being literal."""
+    ad = adm.ArtDirection(interpretations=["literal"])
+    assert ad.controls.interpretation == "symbolic"
+    assert adm.assign(2, ad) == ["literal", "literal"]
+    text = adm.settings_text(ad)
+    assert "never illustrate the slogan's words or the activity literally" not in text
+    assert adm.INDEPENDENT not in text
+    assert "a literal subject is allowed here" in text
+    assert "Interpretation methods for this batch: Literal." in text
+    assert "conceptual and symbolic" not in adm.render_rules(ad, "literal")
+    assert "Symbolic" not in adm.critique_text(ad, "literal")
+    assert "Symbolic" not in adm.short(ad)
+    review = {"verdict": "revise", "checks": [
+        {"criterion": "literalness", "verdict": "fail", "note": "shows the lift"}]}  # fmt: skip
+    assert adm.needs_revision(review, "literal") == []
+    assert adm.check_penalty(review, "literal") == 0.0
+    assert adm.needs_revision(review, "symbolic") != []
+    # Mixed picks: each piece's render rule follows its own method.
+    mixed = adm.ArtDirection(interpretations=["literal", "mythological", "abstract"])
+    assert "conceptual and symbolic" in adm.render_rules(mixed, "mythological")
+    assert "abstract: form" in adm.render_rules(mixed, "abstract")
+    assert "conceptual and symbolic" not in adm.render_rules(mixed, "literal")
+    # Without hand-picked methods the setting decides, as before.
+    assert "conceptual and symbolic" in adm.render_rules(adm.ArtDirection(), "literal")

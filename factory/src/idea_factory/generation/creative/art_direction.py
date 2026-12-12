@@ -357,12 +357,22 @@ def describe(method: str) -> str:
     return f"{label}: {how}" if how else label
 
 
+def allows_literal(ad: ArtDirection) -> bool:
+    """Whether the person allowed literal concepts: the Literal setting, or Literal among
+    the interpretation methods they picked."""
+    if ad.interpretations:
+        return "literal" in ad.interpretations
+    return ad.controls.interpretation == "literal"
+
+
 def _settings(ad: ArtDirection) -> list[tuple[str, str, str]]:
-    """(setting, level label, wording) for every setting that is set."""
+    """(setting, level label, wording) for every setting that is set. Interpretation
+    methods picked by hand replace the Interpretation setting, so its wording is left out
+    and never contradicts them."""
     out = []
     for key, (_label, levels) in CONTROLS.items():
         level = getattr(ad.controls, key)
-        if level is None:
+        if level is None or (key == "interpretation" and ad.interpretations):
             continue
         out.append((key, levels[level][0], levels[level][1]))
     return out
@@ -422,7 +432,7 @@ def settings_text(ad: ArtDirection, *, feedback: str = "") -> str:
         )
     for g in garment_lines(ad):
         lines.append(f"- Garment: {g}")
-    if ad.controls.interpretation != "literal" or ad.controls.gym_imagery in (None, "none"):
+    if not allows_literal(ad):
         lines.append("- " + INDEPENDENT)
     else:
         lines.append(
@@ -435,14 +445,28 @@ def settings_text(ad: ArtDirection, *, feedback: str = "") -> str:
     return "\n".join(lines)
 
 
-def render_rules(ad: ArtDirection) -> str:
+def _render_interpretation(ad: ArtDirection, method: str) -> str:
+    """How this piece is to be read: the Interpretation setting, or (when the person picked
+    methods by hand) the piece's own method."""
+    if not ad.interpretations:
+        return ad.controls.interpretation
+    if method == "literal":
+        return "literal"
+    if method == "abstract":
+        return "abstract"
+    return "symbolic" if method in INTERPRETATIONS else ""
+
+
+def render_rules(ad: ArtDirection, method: str = "") -> str:
     """The short art-direction rule appended to every render instruction, so the image
-    model reads the settings even when an art director's prompt underplays them."""
+    model reads the settings even when an art director's prompt underplays them. `method`
+    is the piece's interpretation method."""
     parts = []
     c = ad.controls
-    if c.interpretation == "symbolic":
+    how = _render_interpretation(ad, method)
+    if how == "symbolic":
         parts.append("conceptual and symbolic, not a literal illustration of the words")
-    elif c.interpretation == "abstract":
+    elif how == "abstract":
         parts.append("abstract: form, texture and space carry the idea")
     if c.maturity == "mature":
         parts.append("mature and serious, realistic adult proportions")
@@ -525,7 +549,8 @@ CRITERIA: dict[str, str] = {
     "originality": "not the first image anyone would make; not derivative of a known work",
     "storytelling": "a moment, symbol or tension the viewer completes",
     "literalness": "fails when it just illustrates the slogan's words or the niche's obvious "
-    "props (unless Interpretation is Literal)",
+    "props (a concept whose interpretation method is literal only fails when it is clip "
+    "art of the words)",
     "cartoon_traits": "fails on unwanted cartoon traits: chibi or childish proportions, cute "
     "mascots, cartoon equipment, oversized eyes, generic cel shading, sticker style "
     "(unless the settings ask for playful)",
@@ -552,11 +577,21 @@ def review_text() -> str:
     )
 
 
-def needs_revision(review: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """The failed checks that make a selected concept go back for a rewrite."""
+def _checks(review: dict[str, Any], method: str) -> list[dict[str, Any]]:
+    """The review's checks, without literalness for a concept meant to be literal (its
+    method was chosen by the person or by the Literal setting)."""
+    checks = [c for c in review.get("checks") or [] if isinstance(c, dict)]
+    if method == "literal":
+        checks = [c for c in checks if c.get("criterion") != "literalness"]
+    return checks
+
+
+def needs_revision(review: dict[str, Any] | None, method: str = "") -> list[dict[str, Any]]:
+    """The failed checks that make a selected concept go back for a rewrite. `method` is
+    the concept's interpretation method."""
     if not review:
         return []
-    fails = [c for c in review.get("checks") or [] if c.get("verdict") == "fail"]
+    fails = [c for c in _checks(review, method) if c.get("verdict") == "fail"]
     first = [c for c in fails if c.get("criterion") in FIX_FIRST]
     if first:
         return fails
@@ -565,12 +600,12 @@ def needs_revision(review: dict[str, Any] | None) -> list[dict[str, Any]]:
     return []
 
 
-def check_penalty(review: dict[str, Any] | None) -> float:
+def check_penalty(review: dict[str, Any] | None, method: str = "") -> float:
     """How much the art director's checks pull a concept down in selection."""
     if not review:
         return 0.0
     p = 0.0
-    for c in review.get("checks") or []:
+    for c in _checks(review, method):
         weight = 1.0 if c.get("criterion") in FIX_FIRST else 0.5
         if c.get("verdict") == "fail":
             p += 0.8 * weight
