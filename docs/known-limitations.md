@@ -83,6 +83,14 @@ Last updated: 2026-12-11. The capability-level view with evidence is in [status-
 - One revision round per batch: a concept that still fails after it is drawn anyway, and the critique reports the miss.
 - Hoodie try-on is not built (print files only).
 
+## Visual Style Studio (ADR 0034)
+- Tested with simulated CLIs only. How well a blend looks, and how faithfully a restyle keeps the composition, is judged on real images on the PC.
+- Style cards show drawn swatches until sample images are made (Library > Visual styles > More > Make sample images; one image call per style on the ChatGPT plan). 107 styles need about 18 jobs of 6.
+- AI recommend is rule-based (words in the brief, the six settings, garment, favourites, locks); it calls no model and says so.
+- Reading styles from an image is one Codex reading; it can name the wrong styles. New looks it adds are custom styles that can be retired.
+- A restyle redraws the whole image through the image model; the preserve paragraph asks it to keep the composition, but only an area edit guarantees untouched pixels outside the selection.
+- Styles remembered for a collection or brand can be saved through the API; the panel offers "my default" and "this project".
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

@@ -9,6 +9,8 @@ import { DirectionEditor, DirectionPicker, LearnedPreferences, ReferencePicker, 
 import { Badge, Button, Card, ErrorBox, cx, input } from "@/components/ui";
 import { KnowledgePicker, type KnowledgePicks } from "@/components/Critique";
 import { ArtControls } from "@/components/ArtControls";
+import { StyleStudio } from "@/components/StyleStudio";
+import { asBlend, isEmpty, sameBlend, type Blend } from "@/lib/visualStyles";
 import { QUALITY_MODES } from "@/lib/quality";
 import { lookLine, sameControls } from "@/lib/artDirection";
 import {
@@ -137,6 +139,9 @@ function Brief({
   const [controls, setControls] = useState<Controls>(direction.controls);
   const [methods, setMethods] = useState<string[]>(direction.interpretations);
   const [lookOpen, setLookOpen] = useState(false);
+  // Styles for this batch: null means "what applies here" (the direction's own, else the
+  // project's, brand's or your last used), chosen by the server and shown from its answer.
+  const [styles, setStyles] = useState<Blend | null>(null);
   const lookChanged = !sameControls(controls, direction.controls) || methods.join() !== direction.interpretations.join();
   const [way, setWay] = useState<StartWay>("surprise");
   const [idea, setIdea] = useState("");
@@ -156,6 +161,8 @@ function Brief({
     const ad = cfg.art_direction as { controls?: Controls; interpretations?: string[] } | null | undefined;
     if (ad?.controls) setControls(ad.controls);
     if (ad?.interpretations) setMethods(ad.interpretations);
+    const st = (cfg.art_direction as { styles?: unknown } | null | undefined)?.styles;
+    setStyles(st && !isEmpty(asBlend(st)) ? asBlend(st) : null);
     const freedom = cfg.creative_freedom;
     if (freedom === 2) setVariety("close");
     else if (freedom === 3) setVariety("balanced");
@@ -172,7 +179,8 @@ function Brief({
 
   const request = useMemo(() => {
     const look = lookChanged ? { controls, interpretations: methods } : {};
-    const base = { direction_id: direction.id, variety, quantity, project_id: projectId || null, actor: operator || null, ...look };
+    const chosen = styles ? { styles } : {};
+    const base = { direction_id: direction.id, variety, quantity, project_id: projectId || null, actor: operator || null, ...look, ...chosen };
     // References chosen for the batch carry into its follow-ups.
     const carried = way === "references" ? { reference_ids: refs } : {};
     if (carry?.start === "keep_slogan") return { ...base, ...carried, start: "keep_slogan", artwork_id: carry.artworkId, slogan: carry.slogan };
@@ -182,7 +190,7 @@ function Brief({
     if (way === "idea") return { ...base, start: "idea", idea };
     if (way === "references") return { ...base, start: "references", reference_ids: refs };
     return { ...base, start: "surprise" };
-  }, [direction.id, variety, quantity, projectId, carry, way, idea, refs, lookChanged, controls, methods, operator]);
+  }, [direction.id, variety, quantity, projectId, carry, way, idea, refs, lookChanged, controls, methods, operator, styles]);
   const key = JSON.stringify(request);
   // The composed brief belongs to one request; while a newer one is pending, nothing can be
   // generated from the old one, and a late answer to an old request is dropped.
@@ -249,6 +257,23 @@ function Brief({
       await send("PUT", `/creative-directions/${direction.id}`, { ...toInput(direction), actor: operator, controls, interpretations: methods });
       onDirectionSaved();
     });
+
+  const saveStyles = () =>
+    act.run(async () => {
+      await send("PUT", `/creative-directions/${direction.id}`, { ...toInput(direction), actor: operator, style_blend: styles ?? {} });
+      setStyles(null);
+      onDirectionSaved();
+    });
+  const shownStyles = styles ?? asBlend(composed?.styles ?? {});
+  const stylesSource = styles ? "request" : (composed?.styles_source ?? "none");
+  const SOURCE_LABEL: Record<string, string> = {
+    request: "this batch only",
+    direction: "from the direction",
+    project: "kept for this project",
+    collection: "kept for this collection",
+    brand: "the brand's styles",
+    person: "your last used",
+  };
 
   const carryOver = (c: Carry) => {
     setCarry(c);
@@ -343,6 +368,29 @@ function Brief({
                 </div>
               )}
             </div>
+
+            <StyleStudio
+              testId="batch-styles"
+              title="Styles"
+              value={shownStyles}
+              onChange={setStyles}
+              badge={SOURCE_LABEL[stylesSource] ? <Badge tone={stylesSource === "request" ? "gold" : "plain"}>{SOURCE_LABEL[stylesSource]}</Badge> : undefined}
+              context={{ directionId: direction.id, projectId: projectId || null, text: way === "idea" ? idea : "", controls: controls as Record<string, unknown>, garments: direction.garments, placement: direction.placement }}
+              footer={
+                styles !== null && (
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {!sameBlend(styles, asBlend(direction.style_blend)) && (
+                      <Button small onClick={() => void saveStyles()} disabled={!operator || act.busy}>
+                        Save as “{direction.name}” default
+                      </Button>
+                    )}
+                    <button type="button" className="text-mute hover:text-gold" onClick={() => setStyles(null)}>
+                      Back to the usual styles
+                    </button>
+                  </div>
+                )
+              }
+            />
 
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <fieldset>

@@ -2906,7 +2906,7 @@
           },
           "suggestions": {
             "items": {
-              "$ref": "#/components/schemas/idea_factory__api__visual_styles__Suggestion"
+              "$ref": "#/components/schemas/StyleSuggestion"
             },
             "title": "Suggestions",
             "type": "array"
@@ -10412,6 +10412,39 @@
         "title": "Preset",
         "type": "object"
       },
+      "PresetIn": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/EquipmentSelection"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "selection"
+        ],
+        "title": "PresetIn",
+        "type": "object"
+      },
       "PresetView": {
         "properties": {
           "blend": {
@@ -12052,7 +12085,7 @@
           },
           "suggestions": {
             "items": {
-              "$ref": "#/components/schemas/idea_factory__api__visual_styles__Suggestion"
+              "$ref": "#/components/schemas/StyleSuggestion"
             },
             "title": "Suggestions",
             "type": "array"
@@ -15218,6 +15251,146 @@
         "title": "StylePick",
         "type": "object"
       },
+      "StylePresetIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "cover_artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Artwork Id"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Description",
+            "type": "string"
+          },
+          "guidelines": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Guidelines",
+            "type": "object"
+          },
+          "intensities": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Intensities",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "reference_asset_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Reference Asset Ids",
+            "type": "array"
+          },
+          "scope": {
+            "default": "person",
+            "enum": [
+              "person",
+              "project",
+              "brand",
+              "direction",
+              "collection"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_id": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Scope Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "blend"
+        ],
+        "title": "StylePresetIn",
+        "type": "object"
+      },
+      "StyleSuggestion": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pairs_well",
+              "swap",
+              "remove"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          },
+          "with": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "why",
+          "kind"
+        ],
+        "title": "StyleSuggestion",
+        "type": "object"
+      },
       "StyleSwatch": {
         "properties": {
           "colors": {
@@ -15367,6 +15540,73 @@
           "versions"
         ],
         "title": "SubjectProfile",
+        "type": "object"
+      },
+      "Suggestion": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "keyword": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "area",
+          "area_name",
+          "keyword",
+          "reason",
+          "evidence",
+          "created_at"
+        ],
+        "title": "Suggestion",
         "type": "object"
       },
       "Summary": {
@@ -16722,106 +16962,6 @@
         "title": "WriteSlogans",
         "type": "object"
       },
-      "idea_factory__api__equipment__PresetIn": {
-        "additionalProperties": false,
-        "properties": {
-          "actor": {
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Actor",
-            "type": "string"
-          },
-          "description": {
-            "default": "",
-            "maxLength": 300,
-            "title": "Description",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 80,
-            "minLength": 2,
-            "title": "Name",
-            "type": "string"
-          },
-          "selection": {
-            "$ref": "#/components/schemas/EquipmentSelection"
-          }
-        },
-        "required": [
-          "actor",
-          "name",
-          "selection"
-        ],
-        "title": "PresetIn",
-        "type": "object"
-      },
-      "idea_factory__api__models_creative__Suggestion": {
-        "properties": {
-          "area": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Area"
-          },
-          "area_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Area Name"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "evidence": {
-            "additionalProperties": true,
-            "title": "Evidence",
-            "type": "object"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "keyword": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Keyword"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "area",
-          "area_name",
-          "keyword",
-          "reason",
-          "evidence",
-          "created_at"
-        ],
-        "title": "Suggestion",
-        "type": "object"
-      },
       "idea_factory__api__notifications__ItemRef": {
         "properties": {
           "id": {
@@ -16841,145 +16981,6 @@
           "id"
         ],
         "title": "ItemRef",
-        "type": "object"
-      },
-      "idea_factory__api__visual_styles__PresetIn": {
-        "properties": {
-          "actor": {
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Actor",
-            "type": "string"
-          },
-          "blend": {
-            "$ref": "#/components/schemas/StyleBlend"
-          },
-          "cover_artwork_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Artwork Id"
-          },
-          "description": {
-            "default": "",
-            "maxLength": 600,
-            "title": "Description",
-            "type": "string"
-          },
-          "guidelines": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Guidelines",
-            "type": "object"
-          },
-          "intensities": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "Intensities",
-            "type": "object"
-          },
-          "name": {
-            "maxLength": 80,
-            "minLength": 2,
-            "title": "Name",
-            "type": "string"
-          },
-          "reference_asset_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 12,
-            "title": "Reference Asset Ids",
-            "type": "array"
-          },
-          "scope": {
-            "default": "person",
-            "enum": [
-              "person",
-              "project",
-              "brand",
-              "direction",
-              "collection"
-            ],
-            "title": "Scope",
-            "type": "string"
-          },
-          "scope_id": {
-            "default": "",
-            "maxLength": 80,
-            "title": "Scope Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "actor",
-          "name",
-          "blend"
-        ],
-        "title": "PresetIn",
-        "type": "object"
-      },
-      "idea_factory__api__visual_styles__Suggestion": {
-        "properties": {
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "pairs_well",
-              "swap"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "replaces": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Replaces"
-          },
-          "why": {
-            "title": "Why",
-            "type": "string"
-          },
-          "with": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "With"
-          }
-        },
-        "required": [
-          "key",
-          "name",
-          "why",
-          "kind"
-        ],
-        "title": "Suggestion",
         "type": "object"
       },
       "idea_factory__generation__runs__ItemRef": {
@@ -21037,7 +21038,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/idea_factory__api__equipment__PresetIn"
+                "$ref": "#/components/schemas/PresetIn"
               }
             }
           },
@@ -21374,7 +21375,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/idea_factory__api__models_creative__Suggestion"
+                    "$ref": "#/components/schemas/Suggestion"
                   },
                   "title": "Response List Suggestions Api Exclusion Suggestions Get",
                   "type": "array"
@@ -21406,7 +21407,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/idea_factory__api__models_creative__Suggestion"
+                    "$ref": "#/components/schemas/Suggestion"
                   },
                   "title": "Response Refresh Suggestions Api Exclusion Suggestions Refresh Post",
                   "type": "array"
@@ -21470,7 +21471,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/idea_factory__api__models_creative__Suggestion"
+                    "$ref": "#/components/schemas/Suggestion"
                   },
                   "title": "Response Decide Suggestion Api Exclusion Suggestions  Suggestion Id   Decision  Post",
                   "type": "array"
@@ -26676,7 +26677,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/idea_factory__api__visual_styles__PresetIn"
+                "$ref": "#/components/schemas/StylePresetIn"
               }
             }
           },
@@ -26727,7 +26728,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/idea_factory__api__visual_styles__PresetIn"
+                "$ref": "#/components/schemas/StylePresetIn"
               }
             }
           },

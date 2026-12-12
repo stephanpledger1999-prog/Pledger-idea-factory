@@ -122,11 +122,11 @@ class Conflict(BaseModel):
     advice: str
 
 
-class Suggestion(BaseModel):
+class StyleSuggestion(BaseModel):
     key: str
     name: str
     why: str
-    kind: Literal["pairs_well", "swap"]
+    kind: Literal["pairs_well", "swap", "remove"]
     replaces: str | None = None
     with_: str | None = Field(default=None, alias="with")
 
@@ -137,7 +137,7 @@ class BlendPreview(BaseModel):
     short: str
     plan: list[AspectPlanView]
     conflicts: list[Conflict]
-    suggestions: list[Suggestion]
+    suggestions: list[StyleSuggestion]
     settings: str
     render: str
     critique: list[str]
@@ -170,7 +170,7 @@ def preview_of(lib: dict[str, vs.Style], blend: vs.StyleBlend) -> BlendPreview:
             for a in r.aspects
         ],
         conflicts=[Conflict(**c) for c in g["conflicts"]],
-        suggestions=[Suggestion.model_validate(x) for x in g["suggestions"]],
+        suggestions=[StyleSuggestion.model_validate(x) for x in g["suggestions"]],
         settings=g["settings"],
         render=g["render"],
         critique=g["critique"],
@@ -309,7 +309,7 @@ def favorite(key: str, body: FavoriteIn, ctx: DB) -> dict[str, Any]:
 # ---- presets --------------------------------------------------------------------------------
 
 
-class PresetIn(Acting):
+class StylePresetIn(Acting):
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=600)
     blend: vs.StyleBlend
@@ -355,7 +355,7 @@ def list_presets(ctx: DB) -> list[PresetView]:
     return [_preset_view(lib, r) for r in sl.presets(ctx.conn, ctx.business_id)]
 
 
-def _save(ctx: Ctx, body: PresetIn, preset_id: UUID | None) -> PresetView:
+def _save(ctx: Ctx, body: StylePresetIn, preset_id: UUID | None) -> PresetView:
     actor = ctx.actor(body.actor)
     lib = sl.load_library(ctx.conn, ctx.business_id)
     _check(lib, body.blend)
@@ -385,13 +385,13 @@ def _save(ctx: Ctx, body: PresetIn, preset_id: UUID | None) -> PresetView:
 
 
 @router.post("/style-presets")
-def create_preset(body: PresetIn, ctx: DB) -> PresetView:
+def create_preset(body: StylePresetIn, ctx: DB) -> PresetView:
     """Save a named style combination."""
     return _save(ctx, body, None)
 
 
 @router.put("/style-presets/{preset_id}")
-def update_preset(preset_id: UUID, body: PresetIn, ctx: DB) -> PresetView:
+def update_preset(preset_id: UUID, body: StylePresetIn, ctx: DB) -> PresetView:
     """Save a new revision of a preset (every revision is kept)."""
     return _save(ctx, body, preset_id)
 

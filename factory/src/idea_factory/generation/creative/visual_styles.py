@@ -1165,16 +1165,35 @@ def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> lis
         )
         rest = [k for k in act if k != weaker]
         cat = lib[weaker].category
-        for s in lib.values():
-            if s.category == cat and s.key not in seen and compatible_with(s.key, lib, rest):
-                share = len(set(s.tags) & set(lib[weaker].tags))
-                if share:
-                    out.append({"key": s.key, "name": s.name, "kind": "swap",
-                                "replaces": weaker,
-                                "why": f"keeps the feel of {lib[weaker].name} without "
-                                "the conflict"})  # fmt: skip
-                    seen.add(s.key)
-                    break
+        fits = [
+            s for s in lib.values()
+            if s.category == cat and s.key not in seen and s.key != weaker
+            and compatible_with(s.key, lib, rest)
+        ]  # fmt: skip
+        # A swap must leave no conflict of its own with the rest of the blend.
+        inf = next((p.influence for p in blend.picks if p.key == weaker), 50)
+
+        def clean(cand: Style, weaker: str = weaker, inf: int = inf) -> bool:
+            trial = blend.model_copy(update={"picks": [
+                p for p in blend.picks if p.key != weaker
+            ] + [StylePick(key=cand.key, influence=inf)]})  # fmt: skip
+            return not any(cand.key in c["keys"] for c in conflicts(trial, lib))
+
+        fits = [s for s in fits if clean(s)]
+        # Prefer a style that shares the conflicting one's feel; else the first that fits.
+        best = max(fits, key=lambda s: len(set(s.tags) & set(lib[weaker].tags)), default=None)
+        if best is not None:
+            same = set(best.tags) & set(lib[weaker].tags)
+            why = (f"keeps the feel of {lib[weaker].name} without the conflict" if same
+                   else f"works with the rest, where {lib[weaker].name} conflicts")  # fmt: skip
+            out.append({"key": best.key, "name": best.name, "kind": "swap", "replaces": weaker,
+                        "why": why})  # fmt: skip
+            seen.add(best.key)
+        elif weaker not in seen:
+            why = "nothing in its place fits; the blend works without it"
+            out.append({"key": weaker, "name": lib[weaker].name, "kind": "remove",
+                        "replaces": weaker, "why": why})  # fmt: skip
+            seen.add(weaker)
     return out[:limit]
 
 
@@ -1325,6 +1344,21 @@ def recommend(
                 chosen.append(s.key)
                 picks.append(StylePick(key=s.key, influence=inf))
                 reasons.append(f"{s.name}: {why.get(s.key, 'fits the brief')}")
+                break
+    # A second artistic style the brief clearly asks for supports the first (blend, not pick).
+    styles_now = [k for k in chosen if lib[k].category == "style"]
+    if styles_now and len(picks) < 6:
+        top = max(score.get(k, 0) for k in styles_now)
+        extra = sorted(
+            (s for s in lib.values() if s.category == "style" and s.key not in chosen
+             and score.get(s.key, 0) >= max(0.6 * top, 2.5)),
+            key=lambda s: (-score[s.key], s.key),
+        )  # fmt: skip
+        for s in extra:
+            if compatible_with(s.key, lib, chosen):
+                chosen.append(s.key)
+                picks.append(StylePick(key=s.key, influence=40))
+                reasons.append(f"{s.name} (supporting): {why.get(s.key, 'fits the brief')}")
                 break
     if not any(lib[k].category == "style" for k in chosen):
         fallback = "semi_realism" if "semi_realism" in lib else next(iter(lib))

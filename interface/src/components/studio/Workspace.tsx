@@ -10,6 +10,8 @@ import { RunningJob, useJobs } from "@/components/Jobs";
 import { AreaEditor } from "@/components/studio/AreaEditor";
 import { Arranger } from "@/components/studio/Arranger";
 import { LayerEditor } from "@/components/studio/LayerEditor";
+import { StyleStudio } from "@/components/StyleStudio";
+import { EMPTY_BLEND, asBlend, isEmpty, loadLibrary, type Blend } from "@/lib/visualStyles";
 import {
   ACTION_LABEL,
   EMPTY_CONTROLS,
@@ -530,6 +532,10 @@ function PassControls({
   const { operator } = useOperator();
   const act = useAction();
   const [c, setC] = useState<Controls>(EMPTY_CONTROLS);
+  // Restyle (Visual Style Studio): redraw the starting version in new styles, keeping the
+  // subject, composition, proportions and placement. The original stays as its own version.
+  const [restyle, setRestyle] = useState<Blend>(EMPTY_BLEND);
+  const lib = useData(() => loadLibrary(), []);
   const [count, setCount] = useState(3);
   const [backend, setBackend] = useState(caps.backends[0]?.key ?? "codex_cli");
   const [brief, setBrief] = useState(design.brief);
@@ -554,7 +560,9 @@ function PassControls({
   const baseId = action === "generate" ? null : base?.id ?? null;
   // The preview is tied to what it previewed; any change clears it.
   useEffect(() => setPreview(null), [action, baseId, count, backend, design.references.map((r) => `${r.id}${r.role}${r.strength}${r.active}`).join()]);
-  const spec = () => ({ action, base_version_id: baseId, controls: c, count: action === "variation" ? count : 1, backend });
+  const restyling = action !== "generate" && !isEmpty(restyle);
+  useEffect(() => setPreview(null), [JSON.stringify(restyle)]);
+  const spec = () => ({ action, base_version_id: baseId, controls: restyling ? { ...c, restyle } : c, count: action === "variation" ? count : 1, backend });
   const caps0 = caps.backends.find((b) => b.key === backend);
 
   const doPreview = () =>
@@ -595,6 +603,31 @@ function PassControls({
         <Field name="Change" value={c.change} onChange={(v) => set({ change: v })} rows={2} placeholder="e.g. the typography: heavier, condensed" />
         <Field name="Avoid" value={c.avoid} onChange={(v) => set({ avoid: v })} rows={2} placeholder="e.g. gradients, drop shadows" />
       </div>
+      {action !== "generate" && (
+        <div className="space-y-2 rounded-md border border-line p-2" data-testid="restyle">
+          <div className={label}>Restyle</div>
+          <p className="text-[11px] text-mute">Redraw this version in another style. The subject, composition and placement stay; the original stays as its own version. For one part only, use Edit an area.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {(lib.data?.quick_transforms ?? []).map((q) => (
+              <button
+                key={q.key}
+                type="button"
+                data-testid={`quick-${q.key}`}
+                className={cx("rounded-full border px-2 py-0.5 text-[11px]", JSON.stringify(asBlend(q.blend).picks) === JSON.stringify(restyle.picks) ? "border-gold bg-gold/10 text-gold-hi" : "border-line text-mute hover:border-gold/60")}
+                onClick={() => setRestyle(asBlend(q.blend))}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+          <StyleStudio testId="restyle-styles" title="Or choose styles" value={restyle} onChange={setRestyle} context={{ artworkId: base?.artwork_id ?? null }} />
+          {restyling && (
+            <button type="button" className="text-[11px] text-mute hover:text-gold" onClick={() => setRestyle(EMPTY_BLEND)}>
+              Don&apos;t restyle
+            </button>
+          )}
+        </div>
+      )}
       <details open className="rounded-md border border-line p-2">
         <summary className={cx(label, "cursor-pointer")}>Creative controls</summary>
         <div className="mt-2 space-y-2">

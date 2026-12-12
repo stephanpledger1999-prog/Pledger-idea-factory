@@ -8,6 +8,8 @@ import { useAction, useData, useOperator } from "@/lib/hooks";
 import { AreaPicker, PickSummary, type Picks } from "@/components/AreaPicker";
 import { Button, Card, ErrorBox, cx, input, when } from "@/components/ui";
 import { ArtControls } from "@/components/ArtControls";
+import { StyleStudio } from "@/components/StyleStudio";
+import { asBlend } from "@/lib/visualStyles";
 import { lookLine } from "@/lib/artDirection";
 import {
   ASPECTS,
@@ -304,6 +306,15 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
             methods={(d.interpretations ?? []) as string[]}
             onMethods={(m) => setD({ ...d, interpretations: m as DirectionIn["interpretations"] })}
           />
+          <div className="mt-3">
+            <StyleStudio
+              testId="direction-styles"
+              title="Visual styles"
+              value={asBlend(d.style_blend ?? {})}
+              onChange={(b) => setD({ ...d, style_blend: b })}
+              context={{ directionId: existing?.id ?? null, text: [d.subject_matter, d.meaning, d.audience].filter(Boolean).join(". "), controls: (d.controls ?? null) as Record<string, unknown> | null, garments: (d.garments ?? []) as string[], placement: d.placement ?? "" }}
+            />
+          </div>
           <label className="mt-3 block text-sm">
             Looks to avoid <span className="text-xs text-mute">(comma separated; art direction, not content rules)</span>
             <input value={looks} onChange={(e) => setLooks(e.target.value)} className={`${input} mt-1 w-full`} aria-label="Looks to avoid" placeholder="chibi characters, cute mascots, cartoon gym equipment" />

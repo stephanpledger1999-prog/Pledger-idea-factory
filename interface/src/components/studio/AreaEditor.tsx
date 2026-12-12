@@ -9,6 +9,8 @@ import { assetUrl, send, type Job } from "@/lib/api";
 import { useAction, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, ErrorBox, cx, input } from "@/components/ui";
 import { RunningJob, useJobs } from "@/components/Jobs";
+import { StyleStudio } from "@/components/StyleStudio";
+import { EMPTY_BLEND, isEmpty, type Blend } from "@/lib/visualStyles";
 import { HOW_LABEL, type AreaPreview, type Design, type How, type Version } from "@/lib/studio";
 
 type Tool = "brush" | "lasso" | "erase";
@@ -69,6 +71,8 @@ export function AreaEditor({
   const [change, setChange] = useState("");
   const [keep, setKeep] = useState("");
   const [avoid, setAvoid] = useState("");
+  // Restyle only the selected area (Visual Style Studio), e.g. the lettering as engraving.
+  const [styles, setStyles] = useState<Blend>(EMPTY_BLEND);
   const [preview, setPreview] = useState<AreaPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [myJob, setMyJob] = useState<string | null>(null);
@@ -209,7 +213,8 @@ export function AreaEditor({
   };
 
   const maskPng = () => maskRef.current!.toDataURL("image/png");
-  const spec = () => ({ version_id: version.id, mask_png: maskPng(), change, keep, avoid });
+  const restyling = !isEmpty(styles);
+  const spec = () => ({ version_id: version.id, mask_png: maskPng(), change, keep, avoid, ...(restyling ? { styles } : {}) });
   const showInstruction = () =>
     act.run(async () => setPreview(await send<AreaPreview>("POST", `/studio/designs/${design.id}/area-edit/preview`, spec())));
   const makeEdit = () =>
@@ -223,8 +228,8 @@ export function AreaEditor({
   const decide = (v: Version, decision: "accept" | "discard" | "undo") =>
     act.run(async () => onChanged(await send<Design>("POST", `/studio/designs/${design.id}/versions/${v.id}/decide`, { actor: operator, decision })));
 
-  const ready = share > 0 && change.trim().length > 0;
-  const nextStep = !ready ? (share === 0 ? "Paint over the part to change, or draw around it with the lasso." : "Say what should change in the selected area.") : null;
+  const ready = share > 0 && (change.trim().length > 0 || restyling);
+  const nextStep = !ready ? (share === 0 ? "Paint over the part to change, or draw around it with the lasso." : "Say what should change in the selected area, or restyle it.") : null;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -313,6 +318,17 @@ export function AreaEditor({
             }}
             aria-label="What should change here?"
           />
+          <div className="mt-2">
+            <StyleStudio
+              testId="area-styles"
+              title="Restyle this area"
+              value={styles}
+              onChange={(b) => {
+                setStyles(b);
+                setPreview(null);
+              }}
+            />
+          </div>
           <details className="mt-2 text-xs">
             <summary className="cursor-pointer text-mute hover:text-gold">More options</summary>
             <label className="mt-2 block text-mute">
