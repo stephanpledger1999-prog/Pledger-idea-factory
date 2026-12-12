@@ -864,7 +864,29 @@ export function GroupDnaCard({ projectId, brandId, name }: { projectId?: string;
   const g = useData(() => get<GroupDna>(path), [path]);
   const act = useAction();
   const [gen, setGen] = useState(false);
-  const [analysing, setAnalysing] = useState(false);
+  // The analysis job started from this card: watched until it ends, then the report reloads.
+  const [jobId, setJobId] = useState<string | null>(null);
+  const analysing = jobId !== null;
+  const reloadGroup = g.reload;
+  useEffect(() => {
+    if (!jobId) return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const jobs = await get<Job[]>("/jobs");
+        const job = jobs.find((j) => j.id === jobId);
+        await reloadGroup();
+        if (!stop && (!job || job.state !== "running")) setJobId(null);
+      } catch {
+        if (!stop) setJobId(null);
+      }
+    };
+    const t = setInterval(() => void tick(), 5000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [jobId, reloadGroup]);
   const v = g.data;
   if (!v || !meta.data) return g.error ? <ErrorBox error={g.error} /> : null;
   const r = v.report;
@@ -927,12 +949,12 @@ export function GroupDnaCard({ projectId, brandId, name }: { projectId?: string;
             disabled={!operator || act.busy || analysing}
             onClick={() =>
               act.run(async () => {
-                await send("POST", "/dna/analyze", { actor: operator, project_id: projectId });
-                setAnalysing(true);
+                const job = await send<Job>("POST", "/dna/analyze", { actor: operator, project_id: projectId });
+                setJobId(job.id);
               })
             }
           >
-            {analysing ? "Analysis started" : `Analyse ${Math.min(r.not_analysed, 24)} pieces`}
+            {analysing ? "Analysing…" : `Analyse ${Math.min(r.not_analysed, 24)} pieces`}
           </Button>
         )}
         {r.pieces > 0 && (

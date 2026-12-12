@@ -106,8 +106,25 @@ def blend_from(
                 picks[key] = vs.StylePick(key=key, influence=0, excluded=True)
     ordered = list(picks.values())
     primary = next((x.key for x in ordered if not x.excluded), "")
-    blend = vs.StyleBlend(picks=ordered, primary=primary, note=p.get("summary", "")[:300])
+    blend = vs.StyleBlend(picks=ordered, primary=primary, note=dna_note(p))
     return sl.with_custom(blend, lib), created
+
+
+def dna_note(profile: dict[str, Any], max_len: int = 300) -> str:
+    """What a style library pick cannot hold, in the blend's note so every stage that
+    reads the style reads it too: notable intensities, then typography and emotion."""
+    p = dna.clean_profile(profile)
+    levels = [
+        f"{dna._level(v['value'])} {dna.INTENSITIES[k][0].lower()}"
+        for k, v in p["intensities"].items()
+        if v["value"] >= 70 or v["value"] <= 25
+    ]
+    g = guidelines_from(p)
+    parts = [", ".join(levels[:6]), g.get("typography", ""), g.get("emotion", "")]
+    text = "From Artwork DNA: " + "; ".join(x for x in parts if x)
+    if not any(parts):
+        text = str(p.get("summary") or "")
+    return text if len(text) <= max_len else text[: max_len - 1] + "…"
 
 
 def guidelines_from(profile: dict[str, Any]) -> dict[str, str]:

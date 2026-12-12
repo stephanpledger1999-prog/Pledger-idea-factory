@@ -1194,24 +1194,28 @@ def guidance(
     excluded = [f"{x}" for v in (q.get("excluded") or {}).values() for x in v]
     never = "- Never use: " + ", ".join(excluded) + "." if excluded else ""
 
-    def guideline_lines(limit: int) -> list[str]:
-        out = []
-        for k, label in (
-            ("typography", "Typography"),
-            ("color", "Colour"),
-            ("emotion", "Emotion"),
-            ("notes", "Notes"),
-        ):
-            g = (q.get("guidelines") or {}).get(k)
-            if g:
-                out.append(f"- {label} guideline: {_clip(g, limit)}")
-        return out
-
     def kept_by_lock(group: str) -> bool:
+        """The group is kept: chosen to keep, or holding a locked characteristic."""
         if group not in INHERIT_GROUPS:
             return False
         _, g_cats, g_keys = INHERIT_GROUPS[group]
         return any(x in cats for x in g_cats) or any(x in keys for x in g_keys)
+
+    def guideline_lines(limit: int) -> list[str]:
+        out = []
+        for k, label, group in (
+            ("typography", "Typography", "typography"),
+            ("color", "Colour", "palette"),
+            ("emotion", "Emotion", "emotion"),
+            ("notes", "Notes", ""),
+        ):
+            # A guideline for a group being changed would contradict the change line.
+            if group and not kept_by_lock(group):
+                continue
+            g = (q.get("guidelines") or {}).get(k)
+            if g:
+                out.append(f"- {label} guideline: {_clip(g, limit)}")
+        return out
 
     # A group holding a locked characteristic is kept (see above), so it is not also
     # sent as "change completely".

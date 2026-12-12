@@ -418,3 +418,30 @@ def test_locked_group_not_also_changed_and_hint_uses_strongest() -> None:
     assert "palette" not in change
     assert "subject" in change
     assert "woodcut" in dna.render_hint(p, ["style"])
+
+
+def test_guidelines_follow_effective_keep() -> None:
+    p = {
+        "distributions": {"influences": [{"label": "Ink", "share": 100}]},
+        "guidelines": {"color": "Use only crimson and bone white", "typography": "Blackletter"},
+    }
+    changed = dna.guidance(p, keep=["style"], change=["palette"])
+    assert "crimson" not in changed
+    assert "Blackletter" not in changed
+    kept = dna.guidance(p, keep=["style", "palette", "typography"], change=[])
+    assert "crimson" in kept
+    assert "Blackletter" in kept
+
+
+def test_dna_style_note_carries_intensities_and_typography() -> None:
+    from idea_factory.knowledge import dna_styles
+
+    note = dna_styles.dna_note(
+        {
+            "distributions": {"typography": [{"label": "Blackletter", "share": 100}]},
+            "intensities": {"contrast": {"value": 92}, "realism": {"value": 10}},
+        }
+    )
+    assert "very high contrast" in note
+    assert "blackletter" in note.lower()
+    assert len(note) <= 300
