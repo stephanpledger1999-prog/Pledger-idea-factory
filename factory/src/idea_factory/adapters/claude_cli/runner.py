@@ -80,6 +80,10 @@ DEFAULT_ENV_ALLOWLIST = (
 ALLOWED_API_KEY_SOURCES = frozenset({"none"})
 
 
+# asyncio's default 64 KiB line limit rejects a long final answer (one stream-json line).
+STREAM_LIMIT = 16 * 1024 * 1024
+
+
 class OutcomeStatus(StrEnum):
     SUCCEEDED = "succeeded"
     USAGE_LIMITED = "usage_limited"  # retry after the gate reopens
@@ -241,6 +245,7 @@ class ClaudeCliRunner:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                limit=STREAM_LIMIT,  # one JSON event per line; a long answer is one line
                 **_process_group_kwargs(),
             )
             if proc.stdin is None or proc.stdout is None or proc.stderr is None:

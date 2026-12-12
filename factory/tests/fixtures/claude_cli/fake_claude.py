@@ -665,6 +665,10 @@ elif scenario == "success_structured":
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured={"ok": True})
+elif scenario == "long_answer":
+    # A real concept batch can be one stream-json line far past asyncio's 64 KiB default.
+    init()
+    result(structured={"ok": True, "note": "x" * 300_000})
 elif scenario == "real_not_logged_in":
     sys.stdout.write((HERE / "real_not_logged_in_2.1.340.ndjson").read_text())
     sys.exit(1)
