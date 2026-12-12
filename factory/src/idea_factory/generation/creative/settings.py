@@ -72,27 +72,39 @@ def vision_ok(conn: psycopg.Connection, backend: str, env: str | None = None) ->
 
 
 def record_vision(
-    conn: psycopg.Connection, backend: str, ok: bool, detail: str, at: str, by: str
+    conn: psycopg.Connection,
+    backend: str,
+    ok: bool,
+    detail: str,
+    at: str,
+    by: str,
+    env: str | None = None,
 ) -> None:
-    status = vision_status(conn)
+    status = vision_status(conn, env)
     status[backend] = {"ok": ok, "at": at, "detail": detail[:300]}
-    _put(conn, VISION_KEY, status, by)
+    _put(conn, VISION_KEY, status, by, env)
 
 
-def set_engine(conn: psycopg.Connection, version: str, by: str) -> None:
+def set_engine(conn: psycopg.Connection, version: str, by: str, env: str | None = None) -> None:
     if version not in ENGINES:
         raise ValueError(f"engine is one of {ENGINES}")
-    _put(conn, ENGINE_KEY, version, by)
+    _put(conn, ENGINE_KEY, version, by, env)
 
 
-def set_critic(conn: psycopg.Connection, backend: str, by: str, model: str | None = None) -> None:
+def set_critic(
+    conn: psycopg.Connection,
+    backend: str,
+    by: str,
+    model: str | None = None,
+    env: str | None = None,
+) -> None:
     if backend not in CRITICS:
         raise ValueError(f"critic is one of {CRITICS}")
-    if backend == "claude_cli" and not vision_ok(conn, "claude_cli"):
+    if backend == CLAUDE_CRITIC and not vision_ok(conn, CLAUDE_CRITIC, env):
         raise ValueError(
             "Claude has not passed the vision check on this computer yet: run "
             "`vision-check --backend claude_cli` first"
         )
-    _put(conn, CRITIC_KEY, backend, by)
+    _put(conn, CRITIC_KEY, backend, by, env)
     if model is not None:
-        _put(conn, CRITIC_MODEL_KEY, model, by)
+        _put(conn, CRITIC_MODEL_KEY, model, by, env)

@@ -47,6 +47,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/art-knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Knowledge List */
+        get: operations["knowledge_list_api_art_knowledge_get"];
+        put?: never;
+        /** Knowledge Create */
+        post: operations["knowledge_create_api_art_knowledge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/art-knowledge/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Knowledge Detail */
+        get: operations["knowledge_detail_api_art_knowledge__key__get"];
+        /** Knowledge Edit */
+        put: operations["knowledge_edit_api_art_knowledge__key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/art-knowledge/{key}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Knowledge Link */
+        post: operations["knowledge_link_api_art_knowledge__key__links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/art-knowledge/{key}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Knowledge Review
+         * @description A person has checked the entry against its sources.
+         */
+        post: operations["knowledge_review_api_art_knowledge__key__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/art-knowledge/{key}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Knowledge Source */
+        post: operations["knowledge_source_api_art_knowledge__key__sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/art-knowledge/{key}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Knowledge Status
+         * @description Accept a proposal (active), retire an entry, or bring it back.
+         */
+        post: operations["knowledge_status_api_art_knowledge__key__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/artwork": {
         parameters: {
             query?: never;
@@ -268,6 +378,28 @@ export interface paths {
          *     back. Personal taste only: it never counts as evidence of demand.
          */
         post: operations["give_taste_api_artwork__artwork_id__taste_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/artwork/{artwork_id}/why": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why It Works
+         * @description The reasoning behind one piece, in the order it happened: what the person wanted
+         *     (the study), the idea (concept), each art-direction decision and its purpose, what the
+         *     critic saw in the finished image, and the knowledge each step built on.
+         */
+        get: operations["why_it_works_api_artwork__artwork_id__why_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -783,6 +915,24 @@ export interface paths {
          * @description Archived directions leave the list; projects and runs keep their link to them.
          */
         post: operations["archive_direction_api_creative_directions__direction_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pipeline Settings */
+        get: operations["pipeline_settings_api_creative_pipeline_get"];
+        /** Set Pipeline */
+        put: operations["set_pipeline_api_creative_pipeline_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3454,6 +3604,11 @@ export interface components {
             /** Workflow */
             workflow: string;
         };
+        /** ActorIn */
+        ActorIn: {
+            /** Actor */
+            actor: string;
+        };
         /** ActorOnly */
         ActorOnly: {
             /** Actor */
@@ -4336,6 +4491,10 @@ export interface components {
         };
         /** BenchmarkSummary */
         BenchmarkSummary: {
+            /** Arm Labels */
+            arm_labels: {
+                [key: string]: string;
+            };
             /** Categories */
             categories: string[];
             /** Created At */
@@ -4344,8 +4503,12 @@ export interface components {
             created_by: string;
             /** Engine Mode */
             engine_mode: string;
+            /** Engine Version */
+            engine_version: string;
             /** Id */
             id: string;
+            /** Judge */
+            judge: string;
             /** Name */
             name: string;
             /** Per Arm */
@@ -4362,6 +4525,8 @@ export interface components {
          * @description Two pieces of one category, sides shuffled; which system made which is hidden.
          */
         BlindPair: {
+            /** Brief */
+            brief: string;
             /** Category */
             category: string;
             /** Category Label */
@@ -5238,6 +5403,31 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** EntryIn */
+        EntryIn: {
+            /** Actor */
+            actor: string;
+            /** Failure Modes */
+            failure_modes?: string | null;
+            /** How To Use */
+            how_to_use?: string | null;
+            /** Kind */
+            kind?: ("principle" | "composition" | "color" | "typography" | "illustration" | "drawing" | "symbolism" | "storytelling" | "movement" | "discipline" | "aesthetic" | "production" | "pitfall") | null;
+            /** Name */
+            name?: string | null;
+            /** Suits */
+            suits?: string[] | null;
+            /** Summary */
+            summary?: string | null;
+            /** Visual Signals */
+            visual_signals?: string[] | null;
+            /** Vocabulary */
+            vocabulary?: string[] | null;
+            /** When To Break */
+            when_to_break?: string | null;
+            /** Why It Works */
+            why_it_works?: string | null;
+        };
         /**
          * EquipmentPick
          * @description One equipment choice: a category or type (an equipment area slug), a manufacturer
@@ -5430,6 +5620,7 @@ export interface components {
             add_to_brand: boolean;
             /** Areas */
             areas?: components["schemas"]["AreaPick"][];
+            art_knowledge?: components["schemas"]["KnowledgePicks"] | null;
             /**
              * Aspect
              * @default auto
@@ -5941,6 +6132,63 @@ export interface components {
              */
             strength: "strict" | "soft";
         };
+        /** KnowledgeItem */
+        KnowledgeItem: {
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Kind Label */
+            kind_label: string;
+            /** Name */
+            name: string;
+            /** Origin */
+            origin: string;
+            /** Provenance */
+            provenance: string;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Sources */
+            sources: number;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+            /** Uses */
+            uses: number;
+        };
+        /** KnowledgeList */
+        KnowledgeList: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["KnowledgeItem"][];
+            /** Kinds */
+            kinds: {
+                [key: string]: string;
+            };
+            /** Link Kinds */
+            link_kinds: {
+                [key: string]: string;
+            };
+            /** Note */
+            note: string;
+            /** Proposed */
+            proposed: number;
+        };
+        /**
+         * KnowledgePicks
+         * @description Advanced art direction (ADR 0032): art-knowledge entries the run builds on (pin)
+         *     or keeps out (avoid). Unknown keys are dropped when the run starts.
+         */
+        KnowledgePicks: {
+            /** Avoid */
+            avoid?: string[];
+            /** Pin */
+            pin?: string[];
+        };
         /** LastCall */
         LastCall: {
             /** Backend */
@@ -6178,6 +6426,28 @@ export interface components {
             items: components["schemas"]["LearnedPreference"][];
             /** Note */
             note: string;
+        };
+        /** LinkIn */
+        LinkIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "influenced_by" | "reacts_against" | "pairs_with" | "contrasts_with" | "part_of" | "uses" | "evokes" | "risks" | "alternative_to" | "related";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Remove
+             * @default false
+             */
+            remove: boolean;
+            /** To */
+            to: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -6690,6 +6960,36 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PipelineIn */
+        PipelineIn: {
+            /** Actor */
+            actor: string;
+            /** Critic */
+            critic?: ("codex_cli" | "claude_cli") | null;
+            /** Engine */
+            engine?: ("v1" | "v2") | null;
+        };
+        /** PipelineSettings */
+        PipelineSettings: {
+            /** Critic */
+            critic: string;
+            /** Critic Model */
+            critic_model: string | null;
+            /** Critics */
+            critics: {
+                [key: string]: string;
+            };
+            /** Engine */
+            engine: string;
+            /** Engines */
+            engines: {
+                [key: string]: string;
+            };
+            /** Vision */
+            vision: {
+                [key: string]: unknown;
+            };
+        };
         /** PlanIdeasIn */
         PlanIdeasIn: {
             /** Actor */
@@ -7100,6 +7400,10 @@ export interface components {
             } | null;
             /** Criteria */
             criteria: {
+                [key: string]: string;
+            };
+            /** Critique Labels */
+            critique_labels: {
                 [key: string]: string;
             };
             /** Note */
@@ -8060,6 +8364,41 @@ export interface components {
             /** Why */
             why: string;
         };
+        /** SourceIn */
+        SourceIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Author
+             * @default
+             */
+            author: string;
+            /**
+             * Kind
+             * @default book
+             * @enum {string}
+             */
+            kind: "book" | "article" | "museum" | "reference" | "person" | "observation";
+            /**
+             * Locator
+             * @default
+             */
+            locator: string;
+            /**
+             * Publisher
+             * @default
+             */
+            publisher: string;
+            /** Title */
+            title: string;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /** Year */
+            year?: number | null;
+        };
         /** SpecChanges */
         SpecChanges: {
             /** Actor */
@@ -8189,6 +8528,16 @@ export interface components {
             themes_active: number;
             /** Unsorted */
             unsorted: number;
+        };
+        /** StatusIn */
+        StatusIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "retired";
         };
         /** StrategyDecision */
         StrategyDecision: {
@@ -8628,6 +8977,43 @@ export interface components {
             /** Subject */
             subject: string;
         };
+        /** WhyItWorks */
+        WhyItWorks: {
+            /** Concept */
+            concept: {
+                [key: string]: unknown;
+            } | null;
+            /** Critique */
+            critique: {
+                [key: string]: unknown;
+            } | null;
+            /** Decisions */
+            decisions: {
+                [key: string]: unknown;
+            }[];
+            /** Engine */
+            engine: string;
+            /** Knowledge */
+            knowledge: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Labels */
+            labels: {
+                [key: string]: string;
+            };
+            /** Note */
+            note: string;
+            /** Refinement */
+            refinement: {
+                [key: string]: unknown;
+            } | null;
+            /** Study */
+            study: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** WriteSlogans */
         WriteSlogans: {
             /** Actor */
@@ -8719,6 +9105,292 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_list_api_art_knowledge_get: {
+        parameters: {
+            query?: {
+                kind?: ("principle" | "composition" | "color" | "typography" | "illustration" | "drawing" | "symbolism" | "storytelling" | "movement" | "discipline" | "aesthetic" | "production" | "pitfall") | null;
+                status?: string | null;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_create_api_art_knowledge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_detail_api_art_knowledge__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_edit_api_art_knowledge__key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_link_api_art_knowledge__key__links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_review_api_art_knowledge__key__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActorIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_source_api_art_knowledge__key__sources_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    knowledge_status_api_art_knowledge__key__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -9197,6 +9869,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtworkTaste"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    why_it_works_api_artwork__artwork_id__why_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhyItWorks"];
                 };
             };
             /** @description Validation Error */
@@ -10107,6 +10810,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pipeline_settings_api_creative_pipeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSettings"];
+                };
+            };
+        };
+    };
+    set_pipeline_api_creative_pipeline_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSettings"];
                 };
             };
             /** @description Validation Error */

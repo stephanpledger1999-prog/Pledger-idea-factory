@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from idea_factory.api.context import DB
+from idea_factory.generation.creative import critic as cr
 from idea_factory.generation.creative import director as dr
 from idea_factory.generation.creative import modes as qm
 from idea_factory.generation.creative import strategies as cs
@@ -24,6 +25,7 @@ class QualityView(BaseModel):
     visual_quality: dict[str, Any] | None
     technical: dict[str, Any] | None
     criteria: dict[str, str]
+    critique_labels: dict[str, str]  # the dimensions of the v2 critique (ADR 0032)
     concept: dict[str, Any] | None
     revisions: list[dict[str, Any]]
     parent: dict[str, Any] | None
@@ -84,11 +86,12 @@ def artwork_quality(artwork_id: UUID, ctx: DB) -> QualityView:
         visual_quality=store.latest_evaluation(ctx.conn, artwork_id, "visual_quality"),
         technical=store.latest_evaluation(ctx.conn, artwork_id, "technical"),
         criteria=dr.LABELS,
+        critique_labels=cr.LABELS,
         concept=concept,
         revisions=revisions,
         parent={"id": str(row[0]), "relation": row[1]} if row[0] else None,
-        note="Artistic quality and production readiness are judged separately: a high "
-        "score does not mean the file is ready to print, and readiness says nothing "
+        note="Artistic quality and production readiness are judged separately: a good "
+        "critique does not mean the file is ready to print, and readiness says nothing "
         "about whether the art is good.",
     )
 
@@ -280,22 +283,28 @@ class BenchmarkSummary(BaseModel):
     votes: int
     created_by: str
     created_at: str
+    engine_version: str
+    judge: str
+    arm_labels: dict[str, str]
 
 
 @router.get("/benchmarks")
 def benchmarks(ctx: DB) -> list[BenchmarkSummary]:
+    from idea_factory.generation.creative import benchmark as bm
+
     rows = ctx.conn.execute(
         """SELECT b.id, b.name, b.status, b.categories, b.per_arm, b.engine_mode,
                   (SELECT count(*) FROM creative_benchmark_item i WHERE i.benchmark_id = b.id),
                   (SELECT count(*) FROM creative_benchmark_vote v WHERE v.benchmark_id = b.id),
-                  b.created_by, b.created_at
+                  b.created_by, b.created_at, b.baseline, b.engine_version, b.judge
            FROM creative_benchmark b ORDER BY b.created_at DESC LIMIT 50"""
     ).fetchall()
     return [
         BenchmarkSummary(
             id=str(r[0]), name=r[1], status=r[2], categories=list(r[3]), per_arm=r[4],
             engine_mode=r[5], pieces=int(r[6]), votes=int(r[7]), created_by=r[8],
-            created_at=r[9].isoformat(),
+            created_at=r[9].isoformat(), engine_version=r[11], judge=r[12],
+            arm_labels=bm.arm_labels(r[10], r[11]),
         )
         for r in rows
     ]  # fmt: skip
@@ -321,6 +330,7 @@ class BlindPair(BaseModel):
     right_asset: str
     category: str
     category_label: str
+    brief: str  # the brief both pieces were made from, word for word
     remaining: int
 
 
@@ -350,11 +360,14 @@ def blind_pair(benchmark_id: UUID, actor: str, ctx: DB) -> BlindPair | None:
     left, right = (
         ((eng, eng_asset), (base, base_asset)) if flip else ((base, base_asset), (eng, eng_asset))
     )
-    c = bm.CATEGORIES.get(cat)
+    head = ctx.conn.execute(
+        "SELECT baseline FROM creative_benchmark WHERE id = %s", (benchmark_id,)
+    ).fetchone()
+    c = bm.category(cat, str(head[0]) if head else "engine_v1")
     return BlindPair(
         left_id=str(left[0]), right_id=str(right[0]), left_asset=str(left[1]),
         right_asset=str(right[1]), category=cat, category_label=c.label if c else cat,
-        remaining=len(rows),
+        brief=c.direction if c else "", remaining=len(rows),
     )  # fmt: skip
 
 

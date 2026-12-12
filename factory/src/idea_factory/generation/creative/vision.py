@@ -106,15 +106,17 @@ def vision_check(req: dict[str, Any]) -> dict[str, Any]:
     result = out["result"]
     answer = result.get("structured_output") or extract_json(str(result.get("text") or ""))
     ok, detail = verify(answer)
-    return record_step(req["backend"], ok, detail, req["by"], answer)
+    return record_step(req["environment"], req["backend"], ok, detail, req["by"], answer)
 
 
 @DBOS.step()
-def record_step(backend: str, ok: bool, detail: str, by: str, answer: Any) -> dict[str, Any]:
+def record_step(
+    env: str, backend: str, ok: bool, detail: str, by: str, answer: Any
+) -> dict[str, Any]:
     from idea_factory.generation.creative import settings as cset
 
     at = datetime.now(tz=UTC).isoformat(timespec="seconds")
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
-        cset.record_vision(conn, backend, ok, detail, at, by)
+        cset.record_vision(conn, backend, ok, detail, at, by, env)
     return {"status": "succeeded", "ok": ok, "detail": detail, "at": at,
             "answer": json.loads(json.dumps(answer, default=str))}  # fmt: skip

@@ -102,7 +102,8 @@ def test_v2_studies_builds_on_knowledge_critiques_and_fixes_one_region(  # type:
             """SELECT count(*) FROM art_knowledge_use
                WHERE stage IN ('concept', 'direction') AND artwork_id IS NOT NULL"""
         ).fetchone()
-        assert linked is not None and linked[0] > 0
+        assert linked is not None
+        assert linked[0] > 0
 
 
 def test_region_fix_keeps_every_pixel_outside_the_box(tmp_path: Path) -> None:

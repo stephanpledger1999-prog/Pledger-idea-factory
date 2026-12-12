@@ -130,7 +130,8 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
                   (SELECT e.scores FROM artwork_evaluation e WHERE e.artwork_id = w.id
                      AND e.kind = 'technical' ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
                   EXISTS (SELECT 1 FROM artwork_feedback f WHERE f.artwork_id = w.id
-                          AND f.rating >= 4)
+                          AND f.rating >= 4),
+                  w.master_asset_id
            FROM creative_benchmark_item i JOIN artwork w ON w.id = i.artwork_id
            WHERE i.benchmark_id = %s ORDER BY i.created_at, w.created_at""",
         (judge, judge, benchmark_id),
@@ -158,6 +159,7 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
             "review": r[7],
             "overall": float(r[8]) if r[8] is not None and not v2 else None,
             "technical": r[9],
+            "asset": str(r[11]) if r[11] else None,
         }
         for r in rows
     ]  # fmt: skip
@@ -244,6 +246,10 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
         "overall": {a: summarise([p for p in pieces if p["arm"] == a], votes, a) for a in arms},
         "by_category": {},
     }
+    if v2:
+        from idea_factory.generation.creative.critic import LABELS
+
+        out["dimension_labels"] = dict(LABELS)
     out["category_info"] = {
         cat: {"label": c.label, "brief": c.direction}
         for cat in head[1]
@@ -253,6 +259,7 @@ def report(conn: psycopg.Connection, benchmark_id: UUID, compare: Any) -> dict[s
     out["pieces"] = [
         {
             "category": p["category"], "arm": p["arm"], "id": p["id"], "title": p["title"],
+            "asset": p["asset"],
             "summary": (p["review"] or {}).get("summary", ""),
             "counts": (p["review"] or {}).get("counts") if v2 else None,
             "overall": p["overall"],

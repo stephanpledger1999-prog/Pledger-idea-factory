@@ -67,6 +67,14 @@ Last updated: 2026-12-11. The capability-level view with evidence is in [status-
 - Follow-up: when the same equipment type is included at two persistent scopes (for example global and brand), only its highest-ranked scope keeps it, which can make overlapping restrictions look disjoint and block a strict run. To fix by building restrictions from the original rules.
 - Production authorization re-checks the plan against the registry at the moment of authorizing; the database guard itself only sees the stored status.
 
+## Artistic intelligence (ADR 0032)
+- Pipeline v2 is the default but unproven on real artwork until the 12-category benchmark runs on the PC and people vote blind. If it fails the gate, set Settings → Creative pipeline back to v1.
+- Claude image input (`--input-format stream-json` with image blocks) is taken from the Claude Code docs; it has not run on the PC. Until `vision-check --backend claude_cli` passes there, the critic is Codex.
+- The roughly 150 seed knowledge entries are Claude's curation of cited books and museum pages, labelled "not checked by a person". Source URLs were not fetched from the cloud container.
+- "Research" reasons over the knowledge base and the model's own knowledge; live, sourced research is Build 2.
+- The critic is a model: its observations, boxes and fix checks can be wrong. A wrong box edits the wrong place (the rest is proven unchanged and a failed fix check discards the revision). Blind votes and feedback outrank it.
+- Analysis of selected or uploaded artwork, learning from it, an originality monitor (Build 2), live lettering layers in generation and vectorization (Build 3) are not built.
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.
