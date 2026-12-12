@@ -399,7 +399,7 @@ def _values(body: DirectionIn, ctx: Ctx) -> tuple[Any, ...]:
 
 def _blend(ctx: Ctx, blend: vs.StyleBlend) -> vs.StyleBlend:
     """A blend checked against the library, carrying its custom styles' definitions."""
-    lib = sl.load_library(ctx.conn, ctx.business_id)
+    lib = sl.full_library(blend, sl.load_library(ctx.conn, ctx.business_id))
     unknown = [p.key for p in blend.picks if p.key not in lib]
     if unknown:
         raise HTTPException(422, f"no visual style named {unknown[0]}")

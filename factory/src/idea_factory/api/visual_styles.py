@@ -152,6 +152,7 @@ def _check(lib: dict[str, vs.Style], blend: vs.StyleBlend) -> None:
 
 
 def preview_of(lib: dict[str, vs.Style], blend: vs.StyleBlend) -> BlendPreview:
+    lib = sl.full_library(blend, lib)
     r = vs.plan(blend, lib)
     g = vs.compile_style_guidance(blend, lib)
     return BlendPreview(
@@ -187,7 +188,7 @@ class BlendIn(BaseModel):
 def preview(body: BlendIn, ctx: DB) -> BlendPreview:
     """How a combination will be blended: which style shapes which aspect, conflicts with
     how to resolve them, compatible additions, and the exact words every stage reads."""
-    lib = sl.load_library(ctx.conn, ctx.business_id)
+    lib = sl.full_library(body.blend, sl.load_library(ctx.conn, ctx.business_id))
     _check(lib, body.blend)
     return preview_of(lib, sl.with_custom(body.blend, lib))
 
@@ -200,7 +201,7 @@ class SurpriseIn(BaseModel):
 @router.post("/visual-styles/surprise")
 def surprise(body: SurpriseIn, ctx: DB) -> BlendPreview:
     """A random compatible combination; locked styles stay."""
-    lib = sl.load_library(ctx.conn, ctx.business_id)
+    lib = sl.full_library(body.blend, sl.load_library(ctx.conn, ctx.business_id))
     _check(lib, body.blend)
     return preview_of(lib, sl.with_custom(vs.surprise(body.blend, lib, body.seed), lib))
 
@@ -226,7 +227,7 @@ def recommend(body: RecommendIn, ctx: DB) -> Recommendation:
     """A recommended blend for the current design, audience, garment and creative
     direction, with the reason for each pick. Rule-based (reads the words and settings);
     it calls no model."""
-    lib = sl.load_library(ctx.conn, ctx.business_id)
+    lib = sl.full_library(body.blend, sl.load_library(ctx.conn, ctx.business_id))
     _check(lib, body.blend)
     text = [body.text]
     controls = body.controls.model_dump(exclude_none=True) if body.controls else {}
@@ -357,7 +358,7 @@ def list_presets(ctx: DB) -> list[PresetView]:
 
 def _save(ctx: Ctx, body: StylePresetIn, preset_id: UUID | None) -> PresetView:
     actor = ctx.actor(body.actor)
-    lib = sl.load_library(ctx.conn, ctx.business_id)
+    lib = sl.full_library(body.blend, sl.load_library(ctx.conn, ctx.business_id))
     _check(lib, body.blend)
     if body.blend.empty():
         raise HTTPException(422, "choose at least one style for the preset")
@@ -455,7 +456,7 @@ _SCOPE_TABLE = {
 def remember(body: RememberIn, ctx: DB) -> Remembered:
     """Keep a blend for a project, collection, brand or yourself (an empty blend forgets)."""
     actor = ctx.actor(body.actor)
-    lib = sl.load_library(ctx.conn, ctx.business_id)
+    lib = sl.full_library(body.blend, sl.load_library(ctx.conn, ctx.business_id))
     _check(lib, body.blend)
     sid = actor if body.scope == "person" else (body.scope_id or "")
     if body.scope != "person":

@@ -1367,7 +1367,8 @@ def recommend(
             picks.append(StylePick(key=fallback, influence=70))
             reasons.append(f"{lib[fallback].name}: a versatile base when the brief names no style")
     primary = next((p.key for p in picks if lib[p.key].category == "style"), chosen[0])
-    return StyleBlend(picks=picks[:6], primary=primary), reasons
+    # At most six suggestions, but every locked style stays.
+    return StyleBlend(picks=picks[: max(6, len(keep))], primary=primary), reasons
 
 
 # ---- custom styles from words ---------------------------------------------------------------
@@ -1463,4 +1464,8 @@ def restyle_instruction(blend: StyleBlend, lib: dict[str, Style], *, area: bool 
         else PRESERVE
     )
     body = " ".join(x.lstrip("- ") for x in lines)
-    return f"{where} New treatment: {body}"[:1200]
+    avoid = avoid_names(blend, lib)
+    # The avoided looks come first, so the length cap never cuts them off.
+    stay_away = f" Stay away from: {', '.join(avoid)}." if avoid else ""
+    head = f"{where}{stay_away} New treatment: "
+    return (head + body)[:1200]

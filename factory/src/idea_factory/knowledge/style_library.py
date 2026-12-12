@@ -108,9 +108,16 @@ def retire_custom(conn: psycopg.Connection, business: UUID, key: str, by: str) -
     return cur.rowcount > 0
 
 
+def full_library(blend: vs.StyleBlend, lib: dict[str, vs.Style]) -> dict[str, vs.Style]:
+    """The library plus the custom styles a saved blend carries with it, so retiring a
+    custom style never breaks a preset, direction or run that already uses it."""
+    return {**vs.lib_for(blend), **lib}
+
+
 def with_custom(blend: vs.StyleBlend, lib: dict[str, vs.Style]) -> vs.StyleBlend:
     """The blend with the definitions of the custom styles it uses, so it can travel in a
     run's configuration and be read without the database. Unknown keys are dropped."""
+    lib = full_library(blend, lib)
     picks = [p for p in blend.picks if p.key in lib]
     custom = []
     for p in picks:

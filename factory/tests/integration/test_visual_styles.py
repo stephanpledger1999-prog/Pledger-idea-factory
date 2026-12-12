@@ -173,6 +173,15 @@ def test_library_preview_presets_favorites_custom(client: TestClient) -> None:  
     assert cust["key"] not in {x["key"] for x in _ok(client.get("/api/visual-styles"))["styles"]}
     kept = next(x for x in _ok(client.get("/api/style-presets")) if x["id"] == pre["id"])
     assert any(c.get("key") == cust["key"] for c in kept["blend"]["custom"])
+    # A saved blend that uses the retired style still previews and composes.
+    assert _ok(client.post("/api/visual-styles/preview", json={"blend": kept["blend"]}))["short"]
+    d = _save(client)
+    c = client.post(
+        "/api/creative-directions/compose",
+        json={"direction_id": d["id"], "start": "surprise", "styles": kept["blend"]},
+    )
+    assert c.status_code == 200, c.text
+    assert c.json()["config"]["art_direction"]["styles"]["picks"][0]["key"] == cust["key"]
     empty = client.post(
         "/api/style-presets", json={"actor": "Stephan", "name": "Empty", "blend": {}}
     )

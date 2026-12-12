@@ -623,7 +623,7 @@ def restyle_text(ctx: Ctx, blend: vs.StyleBlend | None, *, area: bool = False) -
     """A Studio restyle's instruction and its label, from a style blend (ADR 0034)."""
     if blend is None or blend.empty():
         return "", ""
-    lib = sl.load_library(ctx.conn, ctx.business_id)
+    lib = sl.full_library(blend, sl.load_library(ctx.conn, ctx.business_id))
     unknown = [p.key for p in blend.picks if p.key not in lib]
     if unknown:
         raise HTTPException(422, f"no visual style named {unknown[0]}")

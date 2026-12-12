@@ -221,7 +221,9 @@ def test_surprise_keeps_locked_styles_and_is_compatible() -> None:
         assert 2 <= len(keys) <= 6
         assert not [c for c in vs.conflicts(out, LIB) if c["severity"] == "clash"], keys
         assert sum(1 for k in keys if LIB[k].category == "color") <= 1
-    assert vs.surprise(locked, LIB, seed=3) == vs.surprise(locked, LIB, seed=3)
+    first = vs.surprise(locked, LIB, seed=3)
+    again = vs.surprise(locked, LIB, seed=3)
+    assert first == again  # the same seed gives the same mix
 
 
 def test_recommend_reads_brief_garment_and_settings() -> None:
@@ -300,3 +302,23 @@ def test_styles_reach_every_stage_through_art_direction() -> None:
     # No styles: nothing changes from before.
     plain = ad.ArtDirection()
     assert "seinen" not in ad.render_rules(plain).lower()
+
+
+def test_recommend_keeps_every_locked_style() -> None:
+    keys = ["seinen", "gothic", "engraving", "blackwork", "distressed", "stone", "film_grain"]
+    locked = [vs.StylePick(key=k, influence=50, locked=True) for k in keys]
+    b, _ = vs.recommend(LIB, text="dark manga", locked=locked)
+    assert set(keys) <= {p.key for p in b.picks}
+
+
+def test_restyle_names_the_avoided_styles() -> None:
+    b = vs.StyleBlend(
+        picks=[
+            vs.StylePick(key="engraving", influence=80),
+            vs.StylePick(key="anime", excluded=True),
+        ]
+    )
+    for area in (False, True):
+        text = vs.restyle_instruction(b, LIB, area=area)
+        assert "Stay away from:" in text
+        assert "anime" in text.lower()
