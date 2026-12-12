@@ -692,8 +692,9 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
     else:
         found = sl.recall(
             ctx.conn, ctx.business_id, direction_id=body.direction_id,
-            project_id=body.project_id, brand_id=body.brand_id,
-            person=body.actor or None,
+            # A project is a collection, so styles kept for it either way apply.
+            project_id=body.project_id, collection_id=body.project_id,
+            brand_id=body.brand_id, person=body.actor or None,
         )  # fmt: skip
         lib = sl.load_library(ctx.conn, ctx.business_id)
         b.styles = sl.with_custom(vs.parse_blend(found["blend"]), lib).model_dump(mode="json")

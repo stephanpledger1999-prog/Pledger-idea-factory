@@ -742,6 +742,9 @@ PAIRS: tuple[tuple[str, str, str], ...] = (
 )  # fmt: skip
 
 
+MAX_PICKS = 12
+
+
 class StylePick(BaseModel):
     """One selected style in a blend."""
 
@@ -759,13 +762,13 @@ class StyleBlend(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    picks: list[StylePick] = Field(default_factory=list, max_length=12)
+    picks: list[StylePick] = Field(default_factory=list, max_length=MAX_PICKS)
     primary: str = Field(default="", max_length=64)
     palette: list[str] = Field(default_factory=list, max_length=8)  # custom palette colours
     note: str = Field(default="", max_length=300)  # the person's own words on the blend
     # Definitions of the custom styles it uses (visual_style rows), carried with the blend so
     # every stage can read them without the database.
-    custom: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+    custom: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_PICKS)
 
     @field_validator("picks")
     @classmethod
@@ -1218,6 +1221,8 @@ def surprise(blend: StyleBlend, lib: dict[str, Style], seed: int | None = None) 
     plan_cats.append("color")
     picks = list(locked)
     for cat in plan_cats:
+        if len(picks) >= MAX_PICKS:
+            break  # a full blend of locked styles stays as it is
         if any(lib[k].category == cat for k in keys):
             continue
         pool = [s for s in lib.values() if s.category == cat and s.key not in keys

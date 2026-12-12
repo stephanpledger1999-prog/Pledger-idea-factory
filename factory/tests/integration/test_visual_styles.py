@@ -301,6 +301,47 @@ def test_styles_reach_a_batch_through_direction_project_and_memory(
     )
     assert c4["styles_source"] == "project"
     assert c4["config"]["art_direction"]["styles"]["picks"][0]["key"] == "irezumi"
+    # Styles kept for the project as a collection apply too.
+    _ok(
+        client.put(
+            "/api/visual-styles/remembered",
+            json={"actor": "Stephan", "scope": "project", "scope_id": str(proj), "blend": {}},
+        )
+    )
+    _ok(
+        client.put(
+            "/api/visual-styles/remembered",
+            json={
+                "actor": "Stephan",
+                "scope": "collection",
+                "scope_id": str(proj),
+                "blend": {"picks": [{"key": "woodcut", "influence": 70}]},
+            },
+        )
+    )
+    c5 = _ok(
+        client.post(
+            "/api/creative-directions/compose",
+            json={
+                "direction_id": d["id"],
+                "start": "surprise",
+                "actor": "Stephan",
+                "project_id": str(proj),
+            },
+        )
+    )
+    assert c5["styles_source"] == "collection"
+    _ok(
+        client.put(
+            "/api/visual-styles/remembered",
+            json={
+                "actor": "Stephan",
+                "scope": "project",
+                "scope_id": str(proj),
+                "blend": {"picks": [{"key": "irezumi", "influence": 70}]},
+            },
+        )
+    )
     got = _ok(client.get("/api/visual-styles/remembered", params={"project_id": str(proj)}))
     assert got["source"] == "project"
     missing = client.put(

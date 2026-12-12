@@ -801,8 +801,14 @@ function Advanced({
                     tone="ghost"
                     onClick={() => {
                       let b = blend;
-                      for (const p of asBlend(found.blend).picks ?? []) if (!hasPick(b, p.key)) b = { ...b, picks: [...(b.picks ?? []), { ...p, influence: Math.min(p.influence, 50) }] };
+                      const left: string[] = [];
+                      for (const p of asBlend(found.blend).picks ?? []) {
+                        if (hasPick(b, p.key)) continue;
+                        if ((b.picks ?? []).length >= MAX_PICKS) left.push(p.key);
+                        else b = { ...b, picks: [...(b.picks ?? []), { ...p, influence: Math.min(p.influence, 50) }] };
+                      }
                       onChange(b);
+                      setNote(left.length ? `Added what fits; ${left.length} not added (at most ${MAX_PICKS} styles).` : "Added to your styles.");
                     }}
                   >
                     Add to mine

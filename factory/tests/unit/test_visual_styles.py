@@ -322,3 +322,10 @@ def test_restyle_names_the_avoided_styles() -> None:
         text = vs.restyle_instruction(b, LIB, area=area)
         assert "Stay away from:" in text
         assert "anime" in text.lower()
+
+
+def test_surprise_never_exceeds_the_blend_limit() -> None:
+    keys = [s.key for s in vs.SEED if s.category == "texture"][: vs.MAX_PICKS]
+    full = vs.StyleBlend(picks=[vs.StylePick(key=k, locked=True) for k in keys])
+    out = vs.surprise(full, LIB, seed=1)
+    assert [p.key for p in out.picks] == keys
