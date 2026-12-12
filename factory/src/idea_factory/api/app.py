@@ -49,6 +49,7 @@ from idea_factory.api.studio_edit import router as studio_edit_router
 from idea_factory.api.studio_layers import router as studio_layers_router
 from idea_factory.api.supervisor import router as scheduler_router
 from idea_factory.api.topics import router as topics_router
+from idea_factory.api.visual_styles import router as visual_styles_router
 
 CLIENT_HEADER = "x-factory-client"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -190,6 +191,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
     app.include_router(artwork_router)
     app.include_router(creative_router)
     app.include_router(directions_router)
+    app.include_router(visual_styles_router)
     app.include_router(graph_router)
     app.include_router(home_router)
     app.include_router(topics_router)

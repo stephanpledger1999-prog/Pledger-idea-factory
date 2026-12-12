@@ -165,7 +165,7 @@ class ArtBrief(BaseModel):
     engine: str = Field(default="", max_length=20)  # "v2" for pipeline v2 briefs
     # Art direction settings (ADR 0033): the rule added to the render instruction, the
     # concept's interpretation method and the settings it was made with.
-    look: str = Field(default="", max_length=700)
+    look: str = Field(default="", max_length=1221)  # art_direction.LOOK_MAX
     interpretation: str = Field(default="", max_length=20)
     art_direction: dict[str, Any] | None = None
 

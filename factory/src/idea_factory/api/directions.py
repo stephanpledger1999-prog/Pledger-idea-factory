@@ -15,7 +15,9 @@ from idea_factory.api.context import DB, Ctx
 from idea_factory.api.models import Acting, Job, JobRequest
 from idea_factory.generation import runs as gr
 from idea_factory.generation.creative import art_direction as adm
+from idea_factory.generation.creative import visual_styles as vs
 from idea_factory.knowledge import directions as dr
+from idea_factory.knowledge import style_library as sl
 from idea_factory.knowledge import taste
 
 router = APIRouter(prefix="/api")
@@ -82,6 +84,8 @@ class DirectionIn(Acting):
     reference_traits: list[ReferenceTraitIn] = Field(default_factory=list, max_length=12)
     reference_guidance: str = Field(default="", max_length=1500)
     type_layout: Literal["above", "behind"] = "above"
+    # The Visual Style Studio blend (ADR 0034).
+    style_blend: vs.StyleBlend = Field(default_factory=vs.StyleBlend)
 
     @field_validator("art_styles", "palette", "avoid")
     @classmethod
@@ -144,6 +148,7 @@ class DirectionView(BaseModel):
     reference_guidance: str
     type_layout: str
     look: str
+    style_blend: dict[str, Any] = Field(default_factory=dict)
 
 
 _VIEW = """
@@ -153,7 +158,7 @@ SELECT d.id, d.name, d.art_styles, d.slogan_tone, d.garments, d.placement, d.let
        d.status, d.created_by, d.updated_by, d.updated_at,
        (SELECT count(*) FROM collection c WHERE c.creative_direction_id = d.id),
        d.controls, d.interpretations, d.audience, d.subject_matter, d.meaning, d.avoid_look,
-       d.reference_traits, d.reference_guidance, d.type_layout
+       d.reference_traits, d.reference_guidance, d.type_layout, d.style_blend
 FROM creative_direction d LEFT JOIN equipment_preset p ON p.id = d.equipment_preset_id
 """
 
@@ -231,6 +236,7 @@ def _view(r: Any, ctx: Ctx | None = None) -> DirectionView:
         reference_traits=dr.with_artwork_traits(r[29], [str(x) for x in r[8] or []]),
         reference_guidance=r[30],
         type_layout=r[31],
+        style_blend=dict(r[32] or {}),
     )
     return DirectionView(
         id=r[0],
@@ -266,7 +272,8 @@ def _view(r: Any, ctx: Ctx | None = None) -> DirectionView:
         reference_traits=_trait_views(ctx, d.reference_traits),
         reference_guidance=d.reference_guidance,
         type_layout=d.type_layout,
-        look=dr.short_look(dr.art_direction(d, dr.Brief())),
+        look=dr.short_look(dr.art_direction(d, dr.Brief()), styles=True),
+        style_blend=vs.parse_blend(d.style_blend).model_dump(mode="json"),
     )
 
 
@@ -358,7 +365,8 @@ def _traits(body: DirectionIn) -> list[dict[str, Any]]:
     return dr.with_artwork_traits(out, [str(x) for x in body.reference_artwork_ids])
 
 
-def _values(body: DirectionIn) -> tuple[Any, ...]:
+def _values(body: DirectionIn, ctx: Ctx) -> tuple[Any, ...]:
+    blend = _blend(ctx, body.style_blend)
     return (
         " ".join(body.name.split()),
         Jsonb(body.art_styles),
@@ -385,7 +393,17 @@ def _values(body: DirectionIn) -> tuple[Any, ...]:
         Jsonb(_traits(body)),
         body.reference_guidance.strip(),
         body.type_layout,
+        Jsonb(blend.model_dump(mode="json")),
     )
+
+
+def _blend(ctx: Ctx, blend: vs.StyleBlend) -> vs.StyleBlend:
+    """A blend checked against the library, carrying its custom styles' definitions."""
+    lib = sl.full_library(blend, sl.load_library(ctx.conn, ctx.business_id))
+    unknown = [p.key for p in blend.picks if p.key not in lib]
+    if unknown:
+        raise HTTPException(422, f"no visual style named {unknown[0]}")
+    return sl.with_custom(blend, lib)
 
 
 def _name_taken(ctx: Ctx, name: str, other: UUID | None) -> None:
@@ -407,11 +425,12 @@ def create_direction(body: DirectionIn, ctx: DB) -> DirectionView:
                placement, lettering, palette, reference_artwork_ids, reference_notes, avoid,
                avoid_areas, include_areas, equipment_preset_id, notes, variety, quantity,
                controls, interpretations, audience, subject_matter, meaning, avoid_look,
-               reference_traits, reference_guidance, type_layout, created_by, updated_by)
+               reference_traits, reference_guidance, type_layout, style_blend, created_by,
+               updated_by)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                   %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            RETURNING id""",
-        (ctx.business_id, *_values(body), actor, actor),
+        (ctx.business_id, *_values(body, ctx), actor, actor),
     ).fetchone()
     assert row is not None  # noqa: S101
     ctx.audit(actor, "direction.create", str(row[0]), {"name": body.name})
@@ -431,10 +450,10 @@ def update_direction(direction_id: UUID, body: DirectionIn, ctx: DB) -> Directio
                include_areas = %s, equipment_preset_id = %s, notes = %s, variety = %s,
                quantity = %s, controls = %s, interpretations = %s, audience = %s,
                subject_matter = %s, meaning = %s, avoid_look = %s, reference_traits = %s,
-               reference_guidance = %s, type_layout = %s, updated_by = %s,
+               reference_guidance = %s, type_layout = %s, style_blend = %s, updated_by = %s,
                updated_at = now()
            WHERE id = %s AND business_id = %s""",
-        (*_values(body), actor, direction_id, ctx.business_id),
+        (*_values(body, ctx), actor, direction_id, ctx.business_id),
     )
     ctx.audit(actor, "direction.update", str(direction_id), {"name": body.name})
     return direction_view(ctx, direction_id)
@@ -543,10 +562,24 @@ ANIME_GYM_LOOK: dict[str, Any] = {
 }
 
 
+# The starter's visual style blend (ADR 0034): seinen leads, drawn in heavy ink with
+# engraved shading, gothic seasoning and a distressed print surface, in a limited palette.
+ANIME_GYM_STYLES: dict[str, Any] = {
+    "picks": [
+        {"key": "seinen", "influence": 80}, {"key": "ink_drawing", "influence": 60},
+        {"key": "engraving", "influence": 45}, {"key": "gothic", "influence": 35},
+        {"key": "distressed", "influence": 30}, {"key": "limited_palette", "influence": 70},
+    ],
+    "primary": "seinen",
+    "palette": ["bone white", "ink black", "aged gold", "muted oxblood"],
+}  # fmt: skip
+
+
 def anime_gym_direction(areas: set[str], preset: Any) -> dict[str, Any]:
     return {
         "name": ANIME_GYM_STREETWEAR["name"],
         **ANIME_GYM_LOOK,
+        "style_blend": ANIME_GYM_STYLES,
         "garments": ["oversized_tee", "hoodie"],
         "placement": "front_emblem_back_print",
         "lettering": "separate",
@@ -591,6 +624,10 @@ class ComposeRequest(BaseModel):
     # The six settings for this batch (they start from the direction's), ADR 0033.
     controls: adm.ArtControls | None = None
     interpretations: list[adm.Interpretation] | None = Field(default=None, max_length=9)
+    # The style blend for this batch (ADR 0034); None = the direction's own, else the one
+    # remembered for the project, the brand or the person.
+    styles: vs.StyleBlend | None = None
+    brand_id: UUID | None = None
     # Whose quick feedback to show as learned (the person composing).
     actor: str | None = Field(default=None, max_length=80)
 
@@ -610,6 +647,10 @@ class Composed(BaseModel):
     direction: DirectionView
     # What the person's quick feedback will change in this batch (ADR 0033).
     learned: list[LearnedItem] = Field(default_factory=list)
+    # The batch's style blend and where it came from (ADR 0034): request, direction,
+    # project, collection, brand, person or none.
+    styles: dict[str, Any] = Field(default_factory=dict)
+    styles_source: str = "none"
 
 
 def _titles(ctx: Ctx, ids: list[UUID]) -> dict[str, str]:
@@ -645,6 +686,19 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         controls=body.controls.model_dump(exclude_unset=True) if body.controls else None,
         interpretations=list(body.interpretations) if body.interpretations is not None else None,
     )
+    if body.styles is not None:
+        b.styles = _blend(ctx, body.styles).model_dump(mode="json")
+        styles_source = "request"
+    else:
+        found = sl.recall(
+            ctx.conn, ctx.business_id, direction_id=body.direction_id,
+            # A project is a collection, so styles kept for it either way apply.
+            project_id=body.project_id, collection_id=body.project_id,
+            brand_id=body.brand_id, person=body.actor or None,
+        )  # fmt: skip
+        lib = sl.load_library(ctx.conn, ctx.business_id)
+        b.styles = sl.with_custom(vs.parse_blend(found["blend"]), lib).model_dump(mode="json")
+        styles_source = found["source"]
     refs = [str(x) for x in body.reference_ids]
     if body.start == "references":
         refs = refs or d.reference_artwork_ids
@@ -721,6 +775,8 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
         config=parsed.model_dump(mode="json"),
         direction=v,
         learned=[LearnedItem(**i) for i in learned],
+        styles=b.styles or {},
+        styles_source=styles_source,
     )
 
 

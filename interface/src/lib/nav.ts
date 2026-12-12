@@ -48,7 +48,7 @@ export const SECTIONS: NavSection[] = [
     href: "/library",
     label: "Library",
     hint: "Everything made so far",
-    paths: ["/library", "/artwork", "/studio", "/showcase", "/ideas", "/review", "/brands", "/universes", "/topics", "/themes", "/graph", "/benchmark", "/knowledge"],
+    paths: ["/library", "/artwork", "/studio", "/showcase", "/ideas", "/review", "/brands", "/universes", "/topics", "/themes", "/graph", "/benchmark", "/knowledge", "/styles"],
     tabs: [
       { href: "/library", label: "Overview" },
       { href: "/artwork", label: "Artwork", counters: ["artwork", "artwork_versions"] },
@@ -63,6 +63,7 @@ export const SECTIONS: NavSection[] = [
       { href: "/graph", label: "Idea map" },
       { href: "/benchmark", label: "Design benchmark" },
       { href: "/knowledge", label: "Art knowledge" },
+      { href: "/styles", label: "Visual styles" },
     ],
     counters: ["artwork", "artwork_versions", "studio", "ideas", "review", "brands", "universes", "topics", "themes"],
   },

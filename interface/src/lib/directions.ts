@@ -220,5 +220,7 @@ export function toInput(d: Direction): DirectionIn {
     reference_traits: d.reference_traits.map((t) => ({ kind: t.kind, id: t.id, aspects: t.aspects, guidance: t.guidance })),
     reference_guidance: d.reference_guidance,
     type_layout: d.type_layout as DirectionIn["type_layout"],
+    // Kept as saved, so editing anything else never drops the direction's styles.
+    style_blend: (d.style_blend ?? {}) as DirectionIn["style_blend"],
   };
 }

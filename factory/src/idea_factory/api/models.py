@@ -544,6 +544,8 @@ JobKind = Literal[
     "review_art",
     "write_slogans",
     "study_references",
+    "extract_styles",
+    "style_thumbnails",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -598,6 +600,10 @@ class JobRequest(Acting):
     # study_references: guidance from the reference images of direction_id (ADR 0033).
     direction_id: UUID | None = None
     project_id: UUID | None = None
+    # style_thumbnails: remake these styles' samples (default: styles without one).
+    style_keys: list[Annotated[str, Field(pattern=r"^[a-z0-9_]{2,64}$")]] = Field(
+        default_factory=list, max_length=24
+    )
 
     @field_validator("version_kinds", "redraw")
     @classmethod

@@ -24,9 +24,11 @@ from pydantic import BaseModel, Field
 from idea_factory.api import models as m
 from idea_factory.api.context import DB, Ctx, database_url
 from idea_factory.api.routes import asset_root, start_job
+from idea_factory.generation.creative import visual_styles as vs
 from idea_factory.knowledge import equipment as eq
 from idea_factory.knowledge import studio as st
 from idea_factory.knowledge import studio_db as sdb
+from idea_factory.knowledge import style_library as sl
 from idea_factory.knowledge import taxonomy as taxo
 
 router = APIRouter(prefix="/api/studio")
@@ -52,6 +54,9 @@ class Controls(BaseModel):
     keep: str = Field(default="", max_length=600)
     change: str = Field(default="", max_length=600)
     avoid: str = Field(default="", max_length=600)
+    # Visual Style Studio (ADR 0034): change only the artistic treatment to this blend,
+    # keeping subject, composition, proportions and placement.
+    restyle: vs.StyleBlend | None = None
 
 
 class PassSpec(BaseModel):
@@ -614,15 +619,34 @@ def update_reference(ref_id: UUID, body: RefUpdate, ctx: DB) -> dict[str, Any]:
 # ---- passes -------------------------------------------------------------------------------
 
 
+def restyle_text(ctx: Ctx, blend: vs.StyleBlend | None, *, area: bool = False) -> tuple[str, str]:
+    """A Studio restyle's instruction and its label, from a style blend (ADR 0034)."""
+    if blend is None or blend.empty():
+        return "", ""
+    lib = sl.full_library(blend, sl.load_library(ctx.conn, ctx.business_id))
+    unknown = [p.key for p in blend.picks if p.key not in lib]
+    if unknown:
+        raise HTTPException(422, f"no visual style named {unknown[0]}")
+    try:
+        text = vs.restyle_instruction(blend, lib, area=area)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    return text, vs.short_text(blend, lib)
+
+
 def _prepare(ctx: Ctx, design_id: UUID, spec: PassSpec) -> dict[str, Any]:
     _design_or_404(ctx, design_id)
+    controls = spec.controls.model_dump(exclude={"restyle"})
+    controls["restyle"], controls["restyle_label"] = restyle_text(ctx, spec.controls.restyle)
+    if controls["restyle"] and spec.action == "generate":
+        raise HTTPException(422, "a restyle starts from a version: choose one to restyle")
     try:
         return sdb.prepare_pass(
             ctx.conn,
             design_id,
             spec.action,
             spec.base_version_id,
-            spec.controls.model_dump(),
+            controls,
             spec.count,
             spec.backend,
         )

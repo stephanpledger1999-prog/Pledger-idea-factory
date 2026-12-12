@@ -116,7 +116,8 @@ def prepare_pass(
         if ok[0] != "accepted":
             raise ValueError("accept or discard the proposed edit before working from it")
     changes = (
-        clean["change"]
+        clean.get("restyle")
+        or clean["change"]
         or any(clean[k] for k in st.TEXT_FIELDS)
         or clean["palette_hex"]
         or clean["aspect"] != "keep"
@@ -378,6 +379,8 @@ def prepare_area_edit(
     keep: str = "",
     avoid: str = "",
     backend: str = "codex_cli",
+    restyle: str = "",
+    restyle_label: str = "",
 ) -> dict[str, Any]:
     """Everything an area edit will send, without sending it."""
     from PIL import Image
@@ -397,7 +400,12 @@ def prepare_area_edit(
         "keep": keep.strip()[: sa.MAX_TEXT],
         "avoid": avoid.strip()[: sa.MAX_TEXT],
     }
-    prompt = sa.compile_area_instruction(clean["change"], clean["keep"], clean["avoid"])
+    if restyle.strip():
+        clean["restyle"] = restyle.strip()[: st.MAX_RESTYLE]
+        clean["restyle_label"] = restyle_label.strip()[:200]
+    prompt = sa.compile_area_instruction(
+        clean["change"], clean["keep"], clean["avoid"], restyle=clean.get("restyle", "")
+    )
     b = st.CAPABILITIES[backend]
     box = sa.bbox(mask)
     return {

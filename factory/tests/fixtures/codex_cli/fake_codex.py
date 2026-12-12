@@ -90,6 +90,28 @@ elif scenario in ("ok", "two") and "REFERENCE STUDY." in stdin[:200]:
         "combined": "Heavy black ink, cross-hatched shadows, bone and aged-gold accents.",
     }
     emit({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(study)}})
+elif scenario in ("ok", "two") and stdin.startswith("STYLE EXTRACTION."):
+    # ADR 0034: the styles of an uploaded image, one new look the library lacks, and one
+    # unknown key the factory must drop.
+    seen = {
+        "styles": [
+            {"key": "engraving", "influence": 80},
+            {"key": "gothic", "influence": 55},
+            {"key": "pure_bw", "influence": 70},
+            {"key": "full_color", "influence": 40},
+            {"key": "not_a_style", "influence": 50},
+        ],
+        "primary": "engraving",
+        "new_styles": [
+            {
+                "name": "Banknote guilloche",
+                "category": "texture",
+                "look": "fine interlaced spirograph lines like a banknote border",
+            }
+        ],
+        "summary": "Engraved gothic linework in pure black and white.",
+    }
+    emit({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(seen)}})
 elif scenario in ("ok", "two") and stdin.startswith("VISION CHECK."):
     seen = {"shapes": 3, "colors": ["red", "blue", "yellow"], "text": "Pledger"}
     emit({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(seen)}})

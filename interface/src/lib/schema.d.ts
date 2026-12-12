@@ -3423,6 +3423,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/style-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Presets */
+        get: operations["list_presets_api_style_presets_get"];
+        put?: never;
+        /**
+         * Create Preset
+         * @description Save a named style combination.
+         */
+        post: operations["create_preset_api_style_presets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/style-presets/{preset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Preset
+         * @description Save a new revision of a preset (every revision is kept).
+         */
+        put: operations["update_preset_api_style_presets__preset_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/style-presets/{preset_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Preset */
+        post: operations["archive_preset_api_style_presets__preset_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/style-presets/{preset_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preset Revisions */
+        get: operations["preset_revisions_api_style_presets__preset_id__revisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/taxonomy": {
         parameters: {
             query?: never;
@@ -3619,6 +3694,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/visual-styles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library
+         * @description Every style with its description, what it shapes, its sample image (when made) and
+         *     whether this person marked it a favourite.
+         */
+        get: operations["library_api_visual_styles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/custom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Custom
+         * @description Add a style in your own words ("rusted Soviet propaganda poster with halftone").
+         */
+        post: operations["add_custom_api_visual_styles_custom_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/custom/{key}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retire Custom */
+        post: operations["retire_custom_api_visual_styles_custom__key__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extract
+         * @description Read the visual styles of an uploaded image (one image-reading call). Upload with
+         *     POST /api/creative-directions/reference-uploads first.
+         */
+        post: operations["extract_api_visual_styles_extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/extractions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Extractions */
+        get: operations["extractions_api_visual_styles_extractions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description How a combination will be blended: which style shapes which aspect, conflicts with
+         *     how to resolve them, compatible additions, and the exact words every stage reads.
+         */
+        post: operations["preview_api_visual_styles_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/recommend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recommend
+         * @description A recommended blend for the current design, audience, garment and creative
+         *     direction, with the reason for each pick. Rule-based (reads the words and settings);
+         *     it calls no model.
+         */
+        post: operations["recommend_api_visual_styles_recommend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/remembered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Remembered
+         * @description The blend that applies here: the direction's own, then the project's, the
+         *     collection's, the brand's, then the person's last used.
+         */
+        get: operations["remembered_api_visual_styles_remembered_get"];
+        /**
+         * Remember
+         * @description Keep a blend for a project, collection, brand or yourself (an empty blend forgets).
+         */
+        put: operations["remember_api_visual_styles_remembered_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/surprise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Surprise
+         * @description A random compatible combination; locked styles stay.
+         */
+        post: operations["surprise_api_visual_styles_surprise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/thumbnails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Thumbnails
+         * @description Make sample images for styles that have none (or remake the ones named): one image
+         *     call each, on the image subscription.
+         */
+        post: operations["make_thumbnails_api_visual_styles_thumbnails_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visual-styles/{key}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Favorite */
+        put: operations["favorite_api_visual_styles__key__favorite_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3802,7 +4099,10 @@ export interface components {
              * @constant
              */
             backend: "codex_cli";
-            /** Change */
+            /**
+             * Change
+             * @default
+             */
             change: string;
             /**
              * Keep
@@ -3811,6 +4111,7 @@ export interface components {
             keep: string;
             /** Mask Png */
             mask_png: string;
+            styles?: components["schemas"]["StyleBlend"] | null;
             /**
              * Version Id
              * Format: uuid
@@ -3832,7 +4133,10 @@ export interface components {
              * @constant
              */
             backend: "codex_cli";
-            /** Change */
+            /**
+             * Change
+             * @default
+             */
             change: string;
             /**
              * Keep
@@ -3841,6 +4145,7 @@ export interface components {
             keep: string;
             /** Mask Png */
             mask_png: string;
+            styles?: components["schemas"]["StyleBlend"] | null;
             /**
              * Version Id
              * Format: uuid
@@ -4009,6 +4314,7 @@ export interface components {
              * @default
              */
             reference_guidance: string;
+            styles?: components["schemas"]["StyleBlend"];
             /**
              * Subject
              * @default
@@ -4436,6 +4742,21 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** AspectPlanView */
+        AspectPlanView: {
+            /** Aspect */
+            aspect: string;
+            /** Label */
+            label: string;
+            /** Owner */
+            owner: string;
+            /** Owner Name */
+            owner_name: string;
+            /** Phrase */
+            phrase: string;
+            /** Support */
+            support: string[];
+        };
         /** AssetDetail */
         AssetDetail: {
             /** Brief */
@@ -4692,6 +5013,34 @@ export interface components {
             status: string;
             /** Votes */
             votes: number;
+        };
+        /** BlendIn */
+        BlendIn: {
+            blend: components["schemas"]["StyleBlend"];
+        };
+        /** BlendPreview */
+        BlendPreview: {
+            /** Avoid */
+            avoid: string[];
+            blend: components["schemas"]["StyleBlend"];
+            /** Conflicts */
+            conflicts: components["schemas"]["Conflict"][];
+            /** Critique */
+            critique: string[];
+            /** Plan */
+            plan: components["schemas"]["AspectPlanView"][];
+            /** Primary */
+            primary: string;
+            /** Render */
+            render: string;
+            /** Settings */
+            settings: string;
+            /** Short */
+            short: string;
+            /** Suggestions */
+            suggestions: components["schemas"]["StyleSuggestion"][];
+            /** Unknown */
+            unknown: string[];
         };
         /**
          * BlindPair
@@ -4991,6 +5340,15 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** CategoryView */
+        CategoryView: {
+            /** Hint */
+            hint: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
         /** Character */
         Character: {
             /**
@@ -5099,6 +5457,8 @@ export interface components {
             actor?: string | null;
             /** Artwork Id */
             artwork_id?: string | null;
+            /** Brand Id */
+            brand_id?: string | null;
             /** Combine */
             combine?: components["schemas"]["CombinePick"][];
             controls?: components["schemas"]["ArtControls"] | null;
@@ -5131,6 +5491,7 @@ export interface components {
              * @enum {string}
              */
             start: "idea" | "references" | "surprise" | "keep_slogan" | "collection" | "combine" | "front_emblem";
+            styles?: components["schemas"]["StyleBlend"] | null;
             /** Variety */
             variety?: ("close" | "balanced" | "explore") | null;
         };
@@ -5143,8 +5504,31 @@ export interface components {
             direction: components["schemas"]["DirectionView"];
             /** Learned */
             learned?: components["schemas"]["LearnedItem"][];
+            /** Styles */
+            styles?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Styles Source
+             * @default none
+             */
+            styles_source: string;
             /** Summary */
             summary: string;
+        };
+        /** Conflict */
+        Conflict: {
+            /** Advice */
+            advice: string;
+            /** Keys */
+            keys: string[];
+            /** Names */
+            names: string[];
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "clash" | "tension" | "overlap";
         };
         /** ControlEvent */
         ControlEvent: {
@@ -5222,6 +5606,7 @@ export interface components {
             palette: string;
             /** Palette Hex */
             palette_hex?: string[];
+            restyle?: components["schemas"]["StyleBlend"] | null;
             /**
              * Subject
              * @default
@@ -5295,6 +5680,17 @@ export interface components {
             schedule: string | null;
             /** Weekly Limit */
             weekly_limit: number;
+        };
+        /** CustomStyleIn */
+        CustomStyleIn: {
+            /** Actor */
+            actor: string;
+            /** Category */
+            category?: ("style" | "medium" | "tattoo" | "texture" | "color" | "custom") | null;
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
         };
         /** Decision */
         "Decision-Input": {
@@ -5532,6 +5928,7 @@ export interface components {
              * @default
              */
             slogan_tone: string;
+            style_blend?: components["schemas"]["StyleBlend"];
             /**
              * Subject Matter
              * @default
@@ -5610,6 +6007,10 @@ export interface components {
             slogan_tone: string;
             /** Status */
             status: string;
+            /** Style Blend */
+            style_blend?: {
+                [key: string]: unknown;
+            };
             /** Subject Matter */
             subject_matter: string;
             /** Summary */
@@ -5723,12 +6124,61 @@ export interface components {
             /** Routes */
             routes: components["schemas"]["RouteRow"][];
         };
+        /** ExtractIn */
+        ExtractIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+        };
+        /** Extraction */
+        Extraction: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Blend */
+            blend: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Made At
+             * Format: date-time
+             */
+            made_at: string;
+            /** Made By */
+            made_by: string;
+            /** New Styles */
+            new_styles: string[];
+            preview: components["schemas"]["BlendPreview"];
+            /** Summary */
+            summary: string;
+        };
         /** FacetCount */
         FacetCount: {
             /** Count */
             count: number;
             /** Value */
             value: string;
+        };
+        /** FavoriteIn */
+        FavoriteIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Favorite
+             * @default true
+             */
+            favorite: boolean;
         };
         /** Feedback */
         Feedback: {
@@ -6316,7 +6766,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -6354,6 +6804,8 @@ export interface components {
             route: "original" | "fan_art" | "any";
             /** Run Id */
             run_id?: string | null;
+            /** Style Keys */
+            style_keys?: string[];
             /** Subject Id */
             subject_id?: string | null;
             /** Subject Kind */
@@ -6698,6 +7150,21 @@ export interface components {
             items: components["schemas"]["LearnedPreference"][];
             /** Note */
             note: string;
+        };
+        /** Library */
+        Library: {
+            /** Aspects */
+            aspects: {
+                [key: string]: string;
+            };
+            /** Categories */
+            categories: components["schemas"]["CategoryView"][];
+            /** Quick Transforms */
+            quick_transforms: components["schemas"]["QuickTransform"][];
+            /** Styles */
+            styles: components["schemas"]["StyleView"][];
+            /** Thumbnails Made */
+            thumbnails_made: number;
         };
         /** LinkIn */
         LinkIn: {
@@ -7355,6 +7822,53 @@ export interface components {
             name: string;
             selection: components["schemas"]["EquipmentSelection"];
         };
+        /** PresetView */
+        PresetView: {
+            /** Blend */
+            blend: {
+                [key: string]: unknown;
+            };
+            /** Cover Artwork Id */
+            cover_artwork_id: string | null;
+            /** Created By */
+            created_by: string;
+            /** Description */
+            description: string;
+            /** Guidelines */
+            guidelines: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Intensities */
+            intensities: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Origin */
+            origin: string;
+            /** Reference Asset Ids */
+            reference_asset_ids: string[];
+            /** Revision */
+            revision: number;
+            /** Scope */
+            scope: string;
+            /** Scope Id */
+            scope_id: string;
+            /** Short */
+            short: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+        };
         /** Preview */
         Preview: {
             /** Blocked */
@@ -7723,6 +8237,14 @@ export interface components {
             /** Violations */
             violations: components["schemas"]["Violation"][];
         };
+        /** QuickTransform */
+        QuickTransform: {
+            blend: components["schemas"]["StyleBlend"];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
         /** Reaction */
         Reaction: {
             /** Actor */
@@ -7862,6 +8384,57 @@ export interface components {
              */
             strategy: string;
         };
+        /** RecommendIn */
+        RecommendIn: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            blend?: components["schemas"]["StyleBlend"];
+            controls?: components["schemas"]["ArtControls"] | null;
+            /** Direction Id */
+            direction_id?: string | null;
+            /** Garments */
+            garments?: string[];
+            /** Person */
+            person?: string | null;
+            /**
+             * Placement
+             * @default
+             */
+            placement: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+        };
+        /** Recommendation */
+        Recommendation: {
+            /** Avoid */
+            avoid: string[];
+            blend: components["schemas"]["StyleBlend"];
+            /** Conflicts */
+            conflicts: components["schemas"]["Conflict"][];
+            /** Critique */
+            critique: string[];
+            /** Method */
+            method: string;
+            /** Plan */
+            plan: components["schemas"]["AspectPlanView"][];
+            /** Primary */
+            primary: string;
+            /** Reasons */
+            reasons: string[];
+            /** Render */
+            render: string;
+            /** Settings */
+            settings: string;
+            /** Short */
+            short: string;
+            /** Suggestions */
+            suggestions: components["schemas"]["StyleSuggestion"][];
+            /** Unknown */
+            unknown: string[];
+        };
         /** RefCreate */
         RefCreate: {
             /** Actor */
@@ -7995,6 +8568,28 @@ export interface components {
             kind: "artwork" | "idea" | "asset" | "brand" | "character" | "universe";
             /** Reason */
             reason: string;
+        };
+        /** RememberIn */
+        RememberIn: {
+            /** Actor */
+            actor: string;
+            blend: components["schemas"]["StyleBlend"];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "person" | "project" | "collection" | "brand";
+            /** Scope Id */
+            scope_id?: string | null;
+        };
+        /** Remembered */
+        Remembered: {
+            /** Blend */
+            blend: {
+                [key: string]: unknown;
+            };
+            /** Source */
+            source: string;
         };
         /** RemovePassphraseRequest */
         RemovePassphraseRequest: {
@@ -8921,6 +9516,149 @@ export interface components {
             /** Actor */
             actor: string;
         };
+        /**
+         * StyleBlend
+         * @description The person's style selection (ArtDirection.styles and saved directions/presets).
+         */
+        StyleBlend: {
+            /** Custom */
+            custom?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Palette */
+            palette?: string[];
+            /** Picks */
+            picks?: components["schemas"]["StylePick"][];
+            /**
+             * Primary
+             * @default
+             */
+            primary: string;
+        };
+        /**
+         * StylePick
+         * @description One selected style in a blend.
+         */
+        StylePick: {
+            /**
+             * Excluded
+             * @default false
+             */
+            excluded: boolean;
+            /**
+             * Influence
+             * @default 60
+             */
+            influence: number;
+            /** Key */
+            key: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+        };
+        /** StylePresetIn */
+        StylePresetIn: {
+            /** Actor */
+            actor: string;
+            blend: components["schemas"]["StyleBlend"];
+            /** Cover Artwork Id */
+            cover_artwork_id?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Guidelines */
+            guidelines?: {
+                [key: string]: string;
+            };
+            /** Intensities */
+            intensities?: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Reference Asset Ids */
+            reference_asset_ids?: string[];
+            /**
+             * Scope
+             * @default person
+             * @enum {string}
+             */
+            scope: "person" | "project" | "brand" | "direction" | "collection";
+            /**
+             * Scope Id
+             * @default
+             */
+            scope_id: string;
+        };
+        /** StyleSuggestion */
+        StyleSuggestion: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pairs_well" | "swap" | "remove";
+            /** Name */
+            name: string;
+            /** Replaces */
+            replaces?: string | null;
+            /** Why */
+            why: string;
+            /** With */
+            with?: string | null;
+        };
+        /** StyleSwatch */
+        StyleSwatch: {
+            /** Colors */
+            colors: string[];
+            /** Pattern */
+            pattern: string;
+        };
+        /** StyleView */
+        StyleView: {
+            /** Aspects */
+            aspects: {
+                [key: string]: string;
+            };
+            /** Category */
+            category: string;
+            /** Custom */
+            custom: boolean;
+            /** Description */
+            description: string;
+            /**
+             * Favorite
+             * @default false
+             */
+            favorite: boolean;
+            /** Key */
+            key: string;
+            /** Look */
+            look: string;
+            /** Name */
+            name: string;
+            /** Pairs With */
+            pairs_with?: string[];
+            /** Source */
+            source: string;
+            /** Strengths */
+            strengths: string[];
+            swatch: components["schemas"]["StyleSwatch"];
+            /** Tags */
+            tags: string[];
+            /** Thumbnail */
+            thumbnail?: string | null;
+        };
         /** SubjectProfile */
         SubjectProfile: {
             /**
@@ -8991,6 +9729,12 @@ export interface components {
             };
             /** Unread Notifications */
             unread_notifications: number;
+        };
+        /** SurpriseIn */
+        SurpriseIn: {
+            blend?: components["schemas"]["StyleBlend"];
+            /** Seed */
+            seed?: number | null;
         };
         /** TasteFeedback */
         TasteFeedback: {
@@ -9117,6 +9861,18 @@ export interface components {
             themes: components["schemas"]["Theme"][];
             /** Unsorted */
             unsorted: number;
+        };
+        /** ThumbnailsIn */
+        ThumbnailsIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Count
+             * @default 6
+             */
+            count: number;
+            /** Style Keys */
+            style_keys?: string[];
         };
         /** UniverseDetail */
         UniverseDetail: {
@@ -16169,6 +16925,164 @@ export interface operations {
             };
         };
     };
+    list_presets_api_style_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetView"][];
+                };
+            };
+        };
+    };
+    create_preset_api_style_presets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StylePresetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_preset_api_style_presets__preset_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StylePresetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_preset_api_style_presets__preset_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preset_revisions_api_style_presets__preset_id__revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     taxonomy_api_taxonomy_get: {
         parameters: {
             query?: {
@@ -16506,6 +17420,408 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UniverseDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_api_visual_styles_get: {
+        parameters: {
+            query?: {
+                person?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Library"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_custom_api_visual_styles_custom_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomStyleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_custom_api_visual_styles_custom__key__retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_api_visual_styles_extract_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extractions_api_visual_styles_extractions_get: {
+        parameters: {
+            query: {
+                asset_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Extraction"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_visual_styles_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlendPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommend_api_visual_styles_recommend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recommendation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remembered_api_visual_styles_remembered_get: {
+        parameters: {
+            query?: {
+                direction_id?: string | null;
+                project_id?: string | null;
+                collection_id?: string | null;
+                brand_id?: string | null;
+                person?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Remembered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remember_api_visual_styles_remembered_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RememberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Remembered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    surprise_api_visual_styles_surprise_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SurpriseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlendPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_thumbnails_api_visual_styles_thumbnails_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThumbnailsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    favorite_api_visual_styles__key__favorite_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

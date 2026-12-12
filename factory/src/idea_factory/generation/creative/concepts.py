@@ -213,7 +213,7 @@ class Check(BaseModel):
     criterion: Literal[
         "originality", "storytelling", "literalness", "cartoon_traits", "maturity",
         "streetwear_credibility", "composition", "typography_fit", "preference_fit",
-        "production",
+        "production", "style_fit",
     ]  # fmt: skip
     verdict: Literal["pass", "concern", "fail"]
     note: str = Field(default="", max_length=240)
@@ -231,7 +231,7 @@ class Review(BaseModel):
     weaknesses: str = Field(default="", max_length=300)
     improvement: str = Field(default="", max_length=400)
     lenses: list[Lens] = Field(default_factory=list, max_length=6)
-    checks: list[Check] = Field(default_factory=list, max_length=10)
+    checks: list[Check] = Field(default_factory=list, max_length=11)
 
 
 class Critique(BaseModel):
