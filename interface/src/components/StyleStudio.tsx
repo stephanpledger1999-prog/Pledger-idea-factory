@@ -666,7 +666,19 @@ function Presets({ blend, onLoad }: { blend: Blend; onLoad: (b: Blend) => void }
               onClick={() =>
                 void act
                   .run(async () => {
-                    await savePreset({ actor: operator, name: name.trim(), blend }, sameName?.id);
+                    // Updating keeps the preset's other settings (scope, references, notes).
+                    const keep = sameName
+                      ? {
+                          description: sameName.description,
+                          intensities: sameName.intensities,
+                          guidelines: sameName.guidelines,
+                          cover_artwork_id: sameName.cover_artwork_id,
+                          reference_asset_ids: sameName.reference_asset_ids,
+                          scope: sameName.scope,
+                          scope_id: sameName.scope_id,
+                        }
+                      : {};
+                    await savePreset({ ...keep, actor: operator, name: name.trim(), blend }, sameName?.id);
                     await presets.reload();
                   })
                   .then((ok) => {

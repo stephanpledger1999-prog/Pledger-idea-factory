@@ -1158,6 +1158,7 @@ def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> lis
                 out.append({"key": other, "name": lib[other].name, "why": why, "with": have,
                             "kind": "pairs_well"})  # fmt: skip
                 seen.add(other)
+    removed: set[str] = set()
     for c in conflicts(blend, lib):
         if c["severity"] not in ("clash", "tension"):
             continue
@@ -1194,11 +1195,11 @@ def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> lis
             out.append({"key": best.key, "name": best.name, "kind": "swap", "replaces": weaker,
                         "why": why})  # fmt: skip
             seen.add(best.key)
-        elif weaker not in seen:
+        elif weaker not in removed:
             why = "nothing in its place fits; the blend works without it"
             out.append({"key": weaker, "name": lib[weaker].name, "kind": "remove",
                         "replaces": weaker, "why": why})  # fmt: skip
-            seen.add(weaker)
+            removed.add(weaker)
     return out[:limit]
 
 

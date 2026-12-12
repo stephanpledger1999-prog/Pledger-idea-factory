@@ -338,3 +338,13 @@ def test_a_full_blend_previews_and_recommends() -> None:
     assert all(s["kind"] != "pairs_well" for s in vs.suggestions(full, LIB))
     b, _ = vs.recommend(LIB, text="gothic", locked=list(full.picks))
     assert len(b.picks) == 12
+
+
+def test_a_clash_without_a_clean_swap_offers_removal() -> None:
+    b = vs.StyleBlend(
+        picks=[vs.StylePick(key=k, influence=60) for k in
+               ("pure_bw", "full_color", "high_contrast", "color_accents")],
+        primary="full_color",
+    )  # fmt: skip
+    sug = vs.suggestions(b, LIB)
+    assert {s["key"] for s in sug if s["kind"] == "remove"} == {"pure_bw", "color_accents"}
