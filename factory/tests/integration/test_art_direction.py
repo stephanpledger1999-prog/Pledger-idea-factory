@@ -318,6 +318,22 @@ def test_direction_settings_references_and_scoped_feedback(
     assert "small front chest emblems" in e["summary"]
     assert e["config"]["art_direction"]["placement"] == "front_emblem"
     assert e["config"]["art_direction"]["pair_with"] == str(art)
+    # Its results carry the back piece's slogan, so a paired try-on keeps that headline.
+    body = {"actor": "Stephan", "config": e["config"], "start": False}
+    r = client.post("/api/generation/runs", json=body, headers=H)
+    assert r.status_code == 200, r.text
+    run = r.json()["run"]["id"]
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            """INSERT INTO creative_concept (business_id, run_id, batch_key, ref, output_type,
+                   intent, quality_mode, title, strategy, concept, fingerprint, version,
+                   artwork_id)
+               VALUES (%s, %s, 'b', 0, 'apparel', 'apparel', 'balanced', 't', 'narrative', %s,
+                       '{}', 'v', %s)""",
+            (setup_db, run, Jsonb({"slogan": {"text": "IRON VIGIL"}}), art),
+        )
+    res = client.get(f"/api/creative-directions/runs/{run}/results").json()
+    assert (res["pair_slogan"], res["pair_slogan_chosen"]) == ("IRON VIGIL", False)
 
 
 _INPUT = {

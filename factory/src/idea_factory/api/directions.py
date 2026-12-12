@@ -841,6 +841,10 @@ class Results(BaseModel):
     results: list[ResultCard]
     other_outputs: int
     note: str
+    # A front-emblem batch made for a back piece: that piece's slogan (chosen for the
+    # project, else its concept's), so a paired try-on keeps the back's headline.
+    pair_slogan: str = ""
+    pair_slogan_chosen: bool = False
 
 
 def _tags(
@@ -864,6 +868,25 @@ def _tags(
     ).fetchall():
         out.setdefault(str(a), {})[tag] = scope
     return out
+
+
+def _pair_slogan(ctx: Ctx, cfg: dict[str, Any], project: UUID | None) -> tuple[str, bool]:
+    """The slogan of the back piece a front-emblem run was made for, if any."""
+    look = cfg.get("art_direction")
+    pair = look.get("pair_with") if isinstance(look, dict) else None
+    if not pair:
+        return "", False
+    try:
+        pair_id = UUID(str(pair))
+    except ValueError:
+        return "", False
+    owned = ctx.conn.execute(
+        "SELECT 1 FROM artwork WHERE id = %s AND business_id = %s", (pair_id, ctx.business_id)
+    ).fetchone()
+    if owned is None:
+        return "", False
+    chosen = dr.chosen_slogan(ctx.conn, pair_id, project)
+    return (chosen or dr.concept_slogan(ctx.conn, pair_id)), bool(chosen)
 
 
 @router.get("/creative-directions/runs/{run_id}/results")
@@ -917,6 +940,7 @@ def run_results(
                 in_project=bool(r[8]),
             )
         )
+    pair_slogan, pair_chosen = _pair_slogan(ctx, cfg or {}, project)
     direction = (cfg or {}).get("direction_id")
     return Results(
         run_id=run_id,
@@ -927,6 +951,8 @@ def run_results(
         config=cfg or {},
         results=cards,
         other_outputs=int(other[0]) if other else 0,
+        pair_slogan=pair_slogan,
+        pair_slogan_chosen=pair_chosen,
         note="Held pieces (quarantined by an exclusion) are listed with state 'quarantined' "
         "and stay out of projects until a person releases them.",
     )

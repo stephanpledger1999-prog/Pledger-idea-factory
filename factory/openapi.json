@@ -12079,6 +12079,16 @@
             "title": "Other Outputs",
             "type": "integer"
           },
+          "pair_slogan": {
+            "default": "",
+            "title": "Pair Slogan",
+            "type": "string"
+          },
+          "pair_slogan_chosen": {
+            "default": false,
+            "title": "Pair Slogan Chosen",
+            "type": "boolean"
+          },
           "project_id": {
             "anyOf": [
               {

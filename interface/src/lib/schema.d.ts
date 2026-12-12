@@ -8107,6 +8107,16 @@ export interface components {
             note: string;
             /** Other Outputs */
             other_outputs: number;
+            /**
+             * Pair Slogan
+             * @default
+             */
+            pair_slogan: string;
+            /**
+             * Pair Slogan Chosen
+             * @default false
+             */
+            pair_slogan_chosen: boolean;
             /** Project Id */
             project_id: string | null;
             /** Results */

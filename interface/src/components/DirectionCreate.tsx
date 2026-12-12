@@ -558,6 +558,7 @@ function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runI
               onCarry={onCarry}
               onChanged={() => void res.reload()}
               pairWith={((res.data?.config ?? {}) as { art_direction?: { pair_with?: string | null } }).art_direction?.pair_with ?? null}
+              pairSlogan={{ text: res.data?.pair_slogan ?? "", chosen: !!res.data?.pair_slogan_chosen }}
             />
           ))}
         </div>
@@ -600,6 +601,7 @@ function ResultCard({
   onCarry,
   onChanged,
   pairWith,
+  pairSlogan,
 }: {
   r: ResultCardData;
   direction: Direction;
@@ -612,6 +614,8 @@ function ResultCard({
   onChanged: () => void;
   /** This result is a front emblem made for that back artwork. */
   pairWith: string | null;
+  /** That back artwork's slogan: on a paired try-on the headline goes on its side. */
+  pairSlogan: { text: string; chosen: boolean };
 }) {
   const { operator } = useOperator();
   const act = useAction();
@@ -628,8 +632,9 @@ function ResultCard({
     tryOnUrl({
       artworkId: r.artwork_id,
       title: r.title,
-      slogan: r.slogan,
-      sloganChosen: r.slogan_chosen,
+      // A paired emblem puts the words on its back piece, so they are that piece's words.
+      slogan: pairWith && pairSlogan.text ? pairSlogan.text : r.slogan,
+      sloganChosen: pairWith && pairSlogan.text ? pairSlogan.chosen : r.slogan_chosen,
       placement: direction.placement,
       lettering: direction.lettering,
       projectId,

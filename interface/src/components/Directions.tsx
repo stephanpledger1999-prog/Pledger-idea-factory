@@ -36,24 +36,32 @@ const list = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
+/** A direction keeps at most this many references, artwork and uploads together (the API's limit). */
+export const REF_LIMIT = 12;
+
 /** Recent artwork to tick as references (a direction's own, or a batch's). */
 export function ReferencePicker({
   value,
   onChange,
   projectId,
   onInfo,
+  max = REF_LIMIT,
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
   projectId?: string | null;
   onInfo?: (id: string, title: string, image: string | null) => void;
+  /** How many may be ticked (fewer when uploads already use some of a direction's 12). */
+  max?: number;
 }) {
   const [q, setQ] = useState("");
   const page = useData(() => get<ArtworkPage>("/artwork", { q, limit: 24, collection: projectId || undefined }), [q, projectId]);
   const toggle = (id: string) => {
+    if (value.includes(id)) return onChange(value.filter((x) => x !== id));
+    if (value.length >= max) return;
     const a = page.data?.items.find((x) => x.id === id);
     if (a && onInfo) onInfo(id, a.title, a.thumbnail_asset_id ?? a.master_asset_id ?? null);
-    onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id].slice(0, 12));
+    onChange([...value, id]);
   };
   return (
     <div className="space-y-2" data-testid="reference-picker">
@@ -77,7 +85,10 @@ export function ReferencePicker({
           );
         })}
       </div>
-      <p className="text-[11px] text-mute">{value.length ? `${value.length} chosen. ` : ""}Used for mood and quality, never copied.</p>
+      <p className="text-[11px] text-mute">
+        {value.length ? `${value.length} chosen. ` : ""}
+        {value.length >= max ? `That is the most (${REF_LIMIT} references in all); untick one to choose another. ` : ""}Used for mood and quality, never copied.
+      </p>
     </div>
   );
 }
@@ -164,6 +175,7 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
   const [showAreas, setShowAreas] = useState(false);
   const [info, setInfo] = useState<RefInfo>(() => Object.fromEntries((existing?.reference_traits ?? []).map((t) => [t.id, { title: t.title, image: t.image ?? null }])));
   const [study, setStudy] = useState<Job | null>(null);
+  const [refNote, setRefNote] = useState("");
   const eq = useData(() => get<Overview>("/equipment"), []);
   const taxonomy = useData(() => get<TaxonomyView>("/taxonomy"), []);
   const areas = (taxonomy.data?.areas ?? []).filter((a) => !EQUIPMENT_KINDS.has(a.kind) && a.slug !== "equipment");
@@ -182,7 +194,9 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
   const traits = (d.reference_traits ?? []) as ReferenceTrait[];
   const refIds = (d.reference_artwork_ids ?? []) as string[];
   // Artwork references and their traits move together; uploads are references by themselves.
-  const setRefs = (ids: string[]) => {
+  const uploads = traits.filter((t) => t.kind === "upload").length;
+  const setRefs = (all: string[]) => {
+    const ids = all.slice(0, Math.max(0, REF_LIMIT - uploads));
     const kept = traits.filter((t) => t.kind === "upload" || ids.includes(t.id));
     const added = ids.filter((id) => !kept.some((t) => t.id === id)).map((id) => ({ kind: "artwork" as const, id, aspects: [], guidance: "" }));
     setD({ ...d, reference_artwork_ids: ids, reference_traits: [...kept, ...added] });
@@ -201,7 +215,10 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
     });
   const upload = (files: FileList | null) =>
     act.run(async () => {
-      for (const f of Array.from(files ?? []).slice(0, 8)) {
+      const chosen = Array.from(files ?? []);
+      const room = Math.max(0, REF_LIMIT - traits.length);
+      setRefNote(chosen.length > room ? `A direction keeps ${REF_LIMIT} references at most, so ${room ? `only the first ${room}` : "none"} of these ${chosen.length === 1 ? "was" : "were"} added.` : "");
+      for (const f of chosen.slice(0, room)) {
         const data = await new Promise<string>((resolve, reject) => {
           const r = new FileReader();
           r.onload = () => resolve(String(r.result));
@@ -239,7 +256,9 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
   const applyStarter = () =>
     act.run(async () => {
       if (!saved) return;
-      const r = await send<Direction>("POST", `/creative-directions/${saved.id}/apply-starter`, { actor: operator, starter: "anime_gym_streetwear" });
+      // Save what was typed first, so the starter only changes the look and keeps every other edit.
+      const base = await persist();
+      const r = await send<Direction>("POST", `/creative-directions/${base.id}/apply-starter`, { actor: operator, starter: "anime_gym_streetwear" });
       setSaved(r);
       const next = toInput(r);
       setD(next);
@@ -397,11 +416,23 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
           <fieldset disabled={learning} className="m-0 mt-2 min-w-0 space-y-2 border-0 p-0" data-testid="references-editor">
             <p className="text-[11px] text-mute">Pick your artwork or upload images, then mark what you like about each one. The factory turns those traits into guidance for new, original work; images are never copied or sent to the image model.</p>
             {learning && <p className="text-[11px] text-gold">Learning from your references… editing them is paused until it finishes.</p>}
-            <ReferencePicker value={refIds} onChange={setRefs} onInfo={(id, title, image) => setInfo((i) => ({ ...i, [id]: { title, image } }))} />
+            <ReferencePicker value={refIds} max={REF_LIMIT - uploads} onChange={setRefs} onInfo={(id, title, image) => setInfo((i) => ({ ...i, [id]: { title, image } }))} />
             <label className="inline-flex cursor-pointer items-center gap-2 rounded border border-line px-2 py-1 text-xs hover:border-gold">
               Upload reference images
-              <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden" onChange={(e) => void upload(e.target.files)} disabled={!operator || act.busy} data-testid="reference-upload" />
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  void upload(e.target.files);
+                  e.target.value = "";
+                }}
+                disabled={!operator || act.busy || traits.length >= REF_LIMIT}
+                data-testid="reference-upload"
+              />
             </label>
+            {refNote && <p className="text-[11px] text-warn" data-testid="reference-limit">{refNote}</p>}
             <ReferenceTraits traits={traits} info={info} onChange={(t) => setD({ ...d, reference_traits: t })} />
             {traits.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
