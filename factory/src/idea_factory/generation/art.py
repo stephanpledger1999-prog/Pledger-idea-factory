@@ -645,6 +645,9 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
             typ = b.get("typography") or {}
             t = tp.choose(req.mode, req.output_type, typography_led=bool(typ.get("text")))
             b = {**b, "template": t.key, "prompt_version": f"{PROMPT_VERSION}/{t.key}"}
+            if req.engine == "v2":
+                # Reviewed with the v2 critique (also when a resumed run still owes it).
+                b["engine"] = "v2"
         briefs.append(b)
     return briefs
 

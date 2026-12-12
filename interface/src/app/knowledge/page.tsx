@@ -269,7 +269,7 @@ function EntryDetail({ id, kinds, linkKinds, onChanged }: { id: string; kinds: R
               <input className={input} placeholder="Chapter or page" value={src.locator} onChange={(x) => setSrc({ ...src, locator: x.target.value })} />
               <Button
                 disabled={act.busy || !src.title.trim()}
-                onClick={() => void post("/sources", { ...src, year: src.year ? Number(src.year) : null }).then(() => setSrc({ title: "", author: "", year: "", url: "", locator: "", kind: "book" }))}
+                onClick={() => void post("/sources", { ...src, year: src.year ? Number(src.year) : null }).then((ok) => ok && setSrc({ title: "", author: "", year: "", url: "", locator: "", kind: "book" }))}
               >
                 Cite it
               </Button>
@@ -285,7 +285,7 @@ function EntryDetail({ id, kinds, linkKinds, onChanged }: { id: string; kinds: R
               </select>
               <input className={input} placeholder="key of the other entry, e.g. negative_space" value={rel.to} onChange={(x) => setRel({ ...rel, to: x.target.value.trim() })} />
               <input className={input} placeholder="Why (optional)" value={rel.note} onChange={(x) => setRel({ ...rel, note: x.target.value })} />
-              <Button disabled={act.busy || !rel.to} onClick={() => void post("/links", rel).then(() => setRel({ to: "", kind: "related", note: "" }))}>
+              <Button disabled={act.busy || !rel.to} onClick={() => void post("/links", rel).then((ok) => ok && setRel({ to: "", kind: "related", note: "" }))}>
                 Relate
               </Button>
             </div>

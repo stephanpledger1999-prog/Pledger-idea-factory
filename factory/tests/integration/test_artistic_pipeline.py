@@ -260,3 +260,24 @@ def test_resumed_run_reviews_with_its_pipeline_settings(
     assert started["req"]["engine"] == "v2"
     assert started["req"]["critic_backend"] == "codex_cli"
     assert st.summary["reviewed_on_resume"] == 1
+
+
+def test_one_call_briefs_record_the_pipeline_that_reviews_them(  # type: ignore[no-untyped-def]
+    db_url: str,
+    fake_cli,  # noqa: F811
+) -> None:
+    """Briefs written in one call (quick mode, topic and universe runs) say which pipeline
+    made them, so a resumed run owes the right review; v1 and legacy briefs say nothing."""
+    _ready(db_url, fake_cli)
+    _codex(fake_cli, "ok")
+    for engine in ("v2", "v1"):
+        out = _cli(
+            db_url, fake_cli, "make-art", "--mode", "fine_art", "--count", "1",
+            "--quality", "quick", "--engine", engine,
+        )  # fmt: skip
+        assert out.returncode == 0, out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as c:
+        stamps = [r[0] for r in c.execute(
+            "SELECT brief->>'engine' FROM artwork ORDER BY created_at"
+        ).fetchall()]  # fmt: skip
+    assert stamps == ["v2", ""]
