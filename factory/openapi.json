@@ -4935,6 +4935,9 @@
             "title": "Gates",
             "type": "array"
           },
+          "headroom": {
+            "$ref": "#/components/schemas/Headroom"
+          },
           "recent": {
             "items": {
               "$ref": "#/components/schemas/Operation"
@@ -4954,6 +4957,7 @@
           "backends",
           "routes",
           "gates",
+          "headroom",
           "gate_events",
           "counts_7d",
           "recent"
@@ -5771,6 +5775,54 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Headroom": {
+        "description": "Share (0..1) of each Claude limit window the factory may use; the rest is yours.",
+        "properties": {
+          "five_hour": {
+            "title": "Five Hour",
+            "type": "number"
+          },
+          "seven_day": {
+            "title": "Seven Day",
+            "type": "number"
+          }
+        },
+        "required": [
+          "five_hour",
+          "seven_day"
+        ],
+        "title": "Headroom",
+        "type": "object"
+      },
+      "HeadroomUpdate": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "five_hour": {
+            "maximum": 0.95,
+            "minimum": 0.1,
+            "title": "Five Hour",
+            "type": "number"
+          },
+          "seven_day": {
+            "maximum": 0.95,
+            "minimum": 0.1,
+            "title": "Seven Day",
+            "type": "number"
+          }
+        },
+        "required": [
+          "actor",
+          "five_hour",
+          "seven_day"
+        ],
+        "title": "HeadroomUpdate",
         "type": "object"
       },
       "HoldingIn": {
@@ -18253,6 +18305,45 @@
           }
         },
         "summary": "Gate Action"
+      }
+    },
+    "/api/execution/headroom": {
+      "put": {
+        "description": "How much of each Claude limit window the factory may use (10% to 95%).",
+        "operationId": "update_headroom_api_execution_headroom_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeadroomUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Headroom"
       }
     },
     "/api/execution/routes/{workflow}": {

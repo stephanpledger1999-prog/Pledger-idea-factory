@@ -394,6 +394,21 @@ def test_execution_routes_gates_and_backends(client: TestClient) -> None:
         headers=H,
     )
     assert next(g for g in r.json()["gates"] if g["backend"] == "claude_cli")["state"] == "open"
+    # The share of Claude the factory may use is adjustable here, within 10% to 95%.
+    assert r.json()["headroom"] == {"five_hour": 0.6, "seven_day": 0.5}
+    r = client.put(
+        "/api/execution/headroom",
+        json={"actor": "Stephan", "five_hour": 0.85, "seven_day": 0.6},
+        headers=H,
+    )
+    assert r.status_code == 200
+    assert r.json()["headroom"] == {"five_hour": 0.85, "seven_day": 0.6}
+    too_much = client.put(
+        "/api/execution/headroom",
+        json={"actor": "Stephan", "five_hour": 1.0, "seven_day": 0.6},
+        headers=H,
+    )
+    assert too_much.status_code == 422
     # Not authorized yet (setup does not authorize): enabling is refused.
     r = client.post(
         "/api/execution/backends/claude_cli/enabled",

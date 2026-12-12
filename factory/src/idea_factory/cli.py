@@ -2091,27 +2091,22 @@ def cmd_resume(args: argparse.Namespace) -> None:
 
 
 def cmd_headroom(args: argparse.Namespace) -> None:
-    from idea_factory.ops.usage_gate import (
-        HEADROOM_RANGE,
-        HEADROOM_SETTING,
-        PgUsageGate,
-        headroom_policy,
-    )
+    from idea_factory.ops.usage_gate import PgUsageGate, headroom_policy, save_headroom
 
     env = current_environment()
-    lo, hi = HEADROOM_RANGE
+    limits = {
+        window: value
+        for window, value in (("five_hour", args.five_hour), ("seven_day", args.seven_day))
+        if value is not None
+    }
     with _conn() as conn:
-        current = dict(_setting(conn, HEADROOM_SETTING) or {})
-        for window, value in (("five_hour", args.five_hour), ("seven_day", args.seven_day)):
-            if value is None:
-                continue
-            if not lo <= value <= hi:
-                raise SystemExit(f"{window} must be between {lo} and {hi}")
-            current[window] = value
-        if current:
-            _put_setting(conn, HEADROOM_SETTING, current, by=args.by)
-        limits = headroom_policy(conn, env).max_utilization
-        print("Factory may use: " + ", ".join(f"{k} {v:.0%}" for k, v in sorted(limits.items())))
+        if limits:
+            try:
+                save_headroom(conn, env, limits, args.by)
+            except ValueError as e:
+                raise SystemExit(str(e)) from e
+        current = headroom_policy(conn, env).max_utilization
+        print("Factory may use: " + ", ".join(f"{k} {v:.0%}" for k, v in sorted(current.items())))
         if args.resume:
             gate = PgUsageGate(conn, env, BACKEND)
             gate.resume_manual(f"{args.by}: headroom changed, pause lifted")
