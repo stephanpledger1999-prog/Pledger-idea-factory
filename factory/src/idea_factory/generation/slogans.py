@@ -136,7 +136,9 @@ def build_prompt(
 
 
 @DBOS.step()
-def store_step(req_fields: dict[str, Any], operation_id: str, result: dict[str, Any]) -> int:
+def store_slogans_step(
+    req_fields: dict[str, Any], operation_id: str, result: dict[str, Any]
+) -> int:
     req = SloganRequest(**req_fields)
     try:
         batch = SloganBatch.model_validate(result.get("structured_output"))
@@ -191,7 +193,7 @@ def slogan_writing(req_fields: dict[str, Any]) -> dict[str, Any]:
     )
     if outcome.get("status") != "succeeded":
         return {"status": outcome.get("status"), "stored": 0}
-    stored = store_step(dict(req.__dict__), outcome["operation_id"], outcome["result"])
+    stored = store_slogans_step(dict(req.__dict__), outcome["operation_id"], outcome["result"])
     if stored < 0:
         return {"status": "unusable_output", "stored": 0}
     return {"status": "written", "stored": stored}
