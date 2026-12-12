@@ -25,6 +25,33 @@ from idea_factory.generation.creative.templates import Template
 CONCEPT_VERSION = "concepts-v1"
 CRITIQUE_VERSION = "critique-v1"
 DIRECTION_VERSION = "direction-v1"
+# Pipeline v2 (ADR 0032): concepts built on the creative study and the knowledge base,
+# a critique panel of specialist lenses, art direction that states a purpose for every
+# decision.
+CONCEPT_VERSION_V2 = "concepts-v2"
+CRITIQUE_VERSION_V2 = "critique-panel-v1"
+DIRECTION_VERSION_V2 = "direction-v2"
+LENSES = (
+    "creative_director", "graphic_designer", "illustrator", "typographer",
+    "color_specialist", "cultural_researcher", "art_historian", "visual_storyteller",
+    "experimental_artist", "production_designer",
+)  # fmt: skip
+LENS_FOCUS = {
+    "creative_director": "is the idea worth making, does it answer the brief and the "
+    "person's real intent",
+    "graphic_designer": "hierarchy, composition, legibility at the product's size",
+    "illustrator": "can it be drawn convincingly, is the image striking, what medium",
+    "typographer": "only with words: the line's rhythm, voice and how lettering will carry it",
+    "color_specialist": "whether the palette serves the emotion and the product",
+    "cultural_researcher": "does it ring true to the audience's culture, insider accuracy, "
+    "respect, nothing that community would find fake",
+    "art_historian": "is it derivative of a known work or a movement cliche, what tradition "
+    "it can learn from instead",
+    "visual_storyteller": "is there a moment, a tension or a joke the viewer completes",
+    "experimental_artist": "what braver version exists, which rule could be broken on purpose",
+    "production_designer": "will it survive the intended process (inks, engraving, "
+    "embroidery, print size)",
+}
 
 LEVELS = (
     "subject", "concept", "composition", "typography", "slogan_structure", "palette",
@@ -84,6 +111,13 @@ class IpRef(BaseModel):
     elements: str = Field(min_length=1, max_length=200)
 
 
+class RuleBreak(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=2, max_length=61)
+    why: str = Field(min_length=10, max_length=240)
+
+
 class Concept(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -107,6 +141,11 @@ class Concept(BaseModel):
     ip_basis: Literal["original", "fan_art", "public_domain", "reference_inspired"]
     ip_references: list[IpRef] = Field(default_factory=list, max_length=5)
     fingerprint: Fingerprint
+    # Pipeline v2: the study direction it develops, the knowledge it builds on, and any
+    # principle it breaks on purpose.
+    direction: str = Field(default="", max_length=80)
+    influences: list[str] = Field(default_factory=list, max_length=5)
+    rule_breaks: list[RuleBreak] = Field(default_factory=list, max_length=2)
 
 
 class ProposedStrategy(BaseModel):
@@ -138,6 +177,17 @@ class Scores(BaseModel):
     cliche_risk: int = Field(ge=1, le=10)  # higher is worse
 
 
+class Lens(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal[
+        "creative_director", "graphic_designer", "illustrator", "typographer",
+        "color_specialist", "cultural_researcher", "art_historian", "visual_storyteller",
+        "experimental_artist", "production_designer",
+    ]  # fmt: skip
+    note: str = Field(min_length=5, max_length=240)
+
+
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -149,6 +199,7 @@ class Review(BaseModel):
     strengths: str = Field(default="", max_length=300)
     weaknesses: str = Field(default="", max_length=300)
     improvement: str = Field(default="", max_length=400)
+    lenses: list[Lens] = Field(default_factory=list, max_length=6)
 
 
 class Critique(BaseModel):
@@ -187,6 +238,9 @@ def concept_prompt(
     brand_locked: bool = False,
     original_only: bool = False,
     fan_art: bool = False,
+    study: str = "",
+    study_directions: list[str] | None = None,
+    knowledge: str = "",
 ) -> str:
     parts = [
         "CREATIVE CONCEPTS. Develop concepts before anything is drawn.",
@@ -194,6 +248,8 @@ def concept_prompt(
     ]
     if direction.strip():
         parts.append("Direction for this work:\n" + direction.strip())
+    if study:
+        parts.append("The creative study of this request:\n" + study)
     if niche_labels:
         parts.append("Niche: " + "; ".join(niche_labels) + ".")
     if write_niche_map:
@@ -209,12 +265,20 @@ def concept_prompt(
         "just its style: follow its method and answer its questions."
     )
     lines = []
+    dirs = study_directions or []
     for i, a in enumerate(assignments):
         s = cs.get(a["strategy"])
         how = cs.describe(s) if s else a.get("method", a["strategy"])
         angle = f" Angle: {a['angle']}." if a.get("angle") else ""
-        lines.append(f"ref {i}: strategy {a['strategy']} — {how}{angle}")
+        lead = f" Develop study direction: {dirs[i % len(dirs)]}" if dirs else ""
+        lines.append(f"ref {i}: strategy {a['strategy']} — {how}{angle}{lead}")
     parts.append("\n".join(lines))
+    if dirs:
+        parts.append(
+            "Each concept develops the study direction named on its line through its "
+            "strategy (set direction to that direction's name), so the batch covers "
+            "different directions instead of variations of one."
+        )
     parts.append(
         "Rules for every concept:\n"
         "- A real idea with a point of view: what it says, to whom, and why they care.\n"
@@ -233,6 +297,16 @@ def concept_prompt(
         "character ('none'), style and commercial_concept. Use plain words so concepts can "
         "be compared."
     )
+    if knowledge:
+        parts.append(
+            "Knowledge to build on (principles with their reasons; reason with them, do not "
+            "paste their names into the image):\n" + knowledge
+        )
+        parts.append(
+            "- influences: the keys of the entries above (or from the study) that the concept "
+            "actually builds on, 1 to 4. A concept that deliberately breaks one of them for a "
+            "reason lists it in rule_breaks with why breaking it serves the idea."
+        )
     if fan_art:
         parts.append(
             "These are fan-art concepts: ip_basis fan_art, and name every franchise and its "
@@ -292,7 +366,13 @@ def alternatives_prompt(
 
 
 def critique_prompt(
-    concepts: list[dict[str, Any]], brief: str, library_summary: list[str], collection: bool
+    concepts: list[dict[str, Any]],
+    brief: str,
+    library_summary: list[str],
+    collection: bool,
+    *,
+    study: str = "",
+    panel: bool = False,
 ) -> str:
     items = []
     for c in concepts:
@@ -309,6 +389,12 @@ def critique_prompt(
                     "visual": c["visual_idea"],
                     "words": slogan.get("text", ""),
                     "applications": c["applications"],
+                    **({"builds_on": c["influences"]} if c.get("influences") else {}),
+                    **(
+                        {"breaks": [r["key"] for r in c["rule_breaks"]]}
+                        if c.get("rule_breaks")
+                        else {}
+                    ),
                 },
                 ensure_ascii=False,
             )
@@ -325,6 +411,17 @@ def critique_prompt(
         "(by title) it repeats in idea or composition. verdict: develop, revise or drop. "
         "improvement: one concrete change that would make it stronger.",
     ]
+    if study:
+        parts.insert(2, "What the person wants (from the study):\n" + study)
+    if panel:
+        parts.append(
+            "Review as a panel of specialists, each with their own expertise. In lenses, "
+            "give a one-line note from each role that has something specific to say about "
+            "this concept (at most 5 roles per concept; skip roles with nothing to add):\n"
+            + "\n".join(f"- {k}: {v}" for k, v in LENS_FOCUS.items())
+            + "\nThe scores and verdict are the panel's combined judgement. A deliberate "
+            "rule break that serves the idea is a strength, not a fault."
+        )
     if collection:
         parts.append(
             "These belong to one collection: shared style and palette are intended; judge "
@@ -344,6 +441,8 @@ def direction_prompt(
     mode_label: str,
     brief: str,
     aspect: str,
+    knowledge: dict[int, str] | None = None,
+    decisions: bool = False,
 ) -> str:
     blocks = []
     for n, c in enumerate(selected):
@@ -356,6 +455,16 @@ def direction_prompt(
             + (
                 f"\nCritic's improvement to apply: {r['improvement']}"
                 if r.get("improvement")
+                else ""
+            )
+            + (
+                "\nPanel notes: " + "; ".join(f"{x['role']}: {x['note']}" for x in r["lenses"])
+                if r.get("lenses")
+                else ""
+            )
+            + (
+                f"\nKnowledge this concept builds on:\n{knowledge[c['ref']]}"
+                if knowledge and knowledge.get(c["ref"])
                 else ""
             )
         )
@@ -378,6 +487,16 @@ def direction_prompt(
         "words, the exact text in quotes with its lettering and placement. No signature or "
         "watermark. Never describe a product mockup unless the template asks for one.",
     ]
+    if decisions:
+        parts.append(
+            "decisions: 4 to 8 key art-direction decisions for each brief (composition, "
+            "hierarchy, typography, color, illustration, symbolism, light, texture, space, "
+            "production). Each states the choice, its purpose (what it does for the idea, "
+            "the emotion or the viewer; not a restatement of the choice), and the knowledge "
+            "keys it applies (from the concept's list, or empty). Every decision must have a "
+            "reason; drop decoration that has none. The render_prompt must carry out these "
+            "decisions in concrete visual terms."
+        )
     if aspect in ("square", "portrait", "landscape"):
         parts.append(f"Every brief uses aspect {aspect}.")
     parts.append('Return {"briefs": [...]}.')

@@ -361,3 +361,16 @@ def test_concurrency_limit_holds_across_threads_and_event_loops(tmp_path: Path) 
     assert results == [OutcomeStatus.TIMED_OUT] * 3
     assert peak == 1
     assert time.monotonic() - start >= 2.4  # one at a time, not in parallel
+
+
+def test_unreadable_image_fails_before_the_cli_starts(tmp_path: Path) -> None:
+    # An attached file that cannot be read fails the call without starting a process
+    # (nothing is left running).
+    runner, record = runner_for(tmp_path, "success_structured")
+    broken = tmp_path / "not-an-image.png"
+    broken.write_text("plain text")
+    for path in (tmp_path / "missing.png", broken):
+        outcome = run(runner, request(images=(str(path),)))
+        assert outcome.status == OutcomeStatus.FAILED
+        assert outcome.detail.startswith("could not attach an image")
+    assert not record.exists()

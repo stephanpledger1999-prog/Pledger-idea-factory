@@ -215,7 +215,10 @@ def art_calls(count: int, quality_mode: str, visual: bool) -> int:
     q = qm.get(quality_mode)
     batches = -(-count // 4)
     looks = (1 + (q.refine if q.director else 0)) if visual else 0
-    return batches * (q.reasoning_calls() + 1) + count * (q.calls_per_piece() + looks)
+    # Pipeline v2 (the default, ADR 0032) adds the creative study before the concepts;
+    # v1 makes one call fewer, so this stays an upper bound for both.
+    study = 1 if q.concept_stage else 0
+    return batches * (q.reasoning_calls() + study + 1) + count * (q.calls_per_piece() + looks)
 
 
 def universe_calls(visual: bool) -> int:
@@ -636,6 +639,7 @@ def run_art(
             "output_type": sl.output_type,
             "areas": sl.areas,
             "taste_of": _taste_of(st),
+            **_art_engine(rt, st),
         }
         result = _start(art_generation, req, wf)
         batch += 1
@@ -658,6 +662,24 @@ def run_art(
             if result["status"] != "no_artwork":
                 break
     return {"made": made, "excluded": excluded, "status": status}
+
+
+def _art_engine(rt: Runtime, st: RunState) -> dict[str, Any]:
+    """Which creative pipeline draws and judges this run's art (ADR 0032): the engine and
+    critic settings of this environment, and any knowledge entries the run pins or keeps
+    out (Advanced art direction)."""
+    from idea_factory.generation.creative import settings as cset
+
+    critic, critic_model = cset.critic(rt.conn, rt.env)
+    knowledge = st.cfg.art_knowledge
+    return {
+        "engine": cset.engine_version(rt.conn, rt.env),
+        "critic_backend": critic,
+        "critic_model": critic_model,
+        "art_knowledge": {"pin": list(knowledge.pin), "avoid": list(knowledge.avoid)}
+        if knowledge
+        else {},
+    }
 
 
 def _taste_of(st: RunState) -> dict[str, str]:
@@ -1238,6 +1260,7 @@ def _review_unreviewed(rt: Runtime, st: RunState) -> None:
         "asset_root": str(rt.asset_root),
         "brand_id": str(st.brand_id) if st.brand_id else None,
         "run_id": str(st.run_id),
+        **_art_engine(rt, st),
     }
     with SetWorkflowID(wf):
         out: dict[str, Any] = DBOS.start_workflow(finish_reviews, req, ids).get_result()

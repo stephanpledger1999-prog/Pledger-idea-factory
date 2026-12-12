@@ -5,6 +5,7 @@ import { get, send, type S } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Card, ErrorBox, cx, when } from "@/components/ui";
 import { JobForm } from "@/components/Jobs";
+import { CritiqueView, WhyItWorks, isCritiqueV2, type CritiqueV2 } from "@/components/Critique";
 
 type QualityView = S["QualityView"];
 type Edit = { target: string; instruction: string; scope: string; priority: number };
@@ -49,11 +50,17 @@ export function QualityPanel({ artworkId, onChanged }: { artworkId: string; onCh
   const q = useData(() => get<QualityView>(`/artwork/${artworkId}/quality`), [artworkId]);
   const v = q.data;
   if (!v) return null;
-  const vq = v.visual_quality as { scores: Review; overall: number | null; created_at: string } | null;
+  const vq = v.visual_quality as { scores: Review; overall: number | null; evaluator: string; created_at: string } | null;
   const review = vq?.scores ?? null;
+  const v2 = isCritiqueV2(vq?.evaluator);
   const tech = (v.technical as { scores: Technical; created_at: string } | null)?.scores ?? null;
   const concept = v.concept as Record<string, string | number | null> | null;
-  const revisions = v.revisions as { id: string; title: string; overall: number | null; edit?: { instruction?: string } | null }[];
+  const revisions = v.revisions as {
+    id: string;
+    title: string;
+    overall: number | null;
+    edit?: { instruction?: string; fix?: { target: string; instruction: string }; scope?: string; region?: { checks?: { outside_unchanged?: boolean } } } | null;
+  }[];
   const parent = v.parent as { id: string; relation: string } | null;
   const edits = [...(review?.suggested_edits ?? [])].sort((a, b) => a.priority - b.priority);
 
@@ -77,7 +84,11 @@ export function QualityPanel({ artworkId, onChanged }: { artworkId: string; onCh
         </div>
       )}
 
-      {review ? (
+      <WhyItWorks artworkId={artworkId} />
+
+      {review && v2 ? (
+        <CritiqueView review={review as CritiqueV2} evaluator={vq!.evaluator} createdAt={vq!.created_at} labels={v.critique_labels} artworkId={artworkId} />
+      ) : review ? (
         <div className="rounded-md border border-line p-2 text-xs">
           <div className="flex items-baseline justify-between">
             <span className="text-text">Art director&apos;s review</span>
@@ -183,6 +194,13 @@ export function QualityPanel({ artworkId, onChanged }: { artworkId: string; onCh
               </Link>{" "}
               <span className={tone(r.overall)}>{r.overall != null ? `${r.overall.toFixed(1)}/10` : ""}</span>
               {r.edit?.instruction && <span className="text-mute"> · {r.edit.instruction}</span>}
+              {r.edit?.fix && (
+                <span className="text-mute">
+                  {" "}
+                  · fixed {r.edit.scope === "region" ? "one area" : (r.edit.scope ?? "")}: {r.edit.fix.target}
+                  {r.edit.region?.checks?.outside_unchanged ? " (everything outside it unchanged)" : ""}
+                </span>
+              )}
             </div>
           ))}
         </div>
@@ -191,7 +209,7 @@ export function QualityPanel({ artworkId, onChanged }: { artworkId: string; onCh
       <TasteButtons artworkId={artworkId} />
 
       <details className="rounded-md border border-line p-2">
-        <summary className="cursor-pointer text-xs text-gold">{review ? "Review again" : "Ask the art director"}</summary>
+        <summary className="cursor-pointer text-xs text-gold">{review ? "Critique again" : "Ask for a critique"}</summary>
         <div className="mt-2">
           <JobForm
             submitLabel="Review this artwork"
@@ -200,7 +218,7 @@ export function QualityPanel({ artworkId, onChanged }: { artworkId: string; onCh
               void q.reload();
               onChanged?.();
             }}
-            note="One image analysis on your ChatGPT plan. It suggests edits; it never changes the artwork."
+            note="One look at the image by the art critic (set in Settings). It suggests edits; it never changes the artwork."
           />
         </div>
       </details>

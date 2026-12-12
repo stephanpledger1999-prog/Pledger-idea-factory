@@ -10,6 +10,7 @@ usage gates and mode caps apply to every new workflow exactly as to the old ones
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -35,6 +36,7 @@ ExplorationMode = Literal[
     "unrestricted", "focused", "hybrid", "cross_domain", "project", "similarity", "experimental"
 ]
 SLUG = r"^[a-z0-9][a-z0-9_]{0,79}$"
+KNOWLEDGE_KEY = r"[a-z][a-z0-9_]{1,60}"  # art_knowledge.KEY_RE
 
 OUTPUT_LABELS: dict[str, str] = {
     "ideas": "Text-based ideas",
@@ -134,6 +136,21 @@ class BrandOptions(BaseModel):
     follow_up_ideas: int = Field(default=4, ge=0, le=12)
 
 
+class KnowledgePicks(BaseModel):
+    """Advanced art direction (ADR 0032): art-knowledge entries the run builds on (pin)
+    or keeps out (avoid). Unknown keys are dropped when the run starts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pin: list[str] = Field(default_factory=list, max_length=8)
+    avoid: list[str] = Field(default_factory=list, max_length=12)
+
+    @field_validator("pin", "avoid")
+    @classmethod
+    def _keys(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(k.strip() for k in v if re.fullmatch(KNOWLEDGE_KEY, k.strip())))
+
+
 class GenerationConfig(BaseModel):
     """Everything a run can be told. Only `output_types` and `quantity` matter by default."""
 
@@ -184,6 +201,8 @@ class GenerationConfig(BaseModel):
     # The saved creative direction this run was composed from (ADR 0031); the direction's
     # brief itself is already in `direction`, `styles`, `areas`, ...
     direction_id: UUID | None = None
+    # Advanced art direction: knowledge entries to build on or keep out (ADR 0032).
+    art_knowledge: KnowledgePicks | None = None
 
     def art_quality(self) -> str:
         return "quick" if self.direct_image else self.quality_mode

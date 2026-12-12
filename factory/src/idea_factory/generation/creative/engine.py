@@ -1,4 +1,8 @@
-"""The concept stage and the after-render quality loop, inside `art_generation` (ADR 0030).
+"""The concept stage and the after-render quality loop, inside `art_generation` (ADR 0030),
+with the artistic-intelligence pipeline v2 (ADR 0032): a creative study (understanding
+and research against the knowledge base) before concepts, concepts built on knowledge, a
+specialist critique panel, art direction with a purpose for every decision, and an
+observation-based critique of the actual image that triggers targeted fixes.
 
 Every model call goes through durable dispatch (controls, usage gates and routes apply);
 local work (planning, selection, storage, measured checks) runs as DBOS steps so a
@@ -10,19 +14,22 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from dbos import DBOS
 
 from idea_factory.generation.creative import concepts as cc
+from idea_factory.generation.creative import critic as cr
 from idea_factory.generation.creative import director as dr
 from idea_factory.generation.creative import intents
 from idea_factory.generation.creative import legacy as old_prompts
 from idea_factory.generation.creative import modes as qm
 from idea_factory.generation.creative import niches as nm
 from idea_factory.generation.creative import strategies as cs
+from idea_factory.generation.creative import study as st
 from idea_factory.generation.creative import templates as tp
+from idea_factory.knowledge import art_knowledge as ak
 from idea_factory.ops.dispatch import dispatch
 
 if TYPE_CHECKING:
@@ -33,6 +40,13 @@ CRITIQUE_WORKFLOW = "creative_critique"
 DIRECTION_WORKFLOW = "creative_direction"
 REVIEW_WORKFLOW = "visual_quality"
 ENGINE_VERSION = "creative-engine-v1"
+ENGINE_VERSION_V2 = "creative-engine-v2"
+STUDY_WORKFLOW = st.STUDY_WORKFLOW
+# Familiar AI-image habits every v2 critique looks for, whatever the brief.
+ALWAYS_CHECK = (
+    "ai_generic_epic", "ai_plastic_render", "ai_detail_clutter", "ai_default_centering",
+    "ai_anatomy_errors", "ai_text_errors",
+)  # fmt: skip
 
 
 def _db() -> psycopg.Connection:
@@ -148,6 +162,91 @@ def _taste(
     return (note, explore) if note else ("", None)
 
 
+# Knowledge and study (pipeline v2) -----------------------------------------------------------
+
+
+@DBOS.step()
+def knowledge_step(req_fields: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+    """The knowledge catalogue a study sees: pinned entries, the most relevant ones, and
+    a few of every kind; plus every key the later stages may cite."""
+    from idea_factory.generation.art import ArtRequest
+
+    req = ArtRequest(**req_fields)
+    business = UUID(req.business_id)
+    with _db() as conn:
+        ak.ensure_seed(conn, business)
+        entries = ak.load(conn, business)
+    keys = {e.key for e in entries}
+    pin = [k for k in (req.art_knowledge or {}).get("pin", []) if k in keys]
+    avoid = [k for k in (req.art_knowledge or {}).get("avoid", []) if k in keys and k not in pin]
+    text = " ".join(
+        [req.extra_direction, req.mode.replace("_", " "), req.output_type, " ".join(req.areas),
+         plan.get("niche", "").replace("_", " "), " ".join(plan.get("niche_labels") or []),
+         plan.get("mode_direction", "")]
+    )  # fmt: skip
+    ranked = ak.rank(entries, text, pinned=pin, avoided=avoid)
+    return {
+        "catalog": ak.catalog(ranked),
+        "known": sorted(keys - set(avoid)),
+        "pinned": pin,
+        "avoided": avoid,
+    }
+
+
+@DBOS.step()
+def knowledge_text_step(business_id: str, keys: list[str], kind: str = "digest") -> str:
+    """The reasoning ("digest") or what to look for in an image ("signals") of a few
+    entries, read fresh so people's edits apply."""
+    if not keys:
+        return ""
+    with _db() as conn:
+        entries = {e.key: e for e in ak.load(conn, UUID(business_id))}
+    return ak.digest(entries, keys) if kind == "digest" else ak.signals(entries, keys)
+
+
+@DBOS.step()
+def study_step(
+    req_fields: dict[str, Any],
+    structured: Any,
+    known: list[str],
+    pinned: list[str],
+    batch_key: str,
+) -> dict[str, Any] | None:
+    """Validate and store the creative study; record the knowledge it chose; keep any
+    entry the model proposed as a proposal for a person."""
+    from idea_factory.generation.art import ArtRequest
+
+    req = ArtRequest(**req_fields)
+    parsed = st.parse(structured, set(known), pinned)
+    if parsed is None:
+        return None
+    business = UUID(req.business_id)
+    run_id = UUID(req.run_id) if req.run_id else None
+    with _db() as conn:
+        ak.save_study(
+            conn, business, run_id=run_id, batch_key=batch_key,
+            understanding=parsed["understanding"],
+            research={k: parsed[k] for k in ("influences", "directions", "pitfalls",
+                                              "proposed_knowledge")},
+            version=st.STUDY_VERSION,
+        )  # fmt: skip
+        ak.record_uses(
+            conn,
+            business,
+            [{"key": i["key"], "stage": "study", "batch_key": batch_key, "run_id": run_id,
+              "note": i["why"]} for i in parsed["influences"]],
+        )  # fmt: skip
+        parsed["proposed_keys"] = ak.propose(
+            conn, business, parsed["proposed_knowledge"], STUDY_WORKFLOW
+        )
+    return parsed
+
+
+def _clean_concept_knowledge(c: dict[str, Any], known: set[str]) -> None:
+    c["influences"] = ak.valid_keys(c.get("influences") or [], known, 5)
+    c["rule_breaks"] = [r for r in c.get("rule_breaks") or [] if r.get("key") in known][:2]
+
+
 # Selection --------------------------------------------------------------------------------
 
 
@@ -167,6 +266,10 @@ def select_step(
     req = ArtRequest(**req_fields)
     quality = qm.get(mode_name)
     concepts = batch["concepts"]
+    known = set(plan.get("known") or [])
+    if known:
+        for c in concepts:
+            _clean_concept_knowledge(c, known)
     reviews = cc.parse_critique(critique, {c["ref"] for c in concepts})
     business = UUID(req.business_id)
     collection = req.output_type == "collections" or quality.brand_locked
@@ -199,8 +302,33 @@ def select_step(
             reviews=reviews,
             scores=scores,
             selected={c["ref"]: c["selection"] for c in chosen},
-            version=cc.CONCEPT_VERSION,
+            version=cc.CONCEPT_VERSION_V2 if known else cc.CONCEPT_VERSION,
         )
+        if known:
+            uses = []
+            for c in concepts:
+                uses += [
+                    {
+                        "key": k,
+                        "stage": "concept",
+                        "batch_key": batch_key,
+                        "concept_id": ids[c["ref"]],
+                        "run_id": UUID(req.run_id) if req.run_id else None,
+                    }
+                    for k in c["influences"]
+                ]
+                uses += [
+                    {
+                        "key": r["key"],
+                        "stage": "concept",
+                        "batch_key": batch_key,
+                        "concept_id": ids[c["ref"]],
+                        "note": f"broken on purpose: {r['why']}",
+                        "run_id": UUID(req.run_id) if req.run_id else None,
+                    }
+                    for r in c["rule_breaks"]
+                ]
+            ak.record_uses(conn, business, uses)
         if plan["write_niche_map"] and batch.get("niche_map"):
             store.save_niche(
                 conn,
@@ -231,7 +359,7 @@ def _template(key: str) -> tp.Template:
     return tp.TEMPLATES.get(tid, tp.TEMPLATES["standalone_art"])
 
 
-def directed_schema(n: int) -> dict[str, Any]:
+def directed_schema(n: int, *, decisions: bool = False) -> dict[str, Any]:
     from idea_factory.generation.art import INTERNAL_FIELDS, ArtBrief
 
     item = ArtBrief.model_json_schema()
@@ -239,11 +367,15 @@ def directed_schema(n: int) -> dict[str, Any]:
     for k in INTERNAL_FIELDS:
         if k != "concept_ref":
             item["properties"].pop(k, None)
+    if not decisions:
+        item["properties"].pop("decisions", None)
     req = set(item.get("required", []))
     req |= {
         "concept_ref", "strategy", "audience", "message", "emotional_objective",
         "visual_hierarchy", "medium", "background", "typography",
     }  # fmt: skip
+    if decisions:
+        req.add("decisions")
     item["required"] = sorted(r for r in req if r in item["properties"])
     return {
         "type": "object",
@@ -300,7 +432,10 @@ def fallback_brief(c: dict[str, Any], aspect: str) -> dict[str, Any]:
 
 @DBOS.step()
 def directed_step(
-    req_fields: dict[str, Any], selected: list[dict[str, Any]], structured: Any
+    req_fields: dict[str, Any],
+    selected: list[dict[str, Any]],
+    structured: Any,
+    known: list[str] | None = None,
 ) -> dict[str, Any]:
     from pydantic import ValidationError
 
@@ -356,6 +491,16 @@ def directed_step(
             "prompt_version": f"{ENGINE_VERSION}/{cc.DIRECTION_VERSION}/{c['template']}",
             "brief_source": source,
         }
+        if known is not None:
+            ks = set(known)
+            final["engine"] = "v2"
+            final["prompt_version"] = (
+                f"{ENGINE_VERSION_V2}/{cc.DIRECTION_VERSION_V2}/{c['template']}"
+            )
+            final["decisions"] = [
+                {**d, "knowledge": ak.valid_keys(d.get("knowledge") or [], ks, 3)}
+                for d in (b.get("decisions") or [])
+            ] or None
         # The same rights rules as one-call briefs: original-only modes stay original, fan
         # art is declared as fan art.
         _ok, bad = parse_briefs({"briefs": [final]}, req.mode, bool(req.universe_id))
@@ -363,6 +508,17 @@ def directed_step(
             rejected.append({"concept_ref": c["ref"], "error": bad[0]["error"]})
             continue
         briefs.append(final)
+    if known is not None:
+        batch_key = f"{req.idempotency_key}/concepts"
+        uses = [
+            {"key": k, "stage": "direction", "batch_key": batch_key,
+             "concept_id": UUID(b["concept_id"]), "note": d["purpose"],
+             "run_id": UUID(req.run_id) if req.run_id else None}
+            for b in briefs for d in (b.get("decisions") or []) for k in d["knowledge"]
+        ]  # fmt: skip
+        if uses:
+            with _db() as conn:
+                ak.record_uses(conn, UUID(req.business_id), uses)
     return {"briefs": briefs, "rejected": rejected}
 
 
@@ -415,15 +571,63 @@ def _brief_text(req: ArtRequest, plan: dict[str, Any]) -> str:
 
 
 def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
-    """Concepts -> (alternatives) -> critique -> selection -> art direction.
+    """(Study ->) concepts -> (alternatives) -> critique -> selection -> art direction.
 
-    Returns {"status", "briefs", "rejected", "calls", "concepts"}; status "ok" or why it
-    stopped (a deferred or stopped call stops the run like any other call)."""
+    Pipeline v2 (req.engine == "v2") starts with the creative study and builds every later
+    stage on it and on the knowledge base. Returns {"status", "briefs", "rejected", "calls",
+    "concepts"}; status "ok" or why it stopped (a deferred or stopped call stops the run
+    like any other call)."""
     from idea_factory.generation.runs import OUTPUT_LABELS
 
+    v2 = req.engine == "v2"
     quality = qm.get(mode_name)
     plan = plan_step(req_fields, mode_name)
     out: dict[str, Any] = {"status": "ok", "briefs": [], "rejected": [], "calls": 0}
+    batch_key = f"{req.idempotency_key}/concepts"
+    study: dict[str, Any] | None = None
+    study_text = ""
+    known: list[str] | None = None
+    if v2:
+        kn = knowledge_step(req_fields, plan)
+        known = kn["known"]
+        plan = {**plan, "known": known}
+        brief = _brief_text(req, plan)
+        call = _call(
+            req,
+            STUDY_WORKFLOW,
+            "study",
+            st.prompt(
+                brief=brief,
+                catalog=kn["catalog"],
+                pinned=kn["pinned"],
+                avoided=kn["avoided"],
+                taste=plan["taste"],
+                count=plan["count"],
+            ),
+            st.STUDY_SYSTEM,
+            st.schema(),
+        )
+        out["calls"] += 1
+        if call.get("status") not in ("succeeded", "failed"):
+            out["status"] = f"study_{call.get('status')}"
+            return out
+        if call.get("status") == "succeeded":
+            study = study_step(
+                req_fields, call["result"].get("structured_output"), known, kn["pinned"],
+                batch_key,
+            )  # fmt: skip
+        if study is None:
+            # The concepts still get the knowledge catalogue; the run says it went without.
+            out["rejected"].append({"stage": "study", "error": "no usable study"})
+        else:
+            study_text = st.as_text(study)
+            out["study"] = {
+                "intent": study["understanding"]["intent"],
+                "influences": [i["key"] for i in study["influences"]],
+                "directions": [d["name"] for d in study["directions"]],
+                "proposed_knowledge": study.get("proposed_keys", []),
+            }
+    knowledge = knowledge_text_step(req.business_id, st.used_keys(study), "digest") if study else ""
     prompt = cc.concept_prompt(
         output_label=OUTPUT_LABELS.get(req.output_type, "Artwork"),
         mode_direction=plan["mode_direction"],
@@ -437,6 +641,9 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         brand_locked=quality.brand_locked,
         original_only=req.mode in ("original_anime", "character_design") or bool(req.universe_id),
         fan_art=req.mode == "fan_art",
+        study=study_text,
+        study_directions=st.direction_lines(study) if study else None,
+        knowledge=knowledge or (kn["catalog"] if v2 else ""),
     )
     first = _call(req, CONCEPT_WORKFLOW, "concepts", prompt, cc.CONCEPT_SYSTEM, cc.concept_schema())
     out["calls"] += 1
@@ -452,11 +659,12 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
     if quality.alternatives and len(concepts) >= 2:
         k = max(2, len(concepts) // 2)
         names = [s.name for s in cs.assign(k, offset=len(concepts) + 3)]
+        brief_alt = _brief_text(req, plan) + (f"\n{study_text}" if study_text else "")
         alt = _call(
             req,
             CONCEPT_WORKFLOW,
             "alternatives",
-            cc.alternatives_prompt(concepts, k, len(concepts), names, _brief_text(req, plan)),
+            cc.alternatives_prompt(concepts, k, len(concepts), names, brief_alt),
             cc.CONCEPT_SYSTEM,
             cc.concept_schema(),
         )
@@ -479,6 +687,8 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
             req.extra_direction or plan["mode_direction"],
             [] if quality.brand_locked else plan["library_summary"],
             req.output_type == "collections" or quality.brand_locked,
+            study=study_text,
+            panel=v2,
         ),
         cc.CRITIC_SYSTEM,
         cc.critique_schema(),
@@ -495,22 +705,29 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         "niche_map": batch.niche_map,
         "proposed_strategies": [p.model_dump() for p in batch.proposed_strategies],
     }
-    sel = select_step(
-        req_fields, mode_name, plan, batch_dump, structured, f"{req.idempotency_key}/concepts"
-    )
+    sel = select_step(req_fields, mode_name, plan, batch_dump, structured, batch_key)
     selected = sel["selected"]
     reviews = {int(k): v for k, v in sel["reviews"].items()}
     out["concepts"] = {
         "written": len(concepts),
         "selected": [
             {"title": c["title"], "strategy": c["strategy"], "angle": c.get("angle", ""),
-             "quality": c["selection"]["quality"]}
+             "quality": c["selection"]["quality"],
+             **({"direction": c.get("direction", ""), "influences": c.get("influences", [])}
+                if v2 else {})}
             for c in selected
         ],
         "niche": plan["niche"],
     }  # fmt: skip
     templates = {c["ref"]: _template(c["template"]) for c in selected}
     aspect = (req.run_ctx or {}).get("aspect", "auto")
+    per_concept: dict[int, str] = {}
+    if v2:
+        for c in selected:
+            per_concept[c["ref"]] = knowledge_text_step(
+                req.business_id, [*c.get("influences", []),
+                                  *[r["key"] for r in c.get("rule_breaks", [])]], "digest"
+            )  # fmt: skip
     direction = _call(
         req,
         DIRECTION_WORKFLOW,
@@ -520,11 +737,14 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
             reviews,
             templates,
             mode_label=quality.label,
-            brief=req.extra_direction or plan["mode_direction"],
+            brief=(req.extra_direction or plan["mode_direction"])
+            + (f"\n\n{study_text}" if study_text else ""),
             aspect=aspect,
+            knowledge=per_concept or None,
+            decisions=v2,
         ),
         cc.DIRECTOR_SYSTEM,
-        directed_schema(len(selected)),
+        directed_schema(len(selected), decisions=v2),
     )
     out["calls"] += 1
     if direction.get("status") not in ("succeeded", "failed"):
@@ -536,6 +756,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         direction["result"].get("structured_output")
         if direction.get("status") == "succeeded"
         else None,
+        known,
     )
     out["briefs"] = parsed["briefs"]
     out["rejected"] += parsed["rejected"]
@@ -551,6 +772,8 @@ def link_concept_step(concept_id: str, art_id: str) -> None:
 
     with _db() as conn:
         store.link_concept(conn, concept_id, art_id)
+        # Knowledge the concept and its art direction used now belongs to the artwork.
+        ak.link_artwork(conn, UUID(concept_id), UUID(art_id))
 
 
 @DBOS.step()
@@ -589,31 +812,80 @@ def technical_step(
     return {"ready": result["ready"], "issues": result["issues"]}
 
 
+def _brand_text(conn: psycopg.Connection, brand_id: str | None) -> str:
+    if not brand_id:
+        return ""
+    b = conn.execute(
+        "SELECT b.name, c.concept FROM brand b LEFT JOIN LATERAL (SELECT concept FROM "
+        "brand_concept WHERE brand_id = b.id ORDER BY version DESC LIMIT 1) c ON true "
+        "WHERE b.id = %s",
+        (UUID(brand_id),),
+    ).fetchone()
+    if not (b and b[1]):
+        return ""
+    c = b[1]
+    return (
+        f"{b[0]}: {c.get('positioning', '')} Typography: {c.get('typography', '')}. "
+        f"Visual direction: {c.get('visual_direction', '')}."
+    )
+
+
+def _critique_context(
+    conn: psycopg.Connection, business: UUID, art_id: UUID, brief: dict[str, Any]
+) -> dict[str, Any]:
+    """What a v2 critique checks the image against: what the person wanted (the study),
+    and what to look for from the knowledge the piece was built on, the pitfalls its study
+    named and the familiar AI-image habits."""
+    ak.ensure_seed(conn, business)
+    entries = {e.key: e for e in ak.load(conn, business)}
+    ctx = ak.artwork_context(conn, art_id)
+    concept, study = ctx["concept"], ctx["study"]
+    piece: list[str] = list(concept.get("influences") or [])
+    piece += [str(r.get("key", "")) for r in concept.get("rule_breaks") or []]
+    for d in brief.get("decisions") or []:
+        piece += d.get("knowledge") or []
+    if study:
+        piece += [p["key"] for p in study.get("pitfalls") or []]
+    piece = [k for k in dict.fromkeys(piece) if k in entries][:12]
+    keys = [k for k in dict.fromkeys([*piece, *ALWAYS_CHECK]) if k in entries]
+    return {
+        "study": st.as_text(study) if study else "",
+        "knowledge": ak.signals(entries, keys, limit=len(keys)),
+        "known": sorted(entries),
+        "concept_id": ctx["concept_id"],
+        "batch_key": ctx["batch_key"],
+    }
+
+
 @DBOS.step()
-def review_inputs_step(art_id: str, asset_root: str, brand_id: str | None) -> dict[str, Any]:
+def brief_engine_step(art_id: str) -> str:
+    """Which pipeline made an artwork's brief: v2 briefs say so, older ones are v1."""
     with _db() as conn:
         row = conn.execute(
-            "SELECT a.storage_path, w.brief FROM artwork w "
+            "SELECT brief->>'engine' FROM artwork WHERE id = %s", (UUID(art_id),)
+        ).fetchone()
+    return "v2" if row and row[0] == "v2" else "v1"
+
+
+@DBOS.step()
+def review_inputs_step(
+    art_id: str, asset_root: str, brand_id: str | None, engine: str = "v1"
+) -> dict[str, Any]:
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT a.storage_path, w.brief, w.business_id FROM artwork w "
             "JOIN asset a ON a.id = w.master_asset_id WHERE w.id = %s",
             (UUID(art_id),),
         ).fetchone()
-        brand = ""
-        if brand_id:
-            b = conn.execute(
-                "SELECT b.name, c.concept FROM brand b LEFT JOIN LATERAL (SELECT concept FROM "
-                "brand_concept WHERE brand_id = b.id ORDER BY version DESC LIMIT 1) c ON true "
-                "WHERE b.id = %s",
-                (UUID(brand_id),),
-            ).fetchone()
-            if b and b[1]:
-                c = b[1]
-                brand = (
-                    f"{b[0]}: {c.get('positioning', '')} Typography: {c.get('typography', '')}. "
-                    f"Visual direction: {c.get('visual_direction', '')}."
-                )
-    if row is None:
-        return {"skip": True}
-    brief = row[1] or {}
+        if row is None:
+            return {"skip": True}
+        brief = row[1] or {}
+        brand = _brand_text(conn, brand_id)
+        extra = (
+            _critique_context(conn, UUID(str(row[2])), UUID(art_id), brief)
+            if engine == "v2"
+            else {}
+        )
     return {
         "skip": False,
         "path": str(Path(asset_root) / row[0]),
@@ -621,6 +893,7 @@ def review_inputs_step(art_id: str, asset_root: str, brand_id: str | None) -> di
         # None = unknown (a brief from before structured typography), not "no text".
         "expected_text": _expected_text(brief),
         "brand": brand,
+        **extra,
     }
 
 
@@ -639,56 +912,195 @@ def _expected_text(brief: dict[str, Any]) -> str | None:
 
 @DBOS.step()
 def save_review_step(
-    business_id: str, art_id: str, review: dict[str, Any], operation_id: str | None
+    business_id: str,
+    art_id: str,
+    review: dict[str, Any],
+    operation_id: str | None,
+    evaluator: str = dr.DIRECTOR_VERSION,
+    uses: list[dict[str, Any]] | None = None,
 ) -> None:
     from idea_factory.knowledge import creative_store as store
 
     with _db() as conn:
         store.save_evaluation(
             conn, UUID(business_id), UUID(art_id), "visual_quality", review,
-            review["overall"], dr.DIRECTOR_VERSION, UUID(operation_id) if operation_id else None,
+            review.get("overall"), evaluator, UUID(operation_id) if operation_id else None,
         )  # fmt: skip
+        if uses:
+            ak.record_uses(conn, UUID(business_id), uses)
 
 
-def review(req: ArtRequest, art_id: str, key: str) -> dict[str, Any]:
-    """Run the vision review of one artwork and store it. Returns the review (or status)."""
+def critic_of(req: ArtRequest) -> tuple[str, str | None]:
+    """Who looks at finished art (v2): the configured critic, else the image backend. A
+    model name is returned only for the Claude CLI (structured output, chosen model)."""
+    from idea_factory.generation.creative.settings import CLAUDE_CRITIC
+
+    backend = req.critic_backend or req.image_backend
+    if backend != CLAUDE_CRITIC:
+        return backend, None
+    return backend, req.critic_model or req.reasoning_model
+
+
+def review(
+    req: ArtRequest, art_id: str, key: str, check: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Run the vision review of one artwork and store it. Returns the review (or status).
+
+    v1: the ADR 0030 director (scores and an overall). v2: the observation-based critique
+    (findings in words, no overall number), by the configured critic; `check` is the fix a
+    revision was made for, so the critique also says whether it worked."""
     from idea_factory.generation.constraints import extract_json
 
-    vin = review_inputs_step(art_id, req.asset_root, req.brand_id)
+    v2 = req.engine == "v2"
+    vin = review_inputs_step(art_id, req.asset_root, req.brand_id, "v2" if v2 else "v1")
     if vin["skip"]:
         return {"status": "skipped"}
+    backend, model = critic_of(req) if v2 else (req.image_backend, None)
+    payload: dict[str, Any] = {"input_images": [vin["path"]], "workflow": REVIEW_WORKFLOW}
+    if v2:
+        payload["prompt"] = cr.prompt(
+            vin["brief"],
+            expected_text=vin["expected_text"],
+            brand=vin["brand"],
+            study=vin.get("study", ""),
+            knowledge=vin.get("knowledge", ""),
+            check=check,
+        )
+    else:
+        payload["prompt"] = dr.prompt(
+            vin["brief"], expected_text=vin["expected_text"], brand=vin["brand"]
+        )
+    if model is not None:
+        # The Claude CLI: structured output against the critique's own schema.
+        payload.update(
+            {"model": model, "effort": req.reasoning_effort,
+             "json_schema": cr.Critique.model_json_schema()}
+        )  # fmt: skip
+    else:
+        payload["analyze"] = True
     out = dispatch(
         {
             "environment": req.environment,
-            "backend": req.image_backend,
+            "backend": backend,
             "category": req.category,
             "workflow": REVIEW_WORKFLOW,
             "estimate_usd": "0",
             "budget_ids": [],
             "idempotency_key": f"{req.idempotency_key}/{key}",
-            "payload": {
-                "prompt": dr.prompt(
-                    vin["brief"], expected_text=vin["expected_text"], brand=vin["brand"]
-                ),
-                "input_images": [vin["path"]],
-                "workflow": REVIEW_WORKFLOW,
-                "analyze": True,
-            },
+            "payload": payload,
             "max_attempts": 1,
         }
     )
     if out.get("status") != "succeeded":
         return {"status": out.get("status"), "detail": out.get("reason") or out.get("error")}
-    parsed = dr.parse(extract_json(str(out["result"].get("text") or "")))
-    if parsed is None:
-        return {"status": "unreadable"}
-    save_review_step(req.business_id, art_id, parsed, out.get("operation_id"))
+    result = out["result"]
+    data = result.get("structured_output")
+    if data is None:
+        data = extract_json(str(result.get("text") or ""))
+    if v2:
+        parsed = cr.parse(data, set(vin.get("known") or []))
+        if parsed is None:
+            return {"status": "unreadable"}
+        parsed["critic"] = backend
+        uses = [
+            {"key": k, "stage": "critique", "artwork_id": art_id,
+             "batch_key": vin.get("batch_key") or "", "concept_id": vin.get("concept_id"),
+             "run_id": req.run_id,
+             "note": next((f["observation"] for f in parsed["findings"]
+                           if k in f["knowledge"]), "")}
+            for k in cr.knowledge_keys(parsed)
+        ]  # fmt: skip
+        save_review_step(
+            req.business_id, art_id, parsed, out.get("operation_id"),
+            f"{cr.CRITIC_VERSION}@{backend}", uses,
+        )  # fmt: skip
+    else:
+        parsed = dr.parse(data)
+        if parsed is None:
+            return {"status": "unreadable"}
+        save_review_step(req.business_id, art_id, parsed, out.get("operation_id"))
     return {
         "status": "succeeded",
         "review": parsed,
         "path": vin["path"],
         "expected_text": vin["expected_text"],
     }
+
+
+# Targeted refinement (v2) ------------------------------------------------------------------
+
+REGION_PAD = 0.04  # a region fix gets a little room around the critic's box
+
+
+@DBOS.step()
+def region_inputs_step(art_path: str, box: dict[str, float], asset_root: str) -> dict[str, Any]:
+    return region_inputs(art_path, box, asset_root)
+
+
+def region_inputs(art_path: str, box: dict[str, float], asset_root: str) -> dict[str, Any]:
+    """A rectangular selection from the critic's box (padded), stored as a mask file, and
+    the artwork with that area highlighted, the same inputs a Studio area edit uses."""
+    from PIL import Image
+
+    from idea_factory.knowledge import studio_area as sa
+
+    tmp = Path(asset_root) / "_tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    with Image.open(art_path) as im:
+        w, h = im.size
+    x0 = max(0, int((box["x0"] - REGION_PAD) * w))
+    y0 = max(0, int((box["y0"] - REGION_PAD) * h))
+    x1 = min(w, round((box["x1"] + REGION_PAD) * w))
+    y1 = min(h, round((box["y1"] + REGION_PAD) * h))
+    mask = Image.new("L", (w, h), 0)
+    mask.paste(255, (x0, y0, x1, y1))
+    try:
+        share = sa.check_selection(mask)
+    except ValueError as exc:
+        return {"ok": False, "reason": str(exc)}
+    mask_path = tmp / f"critic-mask-{uuid4().hex}.png"
+    mask.save(mask_path)
+    shown = sa.highlight(Path(art_path), mask, tmp)
+    return {
+        "ok": True,
+        "mask_path": str(mask_path),
+        "highlight_path": str(shown),
+        "share": round(share, 4),
+        "pixels": [x0, y0, x1, y1],
+    }
+
+
+@DBOS.step()
+def region_composite_step(
+    original: str, result: dict[str, Any], mask_path: str, asset_root: str
+) -> dict[str, Any] | None:
+    return region_composite(original, result, mask_path, asset_root)
+
+
+def region_composite(
+    original: str, result: dict[str, Any], mask_path: str, asset_root: str
+) -> dict[str, Any] | None:
+    """Put the model's pixels inside the selection onto the original and store the file;
+    everything outside the selection is the original, checked pixel for pixel."""
+    from PIL import Image
+
+    from idea_factory.knowledge import studio_area as sa
+    from idea_factory.knowledge.assets import StoredFile, store_file
+
+    images = result.get("images") or []
+    if not images:
+        return None
+    root = Path(asset_root)
+    raw = StoredFile(**images[-1])
+    with Image.open(original) as im:
+        size = im.size
+    mask = sa.load_mask(Path(mask_path), size)
+    path, checks = sa.composite(Path(original), root / raw.relpath, mask, root / "_tmp",
+                                knock_out_bg=False)  # fmt: skip
+    stored = store_file(root, path)
+    path.unlink(missing_ok=True)
+    checks["raw_sha256"] = raw.sha256
+    return {**result, "images": [stored.as_dict()], "region_checks": checks}
 
 
 @DBOS.workflow()
@@ -702,8 +1114,11 @@ def quality_review(req_fields: dict[str, Any]) -> dict[str, Any]:
         req.business_id, art_id, req.asset_root, req.run_ctx.get("applications", [])
     )
     rv = review(req, art_id, "review")
-    out: dict[str, Any] = {"technical": tech, "status": rv.get("status")}
+    out: dict[str, Any] = {"technical": tech, "status": rv.get("status"), "engine": req.engine}
     if rv.get("status") == "succeeded":
-        out["overall"] = rv["review"]["overall"]
+        out["overall"] = rv["review"].get("overall")
         out["summary"] = rv["review"]["summary"]
+        if req.engine == "v2":
+            out["counts"] = rv["review"]["counts"]
+            out["critic"] = rv["review"].get("critic")
     return out

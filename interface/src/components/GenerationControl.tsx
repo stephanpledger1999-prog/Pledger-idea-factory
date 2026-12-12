@@ -8,6 +8,7 @@ import { AreaPicker, PickSummary, type Inherited, type Picks } from "@/component
 import { Badge, Button, ErrorBox, cx, input } from "@/components/ui";
 import { QUALITY_MODES } from "@/lib/quality";
 import { EquipmentPreview, EquipmentSelectionEditor } from "@/components/EquipmentSelection";
+import { KnowledgePicker, type KnowledgePicks } from "@/components/Critique";
 
 // Equipment categories and types live in the same taxonomy (so exclusions inherit the same
 // way) but are chosen in the Equipment section, not the creative area tree.
@@ -346,6 +347,13 @@ export function GenerationControl({
       </button>
       {advanced && (
         <div className="grid gap-3 rounded-md border border-line p-3 md:grid-cols-2" data-testid="advanced">
+          <div className="text-xs text-mute md:col-span-2">
+            Art direction from the knowledge library
+            <KnowledgePicker
+              value={cfg.art_knowledge ? { pin: cfg.art_knowledge.pin ?? [], avoid: cfg.art_knowledge.avoid ?? [] } : null}
+              onChange={(v: KnowledgePicks | null) => update({ art_knowledge: v })}
+            />
+          </div>
           <label className="text-xs text-mute">
             Distribution across areas
             <select value={cfg.distribution ?? "independent"} onChange={(e) => update({ distribution: e.target.value as GenConfig["distribution"] })} className={`${input} mt-0.5 w-full`}>

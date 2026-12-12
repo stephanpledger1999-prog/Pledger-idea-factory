@@ -66,7 +66,23 @@ if scenario == "auth":
     emit({"type": "error", "message": "401 Unauthorized: please sign in again"})
     sys.exit(1)
 
-if scenario in ("ok", "two") and stdin.startswith("VISUAL QUALITY REVIEW"):
+if scenario in ("ok", "two") and "ART CRITIQUE." in stdin[:200]:
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    import fake_critique
+
+    emit(
+        {
+            "type": "item.completed",
+            "item": {
+                "type": "agent_message",
+                "text": "```json\n" + json.dumps(fake_critique.critique(stdin)) + "\n```",
+            },
+        }
+    )
+elif scenario in ("ok", "two") and stdin.startswith("VISION CHECK."):
+    seen = {"shapes": 3, "colors": ["red", "blue", "yellow"], "text": "Pledger"}
+    emit({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(seen)}})
+elif scenario in ("ok", "two") and stdin.startswith("VISUAL QUALITY REVIEW"):
     # The quality director: a middling score with one whole-image fix to suggest.
     crit = [
         "composition",

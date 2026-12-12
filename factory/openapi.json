@@ -161,6 +161,19 @@
         "title": "ActivityCall",
         "type": "object"
       },
+      "ActorIn": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ActorIn",
+        "type": "object"
+      },
       "ActorOnly": {
         "properties": {
           "actor": {
@@ -2469,6 +2482,13 @@
       },
       "BenchmarkSummary": {
         "properties": {
+          "arm_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Arm Labels",
+            "type": "object"
+          },
           "categories": {
             "items": {
               "type": "string"
@@ -2488,8 +2508,16 @@
             "title": "Engine Mode",
             "type": "string"
           },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "judge": {
+            "title": "Judge",
             "type": "string"
           },
           "name": {
@@ -2523,7 +2551,10 @@
           "pieces",
           "votes",
           "created_by",
-          "created_at"
+          "created_at",
+          "engine_version",
+          "judge",
+          "arm_labels"
         ],
         "title": "BenchmarkSummary",
         "type": "object"
@@ -2531,6 +2562,10 @@
       "BlindPair": {
         "description": "Two pieces of one category, sides shuffled; which system made which is hidden.",
         "properties": {
+          "brief": {
+            "title": "Brief",
+            "type": "string"
+          },
           "category": {
             "title": "Category",
             "type": "string"
@@ -2567,6 +2602,7 @@
           "right_asset",
           "category",
           "category_label",
+          "brief",
           "remaining"
         ],
         "title": "BlindPair",
@@ -4792,6 +4828,162 @@
         "title": "EditProfile",
         "type": "object"
       },
+      "EntryIn": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "failure_modes": {
+            "anyOf": [
+              {
+                "maxLength": 800,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Modes"
+          },
+          "how_to_use": {
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Use"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "principle",
+                  "composition",
+                  "color",
+                  "typography",
+                  "illustration",
+                  "drawing",
+                  "symbolism",
+                  "storytelling",
+                  "movement",
+                  "discipline",
+                  "aesthetic",
+                  "production",
+                  "pitfall"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "suits": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suits"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "visual_signals": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Signals"
+          },
+          "vocabulary": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary"
+          },
+          "when_to_break": {
+            "anyOf": [
+              {
+                "maxLength": 800,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When To Break"
+          },
+          "why_it_works": {
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why It Works"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "EntryIn",
+        "type": "object"
+      },
       "EquipmentPick": {
         "additionalProperties": false,
         "description": "One equipment choice: a category or type (an equipment area slug), a manufacturer\n(its name) or a machine model (its id), included or excluded.",
@@ -5292,6 +5484,16 @@
             "maxItems": 80,
             "title": "Areas",
             "type": "array"
+          },
+          "art_knowledge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgePicks"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "aspect": {
             "default": "auto",
@@ -6837,6 +7039,143 @@
         "title": "KeywordPick",
         "type": "object"
       },
+      "KnowledgeItem": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "provenance": {
+            "title": "Provenance",
+            "type": "string"
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          },
+          "sources": {
+            "title": "Sources",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "uses": {
+            "title": "Uses",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "kind_label",
+          "name",
+          "summary",
+          "status",
+          "origin",
+          "reviewed",
+          "sources",
+          "uses",
+          "provenance"
+        ],
+        "title": "KnowledgeItem",
+        "type": "object"
+      },
+      "KnowledgeList": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "object"
+          },
+          "link_kinds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Link Kinds",
+            "type": "object"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "proposed": {
+            "title": "Proposed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "kinds",
+          "link_kinds",
+          "counts",
+          "proposed",
+          "note"
+        ],
+        "title": "KnowledgeList",
+        "type": "object"
+      },
+      "KnowledgePicks": {
+        "additionalProperties": false,
+        "description": "Advanced art direction (ADR 0032): art-knowledge entries the run builds on (pin)\nor keeps out (avoid). Unknown keys are dropped when the run starts.",
+        "properties": {
+          "avoid": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Avoid",
+            "type": "array"
+          },
+          "pin": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Pin",
+            "type": "array"
+          }
+        },
+        "title": "KnowledgePicks",
+        "type": "object"
+      },
       "LastCall": {
         "properties": {
           "backend": {
@@ -7408,6 +7747,53 @@
           "note"
         ],
         "title": "LearnedPreferences",
+        "type": "object"
+      },
+      "LinkIn": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "influenced_by",
+              "reacts_against",
+              "pairs_with",
+              "contrasts_with",
+              "part_of",
+              "uses",
+              "evokes",
+              "risks",
+              "alternative_to",
+              "related"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "remove": {
+            "default": false,
+            "title": "Remove",
+            "type": "boolean"
+          },
+          "to": {
+            "maxLength": 61,
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "to",
+          "kind"
+        ],
+        "title": "LinkIn",
         "type": "object"
       },
       "LoginRequest": {
@@ -8755,6 +9141,101 @@
         "title": "PathItem",
         "type": "object"
       },
+      "PipelineIn": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "critic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "codex_cli",
+                  "claude_cli"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Critic"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "enum": [
+                  "v1",
+                  "v2"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "PipelineIn",
+        "type": "object"
+      },
+      "PipelineSettings": {
+        "properties": {
+          "critic": {
+            "title": "Critic",
+            "type": "string"
+          },
+          "critic_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Critic Model"
+          },
+          "critics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Critics",
+            "type": "object"
+          },
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "engines": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Engines",
+            "type": "object"
+          },
+          "vision": {
+            "additionalProperties": true,
+            "title": "Vision",
+            "type": "object"
+          }
+        },
+        "required": [
+          "engine",
+          "critic",
+          "critic_model",
+          "vision",
+          "engines",
+          "critics"
+        ],
+        "title": "PipelineSettings",
+        "type": "object"
+      },
       "PlanIdeasIn": {
         "properties": {
           "actor": {
@@ -9902,6 +10383,13 @@
             "title": "Criteria",
             "type": "object"
           },
+          "critique_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Critique Labels",
+            "type": "object"
+          },
           "note": {
             "title": "Note",
             "type": "string"
@@ -9955,6 +10443,7 @@
           "visual_quality",
           "technical",
           "criteria",
+          "critique_labels",
           "concept",
           "revisions",
           "parent",
@@ -12657,6 +13146,76 @@
         "title": "SloganView",
         "type": "object"
       },
+      "SourceIn": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "author": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Author",
+            "type": "string"
+          },
+          "kind": {
+            "default": "book",
+            "enum": [
+              "book",
+              "article",
+              "museum",
+              "reference",
+              "person",
+              "observation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locator": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Locator",
+            "type": "string"
+          },
+          "publisher": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Publisher",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 2,
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Url",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "actor",
+          "title"
+        ],
+        "title": "SourceIn",
+        "type": "object"
+      },
       "SpecChanges": {
         "properties": {
           "actor": {
@@ -13006,6 +13565,28 @@
           "operators"
         ],
         "title": "Status",
+        "type": "object"
+      },
+      "StatusIn": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "StatusIn",
         "type": "object"
       },
       "StrategyDecision": {
@@ -14298,6 +14879,102 @@
         "title": "Violation",
         "type": "object"
       },
+      "WhyItWorks": {
+        "properties": {
+          "concept": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
+          },
+          "critique": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Critique"
+          },
+          "decisions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Decisions",
+            "type": "array"
+          },
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "knowledge": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Knowledge",
+            "type": "object"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "refinement": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refinement"
+          },
+          "study": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Study"
+          }
+        },
+        "required": [
+          "engine",
+          "study",
+          "concept",
+          "decisions",
+          "critique",
+          "refinement",
+          "knowledge",
+          "labels",
+          "note"
+        ],
+        "title": "WhyItWorks",
+        "type": "object"
+      },
       "WriteSlogans": {
         "properties": {
           "actor": {
@@ -14459,6 +15136,427 @@
           }
         },
         "summary": "Analyze"
+      }
+    },
+    "/api/art-knowledge": {
+      "get": {
+        "operationId": "knowledge_list_api_art_knowledge_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "principle",
+                    "composition",
+                    "color",
+                    "typography",
+                    "illustration",
+                    "drawing",
+                    "symbolism",
+                    "storytelling",
+                    "movement",
+                    "discipline",
+                    "aesthetic",
+                    "production",
+                    "pitfall"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge List"
+      },
+      "post": {
+        "operationId": "knowledge_create_api_art_knowledge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Knowledge Create Api Art Knowledge Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Create"
+      }
+    },
+    "/api/art-knowledge/{key}": {
+      "get": {
+        "operationId": "knowledge_detail_api_art_knowledge__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Knowledge Detail Api Art Knowledge  Key  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Detail"
+      },
+      "put": {
+        "operationId": "knowledge_edit_api_art_knowledge__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Knowledge Edit Api Art Knowledge  Key  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Edit"
+      }
+    },
+    "/api/art-knowledge/{key}/links": {
+      "post": {
+        "operationId": "knowledge_link_api_art_knowledge__key__links_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Knowledge Link Api Art Knowledge  Key  Links Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Link"
+      }
+    },
+    "/api/art-knowledge/{key}/review": {
+      "post": {
+        "description": "A person has checked the entry against its sources.",
+        "operationId": "knowledge_review_api_art_knowledge__key__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Knowledge Review Api Art Knowledge  Key  Review Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Review"
+      }
+    },
+    "/api/art-knowledge/{key}/sources": {
+      "post": {
+        "operationId": "knowledge_source_api_art_knowledge__key__sources_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Knowledge Source Api Art Knowledge  Key  Sources Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Source"
+      }
+    },
+    "/api/art-knowledge/{key}/status": {
+      "post": {
+        "description": "Accept a proposal (active), retire an entry, or bring it back.",
+        "operationId": "knowledge_status_api_art_knowledge__key__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Knowledge Status Api Art Knowledge  Key  Status Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Status"
       }
     },
     "/api/artwork": {
@@ -15289,6 +16387,47 @@
           }
         },
         "summary": "Give Taste"
+      }
+    },
+    "/api/artwork/{artwork_id}/why": {
+      "get": {
+        "description": "The reasoning behind one piece, in the order it happened: what the person wanted\n(the study), the idea (concept), each art-direction decision and its purpose, what the\ncritic saw in the finished image, and the knowledge each step built on.",
+        "operationId": "why_it_works_api_artwork__artwork_id__why_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhyItWorks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Why It Works"
       }
     },
     "/api/assets": {
@@ -16481,6 +17620,60 @@
           }
         },
         "summary": "Archive Direction"
+      }
+    },
+    "/api/creative/pipeline": {
+      "get": {
+        "operationId": "pipeline_settings_api_creative_pipeline_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pipeline Settings"
+      },
+      "put": {
+        "operationId": "set_pipeline_api_creative_pipeline_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Pipeline"
       }
     },
     "/api/creative/preferences": {

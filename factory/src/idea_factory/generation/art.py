@@ -15,7 +15,7 @@ here can mark artwork as cleared for commercial use.
 from __future__ import annotations
 
 import os
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -110,6 +110,20 @@ class Typography(BaseModel):
     integration: str = Field(default="", max_length=200)
 
 
+class Decision(BaseModel):
+    """One art-direction decision and the reason for it (pipeline v2, ADR 0032)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aspect: Literal[
+        "composition", "hierarchy", "typography", "color", "illustration", "symbolism",
+        "light", "texture", "space", "production",
+    ]  # fmt: skip
+    choice: str = Field(min_length=3, max_length=240)
+    purpose: str = Field(min_length=10, max_length=240)
+    knowledge: list[str] = Field(default_factory=list, max_length=3)
+
+
 class ArtBrief(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -146,6 +160,9 @@ class ArtBrief(BaseModel):
     prompt_version: str = Field(default="", max_length=120)
     brief_source: str = Field(default="", max_length=40)
     refinement: dict[str, Any] | None = None  # the edit a refined revision applied
+    # Pipeline v2: every key decision with its purpose and the knowledge it applies.
+    decisions: list[Decision] | None = Field(default=None, max_length=8)
+    engine: str = Field(default="", max_length=20)  # "v2" for pipeline v2 briefs
 
     @model_validator(mode="after")
     def _honest_ip(self) -> ArtBrief:
@@ -160,7 +177,7 @@ class ArtBrief(BaseModel):
 # Fields the engine fills in itself; never asked of a model.
 INTERNAL_FIELDS = (
     "concept_ref", "concept_id", "template", "fingerprint", "prompt_version", "brief_source",
-    "refinement",
+    "refinement", "engine",
 )  # fmt: skip
 
 
@@ -327,6 +344,14 @@ class ArtRequest:
     # Creative DNA: whose taste steers the concepts ({"actor", "brand_id", "project_id"}).
     taste_of: dict[str, str] = field(default_factory=dict)
     legacy: bool = False  # the pre-engine prompts, for the benchmark only
+    # Artistic intelligence (ADR 0032): "v2" adds the creative study, the knowledge base,
+    # the critique panel, purposeful art direction and the observation-based image
+    # critique; "v1" is the ADR 0030 engine (benchmark baseline).
+    engine: str = "v1"
+    critic_backend: str = ""  # who looks at finished art; "" = image_backend
+    critic_model: str | None = None  # model name when the critic is the Claude CLI
+    # Advanced art direction: knowledge entries to build on or keep out.
+    art_knowledge: dict[str, list[str]] = field(default_factory=dict)
     # Set by generation runs (ADR 0020): exclusion checks, references, lineage, projects.
     run_id: str | None = None
     run_ctx: dict[str, Any] = field(default_factory=dict)
@@ -620,13 +645,16 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
             typ = b.get("typography") or {}
             t = tp.choose(req.mode, req.output_type, typography_led=bool(typ.get("text")))
             b = {**b, "template": t.key, "prompt_version": f"{PROMPT_VERSION}/{t.key}"}
+            if req.engine == "v2":
+                # Reviewed with the v2 critique (also when a resumed run still owes it).
+                b["engine"] = "v2"
         briefs.append(b)
     return briefs
 
 
 @DBOS.workflow()
 def finish_reviews(req_fields: dict[str, Any], art_ids: list[str]) -> dict[str, Any]:
-    """Quality reviews a stopped run still owes (ADR 0030): the originals were kept, so
+    """Quality reviews a stopped run still owes (ADR 0030, 0032): the originals were kept, so
     a resume reviews them instead of rendering them again. Stops at the first deferred
     or stopped call; what is left waits for the next resume."""
     from idea_factory.generation.creative import engine
@@ -634,7 +662,10 @@ def finish_reviews(req_fields: dict[str, Any], art_ids: list[str]) -> dict[str, 
     req = ArtRequest(**req_fields)
     out: dict[str, Any] = {"status": "done", "reviewed": [], "calls": 0}
     for i, art_id in enumerate(art_ids):
-        rv = engine.review(req, art_id, f"resume-review{i}")
+        # The review owed is the one of the pipeline that made the piece (ADR 0032), by
+        # the run's critic, whatever the engine setting is now.
+        made_by = engine.brief_engine_step(art_id)
+        rv = engine.review(replace(req, engine=made_by), art_id, f"resume-review{i}")
         out["calls"] += 1
         if rv.get("status") == "succeeded":
             out["reviewed"].append(art_id)
@@ -786,9 +817,14 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                 if quality.director and entry.get("state") != "quarantined":
                     # Originals still to render keep their room under the mode's caps.
                     outstanding = max(0, min(req.count, len(briefs)) - n - 1)
-                    stop = _review_and_refine(
-                        req, art_id, brief, n, quality, entry, summary, dr, outstanding
-                    )
+                    if req.engine == "v2" and not req.legacy:
+                        stop = _review_and_refine_v2(
+                            req, art_id, brief, n, quality, entry, summary, outstanding
+                        )
+                    else:
+                        stop = _review_and_refine(
+                            req, art_id, brief, n, quality, entry, summary, dr, outstanding
+                        )
                 summary["artworks"].append(entry)
                 if stop:
                     summary["status"] = stop
@@ -874,25 +910,12 @@ def _review_and_refine(
         if not new_id:
             break
         record: dict[str, Any] = {"id": new_id, "edit": edit}
-        if req.run_id:
-            link_art_step(fields, new_id, [])
-            if (req.run_ctx or {}).get("visual_check"):
-                # A fix is a new image: it passes the same exclusion gate as the original.
-                vin = visual_inputs_step(req.run_id, new_id, req.asset_root)
-                if not vin["skip"]:
-                    check = visual_check_child(req, vin, f"{n}-r{attempt}")
-                    summary["calls"] += 1
-                    held = apply_visual_step(req.run_id, new_id, str(brief.get("title", "")), check)
-                    if held:
-                        record["state"] = "quarantined"
-                        entry.setdefault("refinements", []).append(record)
-                    if check.get("status") in ("deferred", "stopped_by_controls", "not_reserved"):
-                        if not held:
-                            entry.setdefault("refinements", []).append(record)
-                        entry["best"] = current
-                        return f"visual_check_{check.get('status')}"
-                    if held:
-                        break
+        gate = _gate_revision(req, fields, new_id, brief, f"{n}-r{attempt}", entry, record, summary)
+        if gate == "held":
+            break
+        if gate:
+            entry["best"] = current
+            return gate
         if not req.legacy:
             record["technical"] = engine.technical_step(
                 req.business_id, new_id, req.asset_root, brief.get("product_applications") or []
@@ -906,6 +929,179 @@ def _review_and_refine(
         entry.setdefault("refinements", []).append(record)
         if again.get("status") in STOPPING:
             return f"review_{again['status']}"
+    entry["best"] = current
+    return None
+
+
+def _gate_revision(
+    req: ArtRequest,
+    fields: dict[str, Any],
+    new_id: str,
+    brief: dict[str, Any],
+    label: str,
+    entry: dict[str, Any],
+    record: dict[str, Any],
+    summary: dict[str, Any],
+) -> str | None:
+    """Link a revision to its run and pass it through the run's exclusion gate (a fix is a
+    new image: the same gate as the original). Returns None to go on, "held" when the
+    revision was quarantined, or the status that stops the run."""
+    if not req.run_id:
+        return None
+    link_art_step(fields, new_id, [])
+    if not (req.run_ctx or {}).get("visual_check"):
+        return None
+    vin = visual_inputs_step(req.run_id, new_id, req.asset_root)
+    if vin["skip"]:
+        return None
+    check = visual_check_child(req, vin, label)
+    summary["calls"] += 1
+    held = apply_visual_step(req.run_id, new_id, str(brief.get("title", "")), check)
+    if held:
+        record["state"] = "quarantined"
+        entry.setdefault("refinements", []).append(record)
+    if check.get("status") in ("deferred", "stopped_by_controls", "not_reserved"):
+        if not held:
+            entry.setdefault("refinements", []).append(record)
+        return f"visual_check_{check.get('status')}"
+    return "held" if held else None
+
+
+def _review_and_refine_v2(
+    req: ArtRequest,
+    art_id: str,
+    brief: dict[str, Any],
+    n: int,
+    quality: Any,
+    entry: dict[str, Any],
+    summary: dict[str, Any],
+    outstanding: int = 0,
+) -> str | None:
+    """Pipeline v2 (ADR 0032): the observation-based critique of the image, then at most
+    `quality.refine` targeted fixes chosen from named problems (never from a score).
+
+    A region fix edits only the critic's box: the model sees the artwork and the area
+    highlighted, and its pixels are composited onto the original so everything outside
+    the box is unchanged (checked pixel for pixel). Other fixes edit the whole image with
+    the strengths to preserve named. A revision replaces the original as the best version
+    only when its own critique says the problem is gone and nothing preserved got worse;
+    the original is always kept."""
+    from idea_factory.generation.creative import critic as cr
+    from idea_factory.generation.creative import engine
+    from idea_factory.knowledge import studio_area as sa
+
+    rv = engine.review(req, art_id, f"review{n}")
+    summary["calls"] += 1
+    if rv.get("status") != "succeeded":
+        entry["review"] = {"status": rv.get("status")}
+        return f"review_{rv['status']}" if rv.get("status") in STOPPING else None
+    entry["review"] = {"summary": rv["review"]["summary"], "counts": rv["review"]["counts"]}
+    current, current_review = art_id, rv["review"]
+    for attempt in range(quality.refine):
+        fix = cr.needs_fix(current_review)
+        if fix is None:
+            break
+        if not engine.refine_allowed_step(req.business_id, req.environment, req.mode, outstanding):
+            entry.setdefault("refinements", []).append({"status": "mode_cap_reached"})
+            break
+        preserve = list(current_review.get("preserve") or [])
+        region = None
+        if fix["scope"] == "region" and fix.get("box"):
+            region = engine.region_inputs_step(rv["path"], fix["box"], req.asset_root)
+            if not region["ok"]:
+                region = None  # an unusable box: the fix is described for the whole image
+        if region:
+            instruction = sa.compile_area_instruction(
+                f"{fix['target']}: {fix['instruction']}",
+                keep="; ".join(preserve)[: sa.MAX_TEXT],
+            )
+            inputs = [rv["path"], region["highlight_path"]]
+        else:
+            instruction = cr.refine_instruction(fix, rv["expected_text"], preserve)
+            inputs = [rv["path"]]
+        out = dispatch(
+            {
+                "environment": req.environment,
+                "backend": req.image_backend,
+                "category": req.category,
+                "workflow": RENDER_WORKFLOW,
+                "estimate_usd": "0",
+                "budget_ids": [],
+                "idempotency_key": f"{req.idempotency_key}/refine{n}-{attempt}",
+                "payload": {
+                    "prompt": image_prompt(instruction),
+                    "input_images": inputs,
+                    "workflow": RENDER_WORKFLOW,
+                },
+                "max_attempts": 1,
+            }
+        )
+        summary["calls"] += 1
+        if out.get("status") != "succeeded":
+            entry.setdefault("refinements", []).append({"status": out.get("status")})
+            return f"render_{out.get('status')}" if out.get("status") in STOPPING else None
+        result = out["result"]
+        refinement: dict[str, Any] = {
+            "fix": fix,
+            "preserve": preserve,
+            "scope": "region" if region else fix["scope"],
+            "critic": current_review.get("critic"),
+        }
+        if region:
+            composed = engine.region_composite_step(
+                rv["path"], result, region["mask_path"], req.asset_root
+            )
+            if composed is None:
+                break
+            result = composed
+            refinement["region"] = {
+                "pixels": region["pixels"],
+                "share": region["share"],
+                "checks": composed["region_checks"],
+            }
+        fields = asdict(req)
+        fields["run_ctx"] = {
+            **(req.run_ctx or {}),
+            "parent_artwork_id": current,
+            "relation": "revision",
+            "reference_images": [],
+        }
+        refined_brief = {**brief, "refinement": refinement, "concept_id": None}
+        new_id = record_art_step(
+            fields, refined_brief, out["operation_id"], result, None, instruction
+        )
+        if not new_id:
+            break
+        record: dict[str, Any] = {"id": new_id, "fix": fix, "scope": refinement["scope"]}
+        if region:
+            record["outside_unchanged"] = refinement["region"]["checks"]["outside_unchanged"]
+        gate = _gate_revision(req, fields, new_id, brief, f"{n}-r{attempt}", entry, record, summary)
+        if gate == "held":
+            break
+        if gate:
+            entry["best"] = current
+            return gate
+        record["technical"] = engine.technical_step(
+            req.business_id, new_id, req.asset_root, brief.get("product_applications") or []
+        )
+        again = engine.review(
+            req, new_id, f"review{n}-r{attempt}", check={"fix": fix, "preserve": preserve}
+        )
+        summary["calls"] += 1
+        kept = False
+        if again.get("status") == "succeeded":
+            record["counts"] = again["review"]["counts"]
+            record["fix_check"] = again["review"].get("fix_check")
+            kept = cr.kept(again["review"])
+            if kept:
+                current, current_review, rv = new_id, again["review"], again
+        record["kept"] = kept
+        entry.setdefault("refinements", []).append(record)
+        if again.get("status") in STOPPING:
+            entry["best"] = current
+            return f"review_{again['status']}"
+        if not kept:
+            break  # a fix that did not hold is not retried blindly
     entry["best"] = current
     return None
 

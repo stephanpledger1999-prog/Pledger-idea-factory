@@ -2,7 +2,7 @@
 
 Every major capability, what state it is really in, the evidence, and what is left. Written for the stabilization audit (2026-12-10 directive); kept current with each change.
 
-Last updated: 2026-12-11 (branch `claude/project-thread-qf2lao`; main at ae78cbd plus this branch).
+Last updated: 2026-12-12 (ADR 0032 row added on branch `claude/project-thread-0h8nkc`).
 
 **States.** *Live-tested*: implemented and exercised on the factory PC with real AI providers. *Auto-tested*: implemented and covered by automated tests (simulated providers), not yet exercised live. *Unverified*: implemented, no meaningful test. *Partial*: some of the requirement is built. *Not built*. *Blocked*: needs something outside the code (a key, a decision, an authorization).
 
@@ -39,5 +39,6 @@ Automated evidence: 401+ backend tests (pytest, simulated providers), 31 browser
 
 | Capability | State | Evidence | Limits and what is left |
 | --- | --- | --- | --- |
+| Artistic intelligence: knowledge base, artistic pipeline v2, image critique without scores, preserve-aware region fixes (ADR 0032) | Auto-tested | `test_artistic_pipeline.py` (v2 end to end with a region fix, composite keeps outside pixels, vision check gates Claude, v1-vs-v2 benchmark with one judge), `test_api_art_knowledge.py` (library, provenance, edits survive reseeding, Why it works, pipeline settings) | Not yet run on real artwork. The 12-category benchmark on the PC (blind votes by Stephan and Dani) decides whether v2 stays the default. Claude image input is from the docs only until `vision-check` passes on the PC. Seed knowledge is not checked by a person |
 | Commercial intelligence with sourced vs estimated vs speculative separation | Partial | Brand evaluation labels verified vs speculative (ADR 0014); equipment business ideas (PR 15, open) | No permitted external market data source connected; no sourced pricing research pipeline |
 | Coverage of orchestration, equipment, exclusions, auth, notifications, provider failures, recovery, concurrency, DB integrity | Partial | Line coverage about 66% (was 63% at ae78cbd) | Windows cancellation path (E-07) still untested on Windows; provider-failure and concurrency tests exist for the ledger but not for creative runs |

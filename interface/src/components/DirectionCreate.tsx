@@ -7,6 +7,7 @@ import { useAction, useData, useOperator } from "@/lib/hooks";
 import { AddToProject } from "@/components/AddToProject";
 import { DirectionEditor, DirectionPicker, LearnedPreferences, ReferencePicker, useDirections } from "@/components/Directions";
 import { Badge, Button, Card, ErrorBox, cx, input } from "@/components/ui";
+import { KnowledgePicker, type KnowledgePicks } from "@/components/Critique";
 import { QUALITY_MODES } from "@/lib/quality";
 import {
   ELEMENTS,
@@ -121,8 +122,11 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
   const [quality, setQuality] = useState<NonNullable<GenConfig["quality_mode"]>>("balanced");
   const [carry, setCarry] = useState<Carry | null>(null);
   const [advanced, setAdvanced] = useState(false);
+  const [artKnowledge, setArtKnowledge] = useState<KnowledgePicks | null>(null);
   const restore = (cfg: Record<string, unknown>) => {
     if (typeof cfg.quantity === "number" && cfg.quantity > 0) setQuantity(cfg.quantity);
+    const ak = cfg.art_knowledge as Partial<KnowledgePicks> | null | undefined;
+    setArtKnowledge(ak && (ak.pin?.length || ak.avoid?.length) ? { pin: ak.pin ?? [], avoid: ak.avoid ?? [] } : null);
     const q = QUALITY_MODES.find((m) => m.value === cfg.quality_mode);
     if (q) setQuality(q.value as typeof quality);
     const freedom = cfg.creative_freedom;
@@ -179,7 +183,10 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
 
   const current = composed !== null && composedKey === key;
   const summary = edited ?? composed?.summary ?? "";
-  const config = useMemo<GenConfig | null>(() => (composed && current ? ({ ...composed.config, direction: summary, quality_mode: quality } as GenConfig) : null), [composed, current, summary, quality]);
+  const config = useMemo<GenConfig | null>(
+    () => (composed && current ? ({ ...composed.config, direction: summary, quality_mode: quality, art_knowledge: artKnowledge } as GenConfig) : null),
+    [composed, current, summary, quality, artKnowledge],
+  );
   const cfgKey = JSON.stringify(config);
   const latestCfg = useRef(cfgKey);
   latestCfg.current = cfgKey;
@@ -332,6 +339,10 @@ function Brief({ direction, url, onUrl, onEdit }: { direction: Direction; url: S
                     </select>
                     <span className="text-xs text-mute">{QUALITY_MODES.find((m) => m.value === quality)?.hint}</span>
                   </label>
+                  <div className="text-sm">
+                    Art direction
+                    <KnowledgePicker value={artKnowledge} onChange={setArtKnowledge} />
+                  </div>
                   <p>
                     Styles, garments, slogan tone, references, things to avoid and equipment live in the direction.{" "}
                     <button type="button" className="text-gold hover:underline" onClick={onEdit}>
