@@ -65,8 +65,49 @@ def main() -> None:
             )
         art = _artwork_with_versions(conn, business)
         _direction_run(conn, business, art)
+        _dna(conn, business, art)
         _topics(conn, business)
         print(f"seeded {len(ideas)} ideas, 1 artwork with 2 versions, {len(TOPICS)} topics")
+
+
+def _dna(conn: psycopg.Connection, business: Any, art: Any) -> None:
+    """An analysed Artwork DNA for the wolf, as if a vision model had read the image."""
+    from idea_factory.generation.creative import dna
+    from idea_factory.knowledge import dna_store
+
+    profile = dna.read_analysis(
+        {
+            "summary": "Bold engraved wolf emblem with heavy black linework.",
+            "distributions": {
+                "influences": {"Traditional engraving": 50, "Heraldry": 30, "Tattoo flash": 20},
+                "textures": [
+                    {"label": "Distressed ink", "share": 60, "evidence": "broken edges"},
+                    {"label": "Halftone", "share": 40, "evidence": "dot shading"},
+                ],
+                "mediums": {"Pen and ink": 100},
+                "typography": {"Blackletter": 100},
+            },
+            "intensities": {
+                "contrast": {"value": 88, "evidence": "black on clear"},
+                "symbolism": 65,
+                "realism": 30,
+            },
+            "brief_match": {"followed": ["wolf emblem"], "extra": ["a crown"]},
+        }
+    )
+    assert profile is not None
+    dna_store.insert_dna(
+        conn,
+        business,
+        artwork_id=art,
+        asset_id=None,
+        profile=profile,
+        measured={"luminance_contrast": 92.4, "ink_coverage": 31.0},
+        brief_text="wolf emblem",
+        backend="codex_cli",
+        model=None,
+        by="e2e-seed",
+    )
 
 
 TOPICS = [

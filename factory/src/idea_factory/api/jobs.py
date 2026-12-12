@@ -95,6 +95,7 @@ JOB_WHAT: dict[str, str] = {
     "study_references": "reference study",
     "extract_styles": "style extraction",
     "style_thumbnails": "style sample images",
+    "analyze_dna": "Artwork DNA analysis",
 }
 
 IMAGE_OUTPUTS = frozenset(
@@ -432,7 +433,7 @@ def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
 IMAGE_CAP = {"visualize": 10, "make_art": 12, "style_thumbnails": 24}
 TEXT_CAP = {
     "qualify": 500, "develop": 20, "send_to_review": 20, "discover_topics": 30,
-    "plan_ideas": 48, "write_slogans": 12,
+    "plan_ideas": 48, "write_slogans": 12, "analyze_dna": 24,
 }  # fmt: skip
 
 
@@ -566,6 +567,17 @@ def _style_thumbnails(req: JobRequest, img: list[str], d: list[str], actor: str)
     return ["style-thumbnails", "--limit", count, *keys, f"--by={actor}", *img]
 
 
+def _analyze_dna(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    opts = [f"--by={actor}", *img, *(["--again"] if req.again else [])]
+    if req.asset_id is not None:
+        return ["analyze-dna", *opts, f"--asset={req.asset_id}"]
+    if req.member_ids:
+        return ["analyze-dna", *opts, "--", *[str(m) for m in req.member_ids]]
+    if req.project_id is not None:
+        return ["analyze-dna", *opts, f"--project={req.project_id}"]
+    return ["analyze-dna", *opts, "--missing", str(min(req.count, TEXT_CAP["analyze_dna"]))]
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -609,6 +621,7 @@ _BUILDERS: dict[str, _Builder] = {
     "study_references": _study_references,
     "extract_styles": _extract_styles,
     "style_thumbnails": _style_thumbnails,
+    "analyze_dna": _analyze_dna,
 }
 
 

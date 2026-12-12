@@ -91,6 +91,13 @@ Last updated: 2026-12-11. The capability-level view with evidence is in [status-
 - A restyle redraws the whole image through the image model; the preserve paragraph asks it to keep the composition, but only an area edit guarantees untouched pixels outside the selection.
 - Styles remembered for a collection or brand can be saved through the API; the panel offers "my default" and "this project".
 
+## Artwork DNA (ADR 0035)
+- Built and tested with simulated CLIs only. The 12 acceptance checks run on the PC with real generated images.
+- Shares are a model's estimate from the image, not measurements; two analyses of one image can differ. Only the "measured from the pixels" values are measurements.
+- Image models take no style weights: requested DNA becomes prose guidance, and whether it was kept is judged by analysing the result again (also an estimate).
+- Analysis costs one call per image on the subscription and runs serially, at most 24 images per job.
+- Project and brand DNA and preferences are simple statistics over analysed pieces; with few pieces they say little (the preference report states its evidence level).
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.
