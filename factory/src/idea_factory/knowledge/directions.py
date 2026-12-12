@@ -108,6 +108,8 @@ class Direction:
     reference_traits: list[dict[str, Any]] = field(default_factory=list)
     reference_guidance: str = ""
     type_layout: str = "above"
+    # The Visual Style Studio blend (ADR 0034), with its custom styles' definitions.
+    style_blend: dict[str, Any] = field(default_factory=dict)
 
 
 COLUMNS = (
@@ -115,7 +117,7 @@ COLUMNS = (
     "reference_artwork_ids", "reference_notes", "avoid", "avoid_areas", "include_areas",
     "equipment_preset_id", "notes", "variety", "quantity", "controls", "interpretations",
     "audience", "subject_matter", "meaning", "avoid_look", "reference_traits",
-    "reference_guidance", "type_layout",
+    "reference_guidance", "type_layout", "style_blend",
 )  # fmt: skip
 
 
@@ -187,6 +189,8 @@ class Brief:
     # The six settings chosen for this batch (they start from the direction's).
     controls: dict[str, Any] | None = None
     interpretations: list[str] | None = None
+    # The style blend for this batch (None = the direction's own).
+    styles: dict[str, Any] | None = None
 
 
 def reference_text(d: Direction) -> str:
@@ -206,6 +210,7 @@ def art_direction(d: Direction, b: Brief, pair_with: str | None = None) -> Any:
     """The run's structured art direction (ADR 0033): the direction's settings, changed
     by what was chosen for this batch."""
     from idea_factory.generation.creative import art_direction as adm
+    from idea_factory.generation.creative import visual_styles as vs
 
     controls = {**(d.controls or {}), **(b.controls or {})}
     controls = {k: v for k, v in controls.items() if k in adm.ArtControls.model_fields and v}
@@ -226,6 +231,9 @@ def art_direction(d: Direction, b: Brief, pair_with: str | None = None) -> Any:
             "type_layout": d.type_layout,
             "lettering": d.lettering,
             "pair_with": pair_with if b.start == "front_emblem" else None,
+            "styles": vs.parse_blend(
+                b.styles if b.styles is not None else d.style_blend
+            ).model_dump(mode="json"),
         }
     )
 
@@ -327,10 +335,12 @@ def summary(d: Direction, b: Brief) -> str:
 SUMMARY_MAX = 1500
 
 
-def short_look(ad: Any) -> str:
+def short_look(ad: Any, *, styles: bool = False) -> str:
+    """The look in one line. The summary leaves the style blend out (it travels to every
+    stage as the run's art direction and would crowd the brief); views show it."""
     from idea_factory.generation.creative import art_direction as adm
 
-    return adm.short(ad) or "Symbolic"
+    return adm.short(ad, styles=styles) or "Symbolic"
 
 
 def _fit(lines: list[str], keep: set[int], limit: int) -> str:

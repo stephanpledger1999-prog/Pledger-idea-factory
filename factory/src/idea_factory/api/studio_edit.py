@@ -31,6 +31,7 @@ from idea_factory.api import studio as studio_api
 from idea_factory.api.context import DB, Ctx, database_url
 from idea_factory.api.routes import asset_root
 from idea_factory.api.studio import ProductKey, _design_or_404, get_design
+from idea_factory.generation.creative import visual_styles as vs
 from idea_factory.knowledge import studio as st
 from idea_factory.knowledge import studio_db as sdb
 from idea_factory.knowledge.art_color import ArtColor, check_print
@@ -54,7 +55,9 @@ FONTS = (
 class AreaEditSpec(BaseModel):
     version_id: UUID
     mask_png: str = Field(min_length=20, max_length=MAX_B64)
-    change: str = Field(min_length=1, max_length=600)
+    change: str = Field(default="", max_length=600)
+    # Visual Style Studio (ADR 0034): re-render only the selected element in this blend.
+    styles: vs.StyleBlend | None = None
     keep: str = Field(default="", max_length=600)
     avoid: str = Field(default="", max_length=600)
     backend: Literal["codex_cli"] = "codex_cli"
@@ -143,6 +146,9 @@ def _own_conn(ctx: Ctx) -> psycopg.Connection:
 
 def _area_prepare(ctx: Ctx, design_id: UUID, body: AreaEditSpec) -> tuple[dict[str, Any], Path]:
     _design_or_404(ctx, design_id)
+    restyle, label = studio_api.restyle_text(ctx, body.styles, area=True)
+    if not restyle and not body.change.strip():
+        raise HTTPException(422, "say what should change in the selected area, or pick styles")
     mask = _decode_png(body.mask_png, "selection")
     path = _tmp_png(ctx, mask, "mask")
     try:
@@ -156,6 +162,8 @@ def _area_prepare(ctx: Ctx, design_id: UUID, body: AreaEditSpec) -> tuple[dict[s
             body.keep,
             body.avoid,
             body.backend,
+            restyle=restyle,
+            restyle_label=label,
         )
     except (ValueError, LookupError) as e:
         path.unlink(missing_ok=True)
@@ -206,7 +214,8 @@ def start_area_edit(design_id: UUID, body: AreaEditStart, ctx: DB) -> dict[str, 
             AssetLineage(
                 business_id=ctx.business_id,
                 kind="selection_mask",
-                brief=f"selection for an area edit: {prep['controls']['change'][:200]}",
+                brief="selection for an area edit: "
+                + (prep["controls"]["change"] or prep["controls"].get("restyle_label", ""))[:200],
                 prompt="selection painted or lassoed in the Studio",
                 prompt_version="studio-area-v1",
                 provider="local",

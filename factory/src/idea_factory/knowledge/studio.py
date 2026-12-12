@@ -48,6 +48,7 @@ VARIATION_ANGLES = (
 )
 TEXT_FIELDS = ("subject", "composition", "palette", "typography", "texture")
 MAX_TEXT = 600
+MAX_RESTYLE = 1200  # a Visual Style Studio treatment (ADR 0034)
 
 
 def strength_words(strength: int) -> str:
@@ -85,6 +86,10 @@ def clean_controls(raw: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"background must be one of {', '.join(BACKGROUNDS)}")
     out["aspect"] = aspect
     out["background"] = background
+    restyle = str(raw.get("restyle") or "").strip()
+    if restyle:
+        out["restyle"] = restyle[:MAX_RESTYLE]
+        out["restyle_label"] = str(raw.get("restyle_label") or "").strip()[:200]
     return out
 
 
@@ -215,7 +220,12 @@ def compile_instruction(
     lines: list[str] = []
     n = 1
     if has_start:
-        if action == "refine":
+        if action == "refine" and c.get("restyle"):
+            lines.append(
+                "Image 1 is the current version of this artwork. Redraw it in a new artistic "
+                "treatment. " + str(c["restyle"])
+            )
+        elif action == "refine":
             lines.append(
                 "Image 1 is the current version of this artwork. Redraw it as a refined "
                 "version: apply the changes below and keep everything else as it is."
@@ -225,6 +235,8 @@ def compile_instruction(
                 "Image 1 is the current version of this artwork. Make a variation of it: "
                 "the same artwork, explored in a different direction within the rules below."
             )
+            if c.get("restyle"):
+                lines.append("Use this artistic treatment: " + str(c["restyle"]))
         else:
             lines.append("Image 1 is the source artwork this design starts from.")
         n = 2

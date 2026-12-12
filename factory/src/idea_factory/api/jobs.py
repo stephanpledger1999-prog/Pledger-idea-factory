@@ -93,6 +93,8 @@ JOB_WHAT: dict[str, str] = {
     "review_art": "quality review",
     "write_slogans": "slogan writing",
     "study_references": "reference study",
+    "extract_styles": "style extraction",
+    "style_thumbnails": "style sample images",
 }
 
 IMAGE_OUTPUTS = frozenset(
@@ -427,7 +429,7 @@ def terminate_tree(pid: int, grace_s: float = 10.0) -> list[int]:
 
 
 # Per-run caps for image work: each image costs plan limits and minutes of wall time.
-IMAGE_CAP = {"visualize": 10, "make_art": 12}
+IMAGE_CAP = {"visualize": 10, "make_art": 12, "style_thumbnails": 24}
 TEXT_CAP = {
     "qualify": 500, "develop": 20, "send_to_review": 20, "discover_topics": 30,
     "plan_ideas": 48, "write_slogans": 12,
@@ -552,6 +554,18 @@ def _study_references(req: JobRequest, img: list[str], d: list[str], actor: str)
     return ["study-references", f"--direction-id={req.direction_id}", f"--by={actor}", *img]
 
 
+def _extract_styles(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    if req.asset_id is None:
+        raise JobError("choose an image to read styles from")
+    return ["extract-styles", f"--asset={req.asset_id}", f"--by={actor}", *img]
+
+
+def _style_thumbnails(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    keys = [f"--style={k}" for k in req.style_keys]
+    count = str(min(req.count, IMAGE_CAP["style_thumbnails"]))
+    return ["style-thumbnails", "--limit", count, *keys, f"--by={actor}", *img]
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -593,13 +607,15 @@ _BUILDERS: dict[str, _Builder] = {
     "review_art": _review_art,
     "write_slogans": _write_slogans,
     "study_references": _study_references,
+    "extract_styles": _extract_styles,
+    "style_thumbnails": _style_thumbnails,
 }
 
 
 SINGLE_STEP = {
     "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
     "expand_projects", "research_equipment", "studio_pass", "studio_mockup", "review_art",
-    "study_references",
+    "study_references", "extract_styles",
 }  # fmt: skip
 
 

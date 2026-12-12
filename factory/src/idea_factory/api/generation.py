@@ -753,6 +753,14 @@ def start_run(body: mc.StartRun, ctx: DB) -> mc.StartedRun:
             "UPDATE collection SET creative_direction_id = %s WHERE id = %s AND business_id = %s",
             (cfg.direction_id, cfg.project_id, ctx.business_id),
         )
+    if cfg.art_direction is not None and cfg.art_direction.styles.picks:
+        # The styles persist: the person's last used, and the project's (ADR 0034).
+        from idea_factory.knowledge import style_library as sl
+
+        blend = cfg.art_direction.styles.model_dump(mode="json")
+        sl.remember(ctx.conn, ctx.business_id, "person", actor, blend, actor)
+        if cfg.project_id is not None:
+            sl.remember(ctx.conn, ctx.business_id, "project", str(cfg.project_id), blend, actor)
     job, message = None, "Recorded."
     if prep.status == "blocked":
         message = "Blocked: these constraints cannot be satisfied. Nothing was generated."

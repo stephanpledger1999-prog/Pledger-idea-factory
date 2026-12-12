@@ -79,16 +79,24 @@ def highlight(art: Path, mask: Image.Image, out_dir: Path) -> Path:
 
 
 def compile_area_instruction(
-    change: str, keep: str = "", avoid: str = "", exclusions: str = ""
+    change: str, keep: str = "", avoid: str = "", exclusions: str = "", restyle: str = ""
 ) -> str:
-    """Image 1 is the artwork, image 2 the same artwork with the selection highlighted."""
+    """Image 1 is the artwork, image 2 the same artwork with the selection highlighted.
+    `restyle` (Visual Style Studio, ADR 0034) re-renders the selected element in a new
+    artistic treatment."""
     change = change.strip()
-    if not change:
+    restyle = restyle.strip()
+    if not change and not restyle:
         raise ValueError("say what should change in the selected area")
     lines = [
         "Image 1 is an artwork. Image 2 is the same artwork with one area highlighted in "
         "magenta with a magenta outline. Edit image 1 inside that area only.",
-        f"CHANGE in the highlighted area: {change}.",
+    ]
+    if restyle:
+        lines.append(f"RESTYLE the highlighted area: {restyle}")
+    if change:
+        lines.append(f"CHANGE in the highlighted area: {change}.")
+    lines += [
         "Everything outside the highlighted area must stay exactly as it is in image 1: "
         "same drawing, same position, same size, same colours. Do not move, redraw, crop "
         "or reframe anything.",

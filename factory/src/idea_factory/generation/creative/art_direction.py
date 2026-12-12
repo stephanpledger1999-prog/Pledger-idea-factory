@@ -26,6 +26,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from idea_factory.generation.creative import visual_styles as vs
+
 Interpretation = Literal[
     "literal", "symbolic", "metaphorical", "psychological", "mythological", "abstract",
     "narrative", "atmospheric", "minimalist",
@@ -295,6 +297,8 @@ class ArtDirection(BaseModel):
     lettering: str = Field(default="", max_length=20)
     # A front emblem made to pair with this back piece.
     pair_with: UUID | None = None
+    # The Visual Style Studio blend (ADR 0034): several styles with influences and a primary.
+    styles: vs.StyleBlend = Field(default_factory=vs.StyleBlend)
 
     @field_validator("avoid_look", "interpretations")
     @classmethod
@@ -381,6 +385,8 @@ def _settings(ad: ArtDirection) -> list[tuple[str, str, str]]:
 def avoid_looks(ad: ArtDirection) -> list[str]:
     """The person's looks to avoid, plus what a mature setting keeps out."""
     looks = list(ad.avoid_look)
+    have = {x.lower() for x in looks}
+    looks += [x for x in vs.avoid_names(ad.styles, vs.lib_for(ad.styles)) if x not in have]
     if ad.controls.maturity == "mature":
         have = {x.lower() for x in looks}
         looks += [x for x in MATURE_AVOID if x not in have]
@@ -432,6 +438,9 @@ def settings_text(ad: ArtDirection, *, feedback: str = "") -> str:
         )
     for g in garment_lines(ad):
         lines.append(f"- Garment: {g}")
+    block = vs.settings_block(ad.styles, vs.lib_for(ad.styles))
+    if block:
+        lines.append(block)
     if not allows_literal(ad):
         lines.append("- " + INDEPENDENT)
     else:
@@ -511,10 +520,14 @@ def render_rules(ad: ArtDirection, method: str = "") -> str:
         kept.append(look)
     if kept:
         out += " Avoid: " + ", ".join(kept) + "."
-    return (out + garment).strip()[:RENDER_RULES_MAX]
+    out = (out + garment).strip()[:RENDER_RULES_MAX]
+    style = vs.render_text(ad.styles, vs.lib_for(ad.styles), STYLE_RULE_MAX)
+    return f"{style} {out}".strip() if style else out
 
 
-RENDER_RULES_MAX = 700  # ArtBrief.look
+RENDER_RULES_MAX = 700
+STYLE_RULE_MAX = 520
+LOOK_MAX = RENDER_RULES_MAX + STYLE_RULE_MAX + 1  # ArtBrief.look
 
 
 def critique_text(ad: ArtDirection, interpretation: str = "") -> str:
@@ -529,10 +542,11 @@ def critique_text(ad: ArtDirection, interpretation: str = "") -> str:
         lines.append(f"- Garment: {g}")
     if ad.audience.strip():
         lines.append(f"- Audience (who wears it, not what is drawn): {ad.audience}")
+    lines += vs.critique_lines(ad.styles, vs.lib_for(ad.styles))
     return "\n".join(lines)
 
 
-def short(ad: ArtDirection) -> str:
+def short(ad: ArtDirection, *, styles: bool = False) -> str:
     """One line for summaries: "Symbolic · Mature · Bold · Intricate detail ..."."""
     bits = []
     for key, level, _ in _settings(ad):
@@ -540,6 +554,9 @@ def short(ad: ArtDirection) -> str:
         bits.append(level if key in ("interpretation",) else f"{name} {level.lower()}")
     if ad.interpretations:
         bits.append("methods: " + ", ".join(INTERPRETATIONS[m][0] for m in ad.interpretations))
+    style = vs.short_text(ad.styles, vs.lib_for(ad.styles)) if styles else ""
+    if style:
+        bits.append("styles: " + style)
     return " · ".join(bits)
 
 
@@ -561,6 +578,8 @@ CRITERIA: dict[str, str] = {
     "typography_fit": "leaves room for, and works with, the lettering plan",
     "preference_fit": "follows the person's settings, looks to avoid and feedback",
     "production": "can be printed or made as intended (inks, size, garment colour)",
+    "style_fit": "when a visual style blend is set: the primary style leads, each style "
+    "shapes only what it owns, and the whole reads as one hand rather than a collage",
 }
 FIX_FIRST = ("literalness", "cartoon_traits", "maturity", "preference_fit")
 

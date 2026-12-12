@@ -1499,7 +1499,9 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
     targets: list[tuple[UUID | None, str]] = []
     if body.kind == "make_art":
         targets.append((body.universe_id, "universe"))
-    if body.kind == "edit_asset":
+    if body.kind in ("edit_asset", "extract_styles"):
+        if body.kind == "extract_styles" and body.asset_id is None:
+            raise HTTPException(422, "choose an image to read styles from")
         targets.append((body.asset_id, "image"))
     if body.kind in ("adapt", "versions", "review_art", "write_slogans"):
         targets.append((body.artwork_id, "artwork"))

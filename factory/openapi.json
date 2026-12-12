@@ -412,8 +412,8 @@
             "type": "string"
           },
           "change": {
+            "default": "",
             "maxLength": 600,
-            "minLength": 1,
             "title": "Change",
             "type": "string"
           },
@@ -429,6 +429,16 @@
             "title": "Mask Png",
             "type": "string"
           },
+          "styles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleBlend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version_id": {
             "format": "uuid",
             "title": "Version Id",
@@ -437,8 +447,7 @@
         },
         "required": [
           "version_id",
-          "mask_png",
-          "change"
+          "mask_png"
         ],
         "title": "AreaEditSpec",
         "type": "object"
@@ -464,8 +473,8 @@
             "type": "string"
           },
           "change": {
+            "default": "",
             "maxLength": 600,
-            "minLength": 1,
             "title": "Change",
             "type": "string"
           },
@@ -481,6 +490,16 @@
             "title": "Mask Png",
             "type": "string"
           },
+          "styles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleBlend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version_id": {
             "format": "uuid",
             "title": "Version Id",
@@ -490,8 +509,7 @@
         "required": [
           "actor",
           "version_id",
-          "mask_png",
-          "change"
+          "mask_png"
         ],
         "title": "AreaEditStart",
         "type": "object"
@@ -906,6 +924,9 @@
             "maxLength": 1500,
             "title": "Reference Guidance",
             "type": "string"
+          },
+          "styles": {
+            "$ref": "#/components/schemas/StyleBlend"
           },
           "subject": {
             "default": "",
@@ -2065,6 +2086,47 @@
         "title": "ArtworkVersion",
         "type": "object"
       },
+      "AspectPlanView": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "owner_name": {
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "phrase": {
+            "title": "Phrase",
+            "type": "string"
+          },
+          "support": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Support",
+            "type": "array"
+          }
+        },
+        "required": [
+          "aspect",
+          "label",
+          "owner",
+          "owner_name",
+          "phrase",
+          "support"
+        ],
+        "title": "AspectPlanView",
+        "type": "object"
+      },
       "AssetDetail": {
         "properties": {
           "brief": {
@@ -2779,6 +2841,98 @@
           "arm_labels"
         ],
         "title": "BenchmarkSummary",
+        "type": "object"
+      },
+      "BlendIn": {
+        "properties": {
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          }
+        },
+        "required": [
+          "blend"
+        ],
+        "title": "BlendIn",
+        "type": "object"
+      },
+      "BlendPreview": {
+        "properties": {
+          "avoid": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avoid",
+            "type": "array"
+          },
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "critique": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Critique",
+            "type": "array"
+          },
+          "plan": {
+            "items": {
+              "$ref": "#/components/schemas/AspectPlanView"
+            },
+            "title": "Plan",
+            "type": "array"
+          },
+          "primary": {
+            "title": "Primary",
+            "type": "string"
+          },
+          "render": {
+            "title": "Render",
+            "type": "string"
+          },
+          "settings": {
+            "title": "Settings",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/idea_factory__api__visual_styles__Suggestion"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "blend",
+          "primary",
+          "short",
+          "plan",
+          "conflicts",
+          "suggestions",
+          "settings",
+          "render",
+          "critique",
+          "avoid",
+          "unknown"
+        ],
+        "title": "BlendPreview",
         "type": "object"
       },
       "BlindPair": {
@@ -3576,6 +3730,29 @@
         "title": "CapabilityNeed",
         "type": "object"
       },
+      "CategoryView": {
+        "properties": {
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "hint"
+        ],
+        "title": "CategoryView",
+        "type": "object"
+      },
       "Character": {
         "properties": {
           "id": {
@@ -3853,6 +4030,18 @@
             ],
             "title": "Artwork Id"
           },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
           "combine": {
             "items": {
               "$ref": "#/components/schemas/CombinePick"
@@ -3962,6 +4151,16 @@
             "title": "Start",
             "type": "string"
           },
+          "styles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleBlend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "variety": {
             "anyOf": [
               {
@@ -4002,6 +4201,16 @@
             "title": "Learned",
             "type": "array"
           },
+          "styles": {
+            "additionalProperties": true,
+            "title": "Styles",
+            "type": "object"
+          },
+          "styles_source": {
+            "default": "none",
+            "title": "Styles Source",
+            "type": "string"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
@@ -4013,6 +4222,45 @@
           "direction"
         ],
         "title": "Composed",
+        "type": "object"
+      },
+      "Conflict": {
+        "properties": {
+          "advice": {
+            "title": "Advice",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "severity": {
+            "enum": [
+              "clash",
+              "tension",
+              "overlap"
+            ],
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keys",
+          "names",
+          "severity",
+          "advice"
+        ],
+        "title": "Conflict",
         "type": "object"
       },
       "ControlEvent": {
@@ -4156,6 +4404,16 @@
             "maxItems": 8,
             "title": "Palette Hex",
             "type": "array"
+          },
+          "restyle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleBlend"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "subject": {
             "default": "",
@@ -4335,6 +4593,54 @@
           "allowance"
         ],
         "title": "CreativeMode",
+        "type": "object"
+      },
+      "CustomStyleIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "style",
+                  "medium",
+                  "tattoo",
+                  "texture",
+                  "color",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "description": {
+            "maxLength": 400,
+            "minLength": 8,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "description"
+        ],
+        "title": "CustomStyleIn",
         "type": "object"
       },
       "Decision-Input": {
@@ -4956,6 +5262,9 @@
             "title": "Slogan Tone",
             "type": "string"
           },
+          "style_blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
           "subject_matter": {
             "default": "",
             "maxLength": 300,
@@ -5148,6 +5457,11 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "style_blend": {
+            "additionalProperties": true,
+            "title": "Style Blend",
+            "type": "object"
           },
           "subject_matter": {
             "title": "Subject Matter",
@@ -5564,6 +5878,81 @@
         "title": "Execution",
         "type": "object"
       },
+      "ExtractIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "asset_id": {
+            "format": "uuid",
+            "title": "Asset Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "asset_id"
+        ],
+        "title": "ExtractIn",
+        "type": "object"
+      },
+      "Extraction": {
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "blend": {
+            "additionalProperties": true,
+            "title": "Blend",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "made_at": {
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "made_by": {
+            "title": "Made By",
+            "type": "string"
+          },
+          "new_styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "New Styles",
+            "type": "array"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/BlendPreview"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "asset_id",
+          "blend",
+          "preview",
+          "summary",
+          "new_styles",
+          "made_by",
+          "made_at"
+        ],
+        "title": "Extraction",
+        "type": "object"
+      },
       "FacetCount": {
         "properties": {
           "count": {
@@ -5580,6 +5969,26 @@
           "count"
         ],
         "title": "FacetCount",
+        "type": "object"
+      },
+      "FavoriteIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "favorite": {
+            "default": true,
+            "title": "Favorite",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "FavoriteIn",
         "type": "object"
       },
       "Feedback": {
@@ -7205,7 +7614,9 @@
               "studio_mockup",
               "review_art",
               "write_slogans",
-              "study_references"
+              "study_references",
+              "extract_styles",
+              "style_thumbnails"
             ],
             "title": "Kind",
             "type": "string"
@@ -7352,6 +7763,15 @@
               }
             ],
             "title": "Run Id"
+          },
+          "style_keys": {
+            "items": {
+              "pattern": "^[a-z0-9_]{2,64}$",
+              "type": "string"
+            },
+            "maxItems": 24,
+            "title": "Style Keys",
+            "type": "array"
           },
           "subject_id": {
             "anyOf": [
@@ -8235,6 +8655,51 @@
           "note"
         ],
         "title": "LearnedPreferences",
+        "type": "object"
+      },
+      "Library": {
+        "properties": {
+          "aspects": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Aspects",
+            "type": "object"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryView"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "quick_transforms": {
+            "items": {
+              "$ref": "#/components/schemas/QuickTransform"
+            },
+            "title": "Quick Transforms",
+            "type": "array"
+          },
+          "styles": {
+            "items": {
+              "$ref": "#/components/schemas/StyleView"
+            },
+            "title": "Styles",
+            "type": "array"
+          },
+          "thumbnails_made": {
+            "title": "Thumbnails Made",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "categories",
+          "aspects",
+          "styles",
+          "quick_transforms",
+          "thumbnails_made"
+        ],
+        "title": "Library",
         "type": "object"
       },
       "LinkIn": {
@@ -9947,37 +10412,108 @@
         "title": "Preset",
         "type": "object"
       },
-      "PresetIn": {
-        "additionalProperties": false,
+      "PresetView": {
         "properties": {
-          "actor": {
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Actor",
+          "blend": {
+            "additionalProperties": true,
+            "title": "Blend",
+            "type": "object"
+          },
+          "cover_artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Artwork Id"
+          },
+          "created_by": {
+            "title": "Created By",
             "type": "string"
           },
           "description": {
-            "default": "",
-            "maxLength": 300,
             "title": "Description",
             "type": "string"
           },
+          "guidelines": {
+            "additionalProperties": true,
+            "title": "Guidelines",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intensities": {
+            "additionalProperties": true,
+            "title": "Intensities",
+            "type": "object"
+          },
           "name": {
-            "maxLength": 80,
-            "minLength": 2,
             "title": "Name",
             "type": "string"
           },
-          "selection": {
-            "$ref": "#/components/schemas/EquipmentSelection"
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "reference_asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reference Asset Ids",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_id": {
+            "title": "Scope Id",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
           }
         },
         "required": [
-          "actor",
+          "id",
           "name",
-          "selection"
+          "description",
+          "blend",
+          "short",
+          "intensities",
+          "guidelines",
+          "cover_artwork_id",
+          "reference_asset_ids",
+          "scope",
+          "scope_id",
+          "origin",
+          "revision",
+          "created_by",
+          "updated_by",
+          "updated_at"
         ],
-        "title": "PresetIn",
+        "title": "PresetView",
         "type": "object"
       },
       "Preview": {
@@ -11012,6 +11548,28 @@
         "title": "Quarantined",
         "type": "object"
       },
+      "QuickTransform": {
+        "properties": {
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "blend"
+        ],
+        "title": "QuickTransform",
+        "type": "object"
+      },
       "Reaction": {
         "properties": {
           "actor": {
@@ -11355,6 +11913,174 @@
           "actor"
         ],
         "title": "RecheckIn",
+        "type": "object"
+      },
+      "RecommendIn": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "controls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtControls"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
+          "garments": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Garments",
+            "type": "array"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "placement": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Placement",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "RecommendIn",
+        "type": "object"
+      },
+      "Recommendation": {
+        "properties": {
+          "avoid": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avoid",
+            "type": "array"
+          },
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "critique": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Critique",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "plan": {
+            "items": {
+              "$ref": "#/components/schemas/AspectPlanView"
+            },
+            "title": "Plan",
+            "type": "array"
+          },
+          "primary": {
+            "title": "Primary",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "render": {
+            "title": "Render",
+            "type": "string"
+          },
+          "settings": {
+            "title": "Settings",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/idea_factory__api__visual_styles__Suggestion"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown",
+            "type": "array"
+          }
+        },
+        "required": [
+          "blend",
+          "primary",
+          "short",
+          "plan",
+          "conflicts",
+          "suggestions",
+          "settings",
+          "render",
+          "critique",
+          "avoid",
+          "unknown",
+          "reasons",
+          "method"
+        ],
+        "title": "Recommendation",
         "type": "object"
       },
       "RefCreate": {
@@ -11724,6 +12450,67 @@
           "reason"
         ],
         "title": "Release",
+        "type": "object"
+      },
+      "RememberIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "scope": {
+            "enum": [
+              "person",
+              "project",
+              "collection",
+              "brand"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Id"
+          }
+        },
+        "required": [
+          "actor",
+          "scope",
+          "blend"
+        ],
+        "title": "RememberIn",
+        "type": "object"
+      },
+      "Remembered": {
+        "properties": {
+          "blend": {
+            "additionalProperties": true,
+            "title": "Blend",
+            "type": "object"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blend",
+          "source"
+        ],
+        "title": "Remembered",
         "type": "object"
       },
       "RemovePassphraseRequest": {
@@ -14351,6 +15138,202 @@
         "title": "StudyReferences",
         "type": "object"
       },
+      "StyleBlend": {
+        "additionalProperties": false,
+        "description": "The person's style selection (ArtDirection.styles and saved directions/presets).",
+        "properties": {
+          "custom": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 12,
+            "title": "Custom",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "palette": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Palette",
+            "type": "array"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/StylePick"
+            },
+            "maxItems": 12,
+            "title": "Picks",
+            "type": "array"
+          },
+          "primary": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Primary",
+            "type": "string"
+          }
+        },
+        "title": "StyleBlend",
+        "type": "object"
+      },
+      "StylePick": {
+        "additionalProperties": false,
+        "description": "One selected style in a blend.",
+        "properties": {
+          "excluded": {
+            "default": false,
+            "title": "Excluded",
+            "type": "boolean"
+          },
+          "influence": {
+            "default": 60,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Influence",
+            "type": "integer"
+          },
+          "key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Key",
+            "type": "string"
+          },
+          "locked": {
+            "default": false,
+            "title": "Locked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "StylePick",
+        "type": "object"
+      },
+      "StyleSwatch": {
+        "properties": {
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "array"
+          },
+          "pattern": {
+            "title": "Pattern",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern",
+          "colors"
+        ],
+        "title": "StyleSwatch",
+        "type": "object"
+      },
+      "StyleView": {
+        "properties": {
+          "aspects": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Aspects",
+            "type": "object"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "custom": {
+            "title": "Custom",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "favorite": {
+            "default": false,
+            "title": "Favorite",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "look": {
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pairs_with": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pairs With",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Strengths",
+            "type": "array"
+          },
+          "swatch": {
+            "$ref": "#/components/schemas/StyleSwatch"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "category",
+          "description",
+          "look",
+          "aspects",
+          "strengths",
+          "tags",
+          "swatch",
+          "custom",
+          "source"
+        ],
+        "title": "StyleView",
+        "type": "object"
+      },
       "SubjectProfile": {
         "properties": {
           "id": {
@@ -14384,73 +15367,6 @@
           "versions"
         ],
         "title": "SubjectProfile",
-        "type": "object"
-      },
-      "Suggestion": {
-        "properties": {
-          "area": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Area"
-          },
-          "area_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Area Name"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "evidence": {
-            "additionalProperties": true,
-            "title": "Evidence",
-            "type": "object"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "keyword": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Keyword"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "area",
-          "area_name",
-          "keyword",
-          "reason",
-          "evidence",
-          "created_at"
-        ],
-        "title": "Suggestion",
         "type": "object"
       },
       "Summary": {
@@ -14527,6 +15443,26 @@
           "themes"
         ],
         "title": "Summary",
+        "type": "object"
+      },
+      "SurpriseIn": {
+        "properties": {
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "title": "SurpriseIn",
         "type": "object"
       },
       "TasteFeedback": {
@@ -14843,6 +15779,36 @@
           "changes"
         ],
         "title": "Themes",
+        "type": "object"
+      },
+      "ThumbnailsIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "count": {
+            "default": 6,
+            "maximum": 24.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "style_keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 24,
+            "title": "Style Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ThumbnailsIn",
         "type": "object"
       },
       "UniverseDetail": {
@@ -15756,6 +16722,106 @@
         "title": "WriteSlogans",
         "type": "object"
       },
+      "idea_factory__api__equipment__PresetIn": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/EquipmentSelection"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "selection"
+        ],
+        "title": "PresetIn",
+        "type": "object"
+      },
+      "idea_factory__api__models_creative__Suggestion": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "keyword": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "area",
+          "area_name",
+          "keyword",
+          "reason",
+          "evidence",
+          "created_at"
+        ],
+        "title": "Suggestion",
+        "type": "object"
+      },
       "idea_factory__api__notifications__ItemRef": {
         "properties": {
           "id": {
@@ -15775,6 +16841,145 @@
           "id"
         ],
         "title": "ItemRef",
+        "type": "object"
+      },
+      "idea_factory__api__visual_styles__PresetIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "cover_artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Artwork Id"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Description",
+            "type": "string"
+          },
+          "guidelines": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Guidelines",
+            "type": "object"
+          },
+          "intensities": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Intensities",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "reference_asset_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Reference Asset Ids",
+            "type": "array"
+          },
+          "scope": {
+            "default": "person",
+            "enum": [
+              "person",
+              "project",
+              "brand",
+              "direction",
+              "collection"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_id": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Scope Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "blend"
+        ],
+        "title": "PresetIn",
+        "type": "object"
+      },
+      "idea_factory__api__visual_styles__Suggestion": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pairs_well",
+              "swap"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          },
+          "with": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "why",
+          "kind"
+        ],
+        "title": "Suggestion",
         "type": "object"
       },
       "idea_factory__generation__runs__ItemRef": {
@@ -19832,7 +21037,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PresetIn"
+                "$ref": "#/components/schemas/idea_factory__api__equipment__PresetIn"
               }
             }
           },
@@ -20169,7 +21374,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Suggestion"
+                    "$ref": "#/components/schemas/idea_factory__api__models_creative__Suggestion"
                   },
                   "title": "Response List Suggestions Api Exclusion Suggestions Get",
                   "type": "array"
@@ -20201,7 +21406,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Suggestion"
+                    "$ref": "#/components/schemas/idea_factory__api__models_creative__Suggestion"
                   },
                   "title": "Response Refresh Suggestions Api Exclusion Suggestions Refresh Post",
                   "type": "array"
@@ -20265,7 +21470,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Suggestion"
+                    "$ref": "#/components/schemas/idea_factory__api__models_creative__Suggestion"
                   },
                   "title": "Response Decide Suggestion Api Exclusion Suggestions  Suggestion Id   Decision  Post",
                   "type": "array"
@@ -25443,6 +26648,213 @@
         "summary": "Update Showcase"
       }
     },
+    "/api/style-presets": {
+      "get": {
+        "operationId": "list_presets_api_style_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresetView"
+                  },
+                  "title": "Response List Presets Api Style Presets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Presets"
+      },
+      "post": {
+        "description": "Save a named style combination.",
+        "operationId": "create_preset_api_style_presets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/idea_factory__api__visual_styles__PresetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Preset"
+      }
+    },
+    "/api/style-presets/{preset_id}": {
+      "put": {
+        "description": "Save a new revision of a preset (every revision is kept).",
+        "operationId": "update_preset_api_style_presets__preset_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/idea_factory__api__visual_styles__PresetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Preset"
+      }
+    },
+    "/api/style-presets/{preset_id}/archive": {
+      "post": {
+        "operationId": "archive_preset_api_style_presets__preset_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Archive Preset Api Style Presets  Preset Id  Archive Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Preset"
+      }
+    },
+    "/api/style-presets/{preset_id}/revisions": {
+      "get": {
+        "operationId": "preset_revisions_api_style_presets__preset_id__revisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Preset Revisions Api Style Presets  Preset Id  Revisions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preset Revisions"
+      }
+    },
     "/api/taxonomy": {
       "get": {
         "operationId": "taxonomy_api_taxonomy_get",
@@ -25925,6 +27337,585 @@
           }
         },
         "summary": "Set Universe Status"
+      }
+    },
+    "/api/visual-styles": {
+      "get": {
+        "description": "Every style with its description, what it shapes, its sample image (when made) and\nwhether this person marked it a favourite.",
+        "operationId": "library_api_visual_styles_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library"
+      }
+    },
+    "/api/visual-styles/custom": {
+      "post": {
+        "description": "Add a style in your own words (\"rusted Soviet propaganda poster with halftone\").",
+        "operationId": "add_custom_api_visual_styles_custom_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomStyleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Custom"
+      }
+    },
+    "/api/visual-styles/custom/{key}/retire": {
+      "post": {
+        "operationId": "retire_custom_api_visual_styles_custom__key__retire_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Retire Custom Api Visual Styles Custom  Key  Retire Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire Custom"
+      }
+    },
+    "/api/visual-styles/extract": {
+      "post": {
+        "description": "Read the visual styles of an uploaded image (one image-reading call). Upload with\nPOST /api/creative-directions/reference-uploads first.",
+        "operationId": "extract_api_visual_styles_extract_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Extract"
+      }
+    },
+    "/api/visual-styles/extractions": {
+      "get": {
+        "operationId": "extractions_api_visual_styles_extractions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Extraction"
+                  },
+                  "title": "Response Extractions Api Visual Styles Extractions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Extractions"
+      }
+    },
+    "/api/visual-styles/preview": {
+      "post": {
+        "description": "How a combination will be blended: which style shapes which aspect, conflicts with\nhow to resolve them, compatible additions, and the exact words every stage reads.",
+        "operationId": "preview_api_visual_styles_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlendPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
+      }
+    },
+    "/api/visual-styles/recommend": {
+      "post": {
+        "description": "A recommended blend for the current design, audience, garment and creative\ndirection, with the reason for each pick. Rule-based (reads the words and settings);\nit calls no model.",
+        "operationId": "recommend_api_visual_styles_recommend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recommend"
+      }
+    },
+    "/api/visual-styles/remembered": {
+      "get": {
+        "description": "The blend that applies here: the direction's own, then the project's, the\ncollection's, the brand's, then the person's last used.",
+        "operationId": "remembered_api_visual_styles_remembered_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "direction_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "collection_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collection Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "brand_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Remembered"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remembered"
+      },
+      "put": {
+        "description": "Keep a blend for a project, collection, brand or yourself (an empty blend forgets).",
+        "operationId": "remember_api_visual_styles_remembered_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RememberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Remembered"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remember"
+      }
+    },
+    "/api/visual-styles/surprise": {
+      "post": {
+        "description": "A random compatible combination; locked styles stay.",
+        "operationId": "surprise_api_visual_styles_surprise_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurpriseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlendPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Surprise"
+      }
+    },
+    "/api/visual-styles/thumbnails": {
+      "post": {
+        "description": "Make sample images for styles that have none (or remake the ones named): one image\ncall each, on the image subscription.",
+        "operationId": "make_thumbnails_api_visual_styles_thumbnails_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThumbnailsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Thumbnails"
+      }
+    },
+    "/api/visual-styles/{key}/favorite": {
+      "put": {
+        "operationId": "favorite_api_visual_styles__key__favorite_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavoriteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Favorite Api Visual Styles  Key  Favorite Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Favorite"
       }
     }
   }

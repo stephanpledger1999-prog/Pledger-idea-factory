@@ -1340,6 +1340,81 @@ def cmd_study_references(args: argparse.Namespace) -> None:
         conn.close()
 
 
+def cmd_extract_styles(args: argparse.Namespace) -> None:
+    """Which library styles an uploaded image shows (ADR 0034): one Codex image-reading call;
+    stores a suggested blend and new traits as custom styles."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.creative.style_jobs import extract_inputs, style_extract
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_images(args, conn, env, route=ART_RENDER)
+    try:
+        business = _business(conn)
+        try:
+            got = extract_inputs(conn, business, UUID(args.asset), _asset_root(conn, args.assets))
+        except LookupError as exc:
+            sys.exit(str(exc))
+        route = resolve(conn, env, ART_RENDER, lambda b: gate.check().allowed)
+        if route.target is None:
+            print(f"Waiting: {route.reason} ({'; '.join(route.skipped)})")
+            sys.exit(EXIT_INCOMPLETE)
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business), "environment": env, "backend": route.target.backend,
+            "category": "subscription_usage", "idempotency_key": job_prefix() + key,
+            "asset_id": args.asset, "image": got["image"], "prompt": got["prompt"],
+            "by": args.by,
+        }  # fmt: skip
+        with SetWorkflowID(f"{job_prefix()}styleext-{key}"):
+            result = DBOS.start_workflow(style_extract, req).get_result()
+        if result["status"] != "extracted":
+            detail = f" ({result['detail']})" if result.get("detail") else ""
+            print(f"Style extraction: {result['status']}{detail}")
+            sys.exit(EXIT_INCOMPLETE)
+        print(f"Found {result['styles']} style(s). {result.get('summary', '')}")
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_style_thumbnails(args: argparse.Namespace) -> None:
+    """Sample images for the style library (ADR 0034): one Codex image per style that has
+    none yet (or the styles named with --style)."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.creative.style_jobs import missing_thumbnails, style_thumbnails
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_images(args, conn, env, route=ART_RENDER)
+    try:
+        business = _business(conn)
+        todo = missing_thumbnails(conn, business, args.limit, args.style or None)
+        if not todo:
+            print("Every style has a sample image.")
+            return
+        route = resolve(conn, env, ART_RENDER, lambda b: gate.check().allowed)
+        if route.target is None:
+            print(f"Waiting: {route.reason} ({'; '.join(route.skipped)})")
+            sys.exit(EXIT_INCOMPLETE)
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business), "environment": env, "backend": route.target.backend,
+            "category": "subscription_usage", "idempotency_key": job_prefix() + key,
+            "asset_root": args.assets, "by": args.by, "styles": todo,
+        }  # fmt: skip
+        with SetWorkflowID(f"{job_prefix()}stylethumb-{key}"):
+            result = DBOS.start_workflow(style_thumbnails, req).get_result()
+        print(f"Sample images made: {len(result['made'])}; failed: {len(result['failed'])}.")
+        if result["failed"]:
+            sys.exit(EXIT_INCOMPLETE)
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
 def cmd_vision_check(args: argparse.Namespace) -> None:
     """Does a backend really see attached images here? (ADR 0032.) Draws a test picture,
     asks the backend what is in it, checks the answer and stores the result. With --use
@@ -2575,6 +2650,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--by", required=True)
     image_args(s)
     s.set_defaults(func=cmd_study_references)
+
+    s = sub.add_parser("extract-styles", help="which visual styles an uploaded image shows")
+    s.add_argument("--asset", required=True)
+    s.add_argument("--by", required=True)
+    image_args(s)
+    s.set_defaults(func=cmd_extract_styles)
+
+    s = sub.add_parser("style-thumbnails", help="sample images for the visual style library")
+    s.add_argument("--limit", type=int, default=6)
+    s.add_argument("--style", action="append", help="make (or remake) this style's sample")
+    s.add_argument("--by", required=True)
+    image_args(s)
+    s.set_defaults(func=cmd_style_thumbnails)
 
     s = sub.add_parser("discover-topics", help="find new art topics for a niche")
     s.add_argument("--niche", default="gym_apparel")
