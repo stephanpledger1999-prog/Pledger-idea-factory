@@ -65,6 +65,14 @@ def run(runner: ClaudeCliRunner, req: ExecutionRequest | None = None):  # type: 
     return asyncio.run(runner.run(req or request()))
 
 
+def test_long_single_line_answer_is_read(tmp_path: Path) -> None:
+    runner, _ = runner_for(tmp_path, "long_answer")
+    outcome = run(runner)
+    assert outcome.status == OutcomeStatus.SUCCEEDED, outcome.detail
+    assert outcome.structured_output is not None
+    assert len(outcome.structured_output["note"]) == 300_000
+
+
 # E-01: locked-down command line, prompt via stdin, empty working directory
 def test_command_disables_tools_settings_and_persistence(tmp_path: Path) -> None:
     runner, record = runner_for(tmp_path, "success_structured")
