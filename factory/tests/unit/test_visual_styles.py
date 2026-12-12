@@ -329,3 +329,12 @@ def test_surprise_never_exceeds_the_blend_limit() -> None:
     full = vs.StyleBlend(picks=[vs.StylePick(key=k, locked=True) for k in keys])
     out = vs.surprise(full, LIB, seed=1)
     assert [p.key for p in out.picks] == keys
+
+
+def test_a_full_blend_previews_and_recommends() -> None:
+    keys = ["seinen"] + [s.key for s in vs.SEED if s.category == "texture"][:11]
+    full = vs.StyleBlend(picks=[vs.StylePick(key=k, locked=True) for k in keys])
+    assert vs.compile_style_guidance(full, LIB)["render"]
+    assert all(s["kind"] != "pairs_well" for s in vs.suggestions(full, LIB))
+    b, _ = vs.recommend(LIB, text="gothic", locked=list(full.picks))
+    assert len(b.picks) == 12

@@ -10,7 +10,7 @@ import { Badge, Button, Card, ErrorBox, cx, input } from "@/components/ui";
 import { KnowledgePicker, type KnowledgePicks } from "@/components/Critique";
 import { ArtControls } from "@/components/ArtControls";
 import { StyleStudio } from "@/components/StyleStudio";
-import { asBlend, isEmpty, sameBlend, type Blend } from "@/lib/visualStyles";
+import { asBlend, sameBlend, type Blend } from "@/lib/visualStyles";
 import { QUALITY_MODES } from "@/lib/quality";
 import { lookLine, sameControls } from "@/lib/artDirection";
 import {
@@ -162,7 +162,8 @@ function Brief({
     if (ad?.controls) setControls(ad.controls);
     if (ad?.interpretations) setMethods(ad.interpretations);
     const st = (cfg.art_direction as { styles?: unknown } | null | undefined)?.styles;
-    setStyles(st && !isEmpty(asBlend(st)) ? asBlend(st) : null);
+    // A run keeps exactly the styles it used, an emptied or avoid-only blend included.
+    setStyles(st && typeof st === "object" ? asBlend(st) : null);
     const freedom = cfg.creative_freedom;
     if (freedom === 2) setVariety("close");
     else if (freedom === 3) setVariety("balanced");

@@ -1134,7 +1134,8 @@ def conflicts(blend: StyleBlend, lib: dict[str, Style]) -> list[dict[str, Any]]:
 
 
 def compatible_with(key: str, lib: dict[str, Style], others: list[str]) -> bool:
-    trial = StyleBlend(picks=[StylePick(key=k) for k in [*others, key]])
+    # Built without validation: a trial may hold one more pick than a saved blend may.
+    trial = StyleBlend.model_construct(picks=[StylePick(key=k) for k in [*others, key]])
     return not any(
         key in c["keys"] and c["severity"] in ("clash", "tension") for c in conflicts(trial, lib)
     )
@@ -1145,7 +1146,8 @@ def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> lis
     act = [p.key for p in blend.active() if p.key in lib]
     out: list[dict[str, Any]] = []
     seen = set(act)
-    for x, y, why in PAIRS:
+    room = len(blend.picks) < MAX_PICKS  # a full blend gets swaps, never additions
+    for x, y, why in PAIRS if room else ():
         for have, other in ((x, y), (y, x)):
             if (
                 have in act
