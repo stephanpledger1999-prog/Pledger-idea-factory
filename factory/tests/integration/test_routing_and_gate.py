@@ -210,7 +210,7 @@ def test_raising_the_share_lifts_only_a_usage_pause(conn: psycopg.Connection) ->
     # Claude's own limit (a rejected call) is not the factory's share: raising keeps it.
     PgUsageGate(conn, ENV, "claude_cli").resume_manual("reset for test")
     rejected = RateLimitEvent(
-        "rejected", "five_hour", now + timedelta(hours=1), None, False, {}, {}
+        "rejected", "five_hour", None, now + timedelta(hours=1), False, {}, {}
     )
     PgUsageGate(conn, ENV, "claude_cli").observe(rejected)
     save_headroom(conn, ENV, {"five_hour": 0.9}, "stephan")
