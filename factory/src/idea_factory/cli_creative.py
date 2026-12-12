@@ -170,14 +170,28 @@ def cmd_create(args: argparse.Namespace) -> None:
             "UPDATE generation_run SET job_id = %s WHERE id = %s",
             (job.removeprefix("job-").rstrip("-"), run_id),
         )
-    rt = _runtime(
-        args,
-        conn,
-        env,
-        _needs_images(cfg, row[1]),
-        model=cfg.reasoning_model,
-        effort=cfg.reasoning_effort,
-    )
+    try:
+        rt = _runtime(
+            args,
+            conn,
+            env,
+            _needs_images(cfg, row[1]),
+            model=cfg.reasoning_model,
+            effort=cfg.reasoning_effort,
+        )
+    except SystemExit as stop:
+        if stop.code == base.EXIT_INCOMPLETE:
+            # No backend can take it now (a usage pause): keep it in line so the app
+            # starts it by itself when the pause ends, instead of leaving it stuck.
+            conn.execute(
+                """UPDATE generation_run
+                   SET summary = summary || jsonb_build_object('waiting', jsonb_build_object(
+                         'reason', 'Waiting for the usage pause to end', 'since', now(),
+                         'by', requested_by))
+                   WHERE id = %s AND status IN ('queued', 'partial', 'stopped')""",
+                (run_id,),
+            )
+        raise
     try:
         summary = execute(rt, run_id)
         for s in summary.get("slices", []):

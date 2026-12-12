@@ -16,6 +16,27 @@ from psycopg.types.json import Jsonb
 from idea_factory.adapters.claude_cli.events import RateLimitEvent
 from idea_factory.adapters.claude_cli.gate import GateDecision, GateState, HeadroomPolicy, UsageGate
 
+HEADROOM_SETTING = "usage.headroom"  # {"five_hour": 0.6, "seven_day": 0.5}
+HEADROOM_RANGE = (0.1, 0.95)
+
+
+def headroom_policy(conn: psycopg.Connection, environment: str) -> HeadroomPolicy:
+    """The share of each Claude limit window the factory may use: the defaults, with any
+    window a person set in the `usage.headroom` setting (0.1 to 0.95 each)."""
+    policy = HeadroomPolicy()
+    row = conn.execute(
+        "SELECT value FROM setting WHERE environment = %s AND key = %s",
+        (environment, HEADROOM_SETTING),
+    ).fetchone()
+    if row is None or not isinstance(row[0], dict):
+        return policy
+    lo, hi = HEADROOM_RANGE
+    limits = dict(policy.max_utilization)
+    for window, value in row[0].items():
+        if window in limits and isinstance(value, int | float) and lo <= value <= hi:
+            limits[window] = float(value)
+    return HeadroomPolicy(max_utilization=limits)
+
 
 class PgUsageGate:
     def __init__(
@@ -27,7 +48,7 @@ class PgUsageGate:
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._conn, self._env, self._backend = conn, environment, backend
-        self._policy = policy
+        self._policy = policy or headroom_policy(conn, environment)
         self._clock = clock or (lambda: datetime.now(tz=UTC))
         conn.execute(
             """INSERT INTO usage_gate (environment, backend) VALUES (%s, %s)

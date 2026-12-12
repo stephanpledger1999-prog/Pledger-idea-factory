@@ -36,6 +36,7 @@ from idea_factory.api.jobs import (
     JobError,
     JobRunner,
     active_operations,
+    claude_paused,
     command_args,
     reconcile_abandoned_passes,
     reconcile_abandoned_runs,
@@ -145,6 +146,10 @@ class Supervisor:
             # A run started by hand (or elsewhere) is calling a model: wait for it, as the
             # Start buttons do, so the subscription never gets overlapping calls.
             return f"{in_flight} AI call(s) in flight elsewhere: checking again later"
+        paused = claude_paused(conn, env)
+        if paused:
+            # Every run starts with Claude: starting one now would only fail.
+            return f"{paused}: checking again later"
         row = conn.execute(
             "SELECT value FROM setting WHERE environment = %s AND key = 'slice.business_id'",
             (env,),
