@@ -54,6 +54,13 @@ The inspection found why the art was literal: nothing told any stage how to inte
 - Concept and art prompts move to `concepts-v3` and `direction-v3` versions; old runs keep their stored versions.
 - Pipeline v1 is unchanged and stays the benchmark baseline.
 
+## After the first real batch (run 976abecc, 12 Dec 2026)
+Four pieces from the mature Anime Gym Streetwear direction: 4 made, none held. Codex saw no avoided looks and found none too literal. The art director judged 15 concepts (5 develop, 9 revise, 1 drop for cel outlines). Four things were changed:
+- **Revise means rewrite.** One picked concept had verdict revise with two concerns and no fail, so `needs_revision` let it through and it was drawn as it stood; the image check then found both concerns. A revise verdict now rewrites the concept with its fails and its concerns (`concept-revision-v2`). A rewrite call that is made anyway also takes the spares that need one, so a spare that replaces a failed render is not drawn unrevised.
+- **The back print is judged as a back print.** The critic read the layout line "must also give a small coordinated front emblem" and marked every back piece off direction for having none. `critique_text` now tells it the image is the back print and the emblem is made from it separately (Make emblem).
+- **Recognizable anime names manga traits.** One piece came out as Gothic engraving. The setting and the render rule now ask for spotted blacks and brush-weight lines, not engraving alone (the render rule stays within its 700 characters with all 11 looks to avoid).
+- **Motifs spread.** Most concepts reached for armour, gauntlets, rings and broken gothic stone. The concept rules now allow at most two concepts per central motif and no shared crop (`concepts-v4`), and the library summary each batch reads names the subject of recent pieces.
+
 ## Limits
 - Measured only with simulated CLIs. Whether the art is less literal and less cartoony is decided on the PC: a real batch with the mature look, then a fresh benchmark with blind votes (the earlier benchmark is the "before").
 - Reference study gives text guidance; the image model never sees the reference images (that keeps it from copying).

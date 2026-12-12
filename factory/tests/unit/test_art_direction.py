@@ -58,6 +58,40 @@ def test_art_director_sends_back_only_what_matters() -> None:
     assert adm.check_penalty({"checks": [fail]}) > adm.check_penalty({"checks": [minor]}) > 0
 
 
+def test_a_revise_verdict_with_concerns_only_is_still_rewritten() -> None:
+    """Run 976abecc: the art director marked a picked concept revise with two concerns and
+    no outright fail, and it was drawn as it stood; the image check then found both."""
+    dup = {"criterion": "originality", "verdict": "concern", "note": "repeats ref 2's crop"}
+    sfx = {"criterion": "cartoon_traits", "verdict": "concern", "note": "comic SFX burst"}
+    ok = {"criterion": "composition", "verdict": "pass", "note": ""}
+    assert adm.needs_revision({"verdict": "revise", "checks": [dup, sfx, ok]}) == [dup, sfx]
+    assert adm.needs_revision({"verdict": "develop", "checks": [dup, sfx, ok]}) == []
+    fail = {"criterion": "composition", "verdict": "fail", "note": "crowded"}
+    assert adm.needs_revision({"verdict": "revise", "checks": [dup, fail]}) == [fail, dup]
+    concept = {"ref": 10, "title": "Crack", "core_idea": "doubt as a fracture"}
+    prompt = cc.revision_prompt([(concept, None, [dup, sfx])], brief="b", art_direction="s")
+    assert "originality (concern): repeats ref 2's crop" in prompt
+    assert "fails and concerns" in prompt
+
+
+def test_the_back_print_critique_does_not_expect_the_front_emblem_in_the_image() -> None:
+    """Run 976abecc: every back piece was marked off direction for having no front emblem,
+    which is made from it separately afterwards."""
+    ad = adm.parse(
+        {"placement": "front_emblem_back_print", "garments": ["oversized_tee"],
+         "controls": {"anime_influence": "recognizable"}}
+    )  # fmt: skip
+    crit = adm.critique_text(ad)
+    assert "front emblem is made separately" in crit
+    assert "must also give a small coordinated front emblem" not in crit
+    # The stages that compose still plan the emblem, and Recognizable names manga traits
+    # so the render does not drift into engraving alone.
+    assert "small coordinated front emblem" in adm.settings_text(ad)
+    assert "spotted blacks" in adm.render_rules(ad)
+    emblem = adm.parse({"placement": "front_emblem", "garments": ["oversized_tee"]})
+    assert "small front chest emblem" in adm.critique_text(emblem)
+
+
 def test_a_revision_never_sees_or_needs_the_pipeline_bookkeeping() -> None:
     concept = {
         "ref": 3, "title": "Bent barbell", "strategy": "visual_metaphor",
