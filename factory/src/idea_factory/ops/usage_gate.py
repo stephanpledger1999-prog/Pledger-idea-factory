@@ -150,18 +150,28 @@ class PgUsageGate:
         self._apply(lambda g: g.resume_manual(reason))
 
     def resume_usage_pause(self, limits: dict[str, float], reason: str) -> None:
-        """Lift the gate only if it is closed because the factory reached its own share of
-        a window and the new share for that window is above the usage it saw. A pause from
+        """Lift the gate only if it is closed because the factory reached its own share and
+        every window's last reported usage is now below its new share. A pause from
         Claude's real limit, a rate-limit error, overage or a person stays. Checked under
         the row lock, so a pause set at the same moment stays too."""
 
         def change(g: UsageGate) -> None:
             state, _, why, _ = g.snapshot()
+            if state is not GateState.SUSPENDED_UNTIL or not HEADROOM_PAUSE.fullmatch(why):
+                return
+            # The usage Claude last reported for every window (saved with each event).
+            row = self._conn.execute(
+                """SELECT window_utilization FROM usage_gate_event
+                   WHERE environment = %s AND backend = %s AND window_utilization <> '{}'
+                   ORDER BY id DESC LIMIT 1""",
+                (self._env, self._backend),
+            ).fetchone()
+            used: dict[str, float] = dict(row[0]) if row and isinstance(row[0], dict) else {}
             hit = HEADROOM_PAUSE.fullmatch(why)
-            if state is GateState.SUSPENDED_UNTIL and hit:
-                window, used = hit.group(1), int(hit.group(2)) / 100
-                if limits.get(window, 0) > used:
-                    g.resume_manual(reason)
+            assert hit is not None  # noqa: S101 (matched above)
+            used.setdefault(hit.group(1), int(hit.group(2)) / 100)
+            if all(u < limits.get(w, 1.0) for w, u in used.items() if w in limits):
+                g.resume_manual(reason)
 
         self._apply(change)
 
