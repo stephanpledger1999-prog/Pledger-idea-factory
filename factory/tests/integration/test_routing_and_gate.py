@@ -139,3 +139,105 @@ def test_routing_skips_backend_with_closed_shared_gate(conn: psycopg.Connection)
     )
     assert d.waiting
     assert any("usage gate closed" in s for s in d.skipped)
+
+
+def test_headroom_setting_raises_the_share_and_pause_reads_plainly(
+    conn: psycopg.Connection,
+) -> None:
+    from psycopg.types.json import Jsonb
+
+    from idea_factory.ops.usage_gate import claude_paused
+
+    now = datetime(2026, 12, 12, 5, tzinfo=UTC)
+    event = RateLimitEvent(
+        "allowed",
+        "five_hour",
+        None,
+        None,
+        False,
+        {},
+        {"five_hour": UsageWindow(0.7, now + timedelta(hours=1))},
+    )
+    # The default 60% share pauses at 70% used, and new runs wait instead of failing.
+    PgUsageGate(conn, ENV, "claude_cli", clock=lambda: now).observe(event)
+    reason = claude_paused(conn, ENV, now=now)
+    assert reason is not None
+    assert reason.startswith("Claude is paused until ")
+    assert claude_paused(conn, ENV, now=now + timedelta(hours=2)) is None  # window reset
+    # A person allows 90%: lifting the pause holds at 70% used.
+    conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by)
+           VALUES (%s, 'usage.headroom', %s, 'stephan')""",
+        (ENV, Jsonb({"five_hour": 0.9, "seven_day": 2.0})),  # out-of-range values are ignored
+    )
+    gate = PgUsageGate(conn, ENV, "claude_cli", clock=lambda: now)
+    gate.resume_manual("stephan: unpause")
+    gate.observe(event)
+    assert gate.check().allowed
+    assert claude_paused(conn, ENV, now=now) is None
+    from idea_factory.ops.usage_gate import headroom_policy
+
+    assert headroom_policy(conn, ENV).max_utilization == {"five_hour": 0.9, "seven_day": 0.5}
+
+
+def test_raising_the_share_lifts_only_a_usage_pause(conn: psycopg.Connection) -> None:
+    from idea_factory.ops.usage_gate import claude_paused, headroom_policy, save_headroom
+
+    now = datetime.now(UTC)
+    event = RateLimitEvent(
+        "allowed",
+        "five_hour",
+        None,
+        None,
+        False,
+        {},
+        {"five_hour": UsageWindow(0.7, now + timedelta(hours=1))},
+    )
+    PgUsageGate(conn, ENV, "claude_cli").observe(event)
+    assert claude_paused(conn, ENV) is not None
+    # Lowering or keeping a share leaves the pause.
+    save_headroom(conn, ENV, {"seven_day": 0.4}, "stephan")
+    assert claude_paused(conn, ENV) is not None
+    # Raising one lifts it so the next call checks against the new share.
+    save_headroom(conn, ENV, {"five_hour": 0.9}, "stephan")
+    assert claude_paused(conn, ENV) is None
+    assert headroom_policy(conn, ENV).max_utilization == {"five_hour": 0.9, "seven_day": 0.4}
+    # Not raised above the usage it saw (70%): the pause stays.
+    save_headroom(conn, ENV, {"five_hour": 0.6}, "stephan")
+    PgUsageGate(conn, ENV, "claude_cli").observe(event)
+    save_headroom(conn, ENV, {"five_hour": 0.65}, "stephan")
+    assert claude_paused(conn, ENV) is not None
+    # Both windows over their shares: raising only the weekly one keeps the pause.
+    PgUsageGate(conn, ENV, "claude_cli").resume_manual("reset for test")
+    save_headroom(conn, ENV, {"five_hour": 0.6, "seven_day": 0.5}, "stephan")
+    both = RateLimitEvent(
+        "allowed",
+        "five_hour",
+        None,
+        None,
+        False,
+        {},
+        {
+            "five_hour": UsageWindow(0.8, now + timedelta(hours=1)),
+            "seven_day": UsageWindow(0.7, now + timedelta(days=2)),
+        },
+    )
+    PgUsageGate(conn, ENV, "claude_cli").observe(both)
+    save_headroom(conn, ENV, {"seven_day": 0.9}, "stephan")
+    assert claude_paused(conn, ENV) is not None
+    save_headroom(conn, ENV, {"five_hour": 0.9}, "stephan")
+    assert claude_paused(conn, ENV) is None
+    # Claude's own limit (a rejected call) is not the factory's share: raising keeps it.
+    PgUsageGate(conn, ENV, "claude_cli").resume_manual("reset for test")
+    rejected = RateLimitEvent(
+        "rejected", "five_hour", None, now + timedelta(hours=1), False, {}, {}
+    )
+    PgUsageGate(conn, ENV, "claude_cli").observe(rejected)
+    save_headroom(conn, ENV, {"five_hour": 0.9}, "stephan")
+    assert claude_paused(conn, ENV) is not None
+    # A pause a person set stays, whatever the share.
+    PgUsageGate(conn, ENV, "claude_cli").suspend_manual("stephan: break")
+    save_headroom(conn, ENV, {"five_hour": 0.95}, "stephan")
+    assert claude_paused(conn, ENV) == "Claude is paused in Settings until a person resumes it"
+    with pytest.raises(ValueError, match="between"):
+        save_headroom(conn, ENV, {"five_hour": 0.05}, "stephan")

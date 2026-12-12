@@ -85,6 +85,10 @@ _LIMIT_WORDS = re.compile(
 _AUTH_WORDS = re.compile(r"not logged in|login required|unauthori[sz]ed|401|sign in", re.I)
 
 
+# asyncio's default 64 KiB line limit rejects a long final answer (one stream-json line).
+STREAM_LIMIT = 16 * 1024 * 1024
+
+
 class CodexStatus(StrEnum):
     SUCCEEDED = "succeeded"
     NO_IMAGE = "no_image"
@@ -252,6 +256,7 @@ class CodexRunner:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                limit=STREAM_LIMIT,  # one JSON event per line; a long answer is one line
                 **_group_kwargs(),
             )
             if proc.stdin is None or proc.stdout is None or proc.stderr is None:

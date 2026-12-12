@@ -369,10 +369,23 @@ class OperationCount(BaseModel):
     count: int
 
 
+class Headroom(BaseModel):
+    """Share (0..1) of each Claude limit window the factory may use; the rest is yours."""
+
+    five_hour: float
+    seven_day: float
+
+
+class HeadroomUpdate(Acting):
+    five_hour: float = Field(ge=0.1, le=0.95)
+    seven_day: float = Field(ge=0.1, le=0.95)
+
+
 class Execution(BaseModel):
     backends: list[Backend]
     routes: list[RouteRow]
     gates: list[Gate]
+    headroom: Headroom
     gate_events: list[GateEvent]
     counts_7d: list[OperationCount]
     recent: list[Operation]

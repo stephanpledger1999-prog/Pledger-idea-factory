@@ -45,6 +45,7 @@ from idea_factory.api.models import JobRequest
 from idea_factory.generation.schedule import anything_due
 from idea_factory.ops.controls import Mode, current_mode
 from idea_factory.ops.environment import current_environment
+from idea_factory.ops.usage_gate import claude_paused
 
 router = APIRouter(prefix="/api")
 DEFAULT_INTERVAL_S = 60
@@ -145,6 +146,10 @@ class Supervisor:
             # A run started by hand (or elsewhere) is calling a model: wait for it, as the
             # Start buttons do, so the subscription never gets overlapping calls.
             return f"{in_flight} AI call(s) in flight elsewhere: checking again later"
+        paused = claude_paused(conn, env)
+        if paused:
+            # Every run starts with Claude: starting one now would only fail.
+            return f"{paused}: checking again later"
         row = conn.execute(
             "SELECT value FROM setting WHERE environment = %s AND key = 'slice.business_id'",
             (env,),

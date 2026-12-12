@@ -2262,6 +2262,29 @@ def cmd_resume(args: argparse.Namespace) -> None:
     print("Running.")
 
 
+def cmd_headroom(args: argparse.Namespace) -> None:
+    from idea_factory.ops.usage_gate import PgUsageGate, headroom_policy, save_headroom
+
+    env = current_environment()
+    limits = {
+        window: value
+        for window, value in (("five_hour", args.five_hour), ("seven_day", args.seven_day))
+        if value is not None
+    }
+    with _conn() as conn:
+        if limits:
+            try:
+                save_headroom(conn, env, limits, args.by)
+            except ValueError as e:
+                raise SystemExit(str(e)) from e
+        current = headroom_policy(conn, env).max_utilization
+        print("Factory may use: " + ", ".join(f"{k} {v:.0%}" for k, v in sorted(current.items())))
+        if args.resume:
+            gate = PgUsageGate(conn, env, BACKEND)
+            gate.resume_manual(f"{args.by}: headroom changed, pause lifted")
+            print(f"Claude gate: {gate.check().state.value}")
+
+
 def cmd_signin_reset(args: argparse.Namespace) -> None:
     from idea_factory.api.auth import reset
 
@@ -2649,6 +2672,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--by", required=True)
     s.add_argument("--reason", default="resume")
     s.set_defaults(func=cmd_resume)
+
+    s = sub.add_parser(
+        "headroom",
+        help="how much of each Claude limit window the factory may use; lifts a usage pause",
+    )
+    s.add_argument("--by", required=True)
+    s.add_argument("--five-hour", type=float, help="share of the 5-hour window, 0.1-0.95")
+    s.add_argument("--seven-day", type=float, help="share of the weekly window, 0.1-0.95")
+    s.add_argument("--resume", action="store_true", help="also lift the current pause now")
+    s.set_defaults(func=cmd_headroom)
 
     from idea_factory.cli_backup import add_commands as add_backup_commands
     from idea_factory.cli_creative import add_commands

@@ -94,6 +94,60 @@ function RouteEditor({ r, onSaved }: { r: S["RouteRow"]; onSaved: (e: Execution)
   );
 }
 
+function ShareEditor({ h, onSaved }: { h: S["Headroom"]; onSaved: (e: Execution) => void }) {
+  const { operator } = useOperator();
+  const act = useAction();
+  const pct = (x: number) => Math.round(x * 100);
+  const [five, setFive] = useState(pct(h.five_hour));
+  const [week, setWeek] = useState(pct(h.seven_day));
+  const ok = (x: number) => Number.isFinite(x) && x >= 10 && x <= 95;
+  const dirty = five !== pct(h.five_hour) || week !== pct(h.seven_day);
+  const field = (label: string, value: number, set: (n: number) => void, testid: string) => (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="w-36 text-mute">{label}</span>
+      <input
+        type="number"
+        min={10}
+        max={95}
+        step={5}
+        value={Number.isNaN(value) ? "" : value}
+        onChange={(e) => set(e.target.valueAsNumber)}
+        className={`${input} w-20`}
+        data-testid={testid}
+      />
+      <span className="text-mute">%</span>
+    </label>
+  );
+  return (
+    <div data-testid="claude-share">
+      <p className="mb-2 text-[11px] text-mute">
+        The factory pauses itself when your Claude usage reaches these shares and starts again when the window resets. The rest is left for your own Claude use. Paid
+        extra usage stays off either way.
+      </p>
+      <div className="grid gap-1">
+        {field("Each 5-hour window", five, setFive, "share-five-hour")}
+        {field("Each week", week, setWeek, "share-seven-day")}
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <Button
+          small
+          tone="gold"
+          disabled={!dirty || !ok(five) || !ok(week) || !operator || act.busy}
+          onClick={() =>
+            act.run(async () =>
+              onSaved(await send<Execution>("PUT", "/execution/headroom", { actor: operator, five_hour: five / 100, seven_day: week / 100 })),
+            )
+          }
+        >
+          Save shares
+        </Button>
+        {(!ok(five) || !ok(week)) && <span className="text-[11px] text-bad">Pick 10% to 95%.</span>}
+      </div>
+      {act.error && <div className="mt-1 text-[11px] text-bad">{act.error}</div>}
+    </div>
+  );
+}
+
 export default function ExecutionPage() {
   const e = useData(() => get<Execution>("/execution"), [], 15000);
   const { operator } = useOperator();
@@ -185,6 +239,10 @@ export default function ExecutionPage() {
         <p className="mt-3 text-xs text-mute">
           Authorizing a new backend (for example a paid API) is a separate decision made with your name on it; it is not offered here.
         </p>
+      </Card>
+
+      <Card title="How much of your Claude plan the factory may use" className="mt-4">
+        <ShareEditor key={`${d.headroom.five_hour}-${d.headroom.seven_day}`} h={d.headroom} onSaved={e.setData} />
       </Card>
 
       <Card title="Model per job" className="mt-4">
