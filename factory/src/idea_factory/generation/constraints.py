@@ -30,7 +30,7 @@ from dbos import DBOS
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from idea_factory.knowledge.taxonomy import Taxonomy
+from idea_factory.knowledge.taxonomy import Area, Taxonomy
 from idea_factory.ops.dispatch import dispatch
 
 SCOPE_RANK = {"global": 5, "brand": 4, "mode": 3, "project": 2, "preset": 1, "run": 0}
@@ -344,7 +344,7 @@ def build_eval_prompt(
         if area is None:
             continue
         rules.append(
-            f"- {area.slug}: {area.name} [{root['strength']}]"
+            f"- {area.slug}: {area_meaning(area)} [{root['strength']}]"
             + (f" — also known as {', '.join(area.synonyms[:8])}" if area.synonyms else "")
         )
     for k in eff.keywords:
@@ -354,6 +354,7 @@ def build_eval_prompt(
         "Exclusion rules (rule id: meaning [strength]):",
         *(rules or ["- none"]),
         *exception_lines(tax, eff),
+        *wanted_lines(tax, eff),
         "For each item, list every rule it breaks in violations, with the rule id exactly "
         "as above. severity 'core' when the excluded area is central to the item, "
         "'incidental' when it is a minor detail. Include themes that belong to an excluded "
@@ -433,6 +434,35 @@ def evaluate_outputs(req_fields: dict[str, Any]) -> dict[str, Any]:
 # Visual layer (image backend looks at the image) ----------------------------------------
 
 
+FAN_ART_MEANING = (
+    "art of characters, logos, scenes or worlds from an existing franchise owned by others; "
+    "an original character or scene drawn in the same style is not fan art"
+)
+
+
+def area_meaning(area: Area) -> str:
+    """What an excluded area means, in words a checker cannot read as 'the style itself'."""
+    if area.slug.endswith("_fan_art") or area.slug == "fan_art":
+        return f"{area.name}: {FAN_ART_MEANING}"
+    return area.name
+
+
+def wanted_lines(tax: Taxonomy, eff: Effective) -> list[str]:
+    """Areas the work is asked to belong to: sharing their style is never a violation."""
+    names = [
+        f"{a.name} ({a.slug})"
+        for slug in sorted(eff.included)
+        if (a := tax.by_slug.get(slug)) is not None and slug not in eff.excluded
+    ]
+    if not names:
+        return []
+    return [
+        f"- Wanted: {', '.join(names[:8])}. Work that belongs to a wanted area does not break "
+        "an exclusion only because it shares its look or style; flag it only when it shows "
+        "what the excluded area itself means."
+    ]
+
+
 def exception_lines(tax: Taxonomy, eff: Effective) -> list[str]:
     """Permitted children of excluded areas: work in them is not a violation."""
     out = []
@@ -453,12 +483,14 @@ def visual_check_prompt(tax: Taxonomy, eff: Effective) -> str:
         area = tax.by_slug.get(root["area"])
         if area is not None:
             rules.append(
-                f"{area.slug}: {area.name}"
+                f"{area.slug}: {area_meaning(area)}"
                 + (f" ({', '.join(area.synonyms[:6])})" if area.synonyms else "")
             )
     for k in eff.keywords:
         rules.append(f"{k['keyword']}: {k['keyword']}")
-    allowed = " ".join(line.lstrip("- ") for line in exception_lines(tax, eff))
+    allowed = " ".join(
+        line.lstrip("- ") for line in [*exception_lines(tax, eff), *wanted_lines(tax, eff)]
+    )
     return (
         "VISUAL EXCLUSION CHECK. Look at the attached image only; do not create or edit any "
         "image, do not run commands. Excluded areas (id: meaning): "

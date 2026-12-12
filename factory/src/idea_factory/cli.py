@@ -2090,6 +2090,34 @@ def cmd_resume(args: argparse.Namespace) -> None:
     print("Running.")
 
 
+def cmd_headroom(args: argparse.Namespace) -> None:
+    from idea_factory.ops.usage_gate import (
+        HEADROOM_RANGE,
+        HEADROOM_SETTING,
+        PgUsageGate,
+        headroom_policy,
+    )
+
+    env = current_environment()
+    lo, hi = HEADROOM_RANGE
+    with _conn() as conn:
+        current = dict(_setting(conn, HEADROOM_SETTING) or {})
+        for window, value in (("five_hour", args.five_hour), ("seven_day", args.seven_day)):
+            if value is None:
+                continue
+            if not lo <= value <= hi:
+                raise SystemExit(f"{window} must be between {lo} and {hi}")
+            current[window] = value
+        if current:
+            _put_setting(conn, HEADROOM_SETTING, current, by=args.by)
+        limits = headroom_policy(conn, env).max_utilization
+        print("Factory may use: " + ", ".join(f"{k} {v:.0%}" for k, v in sorted(limits.items())))
+        if args.resume:
+            gate = PgUsageGate(conn, env, BACKEND)
+            gate.resume_manual(f"{args.by}: headroom changed, pause lifted")
+            print(f"Claude gate: {gate.check().state.value}")
+
+
 def cmd_signin_reset(args: argparse.Namespace) -> None:
     from idea_factory.api.auth import reset
 
@@ -2434,6 +2462,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--by", required=True)
     s.add_argument("--reason", default="resume")
     s.set_defaults(func=cmd_resume)
+
+    s = sub.add_parser(
+        "headroom",
+        help="how much of each Claude limit window the factory may use; lifts a usage pause",
+    )
+    s.add_argument("--by", required=True)
+    s.add_argument("--five-hour", type=float, help="share of the 5-hour window, 0.1-0.95")
+    s.add_argument("--seven-day", type=float, help="share of the weekly window, 0.1-0.95")
+    s.add_argument("--resume", action="store_true", help="also lift the current pause now")
+    s.set_defaults(func=cmd_headroom)
 
     from idea_factory.cli_backup import add_commands as add_backup_commands
     from idea_factory.cli_creative import add_commands

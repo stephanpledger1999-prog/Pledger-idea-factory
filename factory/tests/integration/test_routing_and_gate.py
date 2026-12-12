@@ -139,3 +139,42 @@ def test_routing_skips_backend_with_closed_shared_gate(conn: psycopg.Connection)
     )
     assert d.waiting
     assert any("usage gate closed" in s for s in d.skipped)
+
+
+def test_headroom_setting_raises_the_share_and_pause_reads_plainly(
+    conn: psycopg.Connection,
+) -> None:
+    from psycopg.types.json import Jsonb
+
+    from idea_factory.ops.usage_gate import claude_paused
+
+    now = datetime(2026, 12, 12, 5, tzinfo=UTC)
+    event = RateLimitEvent(
+        "allowed",
+        "five_hour",
+        None,
+        None,
+        False,
+        {},
+        {"five_hour": UsageWindow(0.7, now + timedelta(hours=1))},
+    )
+    # The default 60% share pauses at 70% used, and new runs wait instead of failing.
+    PgUsageGate(conn, ENV, "claude_cli", clock=lambda: now).observe(event)
+    reason = claude_paused(conn, ENV, now=now)
+    assert reason is not None
+    assert reason.startswith("Claude is paused until ")
+    assert claude_paused(conn, ENV, now=now + timedelta(hours=2)) is None  # window reset
+    # A person allows 90%: lifting the pause holds at 70% used.
+    conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by)
+           VALUES (%s, 'usage.headroom', %s, 'stephan')""",
+        (ENV, Jsonb({"five_hour": 0.9, "seven_day": 2.0})),  # out-of-range values are ignored
+    )
+    gate = PgUsageGate(conn, ENV, "claude_cli", clock=lambda: now)
+    gate.resume_manual("stephan: unpause")
+    gate.observe(event)
+    assert gate.check().allowed
+    assert claude_paused(conn, ENV, now=now) is None
+    from idea_factory.ops.usage_gate import headroom_policy
+
+    assert headroom_policy(conn, ENV).max_utilization == {"five_hour": 0.9, "seven_day": 0.5}
