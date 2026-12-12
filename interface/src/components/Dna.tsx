@@ -203,7 +203,30 @@ export function DnaPanel({ artworkId, quarantined }: { artworkId: string; quaran
   const { operator } = useOperator();
   const meta = useMeta();
   const [pending, setPending] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
   const d = useData(() => get<ArtworkDna>(`/dna/artwork/${artworkId}`), [artworkId, pending], pending ? 6000 : 0);
+  const reloadDna = d.reload;
+  // Also stop waiting when the analysis job ends without a new reading (failed, cancelled,
+  // unusable answer), so the buttons come back for a retry.
+  useEffect(() => {
+    if (!jobId) return;
+    let stop = false;
+    const t = setInterval(async () => {
+      try {
+        const job = (await get<Job[]>("/jobs")).find((j) => j.id === jobId);
+        if (stop || (job && job.state === "running")) return;
+      } catch {
+        if (stop) return;
+      }
+      setJobId(null);
+      setPending(null);
+      void reloadDna();
+    }, 6000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [jobId, reloadDna]);
   const act = useAction();
   const [mode, setMode] = useState<"view" | "edit" | "generate" | "style" | "apply">("view");
   const v = d.data;
@@ -218,6 +241,7 @@ export function DnaPanel({ artworkId, quarantined }: { artworkId: string; quaran
     act.run(async () => {
       const job = await send<Job>("POST", "/dna/analyze", { actor: operator, artwork_ids: [artworkId], again: Boolean(v.observed) });
       setPending(job.started_at ?? new Date().toISOString());
+      setJobId(job.id);
     });
   const reset = () =>
     act.run(async () => {

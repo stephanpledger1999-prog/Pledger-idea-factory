@@ -445,3 +445,15 @@ def test_dna_style_note_carries_intensities_and_typography() -> None:
     assert "very high contrast" in note
     assert "blackletter" in note.lower()
     assert len(note) <= 300
+
+
+def test_contradictory_labels_are_not_the_same_trait() -> None:
+    req = dna.clean_profile(
+        {"distributions": {"palette": [{"label": "Black and white", "share": 100}]}}
+    )
+    obs = dna.clean_profile(
+        {"distributions": {"palette": [{"label": "Black and red", "share": 100}]}}
+    )
+    out = dna.requested_vs_observed(req, obs, ["palette"])
+    assert out["followed"] == 0
+    assert dna._same("Watercolour wash", "watercolor wash texture")

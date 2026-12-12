@@ -1094,9 +1094,12 @@ def _same(a: str, b: str) -> bool:
     x, y = a.lower(), b.lower()
     if x == y or x in y or y in x:
         return True
-    wa = {w for w in re.findall(r"[a-z]{4,}", x)}
-    wb = {w for w in re.findall(r"[a-z]{4,}", y)}
-    return bool(wa & wb) and len(wa & wb) / max(1, min(len(wa), len(wb))) >= 0.5
+    # Every defining word of one label must appear in the other ("black and white" is not
+    # "black and red"); a shared word alone is not enough.
+    stop = {"and", "the", "with", "of", "style", "like"}
+    wa = {w for w in re.findall(r"[a-z]{3,}", x.replace("colour", "color")) if w not in stop}
+    wb = {w for w in re.findall(r"[a-z]{3,}", y.replace("colour", "color")) if w not in stop}
+    return bool(wa) and bool(wb) and (wa <= wb or wb <= wa)
 
 
 def _verdict(want: float, got: float, seen: bool) -> str:
