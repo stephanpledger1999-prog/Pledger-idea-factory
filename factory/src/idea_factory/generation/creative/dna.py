@@ -259,7 +259,8 @@ def read_intensity(v: Any) -> dict[str, Any] | None:
         return None
     if 0 < value < 1:
         value *= 100
-    if value <= 10 and isinstance(v, dict) and "/10" in str(v.get("value", "")):
+    # "7/10" is on a ten-point scale; "5/100" is not.
+    if value <= 10 and isinstance(v, dict) and re.search(r"/\s*10(?!\d)", str(v.get("value", ""))):
         value *= 10
     return {"value": round(max(0.0, min(100.0, value))), "confidence": conf, "evidence": ev}
 

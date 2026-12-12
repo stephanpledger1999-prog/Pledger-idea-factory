@@ -93,6 +93,13 @@ def test_observed_edit_revisions_and_reset(
     # The analysed DNA is kept unchanged beside the edit.
     assert e["observed"]["profile"]["distributions"]["influences"][0]["share"] == 40
     rev = e["edited"]["revision"]
+    # A second editor that opened before the first adjustment cannot overwrite it.
+    late = client.post(
+        f"/api/dna/artwork/{a}/edit",
+        json={"actor": "Dani", "profile": prof, "expected_revision": None},
+        headers=H,
+    )
+    assert late.status_code == 409
     # A stale revision is refused rather than overwriting someone else's edit.
     stale = client.post(
         f"/api/dna/artwork/{a}/edit",

@@ -529,3 +529,9 @@ def test_dna_style_note_keeps_exclusions_first() -> None:
         }
     )
     assert note.startswith("From Artwork DNA: never use glitter foil")
+
+
+def test_intensity_out_of_hundred_not_rescaled() -> None:
+    assert dna.read_intensity({"value": "5/100"})["value"] == 5  # type: ignore[index]
+    assert dna.read_intensity({"value": "10/100"})["value"] == 10  # type: ignore[index]
+    assert dna.read_intensity({"value": "7/10"})["value"] == 70  # type: ignore[index]

@@ -247,6 +247,12 @@ def edit_artwork_dna(artwork_id: UUID, body: EditDna, ctx: DB) -> ArtworkDna:
                 note=body.note,
             )
         else:
+            if body.expected_revision is None:
+                # The editor opened before any adjustment existed; someone has saved one
+                # since, so this save would overwrite it.
+                raise ValueError(
+                    "someone adjusted this DNA after you opened it; reload to see their changes"
+                )
             pid = edited["id"]
             ds.save_profile(
                 ctx.conn,

@@ -118,6 +118,8 @@ export function loadMeta(): Promise<Meta> {
 /** Whole-number shares summing to 100; locked items keep their share (largest remainder). */
 export function normalize(items: Item[]): Item[] {
   if (items.length === 0) return items;
+  // Everything locked: scale all of them, as the server does, so what is shown is what is saved.
+  if (items.every((i) => i.locked)) return normalize(items.map((i) => ({ ...i, locked: false }))).map((i, n) => ({ ...i, locked: items[n]?.locked }));
   const locked = items.filter((i) => i.locked);
   const lockedSum = Math.min(100, locked.reduce((s, i) => s + Math.max(0, i.share), 0));
   const free = items.filter((i) => !i.locked);
