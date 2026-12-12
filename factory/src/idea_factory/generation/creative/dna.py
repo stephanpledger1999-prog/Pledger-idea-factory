@@ -176,11 +176,12 @@ def _confidence(v: Any) -> float:
 
 
 def _share(v: Any) -> float | None:
+    written_as_percent = isinstance(v, str) and "%" in v
     n = lenient.number(v)
     if n is None:
         return None
     # Only a value strictly between 0 and 1 is a fraction; 1 means 1 on the 0-100 scale.
-    if 0 < n < 1 and not (isinstance(v, str) and "%" in v):
+    if not written_as_percent and 0.0 < n < 1.0:
         n = n * 100.0
     return max(0.0, min(100.0, n))
 
