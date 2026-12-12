@@ -202,6 +202,19 @@ def test_raising_the_share_lifts_only_a_usage_pause(conn: psycopg.Connection) ->
     save_headroom(conn, ENV, {"five_hour": 0.9}, "stephan")
     assert claude_paused(conn, ENV) is None
     assert headroom_policy(conn, ENV).max_utilization == {"five_hour": 0.9, "seven_day": 0.4}
+    # Not raised above the usage it saw (70%): the pause stays.
+    save_headroom(conn, ENV, {"five_hour": 0.6}, "stephan")
+    PgUsageGate(conn, ENV, "claude_cli").observe(event)
+    save_headroom(conn, ENV, {"five_hour": 0.65}, "stephan")
+    assert claude_paused(conn, ENV) is not None
+    # Claude's own limit (a rejected call) is not the factory's share: raising keeps it.
+    PgUsageGate(conn, ENV, "claude_cli").resume_manual("reset for test")
+    rejected = RateLimitEvent(
+        "rejected", "five_hour", now + timedelta(hours=1), None, False, {}, {}
+    )
+    PgUsageGate(conn, ENV, "claude_cli").observe(rejected)
+    save_headroom(conn, ENV, {"five_hour": 0.9}, "stephan")
+    assert claude_paused(conn, ENV) is not None
     # A pause a person set stays, whatever the share.
     PgUsageGate(conn, ENV, "claude_cli").suspend_manual("stephan: break")
     save_headroom(conn, ENV, {"five_hour": 0.95}, "stephan")

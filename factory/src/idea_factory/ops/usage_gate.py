@@ -7,6 +7,7 @@ same transaction. Has the same interface as `UsageGate`, so `ClaudeCliRunner` ca
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -18,6 +19,8 @@ from idea_factory.adapters.claude_cli.gate import GateDecision, GateState, Headr
 
 HEADROOM_SETTING = "usage.headroom"  # {"five_hour": 0.6, "seven_day": 0.5}
 HEADROOM_RANGE = (0.1, 0.95)
+# The reason UsageGate.observe gives when usage reaches the factory's own share.
+HEADROOM_PAUSE = re.compile(r"(\w+) utilization (\d+)% reached headroom limit \d+%")
 
 
 def headroom_policy(conn: psycopg.Connection, environment: str) -> HeadroomPolicy:
@@ -65,7 +68,7 @@ def save_headroom(
     if raised:
         shares = ", ".join(f"{k.replace('_', '-')} {merged[k]:.0%}" for k in raised)
         PgUsageGate(conn, environment, "claude_cli").resume_usage_pause(
-            f"{by}: share raised ({shares}); checking again"
+            merged, f"{by}: share raised ({shares}); checking again"
         )
     return HeadroomPolicy(max_utilization=merged)
 
@@ -146,14 +149,19 @@ class PgUsageGate:
     def resume_manual(self, reason: str = "resumed by a person") -> None:
         self._apply(lambda g: g.resume_manual(reason))
 
-    def resume_usage_pause(self, reason: str) -> None:
-        """Lift the gate only if it is closed because usage reached the share. Checked
-        under the row lock, so a pause a person (or the overage check) set at the same
-        moment stays."""
+    def resume_usage_pause(self, limits: dict[str, float], reason: str) -> None:
+        """Lift the gate only if it is closed because the factory reached its own share of
+        a window and the new share for that window is above the usage it saw. A pause from
+        Claude's real limit, a rate-limit error, overage or a person stays. Checked under
+        the row lock, so a pause set at the same moment stays too."""
 
         def change(g: UsageGate) -> None:
-            if g.snapshot()[0] is GateState.SUSPENDED_UNTIL:
-                g.resume_manual(reason)
+            state, _, why, _ = g.snapshot()
+            hit = HEADROOM_PAUSE.fullmatch(why)
+            if state is GateState.SUSPENDED_UNTIL and hit:
+                window, used = hit.group(1), int(hit.group(2)) / 100
+                if limits.get(window, 0) > used:
+                    g.resume_manual(reason)
 
         self._apply(change)
 
