@@ -348,3 +348,42 @@ def test_a_clash_without_a_clean_swap_offers_removal() -> None:
     )  # fmt: skip
     sug = vs.suggestions(b, LIB)
     assert {s["key"] for s in sug if s["kind"] == "remove"} == {"pure_bw", "color_accents"}
+
+
+def test_avoided_styles_are_never_suggested() -> None:
+    b = vs.StyleBlend(
+        picks=[
+            vs.StylePick(key="pure_bw", influence=80),
+            vs.StylePick(key="full_color", influence=50),
+            vs.StylePick(key="high_contrast", excluded=True),
+        ],
+        primary="pure_bw",
+    )
+    assert "high_contrast" not in {s["key"] for s in vs.suggestions(b, LIB)}
+    b = vs.StyleBlend(
+        picks=[vs.StylePick(key="seinen", influence=80),
+               vs.StylePick(key="crosshatching", excluded=True)],
+    )  # fmt: skip
+    assert "crosshatching" not in {s["key"] for s in vs.suggestions(b, LIB)}
+
+
+def test_a_long_restyle_keeps_the_chosen_palette_and_whole_sentences() -> None:
+    b = vs.StyleBlend(
+        picks=[vs.StylePick(key="realism", influence=80)]
+        + [vs.StylePick(key=k, influence=50) for k in
+           ("manga", "graphite", "engraving", "distressed", "custom_palette")],
+        primary="realism",
+        palette=["cyan", "orange"],
+    )  # fmt: skip
+    text = vs.restyle_instruction(b, LIB)
+    assert len(text) <= vs.RESTYLE_MAX
+    assert "cyan" in text
+    assert "orange" in text
+    assert text.endswith(".")
+
+
+def test_recommend_keeps_the_palette_of_a_locked_colour_treatment() -> None:
+    locked = [vs.StylePick(key="custom_palette", influence=60, locked=True)]
+    b, _ = vs.recommend(LIB, text="gothic", locked=locked, palette=["#0a0a0a", "gold"])
+    assert b.palette == ["#0a0a0a", "gold"]
+    assert "gold" in vs.render_text(b, LIB)

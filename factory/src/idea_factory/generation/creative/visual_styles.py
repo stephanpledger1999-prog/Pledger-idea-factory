@@ -1145,7 +1145,9 @@ def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> lis
     """Styles that pair well with the current selection, and swaps for conflicting picks."""
     act = [p.key for p in blend.active() if p.key in lib]
     out: list[dict[str, Any]] = []
-    seen = set(act)
+    # Every pick, avoided ones too: an avoided style is never offered back as an addition
+    # or a swap (clicking it would do nothing, or only remove the other style).
+    seen = {p.key for p in blend.picks}
     room = len(blend.picks) < MAX_PICKS  # a full blend gets swaps, never additions
     for x, y, why in PAIRS if room else ():
         for have, other in ((x, y), (y, x)):
@@ -1305,6 +1307,7 @@ def recommend(
     placement: str = "",
     locked: list[StylePick] | None = None,
     liked: list[str] | None = None,
+    palette: list[str] | None = None,
 ) -> tuple[StyleBlend, list[str]]:
     """A recommended blend for the current design, audience, garment and direction, with
     the reasons. A rule-based recommender: it reads the words and settings, the person's
@@ -1376,7 +1379,9 @@ def recommend(
             reasons.append(f"{lib[fallback].name}: a versatile base when the brief names no style")
     primary = next((p.key for p in picks if lib[p.key].category == "style"), chosen[0])
     # At most six suggestions, but every locked style stays.
-    return StyleBlend(picks=picks[: max(6, len(keep))], primary=primary), reasons
+    # The person's colours stay, so a locked colour treatment keeps its configuration.
+    out = StyleBlend(picks=picks[: max(6, len(keep))], primary=primary, palette=palette or [])
+    return out, reasons
 
 
 # ---- custom styles from words ---------------------------------------------------------------
@@ -1471,9 +1476,30 @@ def restyle_instruction(blend: StyleBlend, lib: dict[str, Style], *, area: bool 
         if area
         else PRESERVE
     )
-    body = " ".join(x.lstrip("- ") for x in lines)
     avoid = avoid_names(blend, lib)
-    # The avoided looks come first, so the length cap never cuts them off.
+    # The avoided looks and the chosen colours come first, so the length cap never cuts them.
     stay_away = f" Stay away from: {', '.join(avoid)}." if avoid else ""
-    head = f"{where}{stay_away} New treatment: "
-    return (head + body)[:1200]
+    colours = f" Colours: only {_palette_phrase(blend)}." if blend.palette else ""
+    head = f"{where}{stay_away}{colours} New treatment: "
+    return head + _fit(lines, RESTYLE_MAX - len(head))
+
+
+RESTYLE_MAX = 1200
+
+
+def _fit(lines: list[str], room: int) -> str:
+    """The recipe in at most `room` characters, cut by aspect rather than mid-sentence:
+    the primary style and each aspect's owner first, the supporting detail only if it fits."""
+    full = [x.lstrip("- ") for x in lines]
+    text = " ".join(full)
+    if len(text) <= room:
+        return text
+    # Drop the "seasoned with" detail and the supporting list, then later lines, until it fits.
+    lean = [x.split("; seasoned with ")[0].rstrip(".") + "." for x in full]
+    lean = [x for x in lean if not x.startswith("Supporting influences")]
+    kept: list[str] = []
+    for x in lean:
+        if len(" ".join([*kept, x])) > room:
+            continue
+        kept.append(x)
+    return " ".join(kept)[:room]

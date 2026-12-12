@@ -254,6 +254,7 @@ def recommend(body: RecommendIn, ctx: DB) -> Recommendation:
     blend, reasons = vs.recommend(
         lib, text=" ".join(text), controls=controls, garments=garments, placement=placement,
         locked=[p for p in body.blend.picks if p.locked], liked=liked,
+        palette=body.blend.palette,
     )  # fmt: skip
     p = preview_of(lib, sl.with_custom(blend, lib))
     return Recommendation(
