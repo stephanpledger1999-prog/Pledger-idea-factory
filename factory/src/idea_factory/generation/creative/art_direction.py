@@ -191,7 +191,9 @@ CONTROLS: dict[str, tuple[str, dict[str, tuple[str, str]]]] = {
             ),
             "recognizable": (
                 "Recognizable",
-                "clearly manga-informed ink, framing and figure drawing; original and mature",
+                "clearly manga-informed ink, framing and figure drawing (spotted solid "
+                "blacks, brush-weight line variation, manga panel framing), not Western "
+                "engraving alone; original and mature",
             ),
             "full_manga": (
                 "Full manga",
@@ -241,6 +243,16 @@ GARMENT_LAYOUT: dict[str, str] = {
     ),
     "artwork_only": "",
 }
+# What the critic of a finished back piece reads instead of the layout above: the image is
+# the back print only, and the front emblem is made from it afterwards (Make emblem), so
+# a missing emblem is not off direction (run 976abecc flagged all four pieces for it).
+BACK_PRINT_CRITIQUE = (
+    "This image is the large back print of a front emblem + back print tee, composed for a "
+    "tall 12 x 16 inch area; the art should extend naturally across it rather than sit in "
+    "a box. The small front emblem is made separately from this piece afterwards, so its "
+    "absence here is not a garment problem: judge only whether one motif could be "
+    "simplified into an emblem that reads at 3 to 4 inches."
+)
 DARK_GARMENT = (
     "Use the garment colour on purpose: on washed black or charcoal the shirt is the "
     "darkest value and the shadows, so print in light inks (bone, gold, muted colour) and "
@@ -489,7 +501,9 @@ def render_rules(ad: ArtDirection, method: str = "") -> str:
     if c.anime_influence == "subtle":
         parts.append("only a hint of manga influence")
     elif c.anime_influence == "recognizable":
-        parts.append("clearly manga-informed ink drawing, original")
+        parts.append(
+            "clearly manga ink: spotted blacks, brush-weight lines, not engraving alone; original"
+        )
     elif c.anime_influence == "full_manga":
         parts.append("full manga ink style, original characters")
     out = ""
@@ -526,6 +540,8 @@ def critique_text(ad: ArtDirection, interpretation: str = "") -> str:
     if looks:
         lines.append("- Looks to avoid: " + "; ".join(looks) + ".")
     for g in garment_lines(ad):
+        if g == GARMENT_LAYOUT["front_emblem_back_print"]:
+            g = BACK_PRINT_CRITIQUE
         lines.append(f"- Garment: {g}")
     if ad.audience.strip():
         lines.append(f"- Audience (who wears it, not what is drawn): {ad.audience}")
@@ -587,16 +603,18 @@ def _checks(review: dict[str, Any], method: str) -> list[dict[str, Any]]:
 
 
 def needs_revision(review: dict[str, Any] | None, method: str = "") -> list[dict[str, Any]]:
-    """The failed checks that make a selected concept go back for a rewrite. `method` is
-    the concept's interpretation method."""
+    """The checks that make a selected concept go back for a rewrite. `method` is the
+    concept's interpretation method. A failed literalness, cartoon, maturity or preference
+    check always does; so does the art director's revise verdict, with its fails and its
+    concerns (a concept sent back with concerns only was drawn as it stood before)."""
     if not review:
         return []
-    fails = [c for c in _checks(review, method) if c.get("verdict") == "fail"]
-    first = [c for c in fails if c.get("criterion") in FIX_FIRST]
-    if first:
+    checks = _checks(review, method)
+    fails = [c for c in checks if c.get("verdict") == "fail"]
+    if any(c.get("criterion") in FIX_FIRST for c in fails):
         return fails
-    if review.get("verdict") == "revise" and fails:
-        return fails
+    if review.get("verdict") == "revise":
+        return fails + [c for c in checks if c.get("verdict") == "concern"]
     return []
 
 

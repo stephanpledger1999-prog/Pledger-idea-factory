@@ -132,7 +132,8 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
             a["interpretation"] = interps[i]
         assignments.append(a)
     summary = [
-        f"{x['title']} — {x['fingerprint'].get('concept', '')}; composition: "
+        f"{x['title']} — {x['fingerprint'].get('concept', '')}; subject: "
+        f"{x['fingerprint'].get('subject', '')}; composition: "
         f"{x['fingerprint'].get('composition', '')}"
         for x in library[:25]
     ]
@@ -340,7 +341,7 @@ def select_step(
             reviews=reviews,
             scores=scores,
             selected={c["ref"]: c["selection"] for c in chosen},
-            version=cc.CONCEPT_VERSION_V3 if known else cc.CONCEPT_VERSION,
+            version=cc.CONCEPT_VERSION_V4 if known else cc.CONCEPT_VERSION,
         )
         if known:
             uses = []
@@ -837,17 +838,23 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
     reviews = {int(k): v for k, v in sel["reviews"].items()}
     if v2:
         # The art director's review sent some concepts back: rewrite them before any image
-        # is made (ADR 0033). Only the pieces that will be rendered are worth a rewrite.
-        todo = [
-            (
-                c,
-                reviews.get(c["ref"]),
-                adm.needs_revision(reviews.get(c["ref"]), str(c.get("interpretation") or "")),
-            )
-            for c in selected[: req.count]
-        ]
-        todo = [t for t in todo if t[2]]
+        # is made (ADR 0033). Only the pieces that will be rendered are worth a call of
+        # their own; a spare joins a call that is made anyway, so a spare that replaces a
+        # failed render is not drawn as it stood.
+        def sent_back(cs_: list[dict[str, Any]]) -> list[Any]:
+            todo = [
+                (
+                    c,
+                    reviews.get(c["ref"]),
+                    adm.needs_revision(reviews.get(c["ref"]), str(c.get("interpretation") or "")),
+                )
+                for c in cs_
+            ]
+            return [t for t in todo if t[2]]
+
+        todo = sent_back(selected[: req.count])
         if todo:
+            todo += sent_back(selected[req.count :])
             rev = _call(
                 req,
                 cc.REVISION_WORKFLOW,

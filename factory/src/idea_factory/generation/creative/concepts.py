@@ -36,7 +36,10 @@ DIRECTION_VERSION_V2 = "direction-v2"
 # before anything is drawn, and a rewrite of concepts that fail it.
 CONCEPT_VERSION_V3 = "concepts-v3"
 DIRECTION_VERSION_V3 = "direction-v3"
-REVISION_VERSION = "concept-revision-v1"
+# After the first real batch (run 976abecc): motifs spread across a batch, and a revise
+# verdict rewrites the concept with the art director's concerns too.
+CONCEPT_VERSION_V4 = "concepts-v4"
+REVISION_VERSION = "concept-revision-v2"
 REVISION_WORKFLOW = "creative_revision"
 LENSES = (
     "creative_director", "graphic_designer", "illustrator", "typographer",
@@ -323,6 +326,9 @@ def concept_prompt(
         "epic hero poses, glowing auras, random lightning, stock motivational lines.\n"
         "- Concepts must differ in idea, composition and structure, not only in subject, "
         "wording or colour.\n"
+        "- Spread the motifs: no more than two concepts may share a central motif or "
+        "object (for example several empty suits of armour, or several spines), and no "
+        "two may share a crop or viewpoint.\n"
         "- Words: typography_role says whether lettering is part of the piece. Illustration "
         "and lettering may work together. When there are words, write the exact line in "
         "slogan.text (original, under 8 words, no famous slogans or lyrics) and name its "
@@ -585,11 +591,14 @@ def revision_prompt(
     written: not to exploration concepts, which were written free of it."""
     blocks = []
     for c, review, fails in concepts:
-        why = "; ".join(f"{f['criterion']}: {f.get('note', '')}".strip() for f in fails)
+        why = "; ".join(
+            f"{f['criterion']} ({f.get('verdict', 'fail')}): {f.get('note', '')}".strip()
+            for f in fails
+        )
         exploring = bool((c.get("selection") or {}).get("exploration"))
         blocks.append(
             json.dumps({k: v for k, v in c.items() if k in _REVISABLE}, ensure_ascii=False)
-            + f"\nWhat failed: {why}"
+            + f"\nWhat to fix: {why}"
             + (f"\nThe critic's improvement: {review['improvement']}"
                if review and review.get("improvement") else "")
             + ("\nAn exploration concept: keep it free of the person's taste below."
@@ -597,8 +606,9 @@ def revision_prompt(
         )  # fmt: skip
     parts = [
         "CONCEPT REVISION. The art director sent these concepts back before any image "
-        "was made. Rewrite each one so it passes: keep what works, fix exactly what "
-        "failed, and keep its ref, strategy and interpretation method.",
+        "was made. Rewrite each one so it passes: keep what works, fix exactly what it "
+        "flagged (fails and concerns), and keep its ref, strategy and interpretation "
+        "method.",
         "The brief:\n" + brief.strip()[:2500],
         art_direction,
         taste,
