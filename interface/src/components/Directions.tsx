@@ -175,6 +175,8 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
   const [showAreas, setShowAreas] = useState(false);
   const [info, setInfo] = useState<RefInfo>(() => Object.fromEntries((existing?.reference_traits ?? []).map((t) => [t.id, { title: t.title, image: t.image ?? null }])));
   const [study, setStudy] = useState<Job | null>(null);
+  // A reference study is running: saving waits for it, so its result is not overwritten.
+  const learning = study?.state === "running";
   const [refNote, setRefNote] = useState("");
   const eq = useData(() => get<Overview>("/equipment"), []);
   const taxonomy = useData(() => get<TaxonomyView>("/taxonomy"), []);
@@ -203,6 +205,7 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
   };
   const body = () => ({ ...d, actor: operator, art_styles: list(styles), palette: list(palette), avoid: list(avoid), avoid_look: list(looks) });
   const persist = async () => {
+    if (learning) throw new Error("Still learning from your references; save again when it finishes.");
     const r = saved ? await send<Direction>("PUT", `/creative-directions/${saved.id}`, body()) : await send<Direction>("POST", "/creative-directions", body());
     setSaved(r);
     return r;
@@ -236,19 +239,20 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
       const r = await persist();
       setStudy(await send<Job>("POST", `/creative-directions/${r.id}/references/study`, { actor: operator }));
     });
-  const learning = study?.state === "running";
   useEffect(() => {
     if (!learning || !study) return;
     const t = setInterval(() => {
       void get<Job[]>("/jobs").then(async (all) => {
         const mine = all.find((j) => j.id === study.id);
         if (!mine || mine.state === "running") return;
-        setStudy(mine);
+        // Take in what the study wrote before saving is allowed again, so a save never
+        // sends the references as they were before the study.
         if (saved) {
           const fresh = await get<Direction>(`/creative-directions/${saved.id}`);
           setSaved(fresh);
           setD((cur) => ({ ...cur, reference_traits: toInput(fresh).reference_traits, reference_guidance: fresh.reference_guidance }));
         }
+        setStudy(mine);
       });
     }, 3000);
     return () => clearInterval(t);
@@ -277,7 +281,7 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
         {saved && isAnimeGym(saved.name) && (
           <div className="flex flex-wrap items-center gap-2 rounded border border-gold/50 bg-gold/5 p-2 text-xs" data-testid="apply-starter">
             <span className="flex-1">Update this direction to the latest Anime Gym Streetwear look: mature seinen and dark fantasy ink, symbolic, no chibi or cartoon gym gear. Your name, garments, references and exclusions stay.</span>
-            <Button small tone="gold" disabled={!operator || act.busy} onClick={() => void applyStarter()}>
+            <Button small tone="gold" disabled={!operator || act.busy || learning} onClick={() => void applyStarter()}>
               Apply the mature look
             </Button>
           </div>
@@ -481,7 +485,7 @@ export function DirectionEditor({ existing, start, onSaved, onCancel }: { existi
         </div>
         <ErrorBox error={act.error} />
         <div className="flex flex-wrap gap-2">
-          <Button tone="gold" disabled={!operator || act.busy || (d.name ?? "").trim().length < 2} onClick={() => void save()}>
+          <Button tone="gold" disabled={!operator || act.busy || learning || (d.name ?? "").trim().length < 2} onClick={() => void save()}>
             {saved ? "Save changes" : "Save direction"}
           </Button>
           <Button onClick={onCancel}>Cancel</Button>
