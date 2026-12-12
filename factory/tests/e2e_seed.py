@@ -63,7 +63,8 @@ def main() -> None:
                 " VALUES (%s, %s, %s, %s, %s, 'e2e-seed') ON CONFLICT DO NOTHING",
                 (a, b, business, KINDS[k % len(KINDS)], round(rng.uniform(0.6, 0.98), 3)),
             )
-        _artwork_with_versions(conn, business)
+        art = _artwork_with_versions(conn, business)
+        _direction_run(conn, business, art)
         _topics(conn, business)
         print(f"seeded {len(ideas)} ideas, 1 artwork with 2 versions, {len(TOPICS)} topics")
 
@@ -75,7 +76,7 @@ TOPICS = [
 ]
 
 
-def _artwork_with_versions(conn: psycopg.Connection, business: Any) -> None:
+def _artwork_with_versions(conn: psycopg.Connection, business: Any) -> Any:
     """A drawn master (no image model) and two colour versions made the real way."""
     root = Path(os.environ["FACTORY_ASSET_ROOT"])
     root.mkdir(parents=True, exist_ok=True)
@@ -108,6 +109,32 @@ def _artwork_with_versions(conn: psycopg.Connection, business: Any) -> None:
     for kind in ("bw", "one_color_white"):
         out, op = make(root / stored.relpath, kind, root / "_tmp", ("#2b2b2b", "#c9a24b"), "dither")
         record_version(conn, root, art, out, op, created_by="e2e-seed")
+    return art
+
+
+# A finished run (no model call) whose one piece carries a slogan written beside the art, so
+# the Create results and their actions can be shown. Its id is fixed for the browser test.
+DIRECTION_RUN = "00000000-0000-4000-8000-0000000000e2"
+
+
+def _direction_run(conn: psycopg.Connection, business: Any, art: Any) -> None:
+    conn.execute(
+        """INSERT INTO generation_run (id, business_id, config, status, requested_by,
+               finished_at) VALUES (%s, %s, %s, 'done', 'e2e-seed', now())""",
+        (DIRECTION_RUN, business, Jsonb({"output_types": ["apparel"], "quantity": 1})),
+    )
+    conn.execute(
+        """INSERT INTO creative_concept (business_id, run_id, batch_key, ref, output_type,
+               intent, quality_mode, title, strategy, concept, fingerprint, version, artwork_id)
+           VALUES (%s, %s, 'e2e', 0, 'apparel', 'apparel', 'balanced', 'Wolf emblem',
+                   'narrative', %s, '{}', 'e2e', %s)""",
+        (business, DIRECTION_RUN, Jsonb({"slogan": {"text": "LONE WOLF PR"}}), art),
+    )
+    conn.execute(
+        """INSERT INTO generation_output (run_id, business_id, output_type, artwork_id, novelty)
+           VALUES (%s, %s, 'apparel', %s, 'new_concept')""",
+        (DIRECTION_RUN, business, art),
+    )
 
 
 def _topics(conn: psycopg.Connection, business: Any) -> None:

@@ -11,6 +11,7 @@ import { ProfileCard } from "@/components/Profile";
 import { RuleEditor } from "@/components/Rules";
 import { EquipmentRestrictions } from "@/components/EquipmentSelection";
 import { RunList } from "@/components/Runs";
+import { ProjectDirectionCard } from "@/components/DirectionCreate";
 import { BatchBanner, FollowButton, NavCount, NewBadge, ReadButtons } from "@/components/Notify";
 import { useBatchIds, useMarkOpened, useNotify, useUnread } from "@/lib/notify";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input, when } from "@/components/ui";
@@ -585,6 +586,7 @@ function Detail({ id }: { id: string }) {
                 </div>
               </Card>
             )}
+            <ProjectDirectionCard projectId={id} />
             <Card title={`Artwork (${art.length})`} right={<Button small tone="gold" onClick={() => setTab("create")}>Make more artwork</Button>}>
               {art.length === 0 ? (
                 <Empty>No artwork yet. Add some on the right, or make new artwork from this project.</Empty>

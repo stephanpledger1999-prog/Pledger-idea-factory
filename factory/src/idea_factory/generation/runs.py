@@ -181,6 +181,9 @@ class GenerationConfig(BaseModel):
     # Creative DNA: steer concepts with the requester's (and the brand's or project's) taste;
     # a third of the concepts stay free of it.
     use_taste: bool = True
+    # The saved creative direction this run was composed from (ADR 0031); the direction's
+    # brief itself is already in `direction`, `styles`, `areas`, ...
+    direction_id: UUID | None = None
 
     def art_quality(self) -> str:
         return "quick" if self.direct_image else self.quality_mode

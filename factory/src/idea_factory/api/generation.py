@@ -535,6 +535,14 @@ def _check_config(ctx: Ctx, cfg: gr.GenerationConfig) -> None:
         ).fetchone()
     ):
         raise HTTPException(404, "no such brand")
+    if (
+        cfg.direction_id is not None
+        and not ctx.conn.execute(
+            "SELECT 1 FROM creative_direction WHERE id = %s AND business_id = %s",
+            (cfg.direction_id, ctx.business_id),
+        ).fetchone()
+    ):
+        raise HTTPException(404, "no such creative direction")
     for ref in [*cfg.similar_to, *([cfg.source] if cfg.source else [])]:
         if not ctx.conn.execute(
             f"SELECT 1 FROM {ref.kind} WHERE id = %s AND business_id = %s",  # noqa: S608
@@ -737,6 +745,12 @@ def start_run(body: mc.StartRun, ctx: DB) -> mc.StartedRun:
             action=action,
         )
     ctx.audit(actor, "run.create", str(prep.run_id), {"status": prep.status, "action": action})
+    if cfg.direction_id is not None and cfg.project_id is not None:
+        # The project works in the direction it was last generated from (ADR 0031).
+        ctx.conn.execute(
+            "UPDATE collection SET creative_direction_id = %s WHERE id = %s AND business_id = %s",
+            (cfg.direction_id, cfg.project_id, ctx.business_id),
+        )
     job, message = None, "Recorded."
     if prep.status == "blocked":
         message = "Blocked: these constraints cannot be satisfied. Nothing was generated."

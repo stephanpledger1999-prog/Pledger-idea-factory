@@ -11,6 +11,7 @@ import { AreaPicker, PickSummary, type Inherited, type Picks } from "@/component
 import { EquipmentSelectionEditor } from "@/components/EquipmentSelection";
 import { Button, Card, ErrorBox, Loading, PageHeader, cx, input } from "@/components/ui";
 import { QUALITY_MODES } from "@/lib/quality";
+import { DirectionStudio, type StudioUrl } from "@/components/DirectionCreate";
 
 type Make = "artwork" | "product" | "collection" | "business";
 
@@ -257,6 +258,9 @@ function CreateForm() {
   return (
     <div>
       <PageHeader title="Create" intro="What do you want to make? Pick one, describe it in your own words, and press Generate." />
+      <Link href={`/create${projectId ? `?project=${projectId}` : ""}`} className="mb-3 mr-4 inline-block text-sm text-gold hover:underline" data-testid="create-directions">
+        ← Use a saved creative direction
+      </Link>
       <Link href="/showcase?new=1" className="mb-3 inline-block text-sm text-gold hover:underline" data-testid="create-showcase">
         Already have artwork? Make a Front + Back tee showcase →
       </Link>
@@ -546,10 +550,35 @@ function CreateForm() {
   );
 }
 
+/** Create starts from a saved creative direction; the four plain choices stay one click away. */
+function CreateStart() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const scratch = params.get("make") !== null || params.get("scratch") === "1";
+  if (scratch) return <CreateForm />;
+  const url: StudioUrl = { direction: params.get("direction"), project: params.get("project"), run: params.get("run") };
+  const go = (u: StudioUrl) => {
+    const q = new URLSearchParams();
+    if (u.direction) q.set("direction", u.direction);
+    if (u.project) q.set("project", u.project);
+    if (u.run) q.set("run", u.run);
+    router.replace(`/create${q.size ? `?${q}` : ""}`);
+  };
+  return (
+    <div>
+      <PageHeader title="Create" intro="Pick a saved creative direction, choose how to start, check the short summary and press Generate." />
+      <Link href="/showcase?new=1" className="mb-3 inline-block text-sm text-gold hover:underline" data-testid="create-showcase">
+        Already have artwork? Make a Front + Back tee showcase →
+      </Link>
+      <DirectionStudio url={url} onUrl={go} onScratch={() => router.push(`/create?scratch=1${url.project ? `&project=${url.project}` : ""}`)} />
+    </div>
+  );
+}
+
 export default function CreatePage() {
   return (
     <Suspense fallback={<Loading />}>
-      <CreateForm />
+      <CreateStart />
     </Suspense>
   );
 }

@@ -72,6 +72,7 @@ QUALIFY = "qualification"
 UNIVERSE_CONCEPT = "universe_concept"
 CHARACTER_RENDER = "character_render"
 DEVELOP = "development"
+SLOGANS = "slogan_writing"
 # Workflows that run on the reasoning backend (Claude Code on the subscription).
 REASONING_WORKFLOWS = (
     WORKFLOW,
@@ -83,6 +84,7 @@ REASONING_WORKFLOWS = (
     UNIVERSE_CONCEPT,
     DEVELOP,
     "topic_discovery",
+    SLOGANS,
 )
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
 IMAGE_WORKFLOWS = (
@@ -402,6 +404,7 @@ def _launch_reasoning(
         brand,
         curation,
         qualification,
+        slogans,
         structure_labeling,
         workflow,
     )
@@ -1154,6 +1157,60 @@ def cmd_review_art(args: argparse.Namespace) -> None:
             print(f"Quality review: {result['status']}")
             sys.exit(EXIT_INCOMPLETE)
         print(f"Quality review: {result['overall']}/10. {result['summary']}")
+    finally:
+        DBOS.destroy()
+        conn.close()
+
+
+def cmd_write_slogans(args: argparse.Namespace) -> None:
+    """New slogan lines for one artwork in a saved direction's tone (ADR 0031). The
+    artwork is not changed; the lines are stored for the person to choose from."""
+    from dbos import DBOS, SetWorkflowID
+
+    from idea_factory.generation.slogans import build_prompt, slogan_writing
+    from idea_factory.knowledge import directions as dr
+
+    env = current_environment()
+    conn = _conn()
+    gate = _launch_reasoning(args, conn, env, route=SLOGANS)
+    try:
+        business = _business(conn)
+        art = UUID(args.artwork_id)
+        direction = dr.load(conn, business, UUID(args.direction_id)) if args.direction_id else None
+        project = UUID(args.project) if args.project else None
+        dr.ensure_concept_slogan(conn, business, art, args.by)
+        try:
+            prompt = build_prompt(
+                conn, business, art, count=args.count, by=args.by, direction=direction,
+                project_id=project, note=args.note or "",
+            )  # fmt: skip
+        except LookupError as exc:
+            sys.exit(str(exc))
+        decision = resolve(conn, env, SLOGANS, lambda b: gate.check().allowed)
+        if decision.target is None:
+            print(f"Waiting: {decision.reason} ({'; '.join(decision.skipped)})")
+            sys.exit(EXIT_INCOMPLETE)
+        key = uuid.uuid4().hex
+        req = {
+            "business_id": str(business),
+            "environment": env,
+            "backend": decision.target.backend,
+            "model": decision.target.model,
+            "effort": decision.target.effort,
+            "category": "subscription_usage",
+            "idempotency_key": job_prefix() + key,
+            "artwork_id": str(art),
+            "prompt": prompt,
+            "by": args.by,
+            "direction_id": str(direction.id) if direction and direction.id else None,
+            "project_id": str(project) if project else None,
+        }
+        with SetWorkflowID(f"{job_prefix()}slogans-{key}"):
+            result = DBOS.start_workflow(slogan_writing, req).get_result()
+        if result["status"] != "written":
+            print(f"Slogans: {result['status']}")
+            sys.exit(EXIT_INCOMPLETE)
+        print(f"Wrote {result['stored']} new slogans.")
     finally:
         DBOS.destroy()
         conn.close()
@@ -2232,6 +2289,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--by", default="cli")
     image_args(s)
     s.set_defaults(func=cmd_versions)
+
+    s = sub.add_parser("write-slogans", help="new slogans for one artwork (art unchanged)")
+    s.add_argument("artwork_id")
+    s.add_argument("--count", type=int, default=6, choices=range(1, 13), metavar="1-12")
+    s.add_argument("--by", required=True)
+    s.add_argument("--direction-id", dest="direction_id")
+    s.add_argument("--project")
+    s.add_argument("--note", default="")
+    s.add_argument("--timeout", type=float, default=None)
+    s.add_argument("--log-dir", default="slice-logs")
+    s.set_defaults(func=cmd_write_slogans)
 
     s = sub.add_parser("develop", help="write development packets for qualified ideas")
     s.add_argument("--limit", type=int, default=5)

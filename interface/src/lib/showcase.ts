@@ -68,6 +68,8 @@ export interface Showcase {
   artworks: Record<string, { title: string; image: string; width: number | null; height: number | null; status: string }>;
   updated_at: string;
   updated_by: string;
+  /** The project the try-on was made for (ADR 0031). */
+  project_id?: string | null;
 }
 
 export interface ShowcaseSummary {

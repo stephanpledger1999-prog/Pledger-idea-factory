@@ -75,8 +75,15 @@ def record(
     note: str = "",
     brand_id: UUID | None = None,
     project_id: UUID | None = None,
+    tag: str | None = None,
+    scope: str = "future",
+    value: str | None = None,
 ) -> str:
-    """Store one like/dislike with a snapshot of the aspect. Returns the snapshot."""
+    """Store one like/dislike with a snapshot of the aspect. Returns the snapshot.
+
+    A quick tag (Too cluttered, Would wear this, ...) is stored the same way, with the tag
+    and its scope: 'future' steers the person's Creative DNA, 'project' only the project's,
+    'design' only refinements of this one design."""
     row = conn.execute(
         """SELECT title, style, subject, mood, palette, brief, product_applications, brand_id
            FROM artwork WHERE id = %s""",
@@ -94,13 +101,17 @@ def record(
     c = conn.execute(
         "SELECT concept FROM creative_concept WHERE artwork_id = %s LIMIT 1", (artwork_id,)
     ).fetchone()
-    value = aspect_value(aspect, art, c[0] if c else None) or "(none)"
+    value = _clip(value) if value else aspect_value(aspect, art, c[0] if c else None)
+    if not value and tag:
+        # A quick tag is about the piece as a whole when the aspect left no snapshot.
+        value = _clip(f"{art['title']} ({art['style'] or 'unknown style'})")
+    value = value or "(none)"
     conn.execute(
         """INSERT INTO creative_feedback (business_id, artwork_id, actor, aspect, verdict, value,
-                                          note, brand_id, project_id)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                          note, brand_id, project_id, tag, scope)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (business, artwork_id, actor, aspect, verdict, value, note[:300],
-         brand_id or row[7], project_id),
+         brand_id or row[7], project_id, tag, scope),
     )  # fmt: skip
     return value
 
@@ -118,6 +129,13 @@ def profile(
     for a person, their star ratings (4-5 = liked style and subject, 1-2 = disliked)."""
     where: list[str] = ["business_id = %s"]
     params: list[object] = [business]
+    # Feedback meant for one design never steers profiles; project-only feedback steers
+    # only that project's.
+    if project_id:
+        where.append("(scope = 'future' OR (scope = 'project' AND project_id = %s))")
+        params.append(project_id)
+    else:
+        where.append("scope = 'future'")
     if actor:
         where.append("actor = %s")
         params.append(actor)

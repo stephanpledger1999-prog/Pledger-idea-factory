@@ -1,0 +1,991 @@
+"""Saved creative directions, results with quick actions, slogans and quick feedback
+(ADR 0031)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field, field_validator
+
+from idea_factory.api.context import DB, Ctx
+from idea_factory.api.models import Acting, Job, JobRequest
+from idea_factory.generation import runs as gr
+from idea_factory.knowledge import directions as dr
+from idea_factory.knowledge import taste
+
+router = APIRouter(prefix="/api")
+
+GarmentKey = Literal["oversized_tee", "tee", "hoodie", "crewneck", "tank", "long_sleeve", "hat"]
+Placement = Literal[
+    "front_emblem_back_print", "front_only", "back_only", "full_front", "artwork_only"
+]
+SLUG = r"^[a-z0-9][a-z0-9_]{0,63}$"
+
+
+def _words(v: list[str], n: int = 60) -> list[str]:
+    out: list[str] = []
+    for s in v:
+        s = " ".join(str(s).split())[:n]
+        if s and s.lower() not in (x.lower() for x in out):
+            out.append(s)
+    return out
+
+
+class DirectionIn(Acting):
+    name: str = Field(min_length=2, max_length=80)
+    art_styles: list[str] = Field(default_factory=list, max_length=8)
+    slogan_tone: str = Field(default="", max_length=300)
+    garments: list[GarmentKey] = Field(default_factory=list, max_length=7)
+    placement: Placement = "front_emblem_back_print"
+    lettering: Literal["separate", "in_art", "none"] = "separate"
+    palette: list[str] = Field(default_factory=list, max_length=8)
+    reference_artwork_ids: list[UUID] = Field(default_factory=list, max_length=12)
+    reference_notes: str = Field(default="", max_length=600)
+    avoid: list[str] = Field(default_factory=list, max_length=20)
+    avoid_areas: list[str] = Field(default_factory=list, max_length=40)
+    include_areas: list[str] = Field(default_factory=list, max_length=20)
+    equipment_preset_id: UUID | None = None
+    notes: str = Field(default="", max_length=600)
+    variety: Literal["close", "balanced", "explore"] = "balanced"
+    quantity: int = Field(default=4, ge=1, le=12)
+
+    @field_validator("art_styles", "palette", "avoid")
+    @classmethod
+    def _clean(cls, v: list[str]) -> list[str]:
+        return _words(v)
+
+    @field_validator("avoid_areas", "include_areas")
+    @classmethod
+    def _slugs(cls, v: list[str]) -> list[str]:
+        import re
+
+        bad = [s for s in v if not re.match(SLUG, s)]
+        if bad:
+            raise ValueError(f"not an area: {bad[0]}")
+        return list(dict.fromkeys(v))
+
+
+class DirectionView(BaseModel):
+    id: UUID
+    name: str
+    art_styles: list[str]
+    slogan_tone: str
+    garments: list[str]
+    placement: str
+    lettering: str
+    palette: list[str]
+    reference_artwork_ids: list[UUID]
+    reference_notes: str
+    avoid: list[str]
+    avoid_areas: list[str]
+    include_areas: list[str]
+    equipment_preset_id: UUID | None
+    equipment_name: str | None
+    notes: str
+    variety: str
+    quantity: int
+    status: str
+    summary: str
+    created_by: str
+    updated_by: str
+    updated_at: datetime
+    projects: int
+
+
+_VIEW = """
+SELECT d.id, d.name, d.art_styles, d.slogan_tone, d.garments, d.placement, d.lettering,
+       d.palette, d.reference_artwork_ids, d.reference_notes, d.avoid, d.avoid_areas,
+       d.include_areas, d.equipment_preset_id, p.name, d.notes, d.variety, d.quantity,
+       d.status, d.created_by, d.updated_by, d.updated_at,
+       (SELECT count(*) FROM collection c WHERE c.creative_direction_id = d.id)
+FROM creative_direction d LEFT JOIN equipment_preset p ON p.id = d.equipment_preset_id
+"""
+
+
+def _view(r: Any) -> DirectionView:
+    d = dr.Direction(
+        id=r[0],
+        name=r[1],
+        art_styles=list(r[2] or []),
+        slogan_tone=r[3],
+        garments=list(r[4] or []),
+        placement=r[5],
+        lettering=r[6],
+        palette=list(r[7] or []),
+        reference_artwork_ids=[str(x) for x in r[8] or []],
+        reference_notes=r[9],
+        avoid=list(r[10] or []),
+        avoid_areas=list(r[11] or []),
+        include_areas=list(r[12] or []),
+        equipment_preset_id=r[13],
+        notes=r[15],
+        variety=r[16],
+        quantity=r[17],
+    )
+    return DirectionView(
+        id=r[0],
+        name=r[1],
+        art_styles=d.art_styles,
+        slogan_tone=r[3],
+        garments=d.garments,
+        placement=r[5],
+        lettering=r[6],
+        palette=d.palette,
+        reference_artwork_ids=[UUID(x) for x in d.reference_artwork_ids],
+        reference_notes=r[9],
+        avoid=d.avoid,
+        avoid_areas=d.avoid_areas,
+        include_areas=d.include_areas,
+        equipment_preset_id=r[13],
+        equipment_name=r[14],
+        notes=r[15],
+        variety=r[16],
+        quantity=r[17],
+        status=r[18],
+        summary=dr.summary(d, dr.Brief(start="surprise", equipment_name=r[14] or "")),
+        created_by=r[19],
+        updated_by=r[20],
+        updated_at=r[21],
+        projects=int(r[22]),
+    )
+
+
+def direction_view(ctx: Ctx, direction_id: UUID) -> DirectionView:
+    r = ctx.conn.execute(
+        _VIEW + " WHERE d.id = %s AND d.business_id = %s", (direction_id, ctx.business_id)
+    ).fetchone()
+    if r is None:
+        raise HTTPException(404, "no such creative direction")
+    return _view(r)
+
+
+@router.get("/creative-directions")
+def list_directions(ctx: DB, archived: bool = False) -> list[DirectionView]:
+    rows = ctx.conn.execute(
+        _VIEW + " WHERE d.business_id = %s AND (d.status = 'active' OR %s) "
+        "ORDER BY d.updated_at DESC",
+        (ctx.business_id, archived),
+    ).fetchall()
+    return [_view(r) for r in rows]
+
+
+@router.get("/creative-directions/{direction_id}")
+def get_direction(direction_id: UUID, ctx: DB) -> DirectionView:
+    return direction_view(ctx, direction_id)
+
+
+def _check_refs(ctx: Ctx, body: DirectionIn) -> None:
+    if (
+        body.equipment_preset_id
+        and not ctx.conn.execute(
+            "SELECT 1 FROM equipment_preset WHERE id = %s AND business_id = %s",
+            (body.equipment_preset_id, ctx.business_id),
+        ).fetchone()
+    ):
+        raise HTTPException(404, "no such equipment preset")
+    if body.reference_artwork_ids:
+        n = ctx.conn.execute(
+            "SELECT count(*) FROM artwork WHERE id = ANY(%s) AND business_id = %s",
+            (body.reference_artwork_ids, ctx.business_id),
+        ).fetchone()
+        if not n or n[0] != len(set(body.reference_artwork_ids)):
+            raise HTTPException(404, "a reference artwork was not found")
+    slugs = [*body.avoid_areas, *body.include_areas]
+    if slugs:
+        from idea_factory.knowledge import taxonomy as taxo
+
+        taxo.ensure_seed(ctx.conn, ctx.business_id)
+    if set(body.avoid_areas) & set(body.include_areas):
+        raise HTTPException(422, "an area can't be both included and avoided")
+    if slugs:
+        found = {
+            r[0]
+            for r in ctx.conn.execute(
+                "SELECT slug FROM creative_area WHERE business_id = %s AND slug = ANY(%s)",
+                (ctx.business_id, slugs),
+            ).fetchall()
+        }
+        missing = [s for s in slugs if s not in found]
+        if missing:
+            raise HTTPException(422, f"no creative area named {missing[0]}")
+
+
+def _values(body: DirectionIn) -> tuple[Any, ...]:
+    return (
+        " ".join(body.name.split()),
+        Jsonb(body.art_styles),
+        body.slogan_tone.strip(),
+        Jsonb(list(dict.fromkeys(body.garments))),
+        body.placement,
+        body.lettering,
+        Jsonb(body.palette),
+        Jsonb([str(x) for x in dict.fromkeys(body.reference_artwork_ids)]),
+        body.reference_notes.strip(),
+        Jsonb(body.avoid),
+        Jsonb(body.avoid_areas),
+        Jsonb(body.include_areas),
+        body.equipment_preset_id,
+        body.notes.strip(),
+        body.variety,
+        body.quantity,
+    )
+
+
+def _name_taken(ctx: Ctx, name: str, other: UUID | None) -> None:
+    if ctx.conn.execute(
+        """SELECT 1 FROM creative_direction WHERE business_id = %s AND status = 'active'
+           AND lower(name) = lower(%s) AND id IS DISTINCT FROM %s""",
+        (ctx.business_id, " ".join(name.split()), other),
+    ).fetchone():
+        raise HTTPException(409, "a creative direction with that name already exists")
+
+
+@router.post("/creative-directions")
+def create_direction(body: DirectionIn, ctx: DB) -> DirectionView:
+    actor = ctx.actor(body.actor)
+    _check_refs(ctx, body)
+    _name_taken(ctx, body.name, None)
+    row = ctx.conn.execute(
+        """INSERT INTO creative_direction (business_id, name, art_styles, slogan_tone, garments,
+               placement, lettering, palette, reference_artwork_ids, reference_notes, avoid,
+               avoid_areas, include_areas, equipment_preset_id, notes, variety, quantity,
+               created_by, updated_by)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+           RETURNING id""",
+        (ctx.business_id, *_values(body), actor, actor),
+    ).fetchone()
+    assert row is not None  # noqa: S101
+    ctx.audit(actor, "direction.create", str(row[0]), {"name": body.name})
+    return direction_view(ctx, row[0])
+
+
+@router.put("/creative-directions/{direction_id}")
+def update_direction(direction_id: UUID, body: DirectionIn, ctx: DB) -> DirectionView:
+    actor = ctx.actor(body.actor)
+    direction_view(ctx, direction_id)
+    _check_refs(ctx, body)
+    _name_taken(ctx, body.name, direction_id)
+    ctx.conn.execute(
+        """UPDATE creative_direction SET name = %s, art_styles = %s, slogan_tone = %s,
+               garments = %s, placement = %s, lettering = %s, palette = %s,
+               reference_artwork_ids = %s, reference_notes = %s, avoid = %s, avoid_areas = %s,
+               include_areas = %s, equipment_preset_id = %s, notes = %s, variety = %s,
+               quantity = %s, updated_by = %s, updated_at = now()
+           WHERE id = %s AND business_id = %s""",
+        (*_values(body), actor, direction_id, ctx.business_id),
+    )
+    ctx.audit(actor, "direction.update", str(direction_id), {"name": body.name})
+    return direction_view(ctx, direction_id)
+
+
+class ArchiveDirection(Acting):
+    archived: bool = True
+
+
+@router.post("/creative-directions/{direction_id}/archive")
+def archive_direction(direction_id: UUID, body: ArchiveDirection, ctx: DB) -> DirectionView:
+    """Archived directions leave the list; projects and runs keep their link to them."""
+    actor = ctx.actor(body.actor)
+    v = direction_view(ctx, direction_id)
+    if not body.archived:
+        _name_taken(ctx, v.name, direction_id)
+    ctx.conn.execute(
+        "UPDATE creative_direction SET status = %s, updated_by = %s, updated_at = now() "
+        "WHERE id = %s",
+        ("archived" if body.archived else "active", actor, direction_id),
+    )
+    ctx.audit(actor, "direction.archive", str(direction_id), {"archived": body.archived})
+    return direction_view(ctx, direction_id)
+
+
+class Starter(BaseModel):
+    key: str
+    name: str
+    description: str
+    direction: dict[str, Any]
+
+
+@router.get("/creative-directions-starters")
+def starters(ctx: DB) -> list[Starter]:
+    """Ready-made directions a person can save as they are or change first."""
+    from idea_factory.knowledge import taxonomy as taxo
+
+    taxo.ensure_seed(ctx.conn, ctx.business_id)
+    areas = {
+        r[0]
+        for r in ctx.conn.execute(
+            "SELECT slug FROM creative_area WHERE business_id = %s AND status = 'active'",
+            (ctx.business_id,),
+        ).fetchall()
+    }
+    preset = ctx.conn.execute(
+        """SELECT id FROM equipment_preset WHERE business_id = %s AND name ILIKE '%%O1%%'
+           ORDER BY (name ILIKE '%%planned%%') DESC, updated_at DESC LIMIT 1""",
+        (ctx.business_id,),
+    ).fetchone()
+    return [
+        Starter(
+            key="anime_gym_streetwear",
+            name="Anime Gym Streetwear",
+            description="Oversized tees and hoodies with original anime-inspired lifting "
+            "illustrations: small front emblem, bold back print.",
+            direction={
+                "name": "Anime Gym Streetwear",
+                "art_styles": [
+                    "original anime-inspired illustration",
+                    "bold clean linework with cel shading",
+                ],
+                "slogan_tone": "serious lifting slang with occasional humor",
+                "garments": ["oversized_tee", "hoodie"],
+                "placement": "front_emblem_back_print",
+                "lettering": "separate",
+                "palette": [],
+                "reference_artwork_ids": [],
+                "reference_notes": "",
+                "avoid": [
+                    "existing anime characters or franchises",
+                    "copyrighted logos",
+                    "generic stock gym clip art",
+                ],
+                "avoid_areas": [a for a in ("anime_fan_art",) if a in areas],
+                "include_areas": [
+                    a for a in ("original_anime", "gym_apparel", "streetwear") if a in areas
+                ],
+                "equipment_preset_id": str(preset[0]) if preset else None,
+                "notes": "Own characters only. Each piece should feel like a real gym-culture "
+                "moment (PRs, chalk, early mornings, grind), drawn with anime energy.",
+                "variety": "balanced",
+                "quantity": 4,
+            },
+        )
+    ]
+
+
+# Composing a brief -----------------------------------------------------------------------
+
+
+class CombinePick(BaseModel):
+    artwork_id: UUID
+    elements: list[Literal["subject", "style", "composition", "palette", "slogan", "mood"]] = Field(
+        min_length=1, max_length=6
+    )
+
+
+class ComposeRequest(BaseModel):
+    direction_id: UUID
+    start: dr.Start = "surprise"
+    idea: str = Field(default="", max_length=800)
+    reference_ids: list[UUID] = Field(default_factory=list, max_length=12)
+    artwork_id: UUID | None = None  # keep_slogan / collection: the result it starts from
+    slogan: str = Field(default="", max_length=80)
+    combine: list[CombinePick] = Field(default_factory=list, max_length=4)
+    variety: Literal["close", "balanced", "explore"] | None = None
+    quantity: int | None = Field(default=None, ge=1, le=12)
+    project_id: UUID | None = None
+
+
+class Composed(BaseModel):
+    summary: str
+    config: dict[str, Any]
+    direction: DirectionView
+
+
+def _titles(ctx: Ctx, ids: list[UUID]) -> dict[str, str]:
+    rows = ctx.conn.execute(
+        "SELECT id, title FROM artwork WHERE id = ANY(%s) AND business_id = %s",
+        (ids, ctx.business_id),
+    ).fetchall()
+    return {str(r[0]): str(r[1]) for r in rows}
+
+
+@router.post("/creative-directions/compose")
+def compose(body: ComposeRequest, ctx: DB) -> Composed:
+    """The short summary to show (and edit) before generating, and the configuration it
+    stands for. Nothing is started."""
+    v = direction_view(ctx, body.direction_id)
+    d = dr.load(ctx.conn, ctx.business_id, body.direction_id)
+    assert d is not None  # noqa: S101
+    if (
+        body.project_id
+        and not ctx.conn.execute(
+            "SELECT 1 FROM collection WHERE id = %s AND business_id = %s",
+            (body.project_id, ctx.business_id),
+        ).fetchone()
+    ):
+        raise HTTPException(404, "no such project")
+    b = dr.Brief(
+        start=body.start,
+        idea=body.idea,
+        variety=body.variety,
+        quantity=body.quantity,
+        equipment_name=v.equipment_name or "",
+    )
+    refs = [str(x) for x in body.reference_ids]
+    if body.start == "references":
+        refs = refs or d.reference_artwork_ids
+        if not refs:
+            raise HTTPException(422, "choose at least one reference artwork")
+    source: str | None = None
+    if body.start in ("keep_slogan", "collection"):
+        if body.artwork_id is None:
+            raise HTTPException(422, "choose the result to start from")
+        t = _titles(ctx, [body.artwork_id])
+        if not t:
+            raise HTTPException(404, "no such artwork")
+        source = str(body.artwork_id)
+        b.artwork_title = t[source]
+        b.design_feedback = dr.design_feedback(ctx.conn, body.artwork_id, body.project_id)
+        if body.start == "keep_slogan":
+            b.slogan = (
+                " ".join(body.slogan.split())
+                or dr.chosen_slogan(ctx.conn, body.artwork_id, body.project_id)
+                or dr.concept_slogan(ctx.conn, body.artwork_id)
+            )
+            if not b.slogan:
+                raise HTTPException(422, "this result has no slogan yet: write or choose one first")
+    if body.start == "combine":
+        if len(body.combine) < 2:
+            raise HTTPException(422, "choose elements from at least two results to combine")
+        ids = [c.artwork_id for c in body.combine]
+        t = _titles(ctx, ids)
+        if len(t) != len(set(ids)):
+            raise HTTPException(404, "a result to combine was not found")
+        b.combine = [(t[str(c.artwork_id)], list(c.elements)) for c in body.combine]
+        # A picked slogan is the line chosen for it (in this project), not just its name;
+        # kept per pick, since two pieces may share a title.
+        b.combine_slogans = [
+            (
+                dr.chosen_slogan(ctx.conn, c.artwork_id, body.project_id)
+                or dr.concept_slogan(ctx.conn, c.artwork_id)
+            )
+            if "slogan" in c.elements
+            else ""
+            for c in body.combine
+        ]
+        refs = [str(x) for x in ids]
+    if refs:
+        t = _titles(ctx, [UUID(x) for x in refs])
+        if len(t) != len(set(refs)):
+            raise HTTPException(404, "a reference artwork was not found")
+        b.reference_ids = refs
+        b.reference_titles = [t[x] for x in refs]
+    equipment = None
+    if d.equipment_preset_id:
+        row = ctx.conn.execute(
+            "SELECT selection FROM equipment_preset WHERE id = %s", (d.equipment_preset_id,)
+        ).fetchone()
+        if row:
+            equipment = {**dict(row[0]), "preset_id": str(d.equipment_preset_id)}
+    text = dr.summary(d, b)
+    cfg = dr.config(d, b, text, project_id=body.project_id, equipment=equipment, source_id=source)
+    try:
+        parsed = gr.GenerationConfig.model_validate(cfg)
+    except ValueError as exc:
+        raise HTTPException(422, f"this direction can't be used as it is: {exc}") from exc
+    return Composed(summary=text, config=parsed.model_dump(mode="json"), direction=v)
+
+
+# Results with their actions ---------------------------------------------------------------
+
+
+class ResultCard(BaseModel):
+    artwork_id: UUID
+    title: str
+    state: str
+    image: UUID | None
+    thumbnail: UUID | None
+    width: int | None
+    height: int | None
+    slogan: str
+    slogan_chosen: bool
+    slogan_count: int
+    tags: dict[str, str]  # tag -> scope (the asking person's)
+    in_project: bool
+
+
+class Results(BaseModel):
+    run_id: UUID
+    status: str
+    direction_id: UUID | None
+    project_id: UUID | None
+    config: dict[str, Any]
+    results: list[ResultCard]
+    other_outputs: int
+    note: str
+
+
+def _tags(
+    ctx: Ctx, artwork_ids: list[UUID], actor: str | None, project_id: UUID | None = None
+) -> dict[str, dict[str, str]]:
+    """The asking person's reactions as seen in one context: design and future ones, plus
+    the given project's (never another project's)."""
+    if not actor or not artwork_ids:
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for a, tag, scope in ctx.conn.execute(
+        """SELECT artwork_id, tag, scope FROM creative_feedback
+           WHERE artwork_id = ANY(%s) AND actor = %s AND tag IS NOT NULL
+             AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)""",
+        (artwork_ids, actor, project_id),
+    ).fetchall():
+        out.setdefault(str(a), {})[tag] = scope
+    return out
+
+
+@router.get("/creative-directions/runs/{run_id}/results")
+def run_results(run_id: UUID, ctx: DB, actor: str | None = None) -> Results:
+    """A run's artwork, each with its slogan (chosen or the concept's), the asking person's
+    quick feedback and whether it is already in the run's project."""
+    row = ctx.conn.execute(
+        """SELECT status, config, project_id FROM generation_run
+           WHERE id = %s AND business_id = %s""",
+        (run_id, ctx.business_id),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such run")
+    status, cfg, project = row
+    rows = ctx.conn.execute(
+        """SELECT o.artwork_id, w.title, o.state, w.master_asset_id,
+                  coalesce(w.thumbnail_asset_id, w.master_asset_id), w.width, w.height,
+                  (SELECT count(*) FROM design_slogan s WHERE s.artwork_id = w.id),
+                  EXISTS (SELECT 1 FROM collection_member m WHERE m.collection_id = %s
+                          AND m.artwork_id = w.id AND m.state = 'member')
+           FROM generation_output o JOIN artwork w ON w.id = o.artwork_id
+           WHERE o.run_id = %s ORDER BY o.id""",
+        (project, run_id),
+    ).fetchall()
+    other = ctx.conn.execute(
+        "SELECT count(*) FROM generation_output WHERE run_id = %s AND artwork_id IS NULL",
+        (run_id,),
+    ).fetchone()
+    tags = _tags(ctx, [r[0] for r in rows], actor, project)
+    cards = []
+    for r in rows:
+        chosen = dr.chosen_slogan(ctx.conn, r[0], project)
+        cards.append(
+            ResultCard(
+                artwork_id=r[0],
+                title=r[1],
+                state=r[2],
+                image=r[3],
+                thumbnail=r[4],
+                width=r[5],
+                height=r[6],
+                slogan=chosen or dr.concept_slogan(ctx.conn, r[0]),
+                slogan_chosen=bool(chosen),
+                slogan_count=int(r[7]),
+                tags=tags.get(str(r[0]), {}),
+                in_project=bool(r[8]),
+            )
+        )
+    direction = (cfg or {}).get("direction_id")
+    return Results(
+        run_id=run_id,
+        status=status,
+        direction_id=UUID(direction) if direction else None,
+        project_id=project,
+        config=cfg or {},
+        results=cards,
+        other_outputs=int(other[0]) if other else 0,
+        note="Held pieces (quarantined by an exclusion) are listed with state 'quarantined' "
+        "and stay out of projects until a person releases them.",
+    )
+
+
+# Slogans ---------------------------------------------------------------------------------
+
+
+class SloganView(BaseModel):
+    id: UUID
+    text: str
+    why: str
+    source: str
+    chosen: bool
+    created_by: str
+    created_at: datetime
+
+
+class SloganList(BaseModel):
+    artwork_id: UUID
+    slogans: list[SloganView]
+    chosen: str
+
+
+def _art(ctx: Ctx, artwork_id: UUID) -> None:
+    if not ctx.conn.execute(
+        "SELECT 1 FROM artwork WHERE id = %s AND business_id = %s", (artwork_id, ctx.business_id)
+    ).fetchone():
+        raise HTTPException(404, "no such artwork")
+
+
+def _project(ctx: Ctx, project_id: UUID | None) -> None:
+    if (
+        project_id
+        and not ctx.conn.execute(
+            "SELECT 1 FROM collection WHERE id = %s AND business_id = %s",
+            (project_id, ctx.business_id),
+        ).fetchone()
+    ):
+        raise HTTPException(404, "no such project")
+
+
+def _slogan_list(ctx: Ctx, artwork_id: UUID, project_id: UUID | None) -> SloganList:
+    return SloganList(
+        artwork_id=artwork_id,
+        slogans=[SloganView(**s) for s in dr.slogans(ctx.conn, artwork_id, project_id)],
+        chosen=dr.chosen_slogan(ctx.conn, artwork_id, project_id),
+    )
+
+
+@router.get("/artwork/{artwork_id}/slogans")
+def list_slogans(artwork_id: UUID, ctx: DB, project_id: UUID | None = None) -> SloganList:
+    _art(ctx, artwork_id)
+    # The concept's own line is the first option, so it can be chosen back after a change.
+    dr.ensure_concept_slogan(ctx.conn, ctx.business_id, artwork_id, "factory")
+    return _slogan_list(ctx, artwork_id, project_id)
+
+
+class AddSlogan(Acting):
+    text: str = Field(min_length=1, max_length=80)
+    project_id: UUID | None = None
+    choose: bool = True
+
+
+@router.post("/artwork/{artwork_id}/slogans")
+def add_slogan(artwork_id: UUID, body: AddSlogan, ctx: DB) -> SloganList:
+    """A slogan a person typed (or the concept's, recorded on first use)."""
+    actor = ctx.actor(body.actor)
+    _art(ctx, artwork_id)
+    _project(ctx, body.project_id)
+    dr.ensure_concept_slogan(ctx.conn, ctx.business_id, artwork_id, actor)
+    text = " ".join(body.text.split())
+    if not text:
+        raise HTTPException(422, "write the slogan first")
+    ctx.conn.execute(
+        """INSERT INTO design_slogan (business_id, artwork_id, text, source, project_id,
+               created_by)
+           VALUES (%s, %s, %s, 'person', %s, %s) ON CONFLICT DO NOTHING""",
+        (ctx.business_id, artwork_id, text, body.project_id, actor),
+    )
+    if body.choose:
+        sid = ctx.conn.execute(
+            "SELECT id FROM design_slogan WHERE artwork_id = %s AND lower(btrim(text)) = lower(%s)",
+            (artwork_id, text),
+        ).fetchone()
+        assert sid is not None  # noqa: S101
+        dr.choose_slogan(ctx.conn, artwork_id, sid[0], body.project_id, actor)
+    ctx.audit(actor, "slogan.add", str(artwork_id), {"text": text})
+    return _slogan_list(ctx, artwork_id, body.project_id)
+
+
+class ChooseSlogan(Acting):
+    project_id: UUID | None = None
+
+
+@router.post("/artwork/{artwork_id}/slogans/{slogan_id}/choose")
+def choose_slogan(artwork_id: UUID, slogan_id: UUID, body: ChooseSlogan, ctx: DB) -> SloganList:
+    actor = ctx.actor(body.actor)
+    _art(ctx, artwork_id)
+    _project(ctx, body.project_id)
+    try:
+        dr.choose_slogan(ctx.conn, artwork_id, slogan_id, body.project_id, actor)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    ctx.audit(actor, "slogan.choose", str(artwork_id), {"slogan": str(slogan_id)})
+    return _slogan_list(ctx, artwork_id, body.project_id)
+
+
+class WriteSlogans(Acting):
+    count: int = Field(default=6, ge=1, le=12)
+    direction_id: UUID | None = None
+    project_id: UUID | None = None
+    note: str = Field(default="", max_length=300)
+
+
+@router.post("/artwork/{artwork_id}/slogans/write")
+def write_slogans(artwork_id: UUID, body: WriteSlogans, ctx: DB) -> Job:
+    """Keep the artwork, try new slogans: one text call on the Claude plan."""
+    from idea_factory.api.routes import start_job
+
+    _art(ctx, artwork_id)
+    actor = ctx.actor(body.actor)
+    dr.ensure_concept_slogan(ctx.conn, ctx.business_id, artwork_id, actor)
+    note = " ".join(body.note.split())
+    req = JobRequest(
+        actor=actor,
+        kind="write_slogans",
+        count=body.count,
+        artwork_id=artwork_id,
+        direction_id=body.direction_id,
+        project_id=body.project_id,
+        instruction=note if len(note) >= 3 else None,
+    )
+    return start_job(req, ctx)
+
+
+# Quick feedback ---------------------------------------------------------------------------
+
+Tag = Literal[
+    "favorite", "would_wear", "too_generic", "too_cluttered", "wrong_style", "weak_slogan"
+]
+Scope = Literal["design", "project", "future"]
+
+
+class Reaction(Acting):
+    tag: Tag
+    on: bool = True
+    scope: Scope = "future"
+    # The project the person is working in: stored with project-scoped feedback, and the
+    # context in which a tag is shown, replaced or taken back.
+    project_id: UUID | None = None
+
+
+class Reactions(BaseModel):
+    artwork_id: UUID
+    tags: dict[str, str]
+    labels: dict[str, str]
+
+
+@router.post("/artwork/{artwork_id}/reactions")
+def react(artwork_id: UUID, body: Reaction, ctx: DB) -> Reactions:
+    """Favorite, Would wear this, Too generic, Too cluttered, Wrong style, Weak slogan,
+    for this design only, this project, or future batches."""
+    actor = ctx.actor(body.actor)
+    _art(ctx, artwork_id)
+    _project(ctx, body.project_id)
+    if body.scope == "project" and body.project_id is None:
+        raise HTTPException(422, "choose the project this feedback is for")
+    # One reaction per tag in this context: the person's own (design and future) plus the
+    # current project's. Another project's reaction is left alone.
+    ctx.conn.execute(
+        """DELETE FROM creative_feedback WHERE artwork_id = %s AND actor = %s AND tag = %s
+           AND (scope <> 'project' OR project_id IS NOT DISTINCT FROM %s)""",
+        (artwork_id, actor, body.tag, body.project_id),
+    )
+    if body.on:
+        label, aspect, verdict = dr.TAGS[body.tag]
+        taste.record(
+            ctx.conn,
+            ctx.business_id,
+            artwork_id,
+            actor=actor,
+            aspect=aspect,
+            verdict=verdict,
+            note=label,
+            project_id=body.project_id if body.scope == "project" else None,
+            tag=body.tag,
+            scope=body.scope,
+            # The line on screen, which may be a newer one than the concept's.
+            value=(
+                dr.chosen_slogan(ctx.conn, artwork_id, body.project_id)
+                or dr.concept_slogan(ctx.conn, artwork_id)
+                if body.tag == "weak_slogan"
+                else None
+            ),
+        )
+    return Reactions(
+        artwork_id=artwork_id,
+        tags=_tags(ctx, [artwork_id], actor, body.project_id).get(str(artwork_id), {}),
+        labels={k: v[0] for k, v in dr.TAGS.items()},
+    )
+
+
+class LearnedPreference(BaseModel):
+    id: int
+    artwork_id: UUID
+    artwork_title: str
+    aspect: str
+    aspect_label: str
+    verdict: str
+    value: str
+    tag: str | None
+    tag_label: str | None
+    scope: str
+    project_id: UUID | None
+    project_name: str | None
+    created_at: datetime
+
+
+class LearnedPreferences(BaseModel):
+    items: list[LearnedPreference]
+    note: str
+
+
+@router.get("/creative/preferences")
+def preferences(
+    ctx: DB, actor: str | None = None, project_id: UUID | None = None
+) -> LearnedPreferences:
+    """Every learned preference behind a Creative DNA, to review or remove."""
+    if not (actor or project_id):
+        raise HTTPException(400, "name a person or a project")
+    where = ["f.business_id = %s"]
+    params: list[object] = [ctx.business_id]
+    if actor:
+        where.append("f.actor = %s")
+        params.append(actor)
+    if project_id:
+        where.append("f.project_id = %s")
+        params.append(project_id)
+    rows = ctx.conn.execute(
+        f"""SELECT f.id, f.artwork_id, w.title, f.aspect, f.verdict, f.value, f.tag, f.scope,
+                   f.project_id, c.name, f.created_at
+            FROM creative_feedback f JOIN artwork w ON w.id = f.artwork_id
+            LEFT JOIN collection c ON c.id = f.project_id
+            WHERE {" AND ".join(where)} ORDER BY f.created_at DESC LIMIT 300""",  # noqa: S608
+        params,
+    ).fetchall()
+    return LearnedPreferences(
+        items=[
+            LearnedPreference(
+                id=r[0],
+                artwork_id=r[1],
+                artwork_title=r[2],
+                aspect=r[3],
+                aspect_label=taste.ASPECTS.get(str(r[3]), str(r[3])),
+                verdict=r[4],
+                value=r[5],
+                tag=r[6],
+                tag_label=dr.TAGS[r[6]][0] if r[6] in dr.TAGS else None,
+                scope=r[7],
+                project_id=r[8],
+                project_name=r[9],
+                created_at=r[10],
+            )
+            for r in rows
+        ],
+        note="Future-batch feedback steers your new concepts; project feedback steers only "
+        "that project; design feedback is used only when refining that one design.",
+    )
+
+
+class ResetPreferences(Acting):
+    ids: list[int] = Field(default_factory=list, max_length=300)
+    scope: Literal["design", "project", "future", "all"] | None = None
+    project_id: UUID | None = None
+
+
+class ResetResult(BaseModel):
+    removed: int
+
+
+@router.post("/creative/preferences/reset")
+def reset_preferences(body: ResetPreferences, ctx: DB) -> ResetResult:
+    """Remove one's own learned preferences: chosen ones, one scope, a project's, or all."""
+    actor = ctx.actor(body.actor)
+    if not body.ids and body.scope is None:
+        raise HTTPException(422, "choose what to remove")
+    where = ["business_id = %s", "actor = %s"]
+    params: list[object] = [ctx.business_id, actor]
+    if body.ids:
+        where.append("id = ANY(%s)")
+        params.append(body.ids)
+    if body.scope and body.scope != "all":
+        where.append("scope = %s")
+        params.append(body.scope)
+    if body.project_id:
+        where.append("project_id = %s")
+        params.append(body.project_id)
+    cur = ctx.conn.execute(
+        f"DELETE FROM creative_feedback WHERE {' AND '.join(where)}",  # noqa: S608
+        params,
+    )
+    ctx.audit(
+        actor,
+        "taste.reset",
+        actor,
+        {"ids": len(body.ids), "scope": body.scope, "project": str(body.project_id or "")},
+    )
+    return ResetResult(removed=cur.rowcount)
+
+
+# Projects ---------------------------------------------------------------------------------
+
+
+class ProjectDirection(Acting):
+    direction_id: UUID | None
+
+
+@router.put("/projects/{project_id}/direction")
+def set_project_direction(project_id: UUID, body: ProjectDirection, ctx: DB) -> dict[str, Any]:
+    actor = ctx.actor(body.actor)
+    _project(ctx, project_id)
+    if body.direction_id is not None:
+        direction_view(ctx, body.direction_id)
+    ctx.conn.execute(
+        "UPDATE collection SET creative_direction_id = %s, updated_at = now() WHERE id = %s",
+        (body.direction_id, project_id),
+    )
+    ctx.audit(actor, "project.direction", str(project_id), {"direction": str(body.direction_id)})
+    return {"project_id": project_id, "direction_id": body.direction_id}
+
+
+class ProjectSlogan(BaseModel):
+    artwork_id: UUID
+    artwork_title: str
+    text: str
+    chosen_by: str | None
+    chosen_at: datetime | None
+
+
+class ProjectShowcase(BaseModel):
+    id: UUID
+    name: str
+    color: str
+    showcase_asset_id: UUID | None
+    updated_at: datetime
+
+
+class ProjectCreative(BaseModel):
+    direction: DirectionView | None
+    slogans: list[ProjectSlogan]
+    showcases: list[ProjectShowcase]
+    last_run_id: UUID | None
+
+
+def project_creative(ctx: Ctx, project_id: UUID) -> ProjectCreative:
+    row = ctx.conn.execute(
+        "SELECT creative_direction_id FROM collection WHERE id = %s", (project_id,)
+    ).fetchone()
+    direction = direction_view(ctx, row[0]) if row and row[0] else None
+    slogans = [
+        ProjectSlogan(
+            artwork_id=r[0], artwork_title=r[1], text=r[2], chosen_by=r[3], chosen_at=r[4]
+        )
+        for r in ctx.conn.execute(
+            """SELECT c.artwork_id, w.title, s.text, c.chosen_by, c.chosen_at
+               FROM design_slogan_choice c JOIN design_slogan s ON s.id = c.slogan_id
+               JOIN artwork w ON w.id = c.artwork_id
+               WHERE c.project_id = %s ORDER BY c.chosen_at DESC""",
+            (project_id,),
+        ).fetchall()
+    ]
+    showcases = [
+        ProjectShowcase(id=r[0], name=r[1], color=r[2], showcase_asset_id=r[3], updated_at=r[4])
+        for r in ctx.conn.execute(
+            """SELECT id, name, color, showcase_asset_id, updated_at FROM studio_showcase
+               WHERE project_id = %s ORDER BY updated_at DESC LIMIT 60""",
+            (project_id,),
+        ).fetchall()
+    ]
+    last = ctx.conn.execute(
+        """SELECT id FROM generation_run WHERE project_id = %s
+           AND config->>'direction_id' IS NOT NULL ORDER BY created_at DESC LIMIT 1""",
+        (project_id,),
+    ).fetchone()
+    return ProjectCreative(
+        direction=direction,
+        slogans=slogans,
+        showcases=showcases,
+        last_run_id=last[0] if last else None,
+    )
+
+
+@router.get("/projects/{project_id}/creative")
+def get_project_creative(project_id: UUID, ctx: DB) -> ProjectCreative:
+    """The project's creative direction and what was chosen in it: slogans and try-ons."""
+    _project(ctx, project_id)
+    return project_creative(ctx, project_id)

@@ -6,6 +6,7 @@ import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Button, Card, ErrorBox, Loading, PageHeader, input } from "@/components/ui";
 import { ModesCard } from "@/components/Modes";
 import { CreativeDnaCard } from "@/components/Quality";
+import { LearnedPreferences } from "@/components/Directions";
 import { SignInCard } from "@/components/SignIn";
 import { SimilarityCard } from "@/components/Similarity";
 
@@ -78,6 +79,10 @@ export default function SettingsPage() {
         </Card>
         <SignInCard />
         <CreativeDnaCard />
+        <Card title="Learned from quick feedback">
+          <p className="mb-2 text-xs text-mute">Favorite, Would wear this, Too generic and the other buttons beside results teach future batches. Review or reset them here.</p>
+          <LearnedPreferences />
+        </Card>
         <ModesCard />
         <SimilarityCard />
         <Card title="Where things live">
