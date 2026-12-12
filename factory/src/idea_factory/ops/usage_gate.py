@@ -113,3 +113,34 @@ class PgUsageGate:
 
     def resume_manual(self, reason: str = "resumed by a person") -> None:
         self._apply(lambda g: g.resume_manual(reason))
+
+
+def _clock_time(at: datetime) -> str:
+    """A time on this computer's clock, like 11:50 PM."""
+    return at.astimezone().strftime("%I:%M %p").lstrip("0")
+
+
+def claude_paused(
+    conn: psycopg.Connection, environment: str, now: datetime | None = None
+) -> str | None:
+    """Why Claude can't take new work now (the usage gate is closed), or None.
+
+    Every run starts with Claude, so a run started during a pause would only fail; it
+    waits in line instead and starts by itself when the pause ends."""
+    row = conn.execute(
+        "SELECT state, until FROM usage_gate WHERE environment = %s AND backend = 'claude_cli'",
+        (environment,),
+    ).fetchone()
+    if row is None or row[0] == "open":
+        return None
+    state, until = row
+    if state == "suspended_until":
+        if until is None:
+            return "Waiting for the Claude usage pause to end"
+        if until <= (now or datetime.now(UTC)):
+            return None  # the window has reset; the next call reopens the gate
+        return (
+            f"Claude is paused until {_clock_time(until)} (the factory's share of your "
+            "Claude allowance is used up for now)"
+        )
+    return "Claude is paused in Settings until a person resumes it"

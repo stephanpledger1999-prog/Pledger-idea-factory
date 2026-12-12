@@ -180,7 +180,11 @@ def cmd_create(args: argparse.Namespace) -> None:
             effort=cfg.reasoning_effort,
         )
     except SystemExit as stop:
-        if stop.code == base.EXIT_INCOMPLETE:
+        from idea_factory.ops.usage_gate import claude_paused
+
+        # Only a usage pause ends by itself; a backend switched off in Settings does not,
+        # and a run waiting on it would be retried forever.
+        if stop.code == base.EXIT_INCOMPLETE and claude_paused(conn, env):
             # No backend can take it now (a usage pause): keep it in line so the app
             # starts it by itself when the pause ends, instead of leaving it stuck.
             conn.execute(

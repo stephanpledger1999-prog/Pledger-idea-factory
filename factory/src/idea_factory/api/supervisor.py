@@ -36,7 +36,6 @@ from idea_factory.api.jobs import (
     JobError,
     JobRunner,
     active_operations,
-    claude_paused,
     command_args,
     reconcile_abandoned_passes,
     reconcile_abandoned_runs,
@@ -46,6 +45,7 @@ from idea_factory.api.models import JobRequest
 from idea_factory.generation.schedule import anything_due
 from idea_factory.ops.controls import Mode, current_mode
 from idea_factory.ops.environment import current_environment
+from idea_factory.ops.usage_gate import claude_paused
 
 router = APIRouter(prefix="/api")
 DEFAULT_INTERVAL_S = 60

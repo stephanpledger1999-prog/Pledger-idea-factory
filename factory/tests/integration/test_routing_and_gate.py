@@ -146,7 +146,7 @@ def test_headroom_setting_raises_the_share_and_pause_reads_plainly(
 ) -> None:
     from psycopg.types.json import Jsonb
 
-    from idea_factory.api.jobs import claude_paused
+    from idea_factory.ops.usage_gate import claude_paused
 
     now = datetime(2026, 12, 12, 5, tzinfo=UTC)
     event = RateLimitEvent(

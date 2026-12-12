@@ -29,6 +29,7 @@ from idea_factory.generation import runs as gr
 from idea_factory.knowledge import projects as pj
 from idea_factory.knowledge import taxonomy as taxo
 from idea_factory.ops.controls import Mode, current_mode
+from idea_factory.ops.usage_gate import claude_paused
 
 router = APIRouter(prefix="/api")
 
@@ -693,7 +694,8 @@ def _start_job(ctx: Ctx, run_id: UUID, quantity: int, actor: str) -> tuple[Any, 
         "SELECT config, action FROM generation_run WHERE id = %s", (run_id,)
     ).fetchone()
     what = run_what(list((cfg[0] if cfg else {}).get("output_types", [])), cfg[1] if cfg else None)
-    busy = waiting_reason(ctx.conn, ctx.env)
+    # Every run starts with Claude: during a usage pause it waits in line instead of failing.
+    busy = waiting_reason(ctx.conn, ctx.env) or claude_paused(ctx.conn, ctx.env)
     if busy is None:
         req = JobRequest(actor=actor, kind="create_run", run_id=run_id, count=quantity)
         try:
