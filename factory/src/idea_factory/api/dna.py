@@ -875,7 +875,8 @@ def generate(body: GenerateRequest, ctx: DB) -> GenerateResult:
         subject=body.subject,
         by=actor,
         profile_id=UUID(ids["profile_id"]) if ids.get("profile_id") else None,
-        source_artwork_id=body.source.artwork_id,
+        # The artwork behind the source, also when it was picked through its saved profile.
+        source_artwork_id=UUID(ids["artwork_id"]) if ids.get("artwork_id") else None,
         source_dna_id=UUID(ids["dna_id"]) if ids.get("dna_id") else None,
         analyze_results=body.analyze_results,
     )

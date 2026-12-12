@@ -381,6 +381,11 @@ def test_generate_refuses_quarantined_profile_and_v1_engine(
     assert "v2" in r.json()["detail"]
     with psycopg.connect(db_url, autocommit=True) as conn:
         cset._put(conn, cset.ENGINE_KEY, "v2", "Stephan")
+    ok = client.post("/api/dna/generate", json=body, headers=H)
+    assert ok.status_code == 200, ok.text
+    used = client.get(f"/api/dna/artwork/{a}").json()["lineage"]["used_for"]
+    assert ok.json()["generation_id"] in [u["generation_id"] for u in used]
+    with psycopg.connect(db_url, autocommit=True) as conn:
         conn.execute("UPDATE artwork SET status = 'quarantined' WHERE id = %s", (a,))
     # The adjusted profile of a quarantined artwork is refused like the artwork itself.
     r = client.post("/api/dna/generate", json=body, headers=H)
