@@ -379,3 +379,35 @@ def test_apply_starter_updates_the_look_and_keeps_the_rest(
         ).fetchone()
         assert audit is not None
         assert audit[0]["before"]["art_styles"] == ["bold anime cel shading"]
+
+
+def test_older_directions_get_trait_entries_for_their_artwork_references(
+    client: TestClient,  # noqa: F811
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
+    """Directions saved before ADR 0033 have reference artwork but no traits: each reference
+    shows up ready for "what I like" picks, and saving keeps the entry."""
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        art = _artwork(conn, setup_db, "Old moodboard")
+        row = conn.execute(
+            """INSERT INTO creative_direction (business_id, name, reference_artwork_ids,
+                   created_by, updated_by)
+               VALUES (%s, 'Before traits', %s, 'Stephan', 'Stephan') RETURNING id""",
+            (setup_db, Jsonb([str(art)])),
+        ).fetchone()
+        assert row is not None
+    v = client.get(f"/api/creative-directions/{row[0]}").json()
+    assert [(t["kind"], t["id"], t["aspects"], t["title"]) for t in v["reference_traits"]] == [
+        ("artwork", str(art), [], "Old moodboard")
+    ]
+    # An older client that sends no traits still saves one for the artwork reference.
+    body = {**{k: x for k, x in v.items() if k in _INPUT}, "actor": "Stephan",
+            "reference_traits": []}  # fmt: skip
+    assert client.put(f"/api/creative-directions/{row[0]}", json=body, headers=H).status_code == 200
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        stored = conn.execute(
+            "SELECT reference_traits FROM creative_direction WHERE id = %s", (row[0],)
+        ).fetchone()
+    assert stored is not None
+    assert [t["id"] for t in stored[0]] == [str(art)]

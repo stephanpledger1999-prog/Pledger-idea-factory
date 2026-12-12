@@ -129,7 +129,26 @@ def load(conn: psycopg.Connection, business: UUID, direction_id: UUID) -> Direct
         return None
     d = dict(zip(COLUMNS, row, strict=True))
     d["reference_artwork_ids"] = [str(x) for x in d["reference_artwork_ids"] or []]
+    d["reference_traits"] = with_artwork_traits(d["reference_traits"], d["reference_artwork_ids"])
     return Direction(**d)
+
+
+MAX_REFERENCES = 12  # artwork and uploads together, as the API accepts
+
+
+def with_artwork_traits(traits: Any, artwork_ids: list[str]) -> list[dict[str, Any]]:
+    """The stored reference traits plus an empty one for each artwork reference that has
+    none yet. Directions saved before ADR 0033 kept only `reference_artwork_ids`, so their
+    references would otherwise show no trait controls and could not be studied."""
+    out = [dict(t) for t in traits or [] if isinstance(t, dict) and t.get("id")]
+    have = {str(t["id"]) for t in out}
+    for a in artwork_ids:
+        if len(out) >= MAX_REFERENCES:
+            break
+        if str(a) not in have:
+            out.append({"kind": "artwork", "id": str(a), "aspects": [], "guidance": ""})
+            have.add(str(a))
+    return out
 
 
 def output_types(d: Direction) -> list[str]:

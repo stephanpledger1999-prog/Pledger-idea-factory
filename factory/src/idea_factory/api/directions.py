@@ -228,7 +228,7 @@ def _view(r: Any, ctx: Ctx | None = None) -> DirectionView:
         subject_matter=r[26],
         meaning=r[27],
         avoid_look=list(r[28] or []),
-        reference_traits=list(r[29] or []),
+        reference_traits=dr.with_artwork_traits(r[29], [str(x) for x in r[8] or []]),
         reference_guidance=r[30],
         type_layout=r[31],
     )
@@ -354,7 +354,8 @@ def _traits(body: DirectionIn) -> list[dict[str, Any]]:
             {"kind": t.kind, "id": str(t.id), "aspects": list(t.aspects),
              "guidance": " ".join(t.guidance.split())}
         )  # fmt: skip
-    return out
+    # Every artwork reference gets its (empty) trait entry, also when a client sent none.
+    return dr.with_artwork_traits(out, [str(x) for x in body.reference_artwork_ids])
 
 
 def _values(body: DirectionIn) -> tuple[Any, ...]:
