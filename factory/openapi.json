@@ -10846,6 +10846,17 @@
             ],
             "title": "Direction Id"
           },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
           "note": {
             "title": "Note",
             "type": "string"

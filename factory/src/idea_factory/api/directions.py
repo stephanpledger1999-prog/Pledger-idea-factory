@@ -510,6 +510,7 @@ class ResultCard(BaseModel):
 class Results(BaseModel):
     run_id: UUID
     status: str
+    failure_reason: str | None = None  # why a failed run made nothing, in its words
     direction_id: UUID | None
     project_id: UUID | None
     config: dict[str, Any]
@@ -541,13 +542,13 @@ def run_results(run_id: UUID, ctx: DB, actor: str | None = None) -> Results:
     """A run's artwork, each with its slogan (chosen or the concept's), the asking person's
     quick feedback and whether it is already in the run's project."""
     row = ctx.conn.execute(
-        """SELECT status, config, project_id FROM generation_run
+        """SELECT status, config, project_id, failure_reason FROM generation_run
            WHERE id = %s AND business_id = %s""",
         (run_id, ctx.business_id),
     ).fetchone()
     if row is None:
         raise HTTPException(404, "no such run")
-    status, cfg, project = row
+    status, cfg, project, failure = row
     rows = ctx.conn.execute(
         """SELECT o.artwork_id, w.title, o.state, w.master_asset_id,
                   coalesce(w.thumbnail_asset_id, w.master_asset_id), w.width, w.height,
@@ -586,6 +587,7 @@ def run_results(run_id: UUID, ctx: DB, actor: str | None = None) -> Results:
     return Results(
         run_id=run_id,
         status=status,
+        failure_reason=failure,
         direction_id=UUID(direction) if direction else None,
         project_id=project,
         config=cfg or {},

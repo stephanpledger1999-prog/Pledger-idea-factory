@@ -24,6 +24,7 @@ import {
   artImages,
   blankSide,
   headline,
+  artBelow,
   loadImage,
   outside,
   placeInto,
@@ -489,7 +490,9 @@ export function ShowcaseEditor({
     }
     if (initialSet.headline?.trim()) {
       const side = initialSet.headlineSide ?? (initialSet.back ? "back" : "front");
-      next[side] = { ...next[side], layers: [headline(initialSet.headline.trim(), side), ...next[side].layers] };
+      const words = headline(initialSet.headline.trim(), side);
+      const layers = next[side].layers.map((l) => (l.kind === "art" ? artBelow(l, words, side) : l));
+      next[side] = { ...next[side], layers: [words, ...layers] };
     }
     setSides(next);
     go(3);

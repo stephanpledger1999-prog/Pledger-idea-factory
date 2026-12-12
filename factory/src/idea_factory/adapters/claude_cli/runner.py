@@ -231,7 +231,9 @@ class ClaudeCliRunner:
         outcome = ExecutionOutcome(req.request_id, OutcomeStatus.FAILED, "not started")
         abort: tuple[OutcomeStatus, str] | None = None
 
-        with tempfile.TemporaryDirectory(prefix="factory-claude-") as workdir:
+        with tempfile.TemporaryDirectory(
+            prefix="factory-claude-", ignore_cleanup_errors=True
+        ) as workdir:
             proc = await asyncio.create_subprocess_exec(
                 *build_command(self.cfg, req),
                 cwd=workdir,
