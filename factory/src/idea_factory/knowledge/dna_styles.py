@@ -120,7 +120,14 @@ def dna_note(profile: dict[str, Any], max_len: int = 300) -> str:
         if v["value"] >= 70 or v["value"] <= 25
     ]
     g = guidelines_from(p)
-    parts = [", ".join(levels[:6]), g.get("typography", ""), g.get("emotion", "")]
+    # "Never use" first: an exclusion the style library has no entry for lives only here.
+    never = [x for v in (p.get("excluded") or {}).values() for x in v]
+    parts = [
+        "never use " + ", ".join(never[:8]) if never else "",
+        ", ".join(levels[:6]),
+        g.get("typography", ""),
+        g.get("emotion", ""),
+    ]
     text = "From Artwork DNA: " + "; ".join(x for x in parts if x)
     if not any(parts):
         text = str(p.get("summary") or "")

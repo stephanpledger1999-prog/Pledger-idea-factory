@@ -140,7 +140,10 @@ export function normalize(items: Item[]): Item[] {
 export function setShare(items: Item[], index: number, share: number): Item[] {
   // Never more than what the other locked items leave free.
   const lockedOthers = items.reduce((s, i, n) => s + (n !== index && i.locked ? Math.max(0, i.share) : 0), 0);
-  const v = Math.max(0, Math.min(100 - Math.min(100, lockedOthers), Math.round(share)));
+  const budget = 100 - Math.min(100, lockedOthers);
+  // With no unlocked item to take up the difference, the share is whatever is left.
+  const canAbsorb = items.some((i, n) => n !== index && !i.locked);
+  const v = canAbsorb ? Math.max(0, Math.min(budget, Math.round(share))) : budget;
   const others = items.map((i, n) => (n === index ? { ...i, share: v, locked: true } : i));
   const out = normalize(others);
   return out.map((i, n) => (n === index ? { ...i, share: v, locked: items[index]?.locked } : i));

@@ -517,3 +517,15 @@ def test_blend_keeps_guidelines_and_flags_differences() -> None:
     c = next(x for x in both["conflicts"] if x["kind"] == "guideline")
     q, _ = dna.resolve(both["profile"], both["conflicts"], {c["key"]: "B"})
     assert q["guidelines"]["typography"] == "All caps, tall and narrow"
+
+
+def test_dna_style_note_keeps_exclusions_first() -> None:
+    from idea_factory.knowledge import dna_styles
+
+    note = dna_styles.dna_note(
+        {
+            "distributions": {"typography": [{"label": "Blackletter", "share": 100}]},
+            "excluded": {"textures": ["glitter foil"]},
+        }
+    )
+    assert note.startswith("From Artwork DNA: never use glitter foil")
