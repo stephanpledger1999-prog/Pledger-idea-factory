@@ -144,6 +144,30 @@ def _record(conn: Any, business: UUID, args: argparse.Namespace) -> UUID:
     return prep.run_id
 
 
+def _analyze_dna_results(args: argparse.Namespace, conn: Any, business: UUID, run_id: UUID) -> None:
+    """A run made from Artwork DNA (ADR 0035): analyse what it made and compare it with
+    the requested DNA, in a child process (its own calls, its own gate checks)."""
+    import subprocess
+
+    from idea_factory.knowledge import dna_store as ds
+
+    g = ds.generation_for_run(conn, business, run_id)
+    if g is None or not g["analyze_results"] or not ds.run_artworks(conn, business, run_id):
+        return
+    by = conn.execute("SELECT requested_by FROM generation_run WHERE id = %s", (run_id,)).fetchone()
+    extra = ["--log-dir", args.log_dir] if getattr(args, "log_dir", None) else []
+    if getattr(args, "assets", None):
+        extra += ["--assets", str(args.assets)]
+    print("Analysing the DNA of what this run made, to compare it with the requested DNA:")
+    out = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "idea_factory.cli", "analyze-dna", "--run", str(run_id),
+         "--by", str(by[0] if by else "factory"), *extra],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    sys.stdout.write(out.stdout)
+    sys.stderr.write(out.stderr[-2000:])
+
+
 def cmd_create(args: argparse.Namespace) -> None:
     from dbos import DBOS
 
@@ -206,6 +230,7 @@ def cmd_create(args: argparse.Namespace) -> None:
         for m in summary.get("unsatisfied", []):
             print(f"not satisfied: {m}")
         print(f"Run {run_id}: {summary.get('status')}")
+        _analyze_dna_results(args, conn, business, run_id)
         if summary.get("status") != "done":
             sys.exit(base.EXIT_INCOMPLETE)
     finally:

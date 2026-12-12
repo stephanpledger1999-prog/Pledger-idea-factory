@@ -1514,6 +1514,12 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         targets.append((body.direction_id, "direction"))
     if body.kind == "create_run":
         targets.append((body.run_id, "run"))
+    if body.kind == "analyze_dna":
+        if body.asset_id is not None:
+            targets.append((body.asset_id, "image"))
+        targets += [(m, "artwork") for m in body.member_ids]
+        if body.project_id is not None:
+            targets.append((body.project_id, "project"))
     if body.kind == "analyze" and body.subject_kind:
         targets.append((body.subject_id, body.subject_kind))
     if body.kind == "studio_pass":

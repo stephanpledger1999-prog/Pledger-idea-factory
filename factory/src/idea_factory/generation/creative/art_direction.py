@@ -311,6 +311,10 @@ class ArtDirection(BaseModel):
     pair_with: UUID | None = None
     # The Visual Style Studio blend (ADR 0034): several styles with influences and a primary.
     styles: vs.StyleBlend = Field(default_factory=vs.StyleBlend)
+    # Artwork DNA (ADR 0035): what to keep from a source style and what to change, as the
+    # guidance text built by dna.guidance(); the short render hint goes to the image model.
+    style_dna: str = Field(default="", max_length=1500)
+    style_dna_hint: str = Field(default="", max_length=220)
 
     @field_validator("avoid_look", "interpretations")
     @classmethod
@@ -461,6 +465,8 @@ def settings_text(ad: ArtDirection, *, feedback: str = "") -> str:
             "a literal subject is allowed here, but never a clip-art illustration of the "
             "slogan."
         )
+    if ad.style_dna.strip():
+        lines.append(ad.style_dna.strip())
     if feedback:
         lines.append(feedback)
     return "\n".join(lines)
@@ -526,6 +532,8 @@ def render_rules(ad: ArtDirection, method: str = "") -> str:
     )
     # Looks to avoid fill what is left of the brief's limit (ArtBrief.look), in the order
     # the person gave them; the full list still reaches every reasoning stage.
+    if ad.style_dna_hint.strip():
+        out = (out + " " + ad.style_dna_hint.strip()).strip()
     room = RENDER_RULES_MAX - len(out) - len(garment) - len(" Avoid: .")
     kept: list[str] = []
     for look in avoid_looks(ad)[:12]:
@@ -559,6 +567,8 @@ def critique_text(ad: ArtDirection, interpretation: str = "") -> str:
     if ad.audience.strip():
         lines.append(f"- Audience (who wears it, not what is drawn): {ad.audience}")
     lines += vs.critique_lines(ad.styles, vs.lib_for(ad.styles))
+    if ad.style_dna.strip():
+        lines.append(ad.style_dna.strip())
     return "\n".join(lines)
 
 
