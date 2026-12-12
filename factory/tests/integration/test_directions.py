@@ -435,3 +435,27 @@ def test_removing_an_equipment_preset_keeps_the_direction(client: TestClient) ->
     assert r.status_code == 200, r.text
     again = next(x for x in client.get("/api/creative-directions").json() if x["id"] == d["id"])
     assert again["equipment_preset_id"] is None
+
+
+def test_original_anime_is_not_held_as_fan_art(setup_db: UUID, db_url: str) -> None:  # noqa: F811
+    """The starter wants original anime art and excludes anime fan art: the checks must
+    hold franchise copies, never the style the direction asks for."""
+    from idea_factory.generation import constraints as cs
+    from idea_factory.knowledge import taxonomy as taxo
+
+    with psycopg.connect(db_url, autocommit=True) as c:
+        taxo.ensure_seed(c, setup_db)
+        tax = taxo.load(c, setup_db)
+    eff = cs.resolve(
+        tax,
+        [
+            cs.Rule("global", "exclude", area="anime_fan_art", strength="strict"),
+            cs.Rule("global", "include", area="original_anime"),
+        ],
+    )
+    items = [{"ref": 0, "title": "x", "text": "x"}]
+    for prompt in (cs.build_eval_prompt(tax, eff, items), cs.visual_check_prompt(tax, eff)):
+        assert "existing franchise owned by others" in prompt
+        assert "not fan art" in prompt
+        assert "Wanted: Original anime (original_anime)" in prompt
+        assert "only because it shares its look or style" in prompt
