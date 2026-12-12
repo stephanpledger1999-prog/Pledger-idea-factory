@@ -50,7 +50,7 @@ from idea_factory.knowledge.metrics import compute
 from idea_factory.knowledge.search import SearchFilters, search
 from idea_factory.knowledge.themes import ThemeError, rename_theme, undo_change
 from idea_factory.ops.controls import Mode, current_mode, set_mode
-from idea_factory.ops.usage_gate import PgUsageGate
+from idea_factory.ops.usage_gate import PgUsageGate, headroom_policy, save_headroom
 
 # Backends whose model is chosen by the tool itself (Codex's built-in image generator).
 FIXED_MODEL_BACKENDS = frozenset({"codex_cli"})
@@ -895,6 +895,7 @@ def execution(ctx: DB) -> m.Execution:
             )
         ],
         gates=_gates(ctx),
+        headroom=m.Headroom(**headroom_policy(c, ctx.env).max_utilization),
         gate_events=[
             m.GateEvent(
                 backend=r[0],
@@ -996,6 +997,16 @@ def gate_action(backend: str, body: m.GateRequest, ctx: DB) -> m.Execution:
     else:
         gate.resume_manual(f"{actor}: {body.reason}")
     ctx.audit(actor, f"gate.{body.action}", backend, {"reason": body.reason})
+    return execution(ctx)
+
+
+@router.put("/execution/headroom")
+def update_headroom(body: m.HeadroomUpdate, ctx: DB) -> m.Execution:
+    """How much of each Claude limit window the factory may use (10% to 95%)."""
+    actor = ctx.actor(body.actor)
+    limits = {"five_hour": body.five_hour, "seven_day": body.seven_day}
+    save_headroom(ctx.conn, ctx.env, limits, actor)
+    ctx.audit(actor, "headroom.update", "claude_cli", limits)
     return execution(ctx)
 
 

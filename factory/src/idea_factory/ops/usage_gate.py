@@ -38,6 +38,42 @@ def headroom_policy(conn: psycopg.Connection, environment: str) -> HeadroomPolic
     return HeadroomPolicy(max_utilization=limits)
 
 
+def save_headroom(
+    conn: psycopg.Connection, environment: str, limits: dict[str, float], by: str
+) -> HeadroomPolicy:
+    """Save the share of each window the factory may use (0.1 to 0.95 each).
+
+    When a share goes up while Claude is paused because the factory reached its old
+    share, the pause is lifted so the next call checks again against the new share
+    (Claude reports usage on every call and the gate closes again if it is still over).
+    A pause a person set stays."""
+    lo, hi = HEADROOM_RANGE
+    for window, value in limits.items():
+        if window not in HeadroomPolicy().max_utilization:
+            raise ValueError(f"unknown window {window}")
+        if not lo <= value <= hi:
+            raise ValueError(f"{window} must be between {lo:.0%} and {hi:.0%}")
+    before = headroom_policy(conn, environment).max_utilization
+    merged = {**before, **{k: float(v) for k, v in limits.items()}}
+    conn.execute(
+        """INSERT INTO setting (environment, key, value, updated_by) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (environment, key) DO UPDATE
+           SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()""",
+        (environment, HEADROOM_SETTING, Jsonb(merged), by),
+    )
+    raised = [k for k, v in merged.items() if v > before.get(k, 0)]
+    row = conn.execute(
+        "SELECT state FROM usage_gate WHERE environment = %s AND backend = 'claude_cli'",
+        (environment,),
+    ).fetchone()
+    if raised and row is not None and row[0] == "suspended_until":
+        shares = ", ".join(f"{k.replace('_', '-')} {merged[k]:.0%}" for k in sorted(raised))
+        PgUsageGate(conn, environment, "claude_cli").resume_manual(
+            f"{by}: share raised ({shares}); checking again"
+        )
+    return HeadroomPolicy(max_utilization=merged)
+
+
 class PgUsageGate:
     def __init__(
         self,

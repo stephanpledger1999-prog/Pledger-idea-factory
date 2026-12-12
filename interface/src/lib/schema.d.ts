@@ -1502,6 +1502,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/execution/headroom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Headroom
+         * @description How much of each Claude limit window the factory may use (10% to 95%).
+         */
+        put: operations["update_headroom_api_execution_headroom_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/execution/routes/{workflow}": {
         parameters: {
             query?: never;
@@ -5295,6 +5315,7 @@ export interface components {
             gate_events: components["schemas"]["GateEvent"][];
             /** Gates */
             gates: components["schemas"]["Gate"][];
+            headroom: components["schemas"]["Headroom"];
             /** Recent */
             recent: components["schemas"]["Operation"][];
             /** Routes */
@@ -5617,6 +5638,25 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Headroom
+         * @description Share (0..1) of each Claude limit window the factory may use; the rest is yours.
+         */
+        Headroom: {
+            /** Five Hour */
+            five_hour: number;
+            /** Seven Day */
+            seven_day: number;
+        };
+        /** HeadroomUpdate */
+        HeadroomUpdate: {
+            /** Actor */
+            actor: string;
+            /** Five Hour */
+            five_hour: number;
+            /** Seven Day */
+            seven_day: number;
         };
         /** HoldingIn */
         HoldingIn: {
@@ -11418,6 +11458,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Execution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_headroom_api_execution_headroom_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeadroomUpdate"];
             };
         };
         responses: {
