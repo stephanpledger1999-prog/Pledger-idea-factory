@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupDnaCard } from "@/components/Dna";
 import Link from "next/link";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -318,6 +319,9 @@ function Workspace({ id }: { id: string }) {
             </p>
           </div>
         )}
+      </Card>
+      <Card title="Brand DNA">
+        <GroupDnaCard brandId={id} name="this brand" />
       </Card>
       <Card title="Generate for this brand">
         <GenerationControl initial={{ brand_id: id, add_to_brand: true, output_types: ["artwork"], quantity: 3, exploration: "hybrid" }} compact context={<p className="text-xs text-mute">The run knows the brand&apos;s identity and portfolio, applies its rules, and adds what it makes to the brand.</p>} onStarted={() => void dev.reload()} />

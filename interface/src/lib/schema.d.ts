@@ -1140,6 +1140,539 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dna/analysed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analysed
+         * @description Analysed artwork for the compare, blend and copy-from pickers.
+         */
+        get: operations["analysed_api_dna_analysed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze
+         * @description Analyse one or more artworks (one image-reading call each, within the factory's
+         *     subscription limits; the job waits out a usage pause).
+         */
+        post: operations["analyze_api_dna_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply To */
+        post: operations["apply_to_api_dna_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/artwork/{artwork_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Artwork Dna */
+        get: operations["get_artwork_dna_api_dna_artwork__artwork_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/artwork/{artwork_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit Artwork Dna
+         * @description Save the person's adjustment of an artwork's DNA. The observed analysis is never
+         *     changed; the first save creates the adjusted profile, later saves are revisions.
+         */
+        post: operations["edit_artwork_dna_api_dna_artwork__artwork_id__edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/artwork/{artwork_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Artwork Dna
+         * @description Restore the original analysed DNA (as a new revision; earlier edits stay in the
+         *     history).
+         */
+        post: operations["reset_artwork_dna_api_dna_artwork__artwork_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Asset Dna */
+        get: operations["get_asset_dna_api_dna_assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/assets/{asset_id}/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Asset
+         * @description Analyse an uploaded reference image.
+         */
+        post: operations["analyze_asset_api_dna_assets__asset_id__analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/blend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Blend */
+        post: operations["save_blend_api_dna_blend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/blend/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Blend Preview */
+        post: operations["blend_preview_api_dna_blend_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/brand/{brand_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brand Dna */
+        get: operations["brand_dna_api_dna_brand__brand_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/brand/{brand_id}/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build Brand */
+        post: operations["build_brand_api_dna_brand__brand_id__build_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare */
+        post: operations["compare_api_dna_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/copy-category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy Category */
+        post: operations["copy_category_api_dna_copy_category_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate
+         * @description Record the request, then a normal generation run that reads the DNA guidance (the
+         *     same run machinery, exclusion rules, limits and rights checks as any run).
+         */
+        post: operations["generate_api_dna_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/generate/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Preview */
+        post: operations["generate_preview_api_dna_generate_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/generations/{generation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Generation */
+        get: operations["get_generation_api_dna_generations__generation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meta */
+        get: operations["meta_api_dna_meta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/normalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Normalize */
+        post: operations["normalize_api_dna_normalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferences */
+        get: operations["preferences_api_dna_preferences_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Profiles */
+        get: operations["list_profiles_api_dna_profiles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/profiles/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["get_profile_api_dna_profiles__profile_id__get"];
+        /** Save Profile */
+        put: operations["save_profile_api_dna_profiles__profile_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/profiles/{profile_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive */
+        post: operations["archive_api_dna_profiles__profile_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/profiles/{profile_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Revision */
+        post: operations["restore_revision_api_dna_profiles__profile_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/profiles/{profile_id}/signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make Signature */
+        post: operations["make_signature_api_dna_profiles__profile_id__signature_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/project/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Dna */
+        get: operations["project_dna_api_dna_project__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/project/{project_id}/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build Project */
+        post: operations["build_project_api_dna_project__project_id__build_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/randomize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Randomize */
+        post: operations["randomize_api_dna_randomize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/save-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Style */
+        post: operations["save_style_api_dna_save_style_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dna/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search */
+        post: operations["search_api_dna_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/equipment": {
         parameters: {
             query?: never;
@@ -4076,6 +4609,35 @@ export interface components {
              */
             starter: "anime_gym_streetwear";
         };
+        /**
+         * ApplyTo
+         * @description Apply an artwork's DNA or a profile to a project or brand as its DNA (optionally its
+         *     signature identity).
+         */
+        ApplyTo: {
+            /** Actor */
+            actor: string;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Signature
+             * @default true
+             */
+            signature: boolean;
+            source: components["schemas"]["SourceRef"];
+        };
+        /** Archive */
+        Archive: {
+            /** Actor */
+            actor: string;
+            /**
+             * Archived
+             * @default true
+             */
+            archived: boolean;
+        };
         /** ArchiveDirection */
         ArchiveDirection: {
             /** Actor */
@@ -4314,6 +4876,16 @@ export interface components {
              * @default
              */
             reference_guidance: string;
+            /**
+             * Style Dna
+             * @default
+             */
+            style_dna: string;
+            /**
+             * Style Dna Hint
+             * @default
+             */
+            style_dna_hint: string;
             styles?: components["schemas"]["StyleBlend"];
             /**
              * Subject
@@ -4540,6 +5112,40 @@ export interface components {
             versions: components["schemas"]["ArtworkVersion"][];
             /** Width */
             width: number | null;
+        };
+        /** ArtworkDna */
+        ArtworkDna: {
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            edited: components["schemas"]["ProfileView"] | null;
+            /** Effective */
+            effective: {
+                [key: string]: unknown;
+            } | null;
+            /** Effective Source */
+            effective_source: string | null;
+            /** History */
+            history: {
+                [key: string]: unknown;
+            }[];
+            /** Image */
+            image: string | null;
+            /** Ip Basis */
+            ip_basis: string;
+            /** Lineage */
+            lineage: {
+                [key: string]: unknown;
+            };
+            observed: components["schemas"]["Observed"] | null;
+            /** Revisions */
+            revisions: {
+                [key: string]: unknown;
+            }[];
+            /** Title */
+            title: string;
         };
         /** ArtworkEvaluation */
         ArtworkEvaluation: {
@@ -5042,6 +5648,29 @@ export interface components {
             /** Unknown */
             unknown: string[];
         };
+        /** BlendRequest */
+        BlendRequest: {
+            /** Choices */
+            choices?: {
+                [key: string]: string;
+            };
+            /** Sources */
+            sources: components["schemas"]["BlendSource"][];
+        };
+        /** BlendSource */
+        BlendSource: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /** Only */
+            only?: string[];
+            /** Profile Id */
+            profile_id?: string | null;
+            /**
+             * Weight
+             * @default 50
+             */
+            weight: number;
+        };
         /**
          * BlindPair
          * @description Two pieces of one category, sides shuffled; which system made which is hidden.
@@ -5300,6 +5929,16 @@ export interface components {
             /** Uncertain Operations */
             uncertain_operations: number;
         };
+        /** BuildGroup */
+        BuildGroup: {
+            /** Actor */
+            actor: string;
+            /**
+             * Signature
+             * @default false
+             */
+            signature: boolean;
+        };
         /** Capabilities */
         Capabilities: {
             /** Actions */
@@ -5450,6 +6089,11 @@ export interface components {
             artwork_id: string;
             /** Elements */
             elements: ("subject" | "style" | "composition" | "palette" | "slogan" | "mood")[];
+        };
+        /** CompareRequest */
+        CompareRequest: {
+            /** Items */
+            items: components["schemas"]["SourceRef"][];
         };
         /** ComposeRequest */
         ComposeRequest: {
@@ -5622,6 +6266,21 @@ export interface components {
              * @default
              */
             typography: string;
+        };
+        /**
+         * CopyFrom
+         * @description Copy one category from another artwork's (or profile's) DNA into this one.
+         */
+        CopyFrom: {
+            /** Actor */
+            actor: string;
+            /** Category */
+            category: string;
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            source: components["schemas"]["SourceRef"];
         };
         /** CostLine */
         CostLine: {
@@ -6027,6 +6686,58 @@ export interface components {
             /** Variety */
             variety: string;
         };
+        /** DnaAnalyzeRequest */
+        DnaAnalyzeRequest: {
+            /** Actor */
+            actor: string;
+            /**
+             * Again
+             * @default false
+             */
+            again: boolean;
+            /** Artwork Ids */
+            artwork_ids?: string[];
+            /**
+             * Missing
+             * @default 0
+             */
+            missing: number;
+            /** Project Id */
+            project_id?: string | null;
+        };
+        /** DnaBlendPreview */
+        DnaBlendPreview: {
+            /** Conflicts */
+            conflicts: {
+                [key: string]: unknown;
+            }[];
+            /** Notes */
+            notes: string[];
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            /** Provenance */
+            provenance: {
+                [key: string]: string[];
+            };
+        };
+        /** EditDna */
+        EditDna: {
+            /** Actor */
+            actor: string;
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /**
+             * Note
+             * @default edited
+             */
+            note: string;
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+        };
         /** EditProfile */
         EditProfile: {
             /** Actor */
@@ -6291,6 +7002,75 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** GenerateRequest */
+        GenerateRequest: {
+            /** Actor */
+            actor: string;
+            /**
+             * Analyze Results
+             * @default true
+             */
+            analyze_results: boolean;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Change */
+            change?: string[];
+            /**
+             * Fidelity
+             * @default balanced
+             * @enum {string}
+             */
+            fidelity: "close" | "balanced" | "experimental";
+            /** Keep */
+            keep?: string[];
+            /** Profile */
+            profile?: {
+                [key: string]: unknown;
+            } | null;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Quality Mode
+             * @default balanced
+             * @enum {string}
+             */
+            quality_mode: "quick" | "balanced" | "high_quality" | "deep_exploration" | "brand_consistent";
+            /**
+             * Quantity
+             * @default 2
+             */
+            quantity: number;
+            source: components["schemas"]["SourceRef"];
+            /**
+             * Start
+             * @default true
+             */
+            start: boolean;
+            /**
+             * Subject
+             * @default
+             */
+            subject: string;
+        };
+        /** GenerateResult */
+        GenerateResult: {
+            /**
+             * Generation Id
+             * Format: uuid
+             */
+            generation_id: string;
+            /** Guidance */
+            guidance: string;
+            job: components["schemas"]["Job"] | null;
+            /** Message */
+            message: string;
+            /** Notes */
+            notes: string[];
+            /** Render Hint */
+            render_hint: string;
+            /** Run */
+            run: unknown;
+        };
         /**
          * GenerationConfig
          * @description Everything a run can be told. Only `output_types` and `quantity` matter by default.
@@ -6487,6 +7267,15 @@ export interface components {
             theme_id: string | null;
             /** Title */
             title: string;
+        };
+        /** GroupDna */
+        GroupDna: {
+            /** Report */
+            report: {
+                [key: string]: unknown;
+            };
+            signature: components["schemas"]["ProfileView"] | null;
+            working: components["schemas"]["ProfileView"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -6732,6 +7521,11 @@ export interface components {
         JobRequest: {
             /** Actor */
             actor: string;
+            /**
+             * Again
+             * @default false
+             */
+            again: boolean;
             /** Artwork Id */
             artwork_id?: string | null;
             /** Asset Id */
@@ -6766,7 +7560,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails" | "analyze_dna";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -7240,6 +8034,39 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** Meta */
+        Meta: {
+            /** Change Only */
+            change_only: {
+                [key: string]: unknown;
+            }[];
+            /** Default Change */
+            default_change: string[];
+            /** Default Keep */
+            default_keep: string[];
+            /** Distributions */
+            distributions: {
+                [key: string]: unknown;
+            }[];
+            /** Fidelity */
+            fidelity: {
+                [key: string]: unknown;
+            }[];
+            /** Groups */
+            groups: {
+                [key: string]: unknown;
+            }[];
+            /** Intensities */
+            intensities: {
+                [key: string]: unknown;
+            }[];
+            /** Measured */
+            measured: {
+                [key: string]: unknown;
+            }[];
+            /** Version */
+            version: string;
+        };
         /** Metrics */
         Metrics: {
             /** Api Equivalent Usd */
@@ -7490,6 +8317,13 @@ export interface components {
              */
             weight: number;
         };
+        /** Normalize */
+        Normalize: {
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+        };
         /** Notification */
         Notification: {
             /** Brand Id */
@@ -7549,6 +8383,37 @@ export interface components {
             started_at: string;
             /** What */
             what: string;
+        };
+        /** Observed */
+        Observed: {
+            /** Backend */
+            backend: string;
+            /** Brief Text */
+            brief_text: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Measured */
+            measured: {
+                [key: string]: unknown;
+            };
+            /** Model */
+            model: string | null;
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            /** Requested */
+            requested: boolean;
         };
         /** OfferItemOut */
         OfferItemOut: {
@@ -7950,6 +8815,69 @@ export interface components {
             /** Visual */
             visual: boolean;
         };
+        /** ProfileDetail */
+        ProfileDetail: {
+            observed: components["schemas"]["Observed"] | null;
+            profile: components["schemas"]["ProfileView"];
+            /** Revisions */
+            revisions: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ProfileView */
+        ProfileView: {
+            /** Artwork Id */
+            artwork_id: string | null;
+            /** Brand Id */
+            brand_id: string | null;
+            /** Conflicts */
+            conflicts: unknown[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Person */
+            person: string | null;
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            /** Project Id */
+            project_id: string | null;
+            /** Revision */
+            revision: number;
+            /** Signature */
+            signature: boolean;
+            /** Source Dna Id */
+            source_dna_id: string | null;
+            /** Sources */
+            sources: unknown[];
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+        };
         /** ProjectCreative */
         ProjectCreative: {
             direction: components["schemas"]["DirectionView"] | null;
@@ -8244,6 +9172,17 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /** Randomize */
+        Randomize: {
+            /** Category */
+            category: string;
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            /** Seed */
+            seed?: number | null;
         };
         /** Reaction */
         Reaction: {
@@ -8656,6 +9595,13 @@ export interface components {
             /** Removed */
             removed: number;
         };
+        /** Restore */
+        Restore: {
+            /** Actor */
+            actor: string;
+            /** Revision */
+            revision: number;
+        };
         /** ResultCard */
         ResultCard: {
             /**
@@ -9002,6 +9948,24 @@ export interface components {
             /** Waiting */
             waiting?: string | null;
         };
+        /** SaveBlend */
+        SaveBlend: {
+            /** Actor */
+            actor: string;
+            /** Choices */
+            choices?: {
+                [key: string]: string;
+            };
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Sources */
+            sources: components["schemas"]["BlendSource"][];
+        };
         /** SavePreset */
         SavePreset: {
             /** Action */
@@ -9016,6 +9980,79 @@ export interface components {
             description: string;
             /** Name */
             name: string;
+        };
+        /** SaveProfile */
+        SaveProfile: {
+            /** Actor */
+            actor: string;
+            /** Description */
+            description?: string | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Note
+             * @default edited
+             */
+            note: string;
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * SaveStyle
+         * @description Save an artwork's DNA, a profile or an unsaved adjustment as a reusable style (a
+         *     Visual Style Studio preset with origin 'dna').
+         */
+        SaveStyle: {
+            /** Actor */
+            actor: string;
+            /** Cover Artwork Id */
+            cover_artwork_id?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Profile */
+            profile?: {
+                [key: string]: unknown;
+            } | null;
+            /** Reference Asset Ids */
+            reference_asset_ids?: string[];
+            /**
+             * Scope
+             * @default person
+             * @enum {string}
+             */
+            scope: "person" | "project" | "brand" | "direction" | "collection";
+            /**
+             * Scope Id
+             * @default
+             */
+            scope_id: string;
+            source: components["schemas"]["SourceRef"];
+        };
+        /** SavedStyle */
+        SavedStyle: {
+            /** Created Styles */
+            created_styles: string[];
+            /**
+             * Dna Profile Id
+             * Format: uuid
+             */
+            dna_profile_id: string;
+            /** Picks */
+            picks: number;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
         };
         /** SchedulerState */
         SchedulerState: {
@@ -9055,6 +10092,28 @@ export interface components {
             still_needed: string;
             /** Subject */
             subject: string;
+        };
+        /** SearchRequest */
+        SearchRequest: {
+            /** Terms */
+            terms: components["schemas"]["SearchTerm"][];
+        };
+        /** SearchTerm */
+        SearchTerm: {
+            /** Category */
+            category?: string | null;
+            /** Intensity */
+            intensity?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /** Min Share */
+            min_share?: number | null;
+            /** Text */
+            text?: string | null;
         };
         /** SectionReadRequest */
         SectionReadRequest: {
@@ -9342,6 +10401,13 @@ export interface components {
             url: string;
             /** Year */
             year?: number | null;
+        };
+        /** SourceRef */
+        SourceRef: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /** Profile Id */
+            profile_id?: string | null;
         };
         /** SpecChanges */
         SpecChanges: {
@@ -12315,6 +13381,1040 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevelopmentPaths"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analysed_api_dna_analysed_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_api_dna_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DnaAnalyzeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_to_api_dna_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyTo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_artwork_dna_api_dna_artwork__artwork_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_artwork_dna_api_dna_artwork__artwork_id__edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditDna"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_artwork_dna_api_dna_artwork__artwork_id__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_asset_dna_api_dna_assets__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Observed"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_asset_api_dna_assets__asset_id__analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_blend_api_dna_blend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveBlend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    blend_preview_api_dna_blend_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DnaBlendPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    brand_dna_api_dna_brand__brand_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_brand_api_dna_brand__brand_id__build_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildGroup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_api_dna_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_category_api_dna_copy_category_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyFrom"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_dna_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_preview_api_dna_generate_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_generation_api_dna_generations__generation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    meta_api_dna_meta_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meta"];
+                };
+            };
+        };
+    };
+    normalize_api_dna_normalize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Normalize"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preferences_api_dna_preferences_get: {
+        parameters: {
+            query?: {
+                person?: string | null;
+                project_id?: string | null;
+                brand_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_profiles_api_dna_profiles_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                project_id?: string | null;
+                brand_id?: string | null;
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_profile_api_dna_profiles__profile_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_profile_api_dna_profiles__profile_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProfile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_api_dna_profiles__profile_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Archive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_revision_api_dna_profiles__profile_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Restore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_signature_api_dna_profiles__profile_id__signature_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_dna_api_dna_project__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_project_api_dna_project__project_id__build_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildGroup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDna"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    randomize_api_dna_randomize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Randomize"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_style_api_dna_save_style_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveStyle"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedStyle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_dna_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

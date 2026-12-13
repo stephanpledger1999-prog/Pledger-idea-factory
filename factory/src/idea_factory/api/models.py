@@ -546,6 +546,7 @@ JobKind = Literal[
     "study_references",
     "extract_styles",
     "style_thumbnails",
+    "analyze_dna",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -604,6 +605,9 @@ class JobRequest(Acting):
     style_keys: list[Annotated[str, Field(pattern=r"^[a-z0-9_]{2,64}$")]] = Field(
         default_factory=list, max_length=24
     )
+    # analyze_dna (ADR 0035): member_ids (artworks), asset_id, project_id, or the newest
+    # `count` never-analysed artworks; again = analyse already-analysed ones too.
+    again: bool = False
 
     @field_validator("version_kinds", "redraw")
     @classmethod
