@@ -295,7 +295,13 @@ def compile_instruction(
             f"Design variant ({variant[0]}): change {variant[1]}. Keep {variant[2]}, so it "
             "stays in the same visual language as image 1."
         )
-    if variation is not None:
+    if variation is not None and variant is not None and has_start:
+        # The variant says what changes and what stays; a generic angle would contradict it.
+        lines.append(
+            f"This is variation {variation} of {of}: a different take on the same variant, "
+            "within what it keeps."
+        )
+    elif variation is not None:
         angle = VARIATION_ANGLES[(variation - 1) % len(VARIATION_ANGLES)]
         lines.append(f"This is variation {variation} of {of}: try {angle}.")
 

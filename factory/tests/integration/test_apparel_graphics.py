@@ -79,8 +79,11 @@ def test_apply_tactical_starter_and_library_categories(
     setup_db: UUID,  # noqa: F811
 ) -> None:
     starter = _tactical(client)
+    # A direction with another blend (an earlier starter's) gets the tactical one.
     mine = {**starter, "actor": "Stephan", "name": "My faith line", "notes": "my note",
-            "controls": {}, "avoid_look": []}  # fmt: skip
+            "controls": {}, "avoid_look": [],
+            "style_blend": {"picks": [{"key": "seinen", "influence": 80}],
+                            "primary": "seinen"}}  # fmt: skip
     d = client.post("/api/creative-directions", json=mine, headers=H).json()
     r = client.post(
         f"/api/creative-directions/{d['id']}/apply-starter",
@@ -93,6 +96,8 @@ def test_apply_tactical_starter_and_library_categories(
     assert v["controls"]["detail"] == "intricate"
     assert v["notes"].startswith("my note\n")
     assert "gore or glorified violence" in v["avoid_look"]
+    assert v["style_blend"]["primary"] == "engraving"
+    assert "circular_emblem" in {p["key"] for p in v["style_blend"]["picks"]}
 
     lib = client.get("/api/visual-styles").json()
     cats = [c["key"] for c in lib["categories"]]

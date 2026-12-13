@@ -334,6 +334,12 @@ class ArtDirection(BaseModel):
         return out
 
 
+def words_in_art(ad: ArtDirection) -> bool:
+    """Whether lettering may be drawn into the image: not for a front emblem (a pure mark),
+    nor when the slogan is set separately or there is none (ADR 0036)."""
+    return ad.placement != "front_emblem" and ad.lettering in ("", "in_art")
+
+
 def parse(data: Any) -> ArtDirection:
     """A request's art direction, or the defaults (symbolic, nothing else set)."""
     if isinstance(data, ArtDirection):
@@ -461,7 +467,7 @@ def settings_text(ad: ArtDirection, *, feedback: str = "") -> str:
         )
     for g in garment_lines(ad):
         lines.append(f"- Garment: {g}")
-    block = vs.settings_block(ad.styles, vs.lib_for(ad.styles))
+    block = vs.settings_block(ad.styles, vs.lib_for(ad.styles), words_in_art(ad))
     if block:
         lines.append(block)
     if not allows_literal(ad):
@@ -550,7 +556,7 @@ def render_rules(ad: ArtDirection, method: str = "") -> str:
     if kept:
         out += " Avoid: " + ", ".join(kept) + "."
     out = (out + garment).strip()[:RENDER_RULES_MAX]
-    style = vs.render_text(ad.styles, vs.lib_for(ad.styles), STYLE_RULE_MAX)
+    style = vs.render_text(ad.styles, vs.lib_for(ad.styles), STYLE_RULE_MAX, words_in_art(ad))
     return f"{style} {out}".strip() if style else out
 
 
@@ -573,7 +579,7 @@ def critique_text(ad: ArtDirection, interpretation: str = "") -> str:
         lines.append(f"- Garment: {g}")
     if ad.audience.strip():
         lines.append(f"- Audience (who wears it, not what is drawn): {ad.audience}")
-    lines += vs.critique_lines(ad.styles, vs.lib_for(ad.styles))
+    lines += vs.critique_lines(ad.styles, vs.lib_for(ad.styles), words_in_art(ad))
     if ad.style_dna.strip():
         lines.append(ad.style_dna.strip())
     return "\n".join(lines)

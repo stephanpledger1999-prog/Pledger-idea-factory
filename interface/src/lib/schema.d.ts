@@ -934,11 +934,12 @@ export interface paths {
         put?: never;
         /**
          * Apply Starter
-         * @description Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan
-         *     tone, palette, the six settings, audience, subject matter, meaning, looks to avoid and
-         *     type layout; the starter's notes are added after the person's own. Its name, garments,
-         *     placement, words, references, content exclusions, areas, equipment and batch defaults
-         *     stay as they are; the previous values are kept in the audit log.
+         * @description Bring a saved direction up to a starter's latest look (ADR 0033): styles, the
+         *     visual style blend (ADR 0034/0036), slogan tone, palette, the six settings, audience,
+         *     subject matter, meaning, looks to avoid and type layout; the starter's notes are added
+         *     after the person's own. Its name, garments, placement, words, references, content
+         *     exclusions, areas, equipment and batch defaults stay as they are; the previous values
+         *     are kept in the audit log.
          */
         post: operations["apply_starter_api_creative_directions__direction_id__apply_starter_post"];
         delete?: never;

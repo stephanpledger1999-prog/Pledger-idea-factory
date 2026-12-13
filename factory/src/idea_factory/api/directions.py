@@ -706,6 +706,10 @@ STARTER_LOOKS: dict[str, dict[str, Any]] = {
     "anime_gym_streetwear": ANIME_GYM_LOOK,
     "tactical_faith_streetwear": TACTICAL_LOOK,
 }
+STARTER_BLENDS: dict[str, dict[str, Any]] = {
+    "anime_gym_streetwear": ANIME_GYM_STYLES,
+    "tactical_faith_streetwear": TACTICAL_STYLES,
+}
 
 
 # Composing a brief -----------------------------------------------------------------------
@@ -894,20 +898,22 @@ class ApplyStarter(Acting):
 
 _LOOK_FIELDS = {
     "art_styles", "slogan_tone", "palette", "notes", "controls", "interpretations", "audience",
-    "subject_matter", "meaning", "avoid_look", "type_layout",
+    "subject_matter", "meaning", "avoid_look", "type_layout", "style_blend",
 }  # fmt: skip
 
 
 @router.post("/creative-directions/{direction_id}/apply-starter")
 def apply_starter(direction_id: UUID, body: ApplyStarter, ctx: DB) -> DirectionView:
-    """Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan
-    tone, palette, the six settings, audience, subject matter, meaning, looks to avoid and
-    type layout; the starter's notes are added after the person's own. Its name, garments,
-    placement, words, references, content exclusions, areas, equipment and batch defaults
-    stay as they are; the previous values are kept in the audit log."""
+    """Bring a saved direction up to a starter's latest look (ADR 0033): styles, the
+    visual style blend (ADR 0034/0036), slogan tone, palette, the six settings, audience,
+    subject matter, meaning, looks to avoid and type layout; the starter's notes are added
+    after the person's own. Its name, garments, placement, words, references, content
+    exclusions, areas, equipment and batch defaults stay as they are; the previous values
+    are kept in the audit log."""
     actor = ctx.actor(body.actor)
     before = direction_view(ctx, direction_id)
     look = STARTER_LOOKS[body.starter]
+    blend = _blend(ctx, vs.parse_blend(STARTER_BLENDS[body.starter]))
     avoid_look = list(dict.fromkeys([*before.avoid_look, *look["avoid_look"]]))[:20]
     # The person's own notes stay, ahead of the starter's (applied once, not repeated).
     own = before.notes.replace(look["notes"], "").strip()
@@ -916,12 +922,12 @@ def apply_starter(direction_id: UUID, body: ApplyStarter, ctx: DB) -> DirectionV
         """UPDATE creative_direction SET art_styles = %s, slogan_tone = %s, palette = %s,
                notes = %s, controls = %s, interpretations = %s, audience = %s,
                subject_matter = %s, meaning = %s, avoid_look = %s, type_layout = %s,
-               updated_by = %s, updated_at = now()
+               style_blend = %s, updated_by = %s, updated_at = now()
            WHERE id = %s AND business_id = %s""",
         (Jsonb(look["art_styles"]), look["slogan_tone"], Jsonb(look["palette"]), notes,
          Jsonb(look["controls"]), Jsonb(look["interpretations"]), look["audience"],
          look["subject_matter"], look["meaning"], Jsonb(avoid_look), look["type_layout"],
-         actor, direction_id, ctx.business_id),
+         Jsonb(blend.model_dump(mode="json")), actor, direction_id, ctx.business_id),
     )  # fmt: skip
     ctx.audit(
         actor,

@@ -70,6 +70,38 @@ def test_lockup_rule_only_when_layout_or_lettering_is_chosen() -> None:
     assert any("not a drawing with text" in x for x in vs.critique_lines(lock, LIB))
 
 
+def test_text_free_pieces_get_no_lockup_or_lettering() -> None:
+    blend = vs.parse_blend(TACTICAL_STYLES)
+    block = vs.settings_block(blend, LIB, words=False)
+    assert "locked-up" not in block
+    assert "no words" in block
+    assert "Lettering:" not in block
+    render = vs.render_text(blend, LIB, words=False)
+    assert "lettering:" not in render
+    assert render.endswith("No lettering in the image.")
+    assert not any("not a drawing with text" in x for x in vs.critique_lines(blend, LIB, False))
+    # The direction decides: a front emblem or a separately set slogan is text-free.
+    tactical = adm.ArtDirection(styles=blend, lettering="in_art")
+    assert adm.words_in_art(tactical)
+    assert not adm.words_in_art(tactical.model_copy(update={"placement": "front_emblem"}))
+    assert not adm.words_in_art(tactical.model_copy(update={"lettering": "separate"}))
+    assert "No lettering in the image." in adm.render_rules(
+        tactical.model_copy(update={"placement": "front_emblem"})
+    )
+
+
+def test_recommend_never_exceeds_the_blend_limit() -> None:
+    locked = [
+        vs.StylePick(key=k, influence=50, locked=True)
+        for k in ("circular_emblem", "back_statement", "bold_uppercase", "distressed_type",
+                  "military_stencil", "arched_type", "stacked_type")
+    ]  # fmt: skip
+    b, _ = vs.recommend(LIB, text="tactical faith gothic tattoo streetwear", locked=locked)
+    assert len(b.picks) <= vs.MAX_PICKS
+    assert [p.key for p in b.picks[:7]] == [p.key for p in locked]
+    assert b.primary in {p.key for p in b.picks}
+
+
 def test_starter_blend_renders_layout_lettering_and_ink_within_the_cap() -> None:
     g = vs.compile_style_guidance(TACTICAL_STYLES, LIB)
     assert g["conflicts"] == []
@@ -125,6 +157,12 @@ def test_design_variants_compile_into_the_instruction() -> None:
     text = st.compile_instruction("variation", c, [], has_start=True, variation=1, of=2)
     assert "Design variant (Typography-led)" in text
     assert "same visual language" in text
+    # A variant keeps its own limits: no generic angle that would contradict it.
+    clean = st.clean_controls({"variant": "clean"})
+    for i in (1, 2, 3):
+        third = st.compile_instruction("variation", clean, [], has_start=True, variation=i, of=3)
+        assert "rougher" not in third
+        assert "within what it keeps" in third
     # Without a starting version there is nothing to vary.
     assert "Design variant" not in st.compile_instruction("generate", c, [], has_start=False)
     with pytest.raises(ValueError, match="variant"):

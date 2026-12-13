@@ -21033,7 +21033,7 @@
     },
     "/api/creative-directions/{direction_id}/apply-starter": {
       "post": {
-        "description": "Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan\ntone, palette, the six settings, audience, subject matter, meaning, looks to avoid and\ntype layout; the starter's notes are added after the person's own. Its name, garments,\nplacement, words, references, content exclusions, areas, equipment and batch defaults\nstay as they are; the previous values are kept in the audit log.",
+        "description": "Bring a saved direction up to a starter's latest look (ADR 0033): styles, the\nvisual style blend (ADR 0034/0036), slogan tone, palette, the six settings, audience,\nsubject matter, meaning, looks to avoid and type layout; the starter's notes are added\nafter the person's own. Its name, garments, placement, words, references, content\nexclusions, areas, equipment and batch defaults stay as they are; the previous values\nare kept in the audit log.",
         "operationId": "apply_starter_api_creative_directions__direction_id__apply_starter_post",
         "parameters": [
           {

@@ -1097,8 +1097,9 @@ def _color_phrase(a: AspectPlan, blend: StyleBlend) -> str:
     return f"{a.phrase}, using {_palette_phrase(blend)}"
 
 
-def recipe_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
-    """The blend as an art direction a reasoning stage can work with: who owns what."""
+def recipe_lines(blend: StyleBlend, lib: dict[str, Style], words: bool = True) -> list[str]:
+    """The blend as an art direction a reasoning stage can work with: who owns what.
+    Without words in the piece (a pure mark), the lettering aspect is left out."""
     r = plan(blend, lib)
     if not r.order:
         return []
@@ -1116,6 +1117,8 @@ def recipe_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
             + "."
         )
     for a in r.aspects:
+        if not words and a.aspect == "lettering":
+            continue
         phrase = _color_phrase(a, blend) if a.aspect == "color" else a.phrase
         line = f"- {ASPECTS[a.aspect]}: {phrase} (from {lib[a.owner].name})"
         if a.support:
@@ -1149,6 +1152,11 @@ LOCKUP_RULE = (
 )
 LOCKUP_ORDER = ("composition", "lettering", "color", "texture", "line", "shading", "form", "mood")
 LOCKUP_RENDER = " Image and lettering locked up as one printable garment graphic."
+NO_WORDS_RULE = (
+    "This piece carries no words: the apparel layout shapes the mark's silhouette and "
+    "structure only; draw no lettering, banners of text or letter-like shapes."
+)
+NO_WORDS_RENDER = " No lettering in the image."
 
 
 def has_lockup(blend: StyleBlend, lib: dict[str, Style]) -> bool:
@@ -1158,15 +1166,21 @@ def has_lockup(blend: StyleBlend, lib: dict[str, Style]) -> bool:
     )
 
 
-def settings_block(blend: StyleBlend, lib: dict[str, Style]) -> str:
-    lines = recipe_lines(blend, lib)
+def settings_block(blend: StyleBlend, lib: dict[str, Style], words: bool = True) -> str:
+    """words=False for a text-free piece (a pure emblem, or art whose slogan is set
+    separately): the lockup rule and the lettering aspect are left out (ADR 0036)."""
+    lines = recipe_lines(blend, lib, words)
     if not lines:
         return ""
-    rules = [BLEND_RULE, LOCKUP_RULE] if has_lockup(blend, lib) else [BLEND_RULE]
+    rules = [BLEND_RULE]
+    if has_lockup(blend, lib):
+        rules.append(LOCKUP_RULE if words else NO_WORDS_RULE)
     return "\n".join(["VISUAL STYLE BLEND (the person's chosen styles):", *lines, *rules])
 
 
-def render_text(blend: StyleBlend, lib: dict[str, Style], limit: int = 520) -> str:
+def render_text(
+    blend: StyleBlend, lib: dict[str, Style], limit: int = 520, words: bool = True
+) -> str:
     """The compact style rule added to the image instruction: owners per aspect."""
     r = plan(blend, lib)
     if not r.order:
@@ -1185,18 +1199,20 @@ def render_text(blend: StyleBlend, lib: dict[str, Style], limit: int = 520) -> s
         phrase = _color_phrase(a, blend) if a.aspect == "color" else a.phrase
         if a.owner == r.primary and a.aspect in ("mood",):
             continue
+        if not words and a.aspect == "lettering":
+            continue
         parts.append(f"{SHORT_ASPECT[a.aspect]}: {phrase}")
     text = head + "; " + "; ".join(parts) + ". One coherent style, not a collage."
     if blend.palette and not any(a.aspect == "color" for a in r.aspects):
         text = text[:-1] + f" Colours: {_palette_phrase(blend)}."
-    tail = LOCKUP_RENDER if has_lockup(blend, lib) else ""
+    tail = (LOCKUP_RENDER if words else NO_WORDS_RENDER) if has_lockup(blend, lib) else ""
     if len(text) + len(tail) > limit:
         cut = text[: limit - 1 - len(tail) - len(". One coherent style.")].rsplit(";", 1)[0]
         text = cut + ". One coherent style."
     return (text + tail)[:limit]
 
 
-def critique_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
+def critique_lines(blend: StyleBlend, lib: dict[str, Style], words: bool = True) -> list[str]:
     r = plan(blend, lib)
     if not r.order:
         return []
@@ -1208,12 +1224,16 @@ def critique_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
     ]
     out[0] = out[0].rstrip(", ") + "."
     for a in r.aspects:
+        if not words and a.aspect == "lettering":
+            continue
         out.append(f"  - {ASPECTS[a.aspect]} should read as {a.phrase} ({lib[a.owner].name}).")
     out.append(
         "  - Does it read as one coherent style (not a collage of separate looks), with the "
         "primary style clearly leading?"
     )
-    if has_lockup(blend, lib):
+    if has_lockup(blend, lib) and not words:
+        out.append("  - Is it a pure mark with no lettering, built on the chosen layout?")
+    elif has_lockup(blend, lib):
         out.append(
             "  - Are the illustration and the lettering one finished, printable garment "
             "graphic (words on the layout's structure, same line and texture, slogan fits the "
@@ -1595,7 +1615,11 @@ def recommend(
     # lettering), but every locked style stays.
     # The person's colours stay, so a locked colour treatment keeps its configuration.
     room = 6 + sum(1 for p in picks if lib[p.key].category in ("layout", "lettering"))
-    out = StyleBlend(picks=picks[: max(room, len(keep))], primary=primary, palette=palette or [])
+    # Never past the blend's limit; locked picks come first, so they are the ones kept.
+    picks = picks[: min(MAX_PICKS, max(room, len(keep)))]
+    if primary not in {p.key for p in picks}:
+        primary = next((p.key for p in picks if lib[p.key].category == "style"), picks[0].key)
+    out = StyleBlend(picks=picks, primary=primary, palette=palette or [])
     return out, reasons
 
 
