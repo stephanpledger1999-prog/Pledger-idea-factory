@@ -365,8 +365,11 @@
             "type": "string"
           },
           "starter": {
-            "const": "anime_gym_streetwear",
             "default": "anime_gym_streetwear",
+            "enum": [
+              "anime_gym_streetwear",
+              "tactical_faith_streetwear"
+            ],
             "title": "Starter",
             "type": "string"
           }
@@ -4729,6 +4732,20 @@
             "maxLength": 600,
             "title": "Typography",
             "type": "string"
+          },
+          "variant": {
+            "default": "",
+            "enum": [
+              "",
+              "alt_composition",
+              "alt_typography",
+              "type_heavy",
+              "illustration_heavy",
+              "distressed",
+              "clean"
+            ],
+            "title": "Variant",
+            "type": "string"
           }
         },
         "title": "Controls",
@@ -4941,6 +4958,8 @@
                   "tattoo",
                   "texture",
                   "color",
+                  "layout",
+                  "lettering",
                   "custom"
                 ],
                 "type": "string"
@@ -8494,11 +8513,12 @@
                 "one_color_white",
                 "dark_tee",
                 "inverted",
-                "duotone"
+                "duotone",
+                "transparent"
               ],
               "type": "string"
             },
-            "maxItems": 6,
+            "maxItems": 7,
             "title": "Version Kinds",
             "type": "array"
           }
@@ -13315,11 +13335,16 @@
                 "texture",
                 "mood",
                 "placement",
-                "detail_level"
+                "detail_level",
+                "text_placement",
+                "symbolism",
+                "print_feel",
+                "readability",
+                "commercial_feel"
               ],
               "type": "string"
             },
-            "maxItems": 9,
+            "maxItems": 14,
             "title": "Aspects",
             "type": "array"
           },
@@ -13363,11 +13388,16 @@
                 "texture",
                 "mood",
                 "placement",
-                "detail_level"
+                "detail_level",
+                "text_placement",
+                "symbolism",
+                "print_feel",
+                "readability",
+                "commercial_feel"
               ],
               "type": "string"
             },
-            "maxItems": 9,
+            "maxItems": 14,
             "title": "Aspects",
             "type": "array"
           },
@@ -21003,7 +21033,7 @@
     },
     "/api/creative-directions/{direction_id}/apply-starter": {
       "post": {
-        "description": "Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan\ntone, palette, the six settings, audience, subject matter, meaning, looks to avoid and\ntype layout; the starter's notes are added after the person's own. Its name, garments,\nplacement, words, references, content exclusions, areas, equipment and batch defaults\nstay as they are; the previous values are kept in the audit log.",
+        "description": "Bring a saved direction up to a starter's latest look (ADR 0033): styles, the\nvisual style blend (ADR 0034/0036), slogan tone, palette, the six settings, audience,\nsubject matter, meaning, looks to avoid and type layout; the starter's notes are added\nafter the person's own. Its name, garments, placement, words, references, content\nexclusions, areas, equipment and batch defaults stay as they are; the previous values\nare kept in the audit log.",
         "operationId": "apply_starter_api_creative_directions__direction_id__apply_starter_post",
         "parameters": [
           {

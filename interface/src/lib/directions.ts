@@ -88,6 +88,11 @@ export const ASPECTS: { key: Aspect; label: string }[] = [
   { key: "mood", label: "Mood" },
   { key: "placement", label: "Artwork placement" },
   { key: "detail_level", label: "Level of detail" },
+  { key: "text_placement", label: "Text placement" },
+  { key: "symbolism", label: "Symbolism" },
+  { key: "print_feel", label: "Print feel" },
+  { key: "readability", label: "Readability" },
+  { key: "commercial_feel", label: "Commercial feel" },
 ];
 
 export const TYPE_LAYOUTS: { key: NonNullable<DirectionIn["type_layout"]>; label: string; hint: string }[] = [

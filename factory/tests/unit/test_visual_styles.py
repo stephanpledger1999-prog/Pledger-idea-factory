@@ -237,7 +237,9 @@ def test_recommend_reads_brief_garment_and_settings() -> None:
     assert any(k in keys for k in ("seinen", "manga"))
     assert "gothic" in keys
     assert reasons
-    assert len(b.picks) <= 6
+    # At most six looks; an apparel layout and a lettering style come on top (ADR 0036).
+    assert len([p for p in b.picks if LIB[p.key].category not in ("layout", "lettering")]) <= 6
+    assert len(b.picks) <= 8
     locked = [vs.StylePick(key="woodcut", influence=55, locked=True)]
     b2, _ = vs.recommend(LIB, text="cute", locked=locked)
     assert "woodcut" in [p.key for p in b2.picks]

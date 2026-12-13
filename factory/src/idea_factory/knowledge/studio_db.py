@@ -117,6 +117,7 @@ def prepare_pass(
             raise ValueError("accept or discard the proposed edit before working from it")
     changes = (
         clean.get("restyle")
+        or clean.get("variant")
         or clean["change"]
         or any(clean[k] for k in st.TEXT_FIELDS)
         or clean["palette_hex"]

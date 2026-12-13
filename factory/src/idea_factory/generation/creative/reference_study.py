@@ -29,7 +29,7 @@ from idea_factory.knowledge import directions as dr
 from idea_factory.ops.dispatch import dispatch
 
 WORKFLOW = "reference_study"
-PROMPT_VERSION = "reference-study-v1"
+PROMPT_VERSION = "reference-study-v2"
 MAX_IMAGES = 12  # as many as a direction keeps references (api ReferenceTraitIn list)
 
 
@@ -118,7 +118,12 @@ def inputs(
         "reuse in new, original artwork: concrete and visual (line weight and character, "
         "shape language, layout and use of negative space, value structure, colour families "
         "and how much of each, texture technique, typographic treatment, how the mood is "
-        "made). Do not describe what the image depicts, and never name or describe its "
+        "made). For apparel traits say how it is built: where and how the words sit "
+        "against the image (ring, banner, headline band, stacked block), what the symbols "
+        "stand for, how the print feels (ink coverage, distress, halftone, one or two "
+        "inks), what keeps it readable at a distance, and what makes it feel like a premium "
+        "garment graphic someone would buy. Do not describe what the image depicts, and "
+        "never name or describe its "
         "characters, logos, lettering text, brand or artist. Never say to copy, trace or "
         "recreate it.",
         "Then write `combined`: one paragraph that merges the picks into one coherent look "

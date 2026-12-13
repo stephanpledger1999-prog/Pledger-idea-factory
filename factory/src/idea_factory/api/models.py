@@ -551,7 +551,9 @@ JobKind = Literal[
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
 # image model can redraw (generation/colorways.TARGETS).
-VersionKind = Literal["bw", "one_color_black", "one_color_white", "dark_tee", "inverted", "duotone"]
+VersionKind = Literal[
+    "bw", "one_color_black", "one_color_white", "dark_tee", "inverted", "duotone", "transparent"
+]
 RedrawTarget = Literal["dark_tee", "one_color_white", "one_color_black", "two_color"]
 
 
@@ -572,7 +574,7 @@ class JobRequest(Acting):
     mockup: bool = False
     characters: int = Field(default=3, ge=2, le=5)
     # versions: local colour versions, optional image-model redraws, edge handling.
-    version_kinds: list[VersionKind] = Field(default_factory=list, max_length=6)
+    version_kinds: list[VersionKind] = Field(default_factory=list, max_length=7)
     redraw: list[RedrawTarget] = Field(default_factory=list, max_length=4)
     edges: Literal["dither", "threshold", "soft"] = "dither"
     # discover_topics, and make_art from topics: the niche (e.g. gym_apparel) and the route.

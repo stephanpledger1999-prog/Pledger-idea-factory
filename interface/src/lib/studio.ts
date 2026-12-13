@@ -38,6 +38,8 @@ export interface StudioCapabilities {
   role_use: Record<Role, string>;
   aspects: string[];
   backgrounds: string[];
+  /** Design variants of one master (ADR 0036). */
+  variants?: { key: string; label: string; changes: string; keeps: string }[];
   backends: BackendInfo[];
   products: ProductInfo[];
 }
@@ -73,6 +75,8 @@ export interface Controls {
   keep: string;
   change: string;
   avoid: string;
+  /** A design variant of the starting version (ADR 0036); empty for none. */
+  variant?: string;
 }
 
 export interface Version {

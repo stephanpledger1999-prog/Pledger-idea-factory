@@ -29,13 +29,21 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Category = Literal["style", "medium", "tattoo", "texture", "color", "custom"]
+Category = Literal["style", "medium", "tattoo", "texture", "color", "layout", "lettering", "custom"]
 CATEGORIES: dict[str, tuple[str, str]] = {
     "style": ("Artistic style", "The overall look and world of the piece."),
     "medium": ("Medium and finish", "What it looks drawn, painted or printed with."),
     "tattoo": ("Tattoo style", "Tattoo traditions: linework, shading and flash conventions."),
     "texture": ("Texture and surface", "Wear, grain and material on the surface."),
     "color": ("Colour treatment", "How much colour, and which kind."),
+    "layout": (
+        "Apparel layout",
+        "How a garment graphic is built: emblem, ring of text, poster, back statement.",
+    ),
+    "lettering": (
+        "Typography",
+        "How the words are drawn and set: stencil, blackletter, arched, stacked, distressed.",
+    ),
     "custom": ("Your styles", "Styles you described or extracted from an image."),
 }
 
@@ -60,6 +68,10 @@ DEFAULT_AFFINITY: dict[str, dict[str, int]] = {
     "tattoo": {"line": 3, "shading": 2, "composition": 2, "mood": 1},
     "texture": {"texture": 3},
     "color": {"color": 3},
+    # A layout owns the composition and a lettering style owns the lettering: they are the
+    # specialists for that one aspect, so they outrank a style that only touches it.
+    "layout": {"composition": 6, "lettering": 1},
+    "lettering": {"lettering": 4},
     "custom": {"mood": 2, "form": 1, "shading": 1},
 }
 
@@ -665,6 +677,128 @@ SEED: tuple[Style, ...] = (
        "monochrome with one selective accent colour", "",
        ("flat", (INK, BONE, RED)), chroma=None,
        color="monochrome with one selective accent colour where it matters"),
+    # ---- 6. Streetwear and tactical apparel graphics (ADR 0036) -----------------------------
+    # Illustration traditions the faith, warrior and strength apparel look is built from.
+    _s("tattoo_flash", "Tattoo flash", "tattoo",
+       "Classic flash-sheet designs: one bold, iconic image per design, made to be copied "
+       "onto skin.",
+       "tattoo flash design: one iconic motif, bold even outlines, solid black spot shading, "
+       "simple readable shapes",
+       "linear graphic bold traditional", ("lines", (INK, RED, BONE)),
+       affinity={"line": 3, "composition": 2},
+       line="bold, even flash outlines", shading="solid black spot shading and simple whip "
+       "shading", composition="one iconic motif that reads as a stamp", mood="bold and iconic"),
+    _s("pen_and_ink", "Pen and ink", "medium",
+       "Drawn with a technical or dip pen: controlled lines and hatched tone, no grey wash.",
+       "pen-and-ink illustration: controlled nib lines, hatched and cross-hatched tone, "
+       "no washes",
+       "monochrome linear traditional", ("crosshatch", (INK, BONE)),
+       affinity={"line": 3, "shading": 3},
+       line="controlled nib linework with tapered strokes", shading="hatched and "
+       "cross-hatched tone built from lines"),
+    _s("religious_iconography", "Religious iconography", "style",
+       "Sacred imagery used with reverence: crosses, crowns of thorns, halos, doves, "
+       "lions, open hands, stained-glass and icon structure.",
+       "reverent religious iconography: sacred symbols, frontal icon-like figures, halos, "
+       "radiance and solemn symmetry",
+       "ornate traditional", ("rays", (INK, GOLD, BONE)),
+       form="frontal, iconic figures and sacred symbols drawn with reverence",
+       composition="symmetrical, centred icon structure with radiance or a halo behind",
+       mood="solemn, reverent and resolute",
+       lettering="scripture-like serif or blackletter set with dignity"),
+    _s("tactical", "Tactical and militant symbolism", "style",
+       "Military discipline as a visual language: insignia, chevrons, crossed blades, "
+       "helmets, ranks and unit-patch structure, used as symbols, never as glorified "
+       "violence.",
+       "tactical and militant symbolism: insignia, chevrons, crossed blades, helmets and "
+       "unit-patch structure, disciplined and austere",
+       "bold graphic rough", ("stencil", ("#4b5320", INK, BONE)),
+       form="austere soldiers, helmets, armour and gear seen as symbols of discipline",
+       composition="insignia and unit-patch structure: crests, chevrons, crossed elements",
+       mood="disciplined, resolute and battle-ready",
+       lettering="military stencil and serial-number type"),
+    _s("strength_culture", "Strength culture", "style",
+       "Iron and grit treated as heritage: old-school strongmen, chalk, iron plates, "
+       "lions and bulls as symbols, the quiet weight of discipline.",
+       "strength-culture imagery: old-school iron, chalk and grit treated as heritage "
+       "symbols, heavy and earned",
+       "bold vintage rough", ("blocks", (INK, BONE, GOLD)),
+       form="powerful, heavy forms: iron, muscle as sculpture, lions and bulls as emblems",
+       mood="heavy, earned and unbreakable",
+       lettering="heavy athletic block letters"),
+    # Apparel layouts: how the graphic is built on the garment.
+    _s("circular_emblem", "Circular emblem with ring text", "layout",
+       "A central illustration inside a circle, with words curving around it top and "
+       "bottom, like a seal.",
+       "circular emblem: central illustration framed by a ring with curved uppercase text "
+       "along the top and bottom arcs",
+       "graphic bold", ("rays", (INK, BONE)),
+       composition="central image inside a ring, words on the top and bottom arcs, small "
+       "separators where they meet",
+       lettering="uppercase words curved along the ring"),
+    _s("badge_crest", "Badge and crest", "layout",
+       "A shield, crest or patch shape that holds the image and a banner of words.",
+       "badge or crest layout: the image held inside a shield, crest or patch outline with "
+       "a ribbon banner of words",
+       "graphic ornate", ("ornament", (INK, GOLD, BONE)),
+       composition="symmetrical shield or patch holding the image, ribbon banner below",
+       lettering="words on a ribbon banner and a small arched top line"),
+    _s("poster_layout", "Poster layout", "layout",
+       "Built like a poster: a big headline, the image as the main block and small "
+       "supporting lines.",
+       "poster-structured graphic: a dominant headline, one large image block and small "
+       "supporting lines of text, strict hierarchy",
+       "graphic bold", ("grid", (INK, BONE, RED)),
+       composition="poster structure: headline band, one large image block, small footer "
+       "lines",
+       lettering="a dominant headline with small supporting lines"),
+    _s("back_statement", "Back-print statement", "layout",
+       "A large graphic for the back of a shirt or hoodie, reading from across a room.",
+       "large back-print statement graphic: tall composition filling a 12 x 16 inch back "
+       "print, strong silhouette readable at a distance",
+       "bold graphic", ("blocks", (INK, BONE)),
+       composition="tall back print: headline across the shoulders, main image below, small "
+       "footer line",
+       lettering="large headline across the shoulders, small footer text"),
+    _s("negative_space", "Balanced negative space", "layout",
+       "Lets empty space do work: the image breathes and reads instantly.",
+       "balanced negative space: a clear silhouette with generous empty space around it",
+       "minimal clean", ("flat", (INK, BONE)),
+       composition="clear silhouette with generous, balanced negative space; nothing "
+       "crowds the edges"),
+    # Typography styles: how the words are drawn and set.
+    _s("bold_uppercase", "Bold uppercase", "lettering",
+       "Heavy capital letters that hit hard: condensed or wide, tightly set.",
+       "bold, heavy uppercase lettering, tightly set",
+       "bold graphic", ("blocks", (INK, BONE)),
+       lettering="heavy condensed uppercase, tightly tracked"),
+    _s("distressed_type", "Distressed lettering", "lettering",
+       "Letters worn like an old print: cracks and missing ink inside the strokes.",
+       "distressed lettering with cracked, worn ink inside the strokes",
+       "rough vintage", ("cracks", (INK, BONE)),
+       lettering="letterforms worn with cracks and missing ink, still fully legible",
+       texture="worn ink inside the letter strokes"),
+    _s("military_stencil", "Military stencil", "lettering",
+       "Stencil letters with bridges, like crates and gear markings.",
+       "military stencil lettering with bridged letterforms",
+       "rough graphic", ("stencil", ("#4b5320", INK)),
+       lettering="military stencil capitals with bridged letterforms, utilitarian spacing"),
+    _s("blackletter", "Blackletter", "lettering",
+       "Gothic calligraphic letters with broken strokes, like old scripture and "
+       "manuscripts.",
+       "blackletter (gothic) lettering with broken, angular pen strokes",
+       "ornate vintage traditional", ("ornament", (INK, BONE)),
+       lettering="sharp blackletter (textura or fraktur) with broken, angular strokes"),
+    _s("arched_type", "Curved and arched text", "lettering",
+       "Words set on a curve: arched over the image or around a circle.",
+       "lettering set on a curve, arched over the image or around a circle",
+       "graphic", ("arches", (INK, BONE)),
+       lettering="words on a true arc over or around the image, evenly spaced"),
+    _s("stacked_type", "Stacked type", "lettering",
+       "Several short words stacked into a tight block, each line filling the same width.",
+       "stacked lettering: short words stacked into a tight justified block",
+       "bold graphic", ("grid", (INK, BONE)),
+       lettering="short words stacked in a tight block, each line the same width"),
 )  # fmt: skip
 
 SEED_KEYS = frozenset(s.key for s in SEED)
@@ -739,6 +873,27 @@ PAIRS: tuple[tuple[str, str, str], ...] = (
     ("blackwork", "pure_bw", "blackwork is pure black ink"),
     ("engraving", "single_ink", "engraving prints in one ink"),
     ("woodcut", "two_tone", "woodcuts print in one or two colours"),
+    # Streetwear and tactical apparel graphics (ADR 0036).
+    ("circular_emblem", "arched_type", "ring text is what makes an emblem a seal"),
+    ("circular_emblem", "engraving", "engraved line inside a ring reads like a struck medal"),
+    ("circular_emblem", "blackwork", "a solid black emblem stays legible at any size"),
+    ("badge_crest", "blackletter", "blackletter banners belong on crests"),
+    ("badge_crest", "tactical", "crests and unit patches share one structure"),
+    ("back_statement", "bold_uppercase", "a heavy headline carries a back print at distance"),
+    ("back_statement", "distressed", "a worn print surface makes a big back piece feel lived in"),
+    ("poster_layout", "stacked_type", "stacked words make a poster headline"),
+    ("tactical", "military_stencil", "stencil type is the voice of gear and crates"),
+    ("tactical", "woodcut", "carved blacks give militant symbols weight"),
+    ("religious_iconography", "engraving", "devotional prints were engraved"),
+    ("religious_iconography", "blackletter", "blackletter is the lettering of scripture"),
+    ("religious_iconography", "woodcut", "woodcut is the oldest devotional print"),
+    ("strength_culture", "bold_uppercase", "heavy letters suit heavy iron"),
+    ("strength_culture", "engraving", "engraving turns strongmen into heritage"),
+    ("tattoo_flash", "pure_bw", "flash in one ink prints clean"),
+    ("tattoo_flash", "blackwork", "flash shading is solid black"),
+    ("pen_and_ink", "crosshatching", "pen and ink builds tone by hatching"),
+    ("distressed_type", "distressed", "worn letters and a worn image share one print"),
+    ("blackletter", "gothic", "blackletter is gothic lettering"),
 )  # fmt: skip
 
 
@@ -942,8 +1097,9 @@ def _color_phrase(a: AspectPlan, blend: StyleBlend) -> str:
     return f"{a.phrase}, using {_palette_phrase(blend)}"
 
 
-def recipe_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
-    """The blend as an art direction a reasoning stage can work with: who owns what."""
+def recipe_lines(blend: StyleBlend, lib: dict[str, Style], words: bool = True) -> list[str]:
+    """The blend as an art direction a reasoning stage can work with: who owns what.
+    Without words in the piece (a pure mark), the lettering aspect is left out."""
     r = plan(blend, lib)
     if not r.order:
         return []
@@ -961,6 +1117,8 @@ def recipe_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
             + "."
         )
     for a in r.aspects:
+        if not words and a.aspect == "lettering":
+            continue
         phrase = _color_phrase(a, blend) if a.aspect == "color" else a.phrase
         line = f"- {ASPECTS[a.aspect]}: {phrase} (from {lib[a.owner].name})"
         if a.support:
@@ -985,14 +1143,44 @@ BLEND_RULE = (
 )
 
 
-def settings_block(blend: StyleBlend, lib: dict[str, Style]) -> str:
-    lines = recipe_lines(blend, lib)
+LOCKUP_RULE = (
+    "Apparel layout and lettering are chosen: design the illustration and the words as ONE "
+    "locked-up garment graphic, as a professional apparel designer would. The words sit on "
+    "the layout's structure (ring, banner, headline band), share the illustration's line "
+    "weight and texture, and the slogan's meaning fits the image; never a drawing with text "
+    "placed near it. Keep it printable: solid shapes, no hairlines that vanish at print size."
+)
+LOCKUP_ORDER = ("composition", "lettering", "color", "texture", "line", "shading", "form", "mood")
+LOCKUP_RENDER = " Image and lettering locked up as one printable garment graphic."
+NO_WORDS_RULE = (
+    "This piece carries no words: the apparel layout shapes the mark's silhouette and "
+    "structure only; draw no lettering, banners of text or letter-like shapes."
+)
+NO_WORDS_RENDER = " No lettering in the image."
+
+
+def has_lockup(blend: StyleBlend, lib: dict[str, Style]) -> bool:
+    """Whether the blend asks for an apparel layout or a lettering style (ADR 0036)."""
+    return any(
+        p.key in lib and lib[p.key].category in ("layout", "lettering") for p in blend.active()
+    )
+
+
+def settings_block(blend: StyleBlend, lib: dict[str, Style], words: bool = True) -> str:
+    """words=False for a text-free piece (a pure emblem, or art whose slogan is set
+    separately): the lockup rule and the lettering aspect are left out (ADR 0036)."""
+    lines = recipe_lines(blend, lib, words)
     if not lines:
         return ""
-    return "\n".join(["VISUAL STYLE BLEND (the person's chosen styles):", *lines, BLEND_RULE])
+    rules = [BLEND_RULE]
+    if has_lockup(blend, lib):
+        rules.append(LOCKUP_RULE if words else NO_WORDS_RULE)
+    return "\n".join(["VISUAL STYLE BLEND (the person's chosen styles):", *lines, *rules])
 
 
-def render_text(blend: StyleBlend, lib: dict[str, Style], limit: int = 520) -> str:
+def render_text(
+    blend: StyleBlend, lib: dict[str, Style], limit: int = 520, words: bool = True
+) -> str:
     """The compact style rule added to the image instruction: owners per aspect."""
     r = plan(blend, lib)
     if not r.order:
@@ -1002,21 +1190,29 @@ def render_text(blend: StyleBlend, lib: dict[str, Style], limit: int = 520) -> s
     if names[r.primary] < 75 and len(r.order) > 1:
         head += f" ({influence_word(names[r.primary])})"
     parts = []
-    for a in r.aspects:
+    aspects = r.aspects
+    if has_lockup(blend, lib):
+        # A garment graphic lives on its layout, lettering and ink: those go first so the
+        # length cap never drops them (ADR 0036).
+        aspects = sorted(aspects, key=lambda a: LOCKUP_ORDER.index(a.aspect))
+    for a in aspects:
         phrase = _color_phrase(a, blend) if a.aspect == "color" else a.phrase
         if a.owner == r.primary and a.aspect in ("mood",):
+            continue
+        if not words and a.aspect == "lettering":
             continue
         parts.append(f"{SHORT_ASPECT[a.aspect]}: {phrase}")
     text = head + "; " + "; ".join(parts) + ". One coherent style, not a collage."
     if blend.palette and not any(a.aspect == "color" for a in r.aspects):
         text = text[:-1] + f" Colours: {_palette_phrase(blend)}."
-    if len(text) > limit:
-        cut = text[: limit - 1].rsplit(";", 1)[0]
+    tail = (LOCKUP_RENDER if words else NO_WORDS_RENDER) if has_lockup(blend, lib) else ""
+    if len(text) + len(tail) > limit:
+        cut = text[: limit - 1 - len(tail) - len(". One coherent style.")].rsplit(";", 1)[0]
         text = cut + ". One coherent style."
-    return text[:limit]
+    return (text + tail)[:limit]
 
 
-def critique_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
+def critique_lines(blend: StyleBlend, lib: dict[str, Style], words: bool = True) -> list[str]:
     r = plan(blend, lib)
     if not r.order:
         return []
@@ -1028,11 +1224,21 @@ def critique_lines(blend: StyleBlend, lib: dict[str, Style]) -> list[str]:
     ]
     out[0] = out[0].rstrip(", ") + "."
     for a in r.aspects:
+        if not words and a.aspect == "lettering":
+            continue
         out.append(f"  - {ASPECTS[a.aspect]} should read as {a.phrase} ({lib[a.owner].name}).")
     out.append(
         "  - Does it read as one coherent style (not a collage of separate looks), with the "
         "primary style clearly leading?"
     )
+    if has_lockup(blend, lib) and not words:
+        out.append("  - Is it a pure mark with no lettering, built on the chosen layout?")
+    elif has_lockup(blend, lib):
+        out.append(
+            "  - Are the illustration and the lettering one finished, printable garment "
+            "graphic (words on the layout's structure, same line and texture, slogan fits the "
+            "image), not a drawing with text placed near it?"
+        )
     return out
 
 
@@ -1144,7 +1350,8 @@ def compatible_with(key: str, lib: dict[str, Style], others: list[str]) -> bool:
 def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> list[dict[str, Any]]:
     """Styles that pair well with the current selection, and swaps for conflicting picks."""
     act = [p.key for p in blend.active() if p.key in lib]
-    out: list[dict[str, Any]] = []
+    out: list[dict[str, Any]] = []  # fixes for conflicts
+    pairs: list[dict[str, Any]] = []
     # Every pick, avoided ones too: an avoided style is never offered back as an addition
     # or a swap (clicking it would do nothing, or only remove the other style).
     seen = {p.key for p in blend.picks}
@@ -1157,8 +1364,8 @@ def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> lis
                 and other in lib
                 and compatible_with(other, lib, act)
             ):
-                out.append({"key": other, "name": lib[other].name, "why": why, "with": have,
-                            "kind": "pairs_well"})  # fmt: skip
+                pairs.append({"key": other, "name": lib[other].name, "why": why, "with": have,
+                              "kind": "pairs_well"})  # fmt: skip
                 seen.add(other)
     removed: set[str] = set()
     for c in conflicts(blend, lib):
@@ -1202,7 +1409,8 @@ def suggestions(blend: StyleBlend, lib: dict[str, Style], limit: int = 6) -> lis
             out.append({"key": weaker, "name": lib[weaker].name, "kind": "remove",
                         "replaces": weaker, "why": why})  # fmt: skip
             removed.add(weaker)
-    return out[:limit]
+    # Fixes first: with a large library the pairings alone can fill the list.
+    return [*out, *pairs][:limit]
 
 
 # ---- Surprise me and AI recommend -----------------------------------------------------------
@@ -1276,10 +1484,26 @@ SIGNALS: dict[str, tuple[str, ...]] = {
     "minimal": ("minimalism", "fine_line", "single_ink"),
     "kids": ("comic_book", "full_color"),
     "hat": ("minimalism", "single_ink"),
+    "tactical": ("tactical", "military_stencil", "badge_crest"),
+    "military": ("tactical", "military_stencil", "woodcut"),
+    "warrior": ("tactical", "engraving", "circular_emblem"),
+    "warfare": ("tactical", "religious_iconography", "blackwork"),
+    "spiritual": ("religious_iconography", "engraving", "blackletter"),
+    "christ": ("religious_iconography", "engraving", "blackletter"),
+    "cross": ("religious_iconography", "woodcut"),
+    "discipline": ("strength_culture", "bold_uppercase", "pure_bw"),
+    "strength": ("strength_culture", "engraving", "bold_uppercase"),
+    "powerlift": ("strength_culture", "woodcut", "distressed"),
+    "brotherhood": ("badge_crest", "tactical", "bold_uppercase"),
+    "emblem": ("circular_emblem", "arched_type", "blackwork"),
+    "badge": ("badge_crest", "arched_type"),
+    "back print": ("back_statement", "bold_uppercase", "distressed"),
+    "flash": ("tattoo_flash", "blackwork"),
 }
 # Words that name a look outright weigh more than words about the audience.
 STRONG_WORDS = {"anime": 4, "manga": 4, "gothic": 4, "tattoo": 4, "japanese": 4, "cyber": 4,
-                "luxury": 4, "vintage": 4, "retro": 4, "engrav": 4}  # fmt: skip
+                "luxury": 4, "vintage": 4, "retro": 4, "engrav": 4, "tactical": 4,
+                "military": 4, "emblem": 4, "flash": 4}  # fmt: skip
 CONTROL_SIGNALS: dict[tuple[str, str], tuple[str, ...]] = {
     ("maturity", "mature"): ("semi_realism", "black_grey"),
     ("maturity", "playful"): ("comic_book", "full_color"),
@@ -1343,7 +1567,15 @@ def recommend(
     chosen = [p.key for p in keep]
     picks = list(keep)
     reasons = [f"{lib[p.key].name}: you locked it" for p in keep]
-    for cat, inf in (("style", 80), ("medium", 60), ("tattoo", 40), ("texture", 35), ("color", 70)):
+    for cat, inf in (
+        ("style", 80),
+        ("medium", 60),
+        ("tattoo", 40),
+        ("texture", 35),
+        ("color", 70),
+        ("layout", 60),
+        ("lettering", 55),
+    ):
         if any(lib[k].category == cat for k in chosen):
             continue
         ranked = sorted(
@@ -1358,7 +1590,8 @@ def recommend(
                 break
     # A second artistic style the brief clearly asks for supports the first (blend, not pick).
     styles_now = [k for k in chosen if lib[k].category == "style"]
-    if styles_now and len(picks) < 6:
+    looks = [p for p in picks if lib[p.key].category not in ("layout", "lettering")]
+    if styles_now and len(looks) < 6:
         top = max(score.get(k, 0) for k in styles_now)
         extra = sorted(
             (s for s in lib.values() if s.category == "style" and s.key not in chosen
@@ -1378,15 +1611,24 @@ def recommend(
             picks.append(StylePick(key=fallback, influence=70))
             reasons.append(f"{lib[fallback].name}: a versatile base when the brief names no style")
     primary = next((p.key for p in picks if lib[p.key].category == "style"), chosen[0])
-    # At most six suggestions, but every locked style stays.
+    # At most six suggestions (eight when the brief asks for an apparel layout and
+    # lettering), but every locked style stays.
     # The person's colours stay, so a locked colour treatment keeps its configuration.
-    out = StyleBlend(picks=picks[: max(6, len(keep))], primary=primary, palette=palette or [])
+    room = 6 + sum(1 for p in picks if lib[p.key].category in ("layout", "lettering"))
+    # Never past the blend's limit; locked picks come first, so they are the ones kept.
+    picks = picks[: min(MAX_PICKS, max(room, len(keep)))]
+    if primary not in {p.key for p in picks}:
+        primary = next((p.key for p in picks if lib[p.key].category == "style"), picks[0].key)
+    out = StyleBlend(picks=picks, primary=primary, palette=palette or [])
     return out, reasons
 
 
 # ---- custom styles from words ---------------------------------------------------------------
 
 CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
+    # Checked first: "stencil lettering" is lettering and "back print layout" a layout.
+    "lettering": ("lettering", "typeface", "font", "letters", "typography", "blackletter"),
+    "layout": ("layout", "emblem", "badge", "crest", "seal", "composition"),
     "medium": ("pencil", "ink", "paint", "watercolor", "watercolour", "charcoal", "print",
                "marker", "pastel", "gouache", "pen", "spray", "linocut", "collage"),
     "tattoo": ("tattoo", "flash"),
@@ -1418,7 +1660,7 @@ def style_from_words(name: str, words: str, lib: dict[str, Style]) -> dict[str, 
     look = " ".join(words.split())[:300] or name
     main = {
         "style": "mood", "medium": "shading", "tattoo": "line", "texture": "texture",
-        "color": "color",
+        "color": "color", "layout": "composition", "lettering": "lettering",
     }[category]  # fmt: skip
     aspects: dict[str, str] = {main: look}
     for s in near[:3]:

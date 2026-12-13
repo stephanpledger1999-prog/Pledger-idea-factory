@@ -43,7 +43,7 @@ class ReferenceTraitIn(BaseModel):
 
     kind: Literal["artwork", "upload"]
     id: UUID
-    aspects: list[adm.Aspect] = Field(default_factory=list, max_length=9)
+    aspects: list[adm.Aspect] = Field(default_factory=list, max_length=14)
     guidance: str = Field(default="", max_length=900)
 
     @field_validator("aspects")
@@ -504,7 +504,10 @@ def starters(ctx: DB) -> list[Starter]:
            ORDER BY (name ILIKE '%%planned%%') DESC, updated_at DESC LIMIT 1""",
         (ctx.business_id,),
     ).fetchone()
-    return [Starter(**ANIME_GYM_STREETWEAR, direction=anime_gym_direction(areas, preset))]
+    return [
+        Starter(**ANIME_GYM_STREETWEAR, direction=anime_gym_direction(areas, preset)),
+        Starter(**TACTICAL_STREETWEAR, direction=tactical_direction(areas, preset)),
+    ]
 
 
 # The Anime Gym Streetwear starter (ADR 0031, updated by ADR 0033): mature seinen-inspired
@@ -598,6 +601,115 @@ def anime_gym_direction(areas: set[str], preset: Any) -> dict[str, Any]:
         "reference_traits": [],
         "reference_guidance": "",
     }
+
+
+# The Tactical Faith Streetwear starter (ADR 0036): the design language of premium
+# faith, warrior and strength apparel graphics (large monochrome back prints, distressed
+# ink, engraved / woodcut / tattoo-flash linework, emblems with ring text, bold uppercase,
+# stencil and blackletter lettering) as an original look. Brands in this genre are a
+# reference for the *kind* of design only: no artwork, slogan, logo or identity of any brand
+# is named, copied or imitated.
+TACTICAL_STREETWEAR: dict[str, str] = {
+    "key": "tactical_faith_streetwear",
+    "name": "Tactical Faith Streetwear",
+    "description": "Premium faith, warrior and strength apparel graphics: large monochrome "
+    "back prints, emblems with ring text, engraved and woodcut linework, distressed ink and "
+    "bold uppercase, stencil or blackletter lettering, all original.",
+}
+TACTICAL_LOOK: dict[str, Any] = {
+    "art_styles": [
+        "monochrome engraved and woodcut illustration",
+        "tattoo flash and blackwork linework",
+        "emblem and crest layouts with ring text",
+        "distressed screen-print ink texture",
+    ],
+    "slogan_tone": "short, weighty and declarative: faith, duty, discipline, sacrifice, "
+    "brotherhood; scripture-like or creed-like, never cheesy or generic motivational",
+    "palette": ["ink black", "bone white"],
+    "notes": "Professional apparel graphics, not illustrations with text added: the image "
+    "and the lettering are one locked-up composition (central illustration, words on a ring, "
+    "banner or headline band), printable in one ink, with balanced negative space. Make an "
+    "original piece with the feel of the genre; never copy a brand's artwork, slogans, logos "
+    "or identity.",
+    "controls": {
+        "interpretation": "symbolic",
+        "maturity": "mature",
+        "intensity": "bold",
+        "detail": "intricate",
+        "gym_imagery": "subtle",
+        "anime_influence": None,
+    },
+    "interpretations": [],
+    "audience": "Men and women who train, serve or lead: lifters, veterans and first "
+    "responders, people of faith who see discipline as a spiritual practice.",
+    "subject_matter": "Armoured warriors and crusader knights, lions, eagles and wolves, "
+    "crosses, crowns of thorns, swords and shields, helmets, broken chains, skulls as "
+    "memento mori, mountains and storms, iron and stone; original symbols only.",
+    "meaning": "Faith, purpose, sacrifice, strength, discipline, spiritual warfare, "
+    "resilience, courage, accountability, brotherhood, ambition.",
+    "avoid_look": [
+        "copied brand artwork, slogans or logos",
+        "generic AI illustration polish",
+        "cartoon or cute characters",
+        "clip-art crosses and flags",
+        "full-colour rendering",
+        "text placed beside the picture instead of designed with it",
+        "thin hairlines that vanish when printed",
+        "gore or glorified violence",
+        "cheesy motivational poster type",
+    ],
+    "type_layout": "above",
+}
+TACTICAL_STYLES: dict[str, Any] = {
+    "picks": [
+        {"key": "engraving", "influence": 75}, {"key": "woodcut", "influence": 45},
+        {"key": "tattoo_flash", "influence": 40}, {"key": "religious_iconography", "influence": 40},
+        {"key": "tactical", "influence": 35}, {"key": "circular_emblem", "influence": 60},
+        {"key": "bold_uppercase", "influence": 60}, {"key": "arched_type", "influence": 45},
+        {"key": "distressed", "influence": 55}, {"key": "pure_bw", "influence": 85},
+    ],
+    "primary": "engraving",
+    "palette": ["ink black", "bone white"],
+}  # fmt: skip
+
+
+def tactical_direction(areas: set[str], preset: Any) -> dict[str, Any]:
+    return {
+        "name": TACTICAL_STREETWEAR["name"],
+        **TACTICAL_LOOK,
+        "style_blend": TACTICAL_STYLES,
+        "garments": ["oversized_tee", "hoodie", "hat"],
+        "placement": "front_emblem_back_print",
+        "lettering": "in_art",
+        "reference_artwork_ids": [],
+        "reference_notes": "",
+        "avoid": [
+            "existing brands' artwork, slogans, logos or identities",
+            "real military unit insignia",
+            "hate symbols or extremist imagery",
+        ],
+        "avoid_areas": [a for a in ("anime_fan_art",) if a in areas],
+        "include_areas": [
+            a
+            for a in ("christian_art", "military_inspired", "gym_apparel", "streetwear")
+            if a in areas
+        ],
+        "equipment_preset_id": str(preset[0]) if preset else None,
+        "variety": "balanced",
+        "quantity": 4,
+        "reference_traits": [],
+        "reference_guidance": "",
+    }
+
+
+STARTER_LOOKS: dict[str, dict[str, Any]] = {
+    "anime_gym_streetwear": ANIME_GYM_LOOK,
+    "tactical_faith_streetwear": TACTICAL_LOOK,
+}
+STARTER_BLENDS: dict[str, dict[str, Any]] = {
+    "anime_gym_streetwear": ANIME_GYM_STYLES,
+    "tactical_faith_streetwear": TACTICAL_STYLES,
+}
 
 
 # Composing a brief -----------------------------------------------------------------------
@@ -781,25 +893,27 @@ def compose(body: ComposeRequest, ctx: DB) -> Composed:
 
 
 class ApplyStarter(Acting):
-    starter: Literal["anime_gym_streetwear"] = "anime_gym_streetwear"
+    starter: Literal["anime_gym_streetwear", "tactical_faith_streetwear"] = "anime_gym_streetwear"
 
 
 _LOOK_FIELDS = {
     "art_styles", "slogan_tone", "palette", "notes", "controls", "interpretations", "audience",
-    "subject_matter", "meaning", "avoid_look", "type_layout",
+    "subject_matter", "meaning", "avoid_look", "type_layout", "style_blend",
 }  # fmt: skip
 
 
 @router.post("/creative-directions/{direction_id}/apply-starter")
 def apply_starter(direction_id: UUID, body: ApplyStarter, ctx: DB) -> DirectionView:
-    """Bring a saved direction up to a starter's latest look (ADR 0033): styles, slogan
-    tone, palette, the six settings, audience, subject matter, meaning, looks to avoid and
-    type layout; the starter's notes are added after the person's own. Its name, garments,
-    placement, words, references, content exclusions, areas, equipment and batch defaults
-    stay as they are; the previous values are kept in the audit log."""
+    """Bring a saved direction up to a starter's latest look (ADR 0033): styles, the
+    visual style blend (ADR 0034/0036), slogan tone, palette, the six settings, audience,
+    subject matter, meaning, looks to avoid and type layout; the starter's notes are added
+    after the person's own. Its name, garments, placement, words, references, content
+    exclusions, areas, equipment and batch defaults stay as they are; the previous values
+    are kept in the audit log."""
     actor = ctx.actor(body.actor)
     before = direction_view(ctx, direction_id)
-    look = ANIME_GYM_LOOK
+    look = STARTER_LOOKS[body.starter]
+    blend = _blend(ctx, vs.parse_blend(STARTER_BLENDS[body.starter]))
     avoid_look = list(dict.fromkeys([*before.avoid_look, *look["avoid_look"]]))[:20]
     # The person's own notes stay, ahead of the starter's (applied once, not repeated).
     own = before.notes.replace(look["notes"], "").strip()
@@ -808,12 +922,12 @@ def apply_starter(direction_id: UUID, body: ApplyStarter, ctx: DB) -> DirectionV
         """UPDATE creative_direction SET art_styles = %s, slogan_tone = %s, palette = %s,
                notes = %s, controls = %s, interpretations = %s, audience = %s,
                subject_matter = %s, meaning = %s, avoid_look = %s, type_layout = %s,
-               updated_by = %s, updated_at = now()
+               style_blend = %s, updated_by = %s, updated_at = now()
            WHERE id = %s AND business_id = %s""",
         (Jsonb(look["art_styles"]), look["slogan_tone"], Jsonb(look["palette"]), notes,
          Jsonb(look["controls"]), Jsonb(look["interpretations"]), look["audience"],
          look["subject_matter"], look["meaning"], Jsonb(avoid_look), look["type_layout"],
-         actor, direction_id, ctx.business_id),
+         Jsonb(blend.model_dump(mode="json")), actor, direction_id, ctx.business_id),
     )  # fmt: skip
     ctx.audit(
         actor,
