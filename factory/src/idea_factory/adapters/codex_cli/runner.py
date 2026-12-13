@@ -89,6 +89,9 @@ _AUTH_WORDS = re.compile(r"not logged in|login required|unauthori[sz]ed|401|sign
 STREAM_LIMIT = 16 * 1024 * 1024
 
 
+MAX_AGENT_MESSAGE = 100_000
+
+
 class CodexStatus(StrEnum):
     SUCCEEDED = "succeeded"
     NO_IMAGE = "no_image"
@@ -324,7 +327,9 @@ class CodexRunner:
                 out.usage = e.get("usage") or {}
             item = e.get("item") or {}
             if item.get("type") == "agent_message" and item.get("text"):
-                out.agent_messages.append(str(item["text"])[:12000])
+                # Long structured answers (an Artwork DNA analysis runs ~20,000 characters)
+                # must arrive whole; cutting them makes the JSON unreadable.
+                out.agent_messages.append(str(item["text"])[:MAX_AGENT_MESSAGE])
             if kind in ("error", "turn.failed") or item.get("type") == "error":
                 msg = e.get("message") or item.get("message") or json.dumps(e)[:500]
                 if isinstance(e.get("error"), dict):

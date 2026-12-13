@@ -77,6 +77,12 @@ def blend_from(
                 scored.append((i["share"] * weight, i["label"], cat, i.get("evidence", ""),
                                bool(i.get("locked"))))  # fmt: skip
     scored.sort(key=lambda t: -t[0])
+    # The strongest trait of each library category goes first, so a blend's textures (or
+    # palette) are not crowded out by many strong style traits; the rest follow by score.
+    firsts: dict[str, tuple[float, str, str, str, bool]] = {}
+    for t in scored:
+        firsts.setdefault(PICK_CATEGORIES[t[2]][0], t)
+    scored = list(firsts.values()) + [t for t in scored if t not in firsts.values()]
     picks: dict[str, vs.StylePick] = {}
     created: list[str] = []
     for score, label, cat, evidence, locked in scored:

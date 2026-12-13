@@ -82,6 +82,7 @@ export type Lineage = {
     created_at: string;
     profile_id: string | null;
     profile_name: string | null;
+    blended_from: { name: string; artwork_id: string | null }[];
   }[];
   used_for: { generation_id: string; run_id: string | null; fidelity: string; created_at: string; artworks: { artwork_id: string; title: string }[] }[];
 };

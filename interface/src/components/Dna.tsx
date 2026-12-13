@@ -354,6 +354,23 @@ function LineageView({ v }: { v: ArtworkDna }) {
             )}{" "}
             ({f.fidelity}) · kept {f.keep.join(", ")} · changed {f.change.join(", ")}
           </div>
+          {f.blended_from.length > 0 && (
+            <div className="text-mute">
+              Blended from{" "}
+              {f.blended_from.map((b, n) => (
+                <span key={`${b.artwork_id ?? b.name}-${n}`}>
+                  {n > 0 && ", "}
+                  {b.artwork_id ? (
+                    <Link href={`/artwork?id=${b.artwork_id}`} className="text-gold hover:underline">
+                      {b.name || "an artwork"}
+                    </Link>
+                  ) : (
+                    b.name || "a saved DNA"
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           {f.comparison ? <ComparisonView c={f.comparison} /> : <p className="text-mute">Not compared yet: analyse this piece to see what was kept.</p>}
         </div>
       ))}
