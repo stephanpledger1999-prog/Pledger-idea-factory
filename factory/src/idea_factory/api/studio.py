@@ -57,6 +57,12 @@ class Controls(BaseModel):
     # Visual Style Studio (ADR 0034): change only the artistic treatment to this blend,
     # keeping subject, composition, proportions and placement.
     restyle: vs.StyleBlend | None = None
+    # A design variant of the starting version (ADR 0036): alternate composition or
+    # typography, typography- or illustration-led, distressed or clean.
+    variant: Literal[
+        "", "alt_composition", "alt_typography", "type_heavy", "illustration_heavy",
+        "distressed", "clean",
+    ] = ""  # fmt: skip
 
 
 class PassSpec(BaseModel):
@@ -153,6 +159,10 @@ def capabilities(ctx: DB) -> dict[str, Any]:
         "role_use": st.ROLE_USE,
         "aspects": list(st.ASPECTS),
         "backgrounds": list(st.BACKGROUNDS),
+        "variants": [
+            {"key": k, "label": v[0], "changes": v[1], "keeps": v[2]}
+            for k, v in st.VARIANTS.items()
+        ],
         "backends": [
             {"key": b.key, "label": b.label, "model": b.model, "controls": st.capabilities(b.key)}
             for b in st.CAPABILITIES.values()
@@ -640,6 +650,8 @@ def _prepare(ctx: Ctx, design_id: UUID, spec: PassSpec) -> dict[str, Any]:
     controls["restyle"], controls["restyle_label"] = restyle_text(ctx, spec.controls.restyle)
     if controls["restyle"] and spec.action == "generate":
         raise HTTPException(422, "a restyle starts from a version: choose one to restyle")
+    if spec.controls.variant and spec.action == "generate":
+        raise HTTPException(422, "a design variant starts from a version: choose one first")
     try:
         return sdb.prepare_pass(
             ctx.conn,

@@ -562,7 +562,11 @@ function PassControls({
   useEffect(() => setPreview(null), [action, baseId, count, backend, design.references.map((r) => `${r.id}${r.role}${r.strength}${r.active}`).join()]);
   const restyling = action !== "generate" && !isEmpty(restyle);
   useEffect(() => setPreview(null), [JSON.stringify(restyle)]);
-  const spec = () => ({ action, base_version_id: baseId, controls: restyling ? { ...c, restyle } : c, count: action === "variation" ? count : 1, backend });
+  const spec = () => {
+    // A variant applies to a starting version only.
+    const base = action === "generate" ? { ...c, variant: "" } : c;
+    return { action, base_version_id: baseId, controls: restyling ? { ...base, restyle } : base, count: action === "variation" ? count : 1, backend };
+  };
   const caps0 = caps.backends.find((b) => b.key === backend);
 
   const doPreview = () =>
@@ -603,6 +607,26 @@ function PassControls({
         <Field name="Change" value={c.change} onChange={(v) => set({ change: v })} rows={2} placeholder="e.g. the typography: heavier, condensed" />
         <Field name="Avoid" value={c.avoid} onChange={(v) => set({ avoid: v })} rows={2} placeholder="e.g. gradients, drop shadows" />
       </div>
+      {action !== "generate" && (caps.variants ?? []).length > 0 && (
+        <div className="space-y-2 rounded-md border border-line p-2" data-testid="variants">
+          <div className={label}>Design variant</div>
+          <p className="text-[11px] text-mute">The same design in the same visual language, changed in one way. Each variant is a new version; this one stays.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {(caps.variants ?? []).map((v) => (
+              <button
+                key={v.key}
+                type="button"
+                data-testid={`variant-${v.key}`}
+                title={`Changes ${v.changes}. Keeps ${v.keeps}.`}
+                className={cx("rounded-full border px-2 py-0.5 text-[11px]", c.variant === v.key ? "border-gold bg-gold/10 text-gold-hi" : "border-line text-mute hover:border-gold/60")}
+                onClick={() => set({ variant: c.variant === v.key ? "" : v.key })}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {action !== "generate" && (
         <div className="space-y-2 rounded-md border border-line p-2" data-testid="restyle">
           <div className={label}>Restyle</div>

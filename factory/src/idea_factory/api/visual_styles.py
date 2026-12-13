@@ -268,7 +268,10 @@ def recommend(body: RecommendIn, ctx: DB) -> Recommendation:
 class CustomStyleIn(Acting):
     name: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=8, max_length=400)
-    category: Literal["style", "medium", "tattoo", "texture", "color", "custom"] | None = None
+    category: (
+        Literal["style", "medium", "tattoo", "texture", "color", "layout", "lettering", "custom"]
+        | None
+    ) = None
 
 
 @router.post("/visual-styles/custom")

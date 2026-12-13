@@ -365,8 +365,11 @@
             "type": "string"
           },
           "starter": {
-            "const": "anime_gym_streetwear",
             "default": "anime_gym_streetwear",
+            "enum": [
+              "anime_gym_streetwear",
+              "tactical_faith_streetwear"
+            ],
             "title": "Starter",
             "type": "string"
           }
@@ -4729,6 +4732,20 @@
             "maxLength": 600,
             "title": "Typography",
             "type": "string"
+          },
+          "variant": {
+            "default": "",
+            "enum": [
+              "",
+              "alt_composition",
+              "alt_typography",
+              "type_heavy",
+              "illustration_heavy",
+              "distressed",
+              "clean"
+            ],
+            "title": "Variant",
+            "type": "string"
           }
         },
         "title": "Controls",
@@ -4941,6 +4958,8 @@
                   "tattoo",
                   "texture",
                   "color",
+                  "layout",
+                  "lettering",
                   "custom"
                 ],
                 "type": "string"
@@ -8494,11 +8513,12 @@
                 "one_color_white",
                 "dark_tee",
                 "inverted",
-                "duotone"
+                "duotone",
+                "transparent"
               ],
               "type": "string"
             },
-            "maxItems": 6,
+            "maxItems": 7,
             "title": "Version Kinds",
             "type": "array"
           }
@@ -13315,11 +13335,16 @@
                 "texture",
                 "mood",
                 "placement",
-                "detail_level"
+                "detail_level",
+                "text_placement",
+                "symbolism",
+                "print_feel",
+                "readability",
+                "commercial_feel"
               ],
               "type": "string"
             },
-            "maxItems": 9,
+            "maxItems": 14,
             "title": "Aspects",
             "type": "array"
           },
@@ -13363,11 +13388,16 @@
                 "texture",
                 "mood",
                 "placement",
-                "detail_level"
+                "detail_level",
+                "text_placement",
+                "symbolism",
+                "print_feel",
+                "readability",
+                "commercial_feel"
               ],
               "type": "string"
             },
-            "maxItems": 9,
+            "maxItems": 14,
             "title": "Aspects",
             "type": "array"
           },

@@ -92,6 +92,8 @@ METHODS_FOR: dict[str, tuple[str, ...]] = {
 Aspect = Literal[
     "illustration_style", "composition", "typography", "palette", "character_design",
     "texture", "mood", "placement", "detail_level",
+    # Apparel graphics (ADR 0036).
+    "text_placement", "symbolism", "print_feel", "readability", "commercial_feel",
 ]  # fmt: skip
 ASPECTS: dict[str, str] = {
     "illustration_style": "Illustration style",
@@ -103,6 +105,11 @@ ASPECTS: dict[str, str] = {
     "mood": "Mood",
     "placement": "Artwork placement",
     "detail_level": "Level of detail",
+    "text_placement": "Text placement",
+    "symbolism": "Symbolism",
+    "print_feel": "Print feel",
+    "readability": "Readability",
+    "commercial_feel": "Commercial feel",
 }
 
 # setting -> (label, {level: (label, prompt wording)})

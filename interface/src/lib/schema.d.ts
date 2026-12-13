@@ -4605,9 +4605,9 @@ export interface components {
             /**
              * Starter
              * @default anime_gym_streetwear
-             * @constant
+             * @enum {string}
              */
-            starter: "anime_gym_streetwear";
+            starter: "anime_gym_streetwear" | "tactical_faith_streetwear";
         };
         /**
          * ApplyTo
@@ -6266,6 +6266,12 @@ export interface components {
              * @default
              */
             typography: string;
+            /**
+             * Variant
+             * @default
+             * @enum {string}
+             */
+            variant: "" | "alt_composition" | "alt_typography" | "type_heavy" | "illustration_heavy" | "distressed" | "clean";
         };
         /**
          * CopyFrom
@@ -6345,7 +6351,7 @@ export interface components {
             /** Actor */
             actor: string;
             /** Category */
-            category?: ("style" | "medium" | "tattoo" | "texture" | "color" | "custom") | null;
+            category?: ("style" | "medium" | "tattoo" | "texture" | "color" | "layout" | "lettering" | "custom") | null;
             /** Description */
             description: string;
             /** Name */
@@ -7612,7 +7618,7 @@ export interface components {
             /** Universe Id */
             universe_id?: string | null;
             /** Version Kinds */
-            version_kinds?: ("bw" | "one_color_black" | "one_color_white" | "dark_tee" | "inverted" | "duotone")[];
+            version_kinds?: ("bw" | "one_color_black" | "one_color_white" | "dark_tee" | "inverted" | "duotone" | "transparent")[];
         };
         /** KeywordPick */
         KeywordPick: {
@@ -9417,7 +9423,7 @@ export interface components {
          */
         ReferenceTraitIn: {
             /** Aspects */
-            aspects?: ("illustration_style" | "composition" | "typography" | "palette" | "character_design" | "texture" | "mood" | "placement" | "detail_level")[];
+            aspects?: ("illustration_style" | "composition" | "typography" | "palette" | "character_design" | "texture" | "mood" | "placement" | "detail_level" | "text_placement" | "symbolism" | "print_feel" | "readability" | "commercial_feel")[];
             /**
              * Guidance
              * @default
@@ -9437,7 +9443,7 @@ export interface components {
         /** ReferenceTraitView */
         ReferenceTraitView: {
             /** Aspects */
-            aspects?: ("illustration_style" | "composition" | "typography" | "palette" | "character_design" | "texture" | "mood" | "placement" | "detail_level")[];
+            aspects?: ("illustration_style" | "composition" | "typography" | "palette" | "character_design" | "texture" | "mood" | "placement" | "detail_level" | "text_placement" | "symbolism" | "print_feel" | "readability" | "commercial_feel")[];
             /**
              * Guidance
              * @default

@@ -98,6 +98,12 @@ Last updated: 2026-12-11. The capability-level view with evidence is in [status-
 - Analysis costs one call per image on the subscription and runs serially, at most 24 images per job.
 - Project and brand DNA and preferences are simple statistics over analysed pieces; with few pieces they say little (the preference report states its evidence level).
 
+## Streetwear and tactical apparel graphics (ADR 0036)
+- Tested with simulated CLIs only. Whether the pieces read as premium apparel graphics is judged on real images on the PC.
+- Lettering is drawn by the image model: it can misspell or bend ring text unevenly. Check every word before printing; exact curved type can be set with the Studio's text layers.
+- Ink versions separate the art by brightness; for art drawn in light lines choose white or black ink by eye.
+- The starter names no brand and the prompts forbid copying, but similarity to existing graphics is not measured automatically; a person checks before selling.
+
 ## Technical debt
 - Each CLI call carries about 9,500 cached input tokens of Claude Code's own system prompt (measured 2026-12-09). Workflows should batch several items per call to use the subscription allowance efficiently; to be designed with the generation workflows.
 - The CLI on Stephan's PC (2.1.280) is too old to report sign-in expiry dates (needs 2.1.318+); expiry alerts depend on updating it.

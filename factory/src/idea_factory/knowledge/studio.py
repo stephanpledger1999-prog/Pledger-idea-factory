@@ -46,6 +46,46 @@ VARIATION_ANGLES = (
     "a rougher, more textured treatment",
     "a different arrangement of the same elements",
 )
+# Design variants of one master (ADR 0036): the same design in the same visual language,
+# changed along one axis. key -> (label, what it changes, what it keeps).
+VARIANTS: dict[str, tuple[str, str, str]] = {
+    "alt_composition": (
+        "Alternate composition",
+        "rebuild the layout along a different structure (for example circular emblem with "
+        "ring text, crest with a banner, stacked poster, or tall back print with a headline "
+        "across the shoulders)",
+        "the subject, illustration style, line quality, ink colours, texture and the exact words",
+    ),
+    "alt_typography": (
+        "Alternate typography",
+        "only the lettering treatment (for example blackletter instead of stencil, arched "
+        "instead of stacked, condensed uppercase instead of serif)",
+        "the illustration, the layout, the ink colours and the exact words, spelled the same",
+    ),
+    "type_heavy": (
+        "Typography-led",
+        "make the words the hero, set large and bold; the illustration becomes a smaller "
+        "supporting emblem, frame or texture inside or behind the lettering",
+        "the same words, illustration style, ink colours and texture",
+    ),
+    "illustration_heavy": (
+        "Illustration-led",
+        "make the illustration the hero, larger and more detailed; the words become one small "
+        "supporting line or ring",
+        "the same subject, words, illustration style, ink colours and texture",
+    ),
+    "distressed": (
+        "Distressed",
+        "add a worn screen-print surface: cracked ink, missing-ink specks and grain through "
+        "the image and the lettering, every word still legible",
+        "the design, layout, words and ink colours",
+    ),
+    "clean": (
+        "Clean",
+        "remove all distress, grain and worn texture: crisp solid ink edges",
+        "the design, layout, words and ink colours",
+    ),
+}
 TEXT_FIELDS = ("subject", "composition", "palette", "typography", "texture")
 MAX_TEXT = 600
 MAX_RESTYLE = 1200  # a Visual Style Studio treatment (ADR 0034)
@@ -86,6 +126,11 @@ def clean_controls(raw: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"background must be one of {', '.join(BACKGROUNDS)}")
     out["aspect"] = aspect
     out["background"] = background
+    variant = str(raw.get("variant") or "").strip()
+    if variant and variant not in VARIANTS:
+        raise ValueError(f"variant must be one of {', '.join(VARIANTS)}")
+    if variant:
+        out["variant"] = variant
     restyle = str(raw.get("restyle") or "").strip()
     if restyle:
         out["restyle"] = restyle[:MAX_RESTYLE]
@@ -244,6 +289,12 @@ def compile_instruction(
         lines.append("Create a new original artwork from this brief.")
     if brief.strip():
         lines.append(f"Brief: {brief.strip()}")
+    variant = VARIANTS.get(str(c.get("variant") or ""))
+    if variant is not None and has_start:
+        lines.append(
+            f"Design variant ({variant[0]}): change {variant[1]}. Keep {variant[2]}, so it "
+            "stays in the same visual language as image 1."
+        )
     if variation is not None:
         angle = VARIATION_ANGLES[(variation - 1) % len(VARIATION_ANGLES)]
         lines.append(f"This is variation {variation} of {of}: try {angle}.")

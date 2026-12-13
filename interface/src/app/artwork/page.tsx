@@ -156,6 +156,7 @@ const LOCAL_VERSIONS: { kind: VersionKind; label: string }[] = [
   { kind: "dark_tee", label: "white ink plus accents (dark garments)" },
   { kind: "inverted", label: "inverted colours" },
   { kind: "duotone", label: "two inks (charcoal and gold)" },
+  { kind: "transparent", label: "original colours, transparent background (print master)" },
 ];
 const DEFAULT_VERSIONS: VersionKind[] = ["bw", "one_color_white", "one_color_black", "dark_tee"];
 const REDRAWS: { kind: RedrawTarget; label: string }[] = [
