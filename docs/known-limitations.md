@@ -92,7 +92,10 @@ Last updated: 2026-12-11. The capability-level view with evidence is in [status-
 - Styles remembered for a collection or brand can be saved through the API; the panel offers "my default" and "this project".
 
 ## Artwork DNA (ADR 0035)
-- Built and tested with simulated CLIs only. The 12 acceptance checks run on the PC with real generated images.
+- Acceptance on the PC (2026-12-13, 4 analysed pieces, 2 DNA generations): 6 checks passed outright and 6 passed only in part; the gaps found then are fixed (Codex answers were cut at 12,000 characters, named subjects were reinterpreted away, saved styles could drop a blend's textures, lineage did not follow blends).
+- Intensity scores such as contrast are the analyst's reading of the image and can disagree with the measured value (one piece read 80 against a measured 42).
+- Requested-vs-observed matches trait names by their words, so a synonym the analyst chose ("etched metal" vs "engraved steel") counts as a deviation; the deviation count is an upper bound.
+- Project DNA counts only accepted project members; pieces still pending or declined in a project are left out.
 - Shares are a model's estimate from the image, not measurements; two analyses of one image can differ. Only the "measured from the pixels" values are measurements.
 - Image models take no style weights: requested DNA becomes prose guidance, and whether it was kept is judged by analysing the result again (also an estimate).
 - Analysis costs one call per image on the subscription and runs serially, at most 24 images per job.

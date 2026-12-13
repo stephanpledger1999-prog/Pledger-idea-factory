@@ -668,7 +668,8 @@ def lineage(conn: psycopg.Connection, business: UUID, artwork_id: UUID) -> dict[
     """Where this artwork's style came from (as a DNA result) and what was made from it."""
     made_from = conn.execute(
         """SELECT g.id, g.source_artwork_id, s.title, g.keep, g.change, g.fidelity, g.run_id,
-                  r.comparison, g.created_at, g.profile_id, p.name
+                  r.comparison, g.created_at, g.profile_id, p.name,
+                  coalesce(p.sources, '[]'::jsonb)
            FROM dna_generation g
            LEFT JOIN dna_result r ON r.generation_id = g.id AND r.artwork_id = %s
            LEFT JOIN artwork s ON s.id = g.source_artwork_id
@@ -692,6 +693,7 @@ def lineage(conn: psycopg.Connection, business: UUID, artwork_id: UUID) -> dict[
         "created_at",
         "profile_id",
         "profile_name",
+        "blended_from",
     ]
     used_for = conn.execute(
         """SELECT g.id, g.run_id, g.fidelity, g.created_at,
@@ -701,12 +703,29 @@ def lineage(conn: psycopg.Connection, business: UUID, artwork_id: UUID) -> dict[
            FROM dna_generation g
            LEFT JOIN generation_output o ON o.run_id = g.run_id AND o.artwork_id IS NOT NULL
            LEFT JOIN artwork w ON w.id = o.artwork_id
-           WHERE g.business_id = %s AND g.source_artwork_id = %s
+           WHERE g.business_id = %s
+             AND (g.source_artwork_id = %s OR EXISTS (
+                   -- through a saved profile of this artwork, or a blend that used it
+                   SELECT 1 FROM dna_profile p
+                   WHERE p.id = g.profile_id
+                     AND (p.artwork_id = %s
+                          OR p.sources @> jsonb_build_array(
+                               jsonb_build_object('artwork_id', %s::text)))))
            GROUP BY g.id ORDER BY g.created_at DESC LIMIT 20""",
-        (business, artwork_id),
+        (business, artwork_id, artwork_id, str(artwork_id)),
     ).fetchall()
     return {
-        "made_from": [dict(zip(keys, r, strict=True)) for r in made_from],
+        "made_from": [
+            {
+                **dict(zip(keys, r, strict=True)),
+                "blended_from": [
+                    {"name": str(x.get("name") or ""), "artwork_id": x.get("artwork_id") or None}
+                    for x in (r[11] or [])
+                    if isinstance(x, dict)
+                ],
+            }
+            for r in made_from
+        ],
         "used_for": [
             {
                 "generation_id": r[0],

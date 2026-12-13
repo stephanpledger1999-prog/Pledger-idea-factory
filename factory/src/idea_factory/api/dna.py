@@ -839,7 +839,12 @@ def generate_preview(body: GenerateRequest, ctx: DB) -> dict[str, Any]:
     name, prof, _, notes = compose(ctx, body)
     return {
         "guidance": dna.guidance(
-            prof, keep=list(body.keep), change=list(body.change), fidelity=body.fidelity, name=name
+            prof,
+            keep=list(body.keep),
+            change=list(body.change),
+            fidelity=body.fidelity,
+            name=name,
+            subject=body.subject,
         ),
         "render_hint": dna.render_hint(prof, list(body.keep)),
         "notes": notes,
@@ -868,7 +873,9 @@ def generate(body: GenerateRequest, ctx: DB) -> GenerateResult:
         )
     name, prof, ids, notes = compose(ctx, body)
     keep, change = list(body.keep), list(body.change)
-    guidance = dna.guidance(prof, keep=keep, change=change, fidelity=body.fidelity, name=name)
+    guidance = dna.guidance(
+        prof, keep=keep, change=change, fidelity=body.fidelity, name=name, subject=body.subject
+    )
     hint = dna.render_hint(prof, keep)
     gid = ds.record_generation(
         ctx.conn,
@@ -899,7 +906,20 @@ def generate(body: GenerateRequest, ctx: DB) -> GenerateResult:
             "add_to_brand": body.brand_id is not None,
             "quality_mode": body.quality_mode,
             "collection_name": f"From {name[:60]} DNA" if body.project_id is None else "",
-            "art_direction": {"style_dna": guidance, "style_dna_hint": hint},
+            "art_direction": {
+                "style_dna": guidance,
+                "style_dna_hint": hint,
+                # A named subject is drawn as asked (the default symbolic reading turned
+                # "a lighthouse keeper" into an empty doorway in acceptance testing).
+                **(
+                    {
+                        "subject": body.subject.strip()[:300],
+                        "interpretations": ["literal", "narrative"],
+                    }
+                    if body.subject.strip()
+                    else {}
+                ),
+            },
         }
     )
     started = gen.start_run(mc.StartRun(actor=actor, config=cfg, start=False), ctx)

@@ -268,6 +268,10 @@ def test_generate_records_request_and_compares_later(
             0
         ]  # type: ignore[index]
         assert cfg["art_direction"]["style_dna"] == out["guidance"]
+        # A named subject is drawn as asked, not reinterpreted away.
+        assert cfg["art_direction"]["subject"] == "a lighthouse keeper"
+        assert cfg["art_direction"]["interpretations"][0] == "literal"
+        assert "Subject (chosen by the person, fixed)" in out["guidance"]
         gen = ds.generation_for_run(conn, setup_db, UUID(run_id))
         assert gen is not None
         assert str(gen["id"]) == gid
@@ -404,3 +408,67 @@ def test_generate_refuses_quarantined_profile_and_v1_engine(
         headers=H,
     )
     assert r.status_code == 409
+
+
+def test_lineage_through_a_saved_blend(
+    client: TestClient,  # noqa: F811
+    two: tuple[UUID, UUID],
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
+    a, b = two
+    saved = client.post(
+        "/api/dna/blend",
+        json={
+            "actor": "Stephan",
+            "name": "Ink and wash",
+            "sources": [{"artwork_id": str(a), "weight": 70}, {"artwork_id": str(b), "weight": 30}],
+        },
+        headers=H,
+    )
+    assert saved.status_code == 200, saved.text
+    pid = saved.json()["profile"]["id"]
+    r = client.post(
+        "/api/dna/generate",
+        json={
+            "actor": "Stephan",
+            "source": {"profile_id": pid},
+            "keep": ["style"],
+            "change": ["subject"],
+            "quantity": 1,
+            "start": False,
+        },
+        headers=H,
+    )
+    assert r.status_code == 200, r.text
+    gid, run_id = r.json()["generation_id"], r.json()["run"]["id"]
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        made = _artwork(conn, setup_db, "Blend child", style="ink")
+        conn.execute(
+            """INSERT INTO generation_output (run_id, business_id, output_type, artwork_id,
+                   novelty) VALUES (%s, %s, 'artwork', %s, 'new_concept')""",
+            (run_id, setup_db, made),
+        )
+    for src in (a, b):
+        used = client.get(f"/api/dna/artwork/{src}").json()["lineage"]["used_for"]
+        assert gid in [u["generation_id"] for u in used]
+    made_from = client.get(f"/api/dna/artwork/{made}").json()["lineage"]["made_from"]
+    assert {x["artwork_id"] for x in made_from[0]["blended_from"]} == {str(a), str(b)}
+
+
+def test_dna_style_keeps_a_texture_pick_among_many_style_traits(
+    setup_db: UUID,  # noqa: F811
+    db_url: str,
+) -> None:
+    from idea_factory.knowledge import dna_styles
+
+    two_each = {
+        c: [{"label": f"{c} one", "share": 50}, {"label": f"{c} two", "share": 50}]
+        for c in ("influences", "illustration", "movements", "cultures", "rendering", "mediums")
+    }
+    textures = [{"label": f"Grain {n}", "share": 25} for n in range(4)]
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        blend, _ = dna_styles.blend_from(
+            conn, setup_db, {"distributions": {**two_each, "textures": textures}}, "Stephan"
+        )
+    assert any("grain" in p.key for p in blend.picks)

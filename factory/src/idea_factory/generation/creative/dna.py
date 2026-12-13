@@ -1211,6 +1211,7 @@ def guidance(
     change: list[str],
     fidelity: str = "balanced",
     name: str = "",
+    subject: str = "",
     max_len: int = 1500,
 ) -> str:
     """The style DNA block every reasoning stage reads (and the critic compares with)."""
@@ -1221,6 +1222,14 @@ def guidance(
         f"STYLE DNA{f' from “{name[:60]}”' if name else ''} (creative guidance, not exact weights):"
     )
     first = [head, f"- {FIDELITY.get(fidelity, FIDELITY['balanced'])[1]}"]
+    if subject.strip():
+        # The person's subject is not open to reinterpretation: the DNA changes how it looks,
+        # never what it shows, and the source's usual framing is not a reason to drop it.
+        first.append(
+            f"- Subject (chosen by the person, fixed): show {_clip(subject.strip(), 200)} "
+            "clearly and recognisably as the main subject; do not swap it for a symbol, a "
+            "fragment or the source artwork's usual motif."
+        )
 
     def keep_line(per_cat: int) -> str:
         kept: list[str] = []
