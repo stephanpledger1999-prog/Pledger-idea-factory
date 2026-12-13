@@ -36,9 +36,7 @@ def test_tactical_starter_saves_and_composes_with_the_lockup(
     db_url: str,
 ) -> None:
     starter = _tactical(client)
-    r = client.post(
-        "/api/creative-directions", json={**starter, "actor": "Stephan"}, headers=H
-    )
+    r = client.post("/api/creative-directions", json={**starter, "actor": "Stephan"}, headers=H)
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["name"] == "Tactical Faith Streetwear"
@@ -98,7 +96,8 @@ def test_apply_tactical_starter_and_library_categories(
 
     lib = client.get("/api/visual-styles").json()
     cats = [c["key"] for c in lib["categories"]]
-    assert "layout" in cats and "lettering" in cats
+    assert "layout" in cats
+    assert "lettering" in cats
     styles = {s["key"]: s for s in lib["styles"]}
     assert styles["circular_emblem"]["category"] == "layout"
     assert styles["military_stencil"]["category"] == "lettering"

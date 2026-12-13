@@ -106,9 +106,10 @@ def test_recommend_reads_tactical_words() -> None:
 
 
 def test_custom_style_words_pick_layout_and_lettering() -> None:
-    assert vs.style_from_words("Crate stencil", "stencil lettering, chipped", LIB)[
-        "category"
-    ] == "lettering"
+    assert (
+        vs.style_from_words("Crate stencil", "stencil lettering, chipped", LIB)["category"]
+        == "lettering"
+    )
     got = vs.style_from_words("Seal", "round emblem with words around", LIB)
     assert got["category"] == "layout"
     assert "composition" in got["aspects"]
