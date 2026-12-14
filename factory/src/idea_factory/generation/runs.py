@@ -409,6 +409,7 @@ ROLE_ASPECT = {
     "character": "the character's appearance (face, outfit, signature details)",
     "composition": "its composition and framing only",
     "color": "its color palette only",
+    "typography": "its lettering and typography only",
     "supporting": "its general mood and themes",
 }
 

@@ -1526,6 +1526,8 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         targets.append((body.pass_id, "studio pass"))
     if body.kind == "studio_mockup":
         targets.append((body.layout_id, "layout"))
+    if body.kind == "brand_section":
+        targets.append((body.subject_id, "brand"))
     for value, what in targets:
         if value and not c.execute(_OWNED_TARGET[what], (value, ctx.business_id)).fetchone():
             raise HTTPException(404, f"no such {what}")

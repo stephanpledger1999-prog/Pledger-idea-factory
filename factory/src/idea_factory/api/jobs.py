@@ -96,6 +96,7 @@ JOB_WHAT: dict[str, str] = {
     "extract_styles": "style extraction",
     "style_thumbnails": "style sample images",
     "analyze_dna": "Artwork DNA analysis",
+    "brand_section": "brand identity writing",
 }
 
 IMAGE_OUTPUTS = frozenset(
@@ -549,6 +550,16 @@ def _write_slogans(req: JobRequest, img: list[str], d: list[str], actor: str) ->
     ]  # fmt: skip
 
 
+def _brand_section(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    if req.subject_id is None or not req.section:
+        raise JobError("choose the brand and the section")
+    note = [f"--instruction={req.instruction}"] if req.instruction else []
+    return [
+        "brand-section", f"--brand-id={req.subject_id}", f"--section={req.section}", *note,
+        f"--by={actor}",
+    ]  # fmt: skip
+
+
 def _study_references(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
     if req.direction_id is None:
         raise JobError("choose a creative direction")
@@ -618,6 +629,7 @@ _BUILDERS: dict[str, _Builder] = {
     "studio_mockup": _studio_mockup,
     "review_art": _review_art,
     "write_slogans": _write_slogans,
+    "brand_section": _brand_section,
     "study_references": _study_references,
     "extract_styles": _extract_styles,
     "style_thumbnails": _style_thumbnails,
@@ -628,7 +640,7 @@ _BUILDERS: dict[str, _Builder] = {
 SINGLE_STEP = {
     "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
     "expand_projects", "research_equipment", "studio_pass", "studio_mockup", "review_art",
-    "study_references", "extract_styles",
+    "study_references", "extract_styles", "brand_section",
 }  # fmt: skip
 
 

@@ -187,6 +187,60 @@
         "title": "ActorOnly",
         "type": "object"
       },
+      "AddArtwork": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Artwork Ids",
+            "type": "array"
+          },
+          "collection_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Id"
+          },
+          "role": {
+            "default": "supporting",
+            "enum": [
+              "primary",
+              "style",
+              "subject",
+              "character",
+              "composition",
+              "color",
+              "typography",
+              "supporting",
+              "excluded"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "artwork_ids"
+        ],
+        "title": "AddArtwork",
+        "type": "object"
+      },
       "AddMembers": {
         "properties": {
           "actor": {
@@ -213,6 +267,7 @@
               "character",
               "composition",
               "color",
+              "typography",
               "supporting",
               "excluded"
             ],
@@ -251,6 +306,7 @@
               "character",
               "composition",
               "color",
+              "typography",
               "supporting",
               "excluded"
             ],
@@ -424,6 +480,95 @@
           "source"
         ],
         "title": "ApplyTo",
+        "type": "object"
+      },
+      "ApprovalIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "artwork",
+              "brand_asset",
+              "studio_design",
+              "layout",
+              "showcase"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "concept",
+                  "draft",
+                  "needs_revision",
+                  "shortlisted",
+                  "approved",
+                  "official",
+                  "production_ready",
+                  "archived",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "actor",
+          "kind",
+          "ids"
+        ],
+        "title": "ApprovalIn",
         "type": "object"
       },
       "Archive": {
@@ -2472,6 +2617,178 @@
         "title": "AssetDetail",
         "type": "object"
       },
+      "AssetEdit": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "preserve": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preserve"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "primary_logo",
+                  "secondary_logo",
+                  "wordmark",
+                  "emblem",
+                  "monogram",
+                  "sleeve_graphic",
+                  "neck_label",
+                  "pattern",
+                  "typography",
+                  "palette",
+                  "packaging",
+                  "hero_artwork",
+                  "reference",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "AssetEdit",
+        "type": "object"
+      },
+      "AssetIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "owned": {
+            "default": true,
+            "title": "Owned",
+            "type": "boolean"
+          },
+          "preserve": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Preserve",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "primary_logo",
+              "secondary_logo",
+              "wordmark",
+              "emblem",
+              "monogram",
+              "sleeve_graphic",
+              "neck_label",
+              "pattern",
+              "typography",
+              "palette",
+              "packaging",
+              "hero_artwork",
+              "reference",
+              "other"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "role"
+        ],
+        "title": "AssetIn",
+        "type": "object"
+      },
       "AssetNote": {
         "properties": {
           "actor": {
@@ -2640,6 +2957,71 @@
           "created_at"
         ],
         "title": "AssetSummary",
+        "type": "object"
+      },
+      "AssetVersionIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "make_official": {
+            "default": false,
+            "title": "Make Official",
+            "type": "boolean"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "owned": {
+            "default": false,
+            "title": "Owned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "AssetVersionIn",
         "type": "object"
       },
       "AuditEntry": {
@@ -3504,6 +3886,63 @@
         "title": "BrandDevelopment",
         "type": "object"
       },
+      "BrandListItem": {
+        "properties": {
+          "artwork_count": {
+            "title": "Artwork Count",
+            "type": "integer"
+          },
+          "asset_count": {
+            "title": "Asset Count",
+            "type": "integer"
+          },
+          "cover_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Asset Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slogan": {
+            "title": "Slogan",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "stage",
+          "slogan",
+          "cover_asset_id",
+          "artwork_count",
+          "asset_count"
+        ],
+        "title": "BrandListItem",
+        "type": "object"
+      },
       "BrandOptions": {
         "additionalProperties": false,
         "description": "How a brand is developed from existing work (Develop into a brand).",
@@ -3888,6 +4327,49 @@
         "title": "Budgets",
         "type": "object"
       },
+      "BuildFromDesigns": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DesignItem"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "owned": {
+            "default": true,
+            "title": "Owned",
+            "type": "boolean"
+          },
+          "purpose": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name",
+          "items"
+        ],
+        "title": "BuildFromDesigns",
+        "type": "object"
+      },
       "BuildGroup": {
         "properties": {
           "actor": {
@@ -3906,6 +4388,100 @@
           "actor"
         ],
         "title": "BuildGroup",
+        "type": "object"
+      },
+      "BulkMembers": {
+        "description": "One action on several members of a project or collection (the brand workspace is a\nproject): remove (to the trash), role (creative memory), feature, unfeature, move or copy\nto another collection, or order (member_ids in their new order).",
+        "properties": {
+          "action": {
+            "enum": [
+              "remove",
+              "role",
+              "feature",
+              "unfeature",
+              "move",
+              "copy",
+              "order"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "member_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Member Ids",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "primary",
+                  "style",
+                  "subject",
+                  "character",
+                  "composition",
+                  "color",
+                  "typography",
+                  "supporting",
+                  "excluded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "strength": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strength"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          }
+        },
+        "required": [
+          "actor",
+          "project_id",
+          "member_ids",
+          "action"
+        ],
+        "title": "BulkMembers",
         "type": "object"
       },
       "Capabilities": {
@@ -4154,6 +4730,92 @@
         "title": "Claim",
         "type": "object"
       },
+      "CollectionEdit": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "clear_parent": {
+            "default": false,
+            "title": "Clear Parent",
+            "type": "boolean"
+          },
+          "cover_artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Artwork Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "disconnect_brand": {
+            "default": false,
+            "title": "Disconnect Brand",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "CollectionEdit",
+        "type": "object"
+      },
       "CollectionFacet": {
         "properties": {
           "count": {
@@ -4176,6 +4838,66 @@
           "count"
         ],
         "title": "CollectionFacet",
+        "type": "object"
+      },
+      "CollectionIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Artwork Ids",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "kind": {
+            "default": "collection",
+            "enum": [
+              "collection",
+              "project",
+              "album",
+              "board"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "required": [
+          "actor",
+          "name"
+        ],
+        "title": "CollectionIn",
         "type": "object"
       },
       "ColorwaySave": {
@@ -4664,6 +5386,15 @@
             "title": "Background",
             "type": "string"
           },
+          "brand_unlock": {
+            "items": {
+              "pattern": "^[a-z_]{2,20}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Brand Unlock",
+            "type": "array"
+          },
           "change": {
             "default": "",
             "maxLength": 600,
@@ -4734,6 +5465,32 @@
         "title": "Controls",
         "type": "object"
       },
+      "ConvertIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "allow_duplicate": {
+            "default": false,
+            "title": "Allow Duplicate",
+            "type": "boolean"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "ConvertIn",
+        "type": "object"
+      },
       "CopyFrom": {
         "description": "Copy one category from another artwork's (or profile's) DNA into this one.",
         "properties": {
@@ -4787,6 +5544,45 @@
           "basis"
         ],
         "title": "CostLine",
+        "type": "object"
+      },
+      "CreateBrand": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "allow_duplicate": {
+            "default": false,
+            "title": "Allow Duplicate",
+            "type": "boolean"
+          },
+          "direction": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Direction",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "slogan": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Slogan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name"
+        ],
+        "title": "CreateBrand",
         "type": "object"
       },
       "CreateProject": {
@@ -5108,6 +5904,78 @@
         "title": "DesignCreate",
         "type": "object"
       },
+      "DesignIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "artwork_id"
+        ],
+        "title": "DesignIn",
+        "type": "object"
+      },
+      "DesignItem": {
+        "properties": {
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "logo",
+                "hero",
+                "garment",
+                "pose",
+                "palette",
+                "texture",
+                "avoid"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "title": "DesignItem",
+        "type": "object"
+      },
       "DesignUpdate": {
         "properties": {
           "actor": {
@@ -5161,6 +6029,66 @@
           "actor"
         ],
         "title": "DesignUpdate",
+        "type": "object"
+      },
+      "DevelopIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          },
+          "count": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "explore": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Explore",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "next_scene",
+              "change_pose",
+              "try_finish",
+              "redo",
+              "variations"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "unlock": {
+            "items": {
+              "enum": [
+                "name",
+                "logo",
+                "palette",
+                "garment",
+                "placement"
+              ],
+              "type": "string"
+            },
+            "title": "Unlock",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor",
+          "artwork_id",
+          "kind"
+        ],
+        "title": "DevelopIn",
         "type": "object"
       },
       "DevelopmentPaths": {
@@ -5947,6 +6875,28 @@
         "title": "DnaBlendPreview",
         "type": "object"
       },
+      "DuplicateIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "name"
+        ],
+        "title": "DuplicateIn",
+        "type": "object"
+      },
       "EditDna": {
         "properties": {
           "actor": {
@@ -6529,6 +7479,28 @@
           "actor"
         ],
         "title": "FeedbackRequest",
+        "type": "object"
+      },
+      "FileIn": {
+        "properties": {
+          "data_base64": {
+            "maxLength": 34000000,
+            "minLength": 8,
+            "title": "Data Base64",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "data_base64"
+        ],
+        "title": "FileIn",
         "type": "object"
       },
       "Follow": {
@@ -8283,7 +9255,8 @@
               "study_references",
               "extract_styles",
               "style_thumbnails",
-              "analyze_dna"
+              "analyze_dna",
+              "brand_section"
             ],
             "title": "Kind",
             "type": "string"
@@ -8430,6 +9403,18 @@
               }
             ],
             "title": "Run Id"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z_]{2,20}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
           },
           "style_keys": {
             "items": {
@@ -9083,6 +10068,61 @@
         "title": "LayoutCreate",
         "type": "object"
       },
+      "LayoutIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork Id"
+          },
+          "back_width": {
+            "default": 900,
+            "maximum": 4000.0,
+            "minimum": 64.0,
+            "title": "Back Width",
+            "type": "integer"
+          },
+          "mark_asset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark Asset Id"
+          },
+          "side": {
+            "default": "front",
+            "enum": [
+              "front",
+              "back"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "LayoutIn",
+        "type": "object"
+      },
       "LayoutStatus": {
         "properties": {
           "actor": {
@@ -9416,6 +10456,26 @@
         "title": "LinkIn",
         "type": "object"
       },
+      "LockIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor",
+          "locked"
+        ],
+        "title": "LockIn",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "operator": {
@@ -9593,6 +10653,32 @@
           "other_projects"
         ],
         "title": "Member",
+        "type": "object"
+      },
+      "MergeIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "source_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Source Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor",
+          "source_ids"
+        ],
+        "title": "MergeIn",
         "type": "object"
       },
       "Meta": {
@@ -12440,6 +13526,27 @@
         "title": "Proposal",
         "type": "object"
       },
+      "PurgeIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "confirm": {
+            "const": "DELETE",
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "confirm"
+        ],
+        "title": "PurgeIn",
+        "type": "object"
+      },
       "QualityView": {
         "properties": {
           "concept": {
@@ -13449,6 +14556,27 @@
           "data_base64"
         ],
         "title": "ReferenceUpload",
+        "type": "object"
+      },
+      "RegenerateIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "instruction": {
+            "default": "",
+            "maxLength": 800,
+            "title": "Instruction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "title": "RegenerateIn",
         "type": "object"
       },
       "Related": {
@@ -15412,6 +16540,33 @@
         "title": "SearchTerm",
         "type": "object"
       },
+      "SectionIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "content": {
+            "additionalProperties": true,
+            "title": "Content",
+            "type": "object"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "content"
+        ],
+        "title": "SectionIn",
+        "type": "object"
+      },
       "SectionReadRequest": {
         "properties": {
           "actor": {
@@ -16507,28 +17662,6 @@
           "operators"
         ],
         "title": "Status",
-        "type": "object"
-      },
-      "StatusIn": {
-        "properties": {
-          "actor": {
-            "title": "Actor",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "active",
-              "retired"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "actor",
-          "status"
-        ],
-        "title": "StatusIn",
         "type": "object"
       },
       "StrategyDecision": {
@@ -17693,6 +18826,7 @@
                   "character",
                   "composition",
                   "color",
+                  "typography",
                   "supporting",
                   "excluded"
                 ],
@@ -18064,6 +19198,7 @@
               "character",
               "composition",
               "color",
+              "typography",
               "supporting",
               "excluded"
             ],
@@ -18077,6 +19212,72 @@
           "data_base64"
         ],
         "title": "Upload",
+        "type": "object"
+      },
+      "UploadArtwork": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "collection_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Id"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileIn"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          },
+          "owned": {
+            "default": true,
+            "title": "Owned",
+            "type": "boolean"
+          },
+          "role": {
+            "default": "supporting",
+            "enum": [
+              "primary",
+              "style",
+              "subject",
+              "character",
+              "composition",
+              "color",
+              "typography",
+              "supporting",
+              "excluded"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 24,
+            "title": "Titles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor",
+          "files"
+        ],
+        "title": "UploadArtwork",
         "type": "object"
       },
       "UploadedReference": {
@@ -18175,6 +19376,27 @@
           "actor"
         ],
         "title": "VerifyRule",
+        "type": "object"
+      },
+      "VersionIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "version"
+        ],
+        "title": "VersionIn",
         "type": "object"
       },
       "Violation": {
@@ -18401,6 +19623,52 @@
         "title": "WriteSlogans",
         "type": "object"
       },
+      "idea_factory__api__art_knowledge__StatusIn": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "StatusIn",
+        "type": "object"
+      },
+      "idea_factory__api__brand_studio__StatusIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "status"
+        ],
+        "title": "StatusIn",
+        "type": "object"
+      },
       "idea_factory__api__notifications__ItemRef": {
         "properties": {
           "id": {
@@ -18510,6 +19778,98 @@
           }
         },
         "summary": "Analyze"
+      }
+    },
+    "/api/approvals": {
+      "post": {
+        "description": "Set the approval status and/or lock of one or more items (bulk).",
+        "operationId": "set_approvals_api_approvals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Approvals Api Approvals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Approvals"
+      }
+    },
+    "/api/approvals/{kind}/{subject_id}": {
+      "get": {
+        "operationId": "approval_history_api_approvals__kind___subject_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Approval History Api Approvals  Kind   Subject Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approval History"
       }
     },
     "/api/art-knowledge": {
@@ -18900,7 +20260,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StatusIn"
+                "$ref": "#/components/schemas/idea_factory__api__art_knowledge__StatusIn"
               }
             }
           },
@@ -20349,6 +21709,1337 @@
         "summary": "Blind Vote"
       }
     },
+    "/api/brand-studio": {
+      "get": {
+        "description": "Brands for the Brand Studio. include: active (default, also archived) | archived |\nall (also trashed).",
+        "operationId": "list_studio_brands_api_brand_studio_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "default": "active",
+              "title": "Include",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrandListItem"
+                  },
+                  "title": "Response List Studio Brands Api Brand Studio Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Studio Brands"
+      },
+      "post": {
+        "description": "Create a brand by hand. A brand with the same name (ignoring case and spacing) is\nreported (409 with its id) unless allow_duplicate is set, so brands aren't doubled.",
+        "operationId": "create_brand_api_brand_studio_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBrand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Brand Api Brand Studio Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Brand"
+      }
+    },
+    "/api/brand-studio-design-roles": {
+      "get": {
+        "operationId": "design_roles_api_brand_studio_design_roles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Design Roles Api Brand Studio Design Roles Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Design Roles"
+      }
+    },
+    "/api/brand-studio-develop-kinds": {
+      "get": {
+        "operationId": "develop_kinds_api_brand_studio_develop_kinds_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Develop Kinds Api Brand Studio Develop Kinds Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Develop Kinds"
+      }
+    },
+    "/api/brand-studio/assets/{asset_id}": {
+      "put": {
+        "operationId": "edit_asset_api_brand_studio_assets__asset_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Edit Asset Api Brand Studio Assets  Asset Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Asset"
+      }
+    },
+    "/api/brand-studio/assets/{asset_id}/official": {
+      "post": {
+        "description": "Designate the official version (also restores an earlier one). Only a person can.",
+        "operationId": "set_official_api_brand_studio_assets__asset_id__official_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Official Api Brand Studio Assets  Asset Id  Official Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Official"
+      }
+    },
+    "/api/brand-studio/assets/{asset_id}/trash": {
+      "post": {
+        "operationId": "trash_asset_api_brand_studio_assets__asset_id__trash_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Trash Asset Api Brand Studio Assets  Asset Id  Trash Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Asset"
+      }
+    },
+    "/api/brand-studio/assets/{asset_id}/versions": {
+      "post": {
+        "description": "Replace or update an asset: a new version; the earlier ones (and the original) stay.\nIt only becomes official when the person says so.",
+        "operationId": "add_asset_version_api_brand_studio_assets__asset_id__versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetVersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Asset Version Api Brand Studio Assets  Asset Id  Versions Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Asset Version"
+      }
+    },
+    "/api/brand-studio/build-from-designs": {
+      "post": {
+        "description": "Name and purpose, the person's own designs with simple roles, saved as one brand.\nAn existing brand with the same name is developed instead of a second one being made.\nSame images (same bytes) are recorded once.",
+        "operationId": "build_from_designs_api_brand_studio_build_from_designs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildFromDesigns"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Build From Designs Api Brand Studio Build From Designs Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build From Designs"
+      }
+    },
+    "/api/brand-studio/find": {
+      "get": {
+        "operationId": "find_brand_api_brand_studio_find_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Find Brand Api Brand Studio Find Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Brand"
+      }
+    },
+    "/api/brand-studio/{brand_id}": {
+      "get": {
+        "description": "Everything the brand workspace shows, in one read. Opening a brand the incubator made\nfills its empty identity sections from the incubator concept and gathers its artwork\ninto the brand workspace (both recorded, nothing else changes).",
+        "operationId": "workspace_api_brand_studio__brand_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Workspace Api Brand Studio  Brand Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Workspace"
+      }
+    },
+    "/api/brand-studio/{brand_id}/artwork": {
+      "post": {
+        "description": "Import artwork from the library. The same artwork can belong to any number of brands,\nprojects and collections; nothing is copied.",
+        "operationId": "add_artwork_api_brand_studio__brand_id__artwork_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddArtwork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Artwork Api Brand Studio  Brand Id  Artwork Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Artwork"
+      }
+    },
+    "/api/brand-studio/{brand_id}/artwork/upload": {
+      "post": {
+        "description": "Upload existing artwork (several at once) into the brand, and optionally a collection.\nEach file becomes an artwork in the library, unchanged.",
+        "operationId": "upload_artwork_api_brand_studio__brand_id__artwork_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadArtwork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Upload Artwork Api Brand Studio  Brand Id  Artwork Upload Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Artwork"
+      }
+    },
+    "/api/brand-studio/{brand_id}/assets": {
+      "post": {
+        "operationId": "add_asset_api_brand_studio__brand_id__assets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Asset Api Brand Studio  Brand Id  Assets Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Asset"
+      }
+    },
+    "/api/brand-studio/{brand_id}/collections": {
+      "post": {
+        "description": "A collection (or a folder inside one, with parent_id) in the brand, optionally made\nfrom selected artwork.",
+        "operationId": "create_collection_api_brand_studio__brand_id__collections_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Collection Api Brand Studio  Brand Id  Collections Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Collection"
+      }
+    },
+    "/api/brand-studio/{brand_id}/design": {
+      "post": {
+        "description": "This brand's Studio design for one piece (made if missing), so any Studio step on it,\nsuch as editing a selected area, keeps the brand: results join the brand's artwork.",
+        "operationId": "brand_design_api_brand_studio__brand_id__design_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Brand Design Api Brand Studio  Brand Id  Design Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brand Design"
+      }
+    },
+    "/api/brand-studio/{brand_id}/develop": {
+      "post": {
+        "description": "Prepare a brand development step on one piece: open (or reuse) the piece's brand\ndesign in the Studio with the brand's memory as references, and return the exact pass\n(Keep, Explore, references used, the instruction) for review. Nothing is generated\nhere: the person starts the pass from the review, and every result is a new version\n(the original is never changed; undo is the Studio's).",
+        "operationId": "develop_api_brand_studio__brand_id__develop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevelopIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Develop Api Brand Studio  Brand Id  Develop Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Develop"
+      }
+    },
+    "/api/brand-studio/{brand_id}/duplicate": {
+      "post": {
+        "operationId": "duplicate_api_brand_studio__brand_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Duplicate Api Brand Studio  Brand Id  Duplicate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate"
+      }
+    },
+    "/api/brand-studio/{brand_id}/guidance": {
+      "get": {
+        "operationId": "guidance_api_brand_studio__brand_id__guidance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Guidance Api Brand Studio  Brand Id  Guidance Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guidance"
+      }
+    },
+    "/api/brand-studio/{brand_id}/history": {
+      "get": {
+        "operationId": "history_api_brand_studio__brand_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response History Api Brand Studio  Brand Id  History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History"
+      }
+    },
+    "/api/brand-studio/{brand_id}/layout": {
+      "post": {
+        "description": "A print layout: the art and the brand's official mark as separate layers in a saved\nlayered document (open and adjust it in the Studio), flattened into a transparent print\nfile with no garment pixels. The mark is the official file, scaled only, never redrawn;\nthe checks prove its pixels are unchanged. A missing mark stops here.",
+        "operationId": "make_layout_api_brand_studio__brand_id__layout_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Make Layout Api Brand Studio  Brand Id  Layout Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Layout"
+      }
+    },
+    "/api/brand-studio/{brand_id}/sections/{section}": {
+      "put": {
+        "description": "A person edits one section. Only that section gets a new version.",
+        "operationId": "save_section_api_brand_studio__brand_id__sections__section__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "title": "Section",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Section Api Brand Studio  Brand Id  Sections  Section  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Section"
+      }
+    },
+    "/api/brand-studio/{brand_id}/sections/{section}/lock": {
+      "post": {
+        "operationId": "lock_section_api_brand_studio__brand_id__sections__section__lock_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "title": "Section",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Lock Section Api Brand Studio  Brand Id  Sections  Section  Lock Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lock Section"
+      }
+    },
+    "/api/brand-studio/{brand_id}/sections/{section}/regenerate": {
+      "post": {
+        "description": "Ask the AI for a new draft of one section (only that section). Locked sections are\nrefused. The draft is saved as a version, not made current: the person chooses.",
+        "operationId": "regenerate_section_api_brand_studio__brand_id__sections__section__regenerate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "title": "Section",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegenerateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Regenerate Section Api Brand Studio  Brand Id  Sections  Section  Regenerate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Regenerate Section"
+      }
+    },
+    "/api/brand-studio/{brand_id}/sections/{section}/restore": {
+      "post": {
+        "operationId": "restore_section_api_brand_studio__brand_id__sections__section__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "title": "Section",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Restore Section Api Brand Studio  Brand Id  Sections  Section  Restore Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Section"
+      }
+    },
+    "/api/brand-studio/{brand_id}/status": {
+      "post": {
+        "operationId": "set_status_api_brand_studio__brand_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/idea_factory__api__brand_studio__StatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Status Api Brand Studio  Brand Id  Status Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Status"
+      }
+    },
+    "/api/brand-studio/{brand_id}/trash": {
+      "post": {
+        "description": "Move the brand to the trash (restorable). Its artwork stays in the library.",
+        "operationId": "trash_brand_api_brand_studio__brand_id__trash_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Trash Brand Api Brand Studio  Brand Id  Trash Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Brand"
+      }
+    },
     "/api/brands": {
       "get": {
         "operationId": "list_brands_api_brands_get",
@@ -20618,6 +23309,218 @@
           }
         },
         "summary": "Update Budget"
+      }
+    },
+    "/api/collections/{collection_id}": {
+      "put": {
+        "description": "Rename, describe, nest (parent), change the cover, associate with a brand or\ndisconnect from it. Works for projects and collections alike.",
+        "operationId": "edit_collection_api_collections__collection_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Edit Collection Api Collections  Collection Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Collection"
+      }
+    },
+    "/api/collections/{collection_id}/merge": {
+      "post": {
+        "description": "Merge other projects/collections into this one: their members join it, and the merged\nones go to the trash (restorable). No artwork is copied or deleted.",
+        "operationId": "merge_api_collections__collection_id__merge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Merge Api Collections  Collection Id  Merge Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Merge"
+      }
+    },
+    "/api/collections/{collection_id}/to-brand": {
+      "post": {
+        "description": "Make a brand from a project: a new brand whose workspace holds the project's artwork\n(with their roles). The project itself is kept, linked to the brand as a collection\ninside its workspace.",
+        "operationId": "convert_to_brand_api_collections__collection_id__to_brand_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Convert To Brand Api Collections  Collection Id  To Brand Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Convert To Brand"
+      }
+    },
+    "/api/collections/{collection_id}/trash": {
+      "post": {
+        "description": "Move a project or collection to the trash (restorable). Its artwork is untouched.",
+        "operationId": "trash_collection_api_collections__collection_id__trash_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Trash Collection Api Collections  Collection Id  Trash Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Collection"
       }
     },
     "/api/control": {
@@ -25553,6 +28456,46 @@
         "summary": "Logs"
       }
     },
+    "/api/members/bulk": {
+      "post": {
+        "operationId": "bulk_members_api_members_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkMembers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Bulk Members Api Members Bulk Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Members"
+      }
+    },
     "/api/metrics": {
       "get": {
         "operationId": "metrics_api_metrics_get",
@@ -30086,6 +33029,163 @@
           }
         },
         "summary": "Set Topic Status"
+      }
+    },
+    "/api/trash": {
+      "get": {
+        "operationId": "trash_api_trash_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "brand_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Trash Api Trash Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash"
+      }
+    },
+    "/api/trash/{item_id}/purge": {
+      "post": {
+        "description": "Permanent delete, only with confirm = \"DELETE\". The original artwork and files are\nnever deleted by this: they stay in the library and the asset store.",
+        "operationId": "purge_api_trash__item_id__purge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Purge Api Trash  Item Id  Purge Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purge"
+      }
+    },
+    "/api/trash/{item_id}/restore": {
+      "post": {
+        "operationId": "restore_api_trash__item_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Restore Api Trash  Item Id  Restore Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore"
       }
     },
     "/api/universes": {

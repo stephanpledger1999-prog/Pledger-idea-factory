@@ -19,7 +19,8 @@ IP_RANK = {"original": 0, "public_domain": 1, "reference_inspired": 2, "licensed
 
 def design(conn: psycopg.Connection, design_id: UUID) -> dict[str, Any]:
     row = conn.execute(
-        """SELECT id, business_id, title, brief, mode, source_artwork_id, lead_version_id, status
+        """SELECT id, business_id, title, brief, mode, source_artwork_id, lead_version_id, status,
+                  brand_id
            FROM studio_design WHERE id = %s""",
         (design_id,),
     ).fetchone()
@@ -34,6 +35,7 @@ def design(conn: psycopg.Connection, design_id: UUID) -> dict[str, Any]:
         "source_artwork_id",
         "lead_version_id",
         "status",
+        "brand_id",
     )
     return dict(zip(keys, row, strict=True))
 
@@ -86,6 +88,33 @@ def add_source_version(
     return vid
 
 
+def ai_lock(conn: psycopg.Connection, design_id: UUID, artwork_id: UUID | None) -> str | None:
+    """Why the AI may not work here: a person locked the design, or the artwork it would
+    start from, against AI changes (Brand Studio approvals, ADR 0037), or the design's brand
+    is held in Quarantine. None when free. Checked when a pass is prepared and again when it
+    runs, so a pass queued before the hold stops too."""
+    held = conn.execute(
+        """SELECT b.name FROM studio_design d JOIN brand b ON b.id = d.brand_id
+           WHERE d.id = %s AND b.lifecycle_stage = 'quarantined'""",
+        (design_id,),
+    ).fetchone()
+    if held:
+        return (
+            f"the brand {held[0]!r} is held by an exclusion; release it from Quarantine "
+            "before developing it further"
+        )
+    rows = conn.execute(
+        """SELECT subject_kind FROM approval_state WHERE locked
+             AND ((subject_kind = 'studio_design' AND subject_id = %s)
+               OR (subject_kind = 'artwork' AND subject_id = %s))""",
+        (design_id, artwork_id),
+    ).fetchall()
+    if not rows:
+        return None
+    what = "design" if any(r[0] == "studio_design" for r in rows) else "artwork"
+    return f"this {what} is locked against AI changes: unlock it first"
+
+
 def prepare_pass(
     conn: psycopg.Connection,
     design_id: UUID,
@@ -104,6 +133,27 @@ def prepare_pass(
         raise ValueError("this design is archived")
     clean = st.clean_controls(controls)
     has_start = base_version_id is not None
+    start_art = d["source_artwork_id"]
+    if has_start:
+        got = conn.execute(
+            "SELECT artwork_id FROM studio_version WHERE id = %s AND design_id = %s",
+            (base_version_id, design_id),
+        ).fetchone()
+        start_art = got[0] if got else start_art
+    locked = ai_lock(conn, design_id, start_art)
+    if locked:
+        raise ValueError(locked)
+    if d.get("brand_id"):  # brand memory follows the brand's current roles (ADR 0037)
+        from idea_factory.knowledge import brand_studio as bs
+
+        bs.sync_brand_refs(
+            conn,
+            d["business_id"],
+            design_id,
+            d["brand_id"],
+            d["source_artwork_id"],
+            "brand memory",
+        )
     if action in ("refine", "variation") and not has_start:
         raise ValueError("choose the version to start from")
     if has_start:
@@ -142,6 +192,15 @@ def prepare_pass(
         )
         for i in range(count)
     ]
+    if d.get("brand_id"):
+        # A brand design (ADR 0037): the brand's rules ride on every output, and its original
+        # lettering is never drawn by the model (it is placed later as its own layer).
+        from idea_factory.knowledge import brand_studio as bs
+
+        block = bs.studio_block(
+            conn, d["business_id"], d["brand_id"], set(clean.get("brand_unlock") or [])
+        )
+        prompts = [p + "\n" + block for p in prompts]
     b = st.CAPABILITIES[backend]
     return {
         "action": action,
@@ -252,6 +311,8 @@ def inherited(
             "commercial_status": None,
         }
     art["title"] = d["title"]
+    if d.get("brand_id"):  # what a brand design makes belongs to that brand
+        art["brand_id"] = str(d["brand_id"])
     for ref in refs:
         if ref.get("artwork_id"):
             row = conn.execute(
@@ -406,6 +467,18 @@ def prepare_area_edit(
     prompt = sa.compile_area_instruction(
         clean["change"], clean["keep"], clean["avoid"], restyle=clean.get("restyle", "")
     )
+    if d.get("brand_id"):
+        # A brand design (ADR 0037): the same brand rules as every other pass, including
+        # never redrawing the original lettering, and a person's AI lock is respected.
+        from idea_factory.knowledge import brand_studio as bs
+
+        art = conn.execute(
+            "SELECT artwork_id FROM studio_version WHERE id = %s", (version_id,)
+        ).fetchone()
+        locked = ai_lock(conn, design_id, art[0] if art else None)
+        if locked:
+            raise ValueError(locked)
+        prompt += "\n" + bs.studio_block(conn, d["business_id"], d["brand_id"])
     b = st.CAPABILITIES[backend]
     box = sa.bbox(mask)
     return {

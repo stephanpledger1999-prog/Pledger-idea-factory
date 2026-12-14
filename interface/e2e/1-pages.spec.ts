@@ -9,10 +9,10 @@ for (const [path, heading] of PAGES) {
   });
 }
 
-test("the sidebar has five places plus Settings, and their tabs reach every page", async ({ page, problems }) => {
+test("the sidebar has six places plus Settings, and their tabs reach every page", async ({ page, problems }) => {
   await page.goto("/");
   const main = page.getByRole("navigation", { name: "Main" });
-  await expect(main.getByRole("link")).toHaveText([/^Home/, /^Create/, /^Projects/, /^Library/, /^Notifications/, /^Settings/]);
+  await expect(main.getByRole("link")).toHaveText([/^Home/, /^Create/, /^Projects/, /^Brands/, /^Library/, /^Notifications/, /^Settings/]);
   for (const [path, heading, place, tab] of PAGES.slice(1)) {
     await navigate(page, place, tab);
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();

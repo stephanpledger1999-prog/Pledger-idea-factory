@@ -47,6 +47,7 @@ export function Button({
   type = "button",
   title,
   small,
+  className,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -55,6 +56,7 @@ export function Button({
   type?: "button" | "submit";
   title?: string;
   small?: boolean;
+  className?: string;
 }) {
   const tones: Record<Tone, string> = {
     gold: "btn-gold font-semibold hover:brightness-110",
@@ -72,6 +74,7 @@ export function Button({
         "rounded-md transition disabled:cursor-not-allowed disabled:opacity-40",
         small ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm",
         tones[tone],
+        className,
       )}
     >
       {children}

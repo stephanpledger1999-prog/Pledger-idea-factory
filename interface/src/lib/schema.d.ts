@@ -47,6 +47,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Approvals
+         * @description Set the approval status and/or lock of one or more items (bulk).
+         */
+        post: operations["set_approvals_api_approvals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/approvals/{kind}/{subject_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Approval History */
+        get: operations["approval_history_api_approvals__kind___subject_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/art-knowledge": {
         parameters: {
             query?: never;
@@ -659,6 +696,513 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand-studio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Studio Brands
+         * @description Brands for the Brand Studio. include: active (default, also archived) | archived |
+         *     all (also trashed).
+         */
+        get: operations["list_studio_brands_api_brand_studio_get"];
+        put?: never;
+        /**
+         * Create Brand
+         * @description Create a brand by hand. A brand with the same name (ignoring case and spacing) is
+         *     reported (409 with its id) unless allow_duplicate is set, so brands aren't doubled.
+         */
+        post: operations["create_brand_api_brand_studio_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio-design-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Design Roles */
+        get: operations["design_roles_api_brand_studio_design_roles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio-develop-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Develop Kinds */
+        get: operations["develop_kinds_api_brand_studio_develop_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Asset */
+        put: operations["edit_asset_api_brand_studio_assets__asset_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/assets/{asset_id}/official": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Official
+         * @description Designate the official version (also restores an earlier one). Only a person can.
+         */
+        post: operations["set_official_api_brand_studio_assets__asset_id__official_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/assets/{asset_id}/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trash Asset */
+        post: operations["trash_asset_api_brand_studio_assets__asset_id__trash_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/assets/{asset_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Asset Version
+         * @description Replace or update an asset: a new version; the earlier ones (and the original) stay.
+         *     It only becomes official when the person says so.
+         */
+        post: operations["add_asset_version_api_brand_studio_assets__asset_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/build-from-designs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build From Designs
+         * @description Name and purpose, the person's own designs with simple roles, saved as one brand.
+         *     An existing brand with the same name is developed instead of a second one being made.
+         *     Same images (same bytes) are recorded once.
+         */
+        post: operations["build_from_designs_api_brand_studio_build_from_designs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find Brand */
+        get: operations["find_brand_api_brand_studio_find_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace
+         * @description Everything the brand workspace shows, in one read. Opening a brand the incubator made
+         *     fills its empty identity sections from the incubator concept and gathers its artwork
+         *     into the brand workspace (both recorded, nothing else changes).
+         */
+        get: operations["workspace_api_brand_studio__brand_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Artwork
+         * @description Import artwork from the library. The same artwork can belong to any number of brands,
+         *     projects and collections; nothing is copied.
+         */
+        post: operations["add_artwork_api_brand_studio__brand_id__artwork_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/artwork/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Artwork
+         * @description Upload existing artwork (several at once) into the brand, and optionally a collection.
+         *     Each file becomes an artwork in the library, unchanged.
+         */
+        post: operations["upload_artwork_api_brand_studio__brand_id__artwork_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Asset */
+        post: operations["add_asset_api_brand_studio__brand_id__assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Collection
+         * @description A collection (or a folder inside one, with parent_id) in the brand, optionally made
+         *     from selected artwork.
+         */
+        post: operations["create_collection_api_brand_studio__brand_id__collections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Brand Design
+         * @description This brand's Studio design for one piece (made if missing), so any Studio step on it,
+         *     such as editing a selected area, keeps the brand: results join the brand's artwork.
+         */
+        post: operations["brand_design_api_brand_studio__brand_id__design_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/develop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Develop
+         * @description Prepare a brand development step on one piece: open (or reuse) the piece's brand
+         *     design in the Studio with the brand's memory as references, and return the exact pass
+         *     (Keep, Explore, references used, the instruction) for review. Nothing is generated
+         *     here: the person starts the pass from the review, and every result is a new version
+         *     (the original is never changed; undo is the Studio's).
+         */
+        post: operations["develop_api_brand_studio__brand_id__develop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate */
+        post: operations["duplicate_api_brand_studio__brand_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/guidance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Guidance */
+        get: operations["guidance_api_brand_studio__brand_id__guidance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_brand_studio__brand_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Layout
+         * @description A print layout: the art and the brand's official mark as separate layers in a saved
+         *     layered document (open and adjust it in the Studio), flattened into a transparent print
+         *     file with no garment pixels. The mark is the official file, scaled only, never redrawn;
+         *     the checks prove its pixels are unchanged. A missing mark stops here.
+         */
+        post: operations["make_layout_api_brand_studio__brand_id__layout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/sections/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Section
+         * @description A person edits one section. Only that section gets a new version.
+         */
+        put: operations["save_section_api_brand_studio__brand_id__sections__section__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/sections/{section}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock Section */
+        post: operations["lock_section_api_brand_studio__brand_id__sections__section__lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/sections/{section}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate Section
+         * @description Ask the AI for a new draft of one section (only that section). Locked sections are
+         *     refused. The draft is saved as a version, not made current: the person chooses.
+         */
+        post: operations["regenerate_section_api_brand_studio__brand_id__sections__section__regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/sections/{section}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Section */
+        post: operations["restore_section_api_brand_studio__brand_id__sections__section__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Status */
+        post: operations["set_status_api_brand_studio__brand_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trash Brand
+         * @description Move the brand to the trash (restorable). Its artwork stays in the library.
+         */
+        post: operations["trash_brand_api_brand_studio__brand_id__trash_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brands": {
         parameters: {
             query?: never;
@@ -780,6 +1324,90 @@ export interface paths {
         /** Update Budget */
         put: operations["update_budget_api_budgets__budget_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collections/{collection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit Collection
+         * @description Rename, describe, nest (parent), change the cover, associate with a brand or
+         *     disconnect from it. Works for projects and collections alike.
+         */
+        put: operations["edit_collection_api_collections__collection_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collections/{collection_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge
+         * @description Merge other projects/collections into this one: their members join it, and the merged
+         *     ones go to the trash (restorable). No artwork is copied or deleted.
+         */
+        post: operations["merge_api_collections__collection_id__merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collections/{collection_id}/to-brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert To Brand
+         * @description Make a brand from a project: a new brand whose workspace holds the project's artwork
+         *     (with their roles). The project itself is kept, linked to the brand as a collection
+         *     inside its workspace.
+         */
+        post: operations["convert_to_brand_api_collections__collection_id__to_brand_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collections/{collection_id}/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trash Collection
+         * @description Move a project or collection to the trash (restorable). Its artwork is untouched.
+         */
+        post: operations["trash_collection_api_collections__collection_id__trash_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2567,6 +3195,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Members */
+        post: operations["bulk_members_api_members_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/metrics": {
         parameters: {
             query?: never;
@@ -4176,6 +4821,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trash */
+        get: operations["trash_api_trash_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trash/{item_id}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purge
+         * @description Permanent delete, only with confirm = "DELETE". The original artwork and files are
+         *     never deleted by this: they stay in the library and the asset store.
+         */
+        post: operations["purge_api_trash__item_id__purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trash/{item_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore */
+        post: operations["restore_api_trash__item_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/universes": {
         parameters: {
             query?: never;
@@ -4531,6 +5231,21 @@ export interface components {
             /** Actor */
             actor: string;
         };
+        /** AddArtwork */
+        AddArtwork: {
+            /** Actor */
+            actor: string;
+            /** Artwork Ids */
+            artwork_ids: string[];
+            /** Collection Id */
+            collection_id?: string | null;
+            /**
+             * Role
+             * @default supporting
+             * @enum {string}
+             */
+            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "typography" | "supporting" | "excluded";
+        };
         /** AddMembers */
         AddMembers: {
             /** Actor */
@@ -4542,7 +5257,7 @@ export interface components {
              * @default supporting
              * @enum {string}
              */
-            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "supporting" | "excluded";
+            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "typography" | "supporting" | "excluded";
             /**
              * Strength
              * @default 0.5
@@ -4558,7 +5273,7 @@ export interface components {
              * @default primary
              * @enum {string}
              */
-            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "supporting" | "excluded";
+            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "typography" | "supporting" | "excluded";
             /** Text */
             text: string;
         };
@@ -4627,6 +5342,29 @@ export interface components {
              */
             signature: boolean;
             source: components["schemas"]["SourceRef"];
+        };
+        /** ApprovalIn */
+        ApprovalIn: {
+            /** Actor */
+            actor: string;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Ids */
+            ids: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "artwork" | "brand_asset" | "studio_design" | "layout" | "showcase";
+            /** Locked */
+            locked?: boolean | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Status */
+            status?: ("concept" | "draft" | "needs_revision" | "shortlisted" | "approved" | "official" | "production_ready" | "archived" | "rejected") | null;
         };
         /** Archive */
         Archive: {
@@ -5410,6 +6148,56 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /** AssetEdit */
+        AssetEdit: {
+            /** Actor */
+            actor: string;
+            /** Name */
+            name?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Preserve */
+            preserve?: string | null;
+            /** Role */
+            role?: ("primary_logo" | "secondary_logo" | "wordmark" | "emblem" | "monogram" | "sleeve_graphic" | "neck_label" | "pattern" | "typography" | "palette" | "packaging" | "hero_artwork" | "reference" | "other") | null;
+        };
+        /** AssetIn */
+        AssetIn: {
+            /** Actor */
+            actor: string;
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+            file?: components["schemas"]["FileIn"] | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Owned
+             * @default true
+             */
+            owned: boolean;
+            /**
+             * Preserve
+             * @default
+             */
+            preserve: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "primary_logo" | "secondary_logo" | "wordmark" | "emblem" | "monogram" | "sleeve_graphic" | "neck_label" | "pattern" | "typography" | "palette" | "packaging" | "hero_artwork" | "reference" | "other";
+        };
         /** AssetNote */
         AssetNote: {
             /** Actor */
@@ -5469,6 +6257,33 @@ export interface components {
             status: string;
             /** Width */
             width: number | null;
+        };
+        /** AssetVersionIn */
+        AssetVersionIn: {
+            /** Actor */
+            actor: string;
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+            file?: components["schemas"]["FileIn"] | null;
+            /**
+             * Make Official
+             * @default false
+             */
+            make_official: boolean;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Owned
+             * @default false
+             */
+            owned: boolean;
         };
         /** AuditEntry */
         AuditEntry: {
@@ -5784,6 +6599,28 @@ export interface components {
             /** Workspace Project Id */
             workspace_project_id: string | null;
         };
+        /** BrandListItem */
+        BrandListItem: {
+            /** Artwork Count */
+            artwork_count: number;
+            /** Asset Count */
+            asset_count: number;
+            /** Cover Asset Id */
+            cover_asset_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slogan */
+            slogan: string;
+            /** Stage */
+            stage: string;
+            /** Status */
+            status: string;
+        };
         /**
          * BrandOptions
          * @description How a brand is developed from existing work (Develop into a brand).
@@ -5929,6 +6766,25 @@ export interface components {
             /** Uncertain Operations */
             uncertain_operations: number;
         };
+        /** BuildFromDesigns */
+        BuildFromDesigns: {
+            /** Actor */
+            actor: string;
+            /** Items */
+            items: components["schemas"]["DesignItem"][];
+            /** Name */
+            name: string;
+            /**
+             * Owned
+             * @default true
+             */
+            owned: boolean;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+        };
         /** BuildGroup */
         BuildGroup: {
             /** Actor */
@@ -5938,6 +6794,34 @@ export interface components {
              * @default false
              */
             signature: boolean;
+        };
+        /**
+         * BulkMembers
+         * @description One action on several members of a project or collection (the brand workspace is a
+         *     project): remove (to the trash), role (creative memory), feature, unfeature, move or copy
+         *     to another collection, or order (member_ids in their new order).
+         */
+        BulkMembers: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "remove" | "role" | "feature" | "unfeature" | "move" | "copy" | "order";
+            /** Actor */
+            actor: string;
+            /** Member Ids */
+            member_ids: string[];
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Role */
+            role?: ("primary" | "style" | "subject" | "character" | "composition" | "color" | "typography" | "supporting" | "excluded") | null;
+            /** Strength */
+            strength?: number | null;
+            /** Target Id */
+            target_id?: string | null;
         };
         /** Capabilities */
         Capabilities: {
@@ -6028,6 +6912,31 @@ export interface components {
             /** Statement */
             statement: string;
         };
+        /** CollectionEdit */
+        CollectionEdit: {
+            /** Actor */
+            actor: string;
+            /** Brand Id */
+            brand_id?: string | null;
+            /**
+             * Clear Parent
+             * @default false
+             */
+            clear_parent: boolean;
+            /** Cover Artwork Id */
+            cover_artwork_id?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Disconnect Brand
+             * @default false
+             */
+            disconnect_brand: boolean;
+            /** Name */
+            name?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
         /** CollectionFacet */
         CollectionFacet: {
             /** Count */
@@ -6039,6 +6948,28 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** CollectionIn */
+        CollectionIn: {
+            /** Actor */
+            actor: string;
+            /** Artwork Ids */
+            artwork_ids?: string[];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Kind
+             * @default collection
+             * @enum {string}
+             */
+            kind: "collection" | "project" | "album" | "board";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
         };
         /** ColorwaySave */
         ColorwaySave: {
@@ -6223,6 +7154,8 @@ export interface components {
              * @enum {string}
              */
             background: "keep" | "transparent" | "black" | "white";
+            /** Brand Unlock */
+            brand_unlock?: string[];
             /**
              * Change
              * @default
@@ -6267,6 +7200,21 @@ export interface components {
              */
             typography: string;
         };
+        /** ConvertIn */
+        ConvertIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Allow Duplicate
+             * @default false
+             */
+            allow_duplicate: boolean;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
         /**
          * CopyFrom
          * @description Copy one category from another artwork's (or profile's) DNA into this one.
@@ -6290,6 +7238,28 @@ export interface components {
             estimate_usd: number;
             /** Item */
             item: string;
+        };
+        /** CreateBrand */
+        CreateBrand: {
+            /** Actor */
+            actor: string;
+            /**
+             * Allow Duplicate
+             * @default false
+             */
+            allow_duplicate: boolean;
+            /**
+             * Direction
+             * @default
+             */
+            direction: string;
+            /** Name */
+            name: string;
+            /**
+             * Slogan
+             * @default
+             */
+            slogan: string;
         };
         /** CreateProject */
         CreateProject: {
@@ -6409,6 +7379,29 @@ export interface components {
              */
             title: string;
         };
+        /** DesignIn */
+        DesignIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+        };
+        /** DesignItem */
+        DesignItem: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            file?: components["schemas"]["FileIn"] | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Roles */
+            roles?: ("logo" | "hero" | "garment" | "pose" | "palette" | "texture" | "avoid")[];
+        };
         /** DesignUpdate */
         DesignUpdate: {
             /** Actor */
@@ -6419,6 +7412,33 @@ export interface components {
             status?: ("active" | "archived") | null;
             /** Title */
             title?: string | null;
+        };
+        /** DevelopIn */
+        DevelopIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
+            /**
+             * Explore
+             * @default
+             */
+            explore: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "next_scene" | "change_pose" | "try_finish" | "redo" | "variations";
+            /** Unlock */
+            unlock?: ("name" | "logo" | "palette" | "garment" | "placement")[];
         };
         /**
          * DevelopmentPaths
@@ -6722,6 +7742,13 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** DuplicateIn */
+        DuplicateIn: {
+            /** Actor */
+            actor: string;
+            /** Name */
+            name: string;
+        };
         /** EditDna */
         EditDna: {
             /** Actor */
@@ -6913,6 +7940,13 @@ export interface components {
             note?: string | null;
             /** Rating */
             rating?: number | null;
+        };
+        /** FileIn */
+        FileIn: {
+            /** Data Base64 */
+            data_base64: string;
+            /** Filename */
+            filename: string;
         };
         /** Follow */
         Follow: {
@@ -7560,7 +8594,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails" | "analyze_dna";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails" | "analyze_dna" | "brand_section";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -7598,6 +8632,8 @@ export interface components {
             route: "original" | "fan_art" | "any";
             /** Run Id */
             run_id?: string | null;
+            /** Section */
+            section?: string | null;
             /** Style Keys */
             style_keys?: string[];
             /** Subject Id */
@@ -7864,6 +8900,26 @@ export interface components {
             /** Width In */
             width_in?: number | null;
         };
+        /** LayoutIn */
+        LayoutIn: {
+            /** Actor */
+            actor: string;
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /**
+             * Back Width
+             * @default 900
+             */
+            back_width: number;
+            /** Mark Asset Id */
+            mark_asset_id?: string | null;
+            /**
+             * Side
+             * @default front
+             * @enum {string}
+             */
+            side: "front" | "back";
+        };
         /** LayoutStatus */
         LayoutStatus: {
             /** Actor */
@@ -7982,6 +9038,13 @@ export interface components {
             /** To */
             to: string;
         };
+        /** LockIn */
+        LockIn: {
+            /** Actor */
+            actor: string;
+            /** Locked */
+            locked: boolean;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Operator */
@@ -8033,6 +9096,13 @@ export interface components {
             thumbnail_asset_id: string | null;
             /** Title */
             title: string;
+        };
+        /** MergeIn */
+        MergeIn: {
+            /** Actor */
+            actor: string;
+            /** Source Ids */
+            source_ids: string[];
         };
         /** Meta */
         Meta: {
@@ -9106,6 +10176,16 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PurgeIn */
+        PurgeIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Confirm
+             * @constant
+             */
+            confirm: "DELETE";
+        };
         /** QualityView */
         QualityView: {
             /** Concept */
@@ -9471,6 +10551,16 @@ export interface components {
             description: string;
             /** Filename */
             filename: string;
+        };
+        /** RegenerateIn */
+        RegenerateIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Instruction
+             * @default
+             */
+            instruction: string;
         };
         /** Related */
         Related: {
@@ -10115,6 +11205,20 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /** SectionIn */
+        SectionIn: {
+            /** Actor */
+            actor: string;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** SectionReadRequest */
         SectionReadRequest: {
             /** Actor */
@@ -10538,16 +11642,6 @@ export interface components {
             themes_active: number;
             /** Unsorted */
             unsorted: number;
-        };
-        /** StatusIn */
-        StatusIn: {
-            /** Actor */
-            actor: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "active" | "retired";
         };
         /** StrategyDecision */
         StrategyDecision: {
@@ -11020,7 +12114,7 @@ export interface components {
             /** Actor */
             actor: string;
             /** Role */
-            role?: ("primary" | "style" | "subject" | "character" | "composition" | "color" | "supporting" | "excluded") | null;
+            role?: ("primary" | "style" | "subject" | "character" | "composition" | "color" | "typography" | "supporting" | "excluded") | null;
             /** State */
             state?: ("member" | "declined") | null;
             /** Strength */
@@ -11103,7 +12197,29 @@ export interface components {
              * @default style
              * @enum {string}
              */
-            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "supporting" | "excluded";
+            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "typography" | "supporting" | "excluded";
+        };
+        /** UploadArtwork */
+        UploadArtwork: {
+            /** Actor */
+            actor: string;
+            /** Collection Id */
+            collection_id?: string | null;
+            /** Files */
+            files: components["schemas"]["FileIn"][];
+            /**
+             * Owned
+             * @default true
+             */
+            owned: boolean;
+            /**
+             * Role
+             * @default supporting
+             * @enum {string}
+             */
+            role: "primary" | "style" | "subject" | "character" | "composition" | "color" | "typography" | "supporting" | "excluded";
+            /** Titles */
+            titles?: string[];
         };
         /** UploadedReference */
         UploadedReference: {
@@ -11145,6 +12261,13 @@ export interface components {
             actor: string;
             /** Source Url */
             source_url?: string | null;
+        };
+        /** VersionIn */
+        VersionIn: {
+            /** Actor */
+            actor: string;
+            /** Version */
+            version: number;
         };
         /** Violation */
         Violation: {
@@ -11230,6 +12353,26 @@ export interface components {
             /** Project Id */
             project_id?: string | null;
         };
+        /** StatusIn */
+        idea_factory__api__art_knowledge__StatusIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "retired";
+        };
+        /** StatusIn */
+        idea_factory__api__brand_studio__StatusIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "archived";
+        };
         /** ItemRef */
         idea_factory__api__notifications__ItemRef: {
             /**
@@ -11302,6 +12445,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_approvals_api_approvals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approval_history_api_approvals__kind___subject_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                subject_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -11575,7 +12787,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StatusIn"];
+                "application/json": components["schemas"]["idea_factory__api__art_knowledge__StatusIn"];
             };
         };
         responses: {
@@ -12529,6 +13741,955 @@ export interface operations {
             };
         };
     };
+    list_studio_brands_api_brand_studio_get: {
+        parameters: {
+            query?: {
+                include?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_brand_api_brand_studio_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBrand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    design_roles_api_brand_studio_design_roles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    develop_kinds_api_brand_studio_develop_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    edit_asset_api_brand_studio_assets__asset_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_official_api_brand_studio_assets__asset_id__official_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trash_asset_api_brand_studio_assets__asset_id__trash_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_asset_version_api_brand_studio_assets__asset_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_from_designs_api_brand_studio_build_from_designs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildFromDesigns"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_brand_api_brand_studio_find_get: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_api_brand_studio__brand_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_artwork_api_brand_studio__brand_id__artwork_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddArtwork"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_artwork_api_brand_studio__brand_id__artwork_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadArtwork"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_asset_api_brand_studio__brand_id__assets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_collection_api_brand_studio__brand_id__collections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    brand_design_api_brand_studio__brand_id__design_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    develop_api_brand_studio__brand_id__develop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevelopIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_api_brand_studio__brand_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guidance_api_brand_studio__brand_id__guidance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_brand_studio__brand_id__history_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_layout_api_brand_studio__brand_id__layout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LayoutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_section_api_brand_studio__brand_id__sections__section__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lock_section_api_brand_studio__brand_id__sections__section__lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_section_api_brand_studio__brand_id__sections__section__regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_section_api_brand_studio__brand_id__sections__section__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_status_api_brand_studio__brand_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["idea_factory__api__brand_studio__StatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trash_brand_api_brand_studio__brand_id__trash_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_brands_api_brands_get: {
         parameters: {
             query?: never;
@@ -12723,6 +14884,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Budgets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_collection_api_collections__collection_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_api_collections__collection_id__merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    convert_to_brand_api_collections__collection_id__to_brand_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trash_collection_api_collections__collection_id__trash_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -16199,6 +18508,41 @@ export interface operations {
             };
         };
     };
+    bulk_members_api_members_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkMembers"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     metrics_api_metrics_get: {
         parameters: {
             query?: {
@@ -19435,6 +21779,113 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trash_api_trash_get: {
+        parameters: {
+            query?: {
+                brand_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purge_api_trash__item_id__purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurgeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_trash__item_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
             /** @description Validation Error */
             422: {

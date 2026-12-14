@@ -547,6 +547,7 @@ JobKind = Literal[
     "extract_styles",
     "style_thumbnails",
     "analyze_dna",
+    "brand_section",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -597,6 +598,8 @@ class JobRequest(Acting):
     # studio_pass / studio_mockup: a pass or layout recorded by /api/studio.
     pass_id: UUID | None = None
     layout_id: UUID | None = None
+    # brand_section: an AI draft of one identity section of brand_id (subject_id).
+    section: str | None = Field(default=None, pattern=r"^[a-z_]{2,20}$")
     # write_slogans: slogans for artwork_id in a saved direction's tone, for a project.
     # study_references: guidance from the reference images of direction_id (ADR 0033).
     direction_id: UUID | None = None

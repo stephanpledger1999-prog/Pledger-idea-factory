@@ -226,6 +226,9 @@ function Detail({ id, onChanged, opened }: { id: string; onChanged: () => void; 
         <div>
           <h2 className="text-xl font-semibold text-gold-hi">{d.name}</h2>
           {d.tagline && <p className="text-sm italic text-mute">{d.tagline}</p>}
+          <Link href={`/brand-studio?id=${d.id}`} className="mt-1 inline-block text-sm text-gold underline" data-testid="open-in-studio">
+            Open in the Brand Studio
+          </Link>
         </div>
         <label className="text-xs text-mute">
           Stage{" "}
@@ -364,6 +367,16 @@ function Incubator() {
       <PageHeader
         title="Brand Incubator"
         intro="Whole brands the factory develops as possible future ventures: concept, identity, images and a first collection. Separate from Pledger's own look."
+        actions={
+          <>
+            <Link href="/brand-studio?build=1" className="btn-gold rounded-md px-3 py-1.5 text-sm font-semibold">
+              Build from my designs
+            </Link>
+            <Link href="/brand-studio" className="rounded-md border border-line px-3 py-1.5 text-sm hover:border-gold/60">
+              Open the Brand Studio
+            </Link>
+          </>
+        }
       />
       <Card title="Incubate a new brand" className="mb-4">
         <JobForm
