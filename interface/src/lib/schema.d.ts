@@ -7132,6 +7132,8 @@ export interface components {
              * @enum {string}
              */
             background: "keep" | "transparent" | "black" | "white";
+            /** Brand Unlock */
+            brand_unlock?: string[];
             /**
              * Change
              * @default

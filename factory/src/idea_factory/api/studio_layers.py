@@ -192,10 +192,15 @@ def _art_ids(ctx: Ctx, design_id: UUID, doc: dict[str, Any]) -> list[UUID]:
             continue
     if not masters and not origins:
         return []
+    # A layer's named origin counts even when it is not a version of this design (a brand
+    # print places the official logo artwork), so its rights limits always carry over.
     rows = ctx.conn.execute(
         """SELECT DISTINCT w.id FROM studio_version v JOIN artwork w ON w.id = v.artwork_id
-           WHERE v.design_id = %s AND (w.master_asset_id = ANY(%s) OR w.id = ANY(%s))""",
-        (design_id, list(masters), list(origins)),
+           WHERE v.design_id = %s AND (w.master_asset_id = ANY(%s) OR w.id = ANY(%s))
+           UNION
+           SELECT w.id FROM artwork w WHERE w.id = ANY(%s)
+             AND w.business_id = (SELECT business_id FROM studio_design WHERE id = %s)""",
+        (design_id, list(masters), list(origins), list(origins), design_id),
     ).fetchall()
     return [r[0] for r in rows]
 

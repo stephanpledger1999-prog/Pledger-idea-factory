@@ -5386,6 +5386,15 @@
             "title": "Background",
             "type": "string"
           },
+          "brand_unlock": {
+            "items": {
+              "pattern": "^[a-z_]{2,20}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Brand Unlock",
+            "type": "array"
+          },
           "change": {
             "default": "",
             "maxLength": 600,

@@ -702,6 +702,7 @@ export function CollectionsTab({ w, reload }: Ctx) {
     if (!raw) return;
     e.preventDefault();
     const d = JSON.parse(raw) as { project: string; ids: string[] };
+    if (d.project === c.id) return; // dropped on its own collection: nothing to do
     void run(async () => {
       await bulk(
         operator,
@@ -843,8 +844,8 @@ function CollectionDetail({ w, reload, c }: Ctx & { c: Collection }) {
       member_id: c.member_ids[i] ?? a,
       title: m?.title ?? "Artwork",
       image: m?.image ?? null,
-      role: "supporting",
-      featured: false,
+      role: c.member_roles[i] ?? "supporting",
+      featured: c.member_featured[i] ?? false,
     };
   });
   const save = () =>

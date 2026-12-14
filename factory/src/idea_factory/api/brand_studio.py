@@ -418,7 +418,11 @@ def _collections(ctx: Ctx, brand: UUID, ws: UUID | None) -> list[dict[str, Any]]
                                NULL),
                   array_remove(array_agg(m.id ORDER BY m.featured DESC, m.position)
                                FILTER (WHERE m.artwork_id IS NOT NULL), NULL),
-                  k.created_at
+                  k.created_at,
+                  array_agg(m.reference_role ORDER BY m.featured DESC, m.position)
+                      FILTER (WHERE m.artwork_id IS NOT NULL),
+                  array_agg(m.featured ORDER BY m.featured DESC, m.position)
+                      FILTER (WHERE m.artwork_id IS NOT NULL)
            FROM collection k
            LEFT JOIN collection_member m ON m.collection_id = k.id AND m.state = 'member'
            WHERE k.brand_id = %s AND k.business_id = %s AND k.status <> 'trashed'
@@ -439,6 +443,8 @@ def _collections(ctx: Ctx, brand: UUID, ws: UUID | None) -> list[dict[str, Any]]
             "artwork_ids": list(r[8] or []),
             "member_ids": list(r[9] or []),
             "created_at": r[10],
+            "member_roles": list(r[11] or []),
+            "member_featured": list(r[12] or []),
         }
         for r in rows
     ]
@@ -813,6 +819,9 @@ def upload_artwork(brand_id: UUID, body: UploadArtwork, ctx: DB) -> dict[str, An
     actor = ctx.actor(body.actor)
     _brand(ctx, brand_id)
     target = _target(ctx, brand_id, body.collection_id)
+    # Make the workspace first: if it were made after the import, its automatic intake would
+    # add the new pieces as "supporting" before the chosen role could be applied.
+    ws = bs.ensure_workspace(ctx.conn, ctx.business_id, brand_id, actor)
     made = []
     for i, f in enumerate(body.files):
         title = body.titles[i] if i < len(body.titles) and body.titles[i].strip() else ""
@@ -826,7 +835,9 @@ def upload_artwork(brand_id: UUID, body: UploadArtwork, ctx: DB) -> dict[str, An
                 brand=brand_id,
             )
         )
-    _join_workspace(ctx, brand_id, made, actor, role=body.role)
+    pj.add_members(
+        ctx.conn, ctx.business_id, ws, [("artwork", a) for a in made], by=actor, role=body.role
+    )
     if target is not None:
         pj.add_members(ctx.conn, ctx.business_id, target, [("artwork", a) for a in made], by=actor)
     _audit(
@@ -938,6 +949,8 @@ def bulk_members(body: BulkMembers, ctx: DB) -> dict[str, Any]:
     else:
         if body.target_id is None:
             raise HTTPException(422, "choose where to move or copy to")
+        if body.target_id == body.project_id:
+            raise HTTPException(422, "the artwork is already here: choose another collection")
         tgt = c.execute(
             "SELECT status FROM collection WHERE id = %s AND business_id = %s",
             (body.target_id, ctx.business_id),
@@ -1375,27 +1388,34 @@ def _brand_design(
         ).fetchone()
         assert row is not None  # noqa: S101
         sdb.add_source_version(c, ctx.business_id, row[0], body_artwork_id, actor)
-        for r in bs.studio_refs(c, ctx.business_id, brand_id, skip=body_artwork_id):
-            c.execute(
-                """INSERT INTO studio_reference (business_id, design_id, asset_id, artwork_id,
-                       role, strength, note, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                (
-                    ctx.business_id,
-                    row[0],
-                    r["asset_id"],
-                    r["artwork_id"],
-                    r["role"],
-                    r["strength"],
-                    f"brand memory: {bs.MEMORY_ROLES.get(r['memory_role'], r['memory_role'])}",
-                    actor,
-                ),
-            )
         _audit(
             ctx,
             actor,
             "brand.develop_design",
             brand_id,
             {"design": str(row[0]), "artwork": str(body_artwork_id)},
+        )
+    # Brand-memory references follow the brand's current roles every time, so a piece that
+    # was excluded or removed since the design was made no longer reaches the model.
+    c.execute(
+        """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
+             AND note LIKE 'brand memory:%%'""",
+        (row[0],),
+    )
+    for r in bs.studio_refs(c, ctx.business_id, brand_id, skip=body_artwork_id):
+        c.execute(
+            """INSERT INTO studio_reference (business_id, design_id, asset_id, artwork_id,
+                   role, strength, note, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            (
+                ctx.business_id,
+                row[0],
+                r["asset_id"],
+                r["artwork_id"],
+                r["role"],
+                r["strength"],
+                f"brand memory: {bs.MEMORY_ROLES.get(r['memory_role'], r['memory_role'])}",
+                actor,
+            ),
         )
     return row[0], created
 

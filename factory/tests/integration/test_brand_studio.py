@@ -486,6 +486,21 @@ def test_brand_duplicate_archive_trash_restore_purge(
             json={**ME, "role": "wordmark", "artwork_id": str(art)},
         )
     )
+    top = _ok(
+        client.post(
+            f"/api/brand-studio/{a['id']}/collections",
+            headers=H,
+            json={**ME, "name": "Drop I", "artwork_ids": [str(art)]},
+        )
+    )
+    top_id = top["collection_id"]
+    _ok(
+        client.post(
+            f"/api/brand-studio/{a['id']}/collections",
+            headers=H,
+            json={**ME, "name": "Drop I sketches", "parent_id": top_id, "artwork_ids": [str(art)]},
+        )
+    )
     d = _ok(
         client.post(
             f"/api/brand-studio/{a['id']}/duplicate",
@@ -497,6 +512,10 @@ def test_brand_duplicate_archive_trash_restore_purge(
     assert {s["key"]: s for s in dw["sections"]}["slogan"]["content"] == {"text": "One"}
     assert [m["role"] for m in dw["members"] if m["artwork_id"] == str(art)] == ["primary"]
     assert [x["role"] for x in dw["assets"]] == ["wordmark"]
+    # The collection tree comes along, children under their copied parent, with members.
+    cols = {c["name"]: c for c in dw["collections"]}
+    assert cols["Drop I sketches"]["parent_id"] == cols["Drop I"]["id"]
+    assert cols["Drop I sketches"]["artwork_ids"] == [str(art)]
     # Archive and back.
     _ok(
         client.post(
@@ -802,6 +821,73 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
     assert "#B08D57" not in again["preview"]["prompts"][0].upper().split("CHANGE")[0]
     assert again["pass"]["action"] == "refine"
     assert "graphite" in again["preview"]["prompts"][0]
+    # The unlocked palette is also gone from the mandatory brand rules.
+    assert "Palette:" not in again["preview"]["prompts"][0]
+    assert "#B08D57" not in again["preview"]["prompts"][0].upper()
+    # Excluding the style piece takes it out of the reused design's references.
+    _ok(
+        client.post(
+            "/api/members/bulk",
+            headers=H,
+            json={
+                **ME,
+                "project_id": w["workspace_id"],
+                "member_ids": [tex["member_id"]],
+                "action": "role",
+                "role": "excluded",
+            },
+        )
+    )
+    third = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    assert third["design_id"] == out["design_id"]
+    assert third["references_used"] == []
+
+
+def test_upload_role_same_target_move_and_rename_collision(
+    client: TestClient,  # noqa: F811
+) -> None:
+    other = _create(client, "Iron Vow")
+    b = _create(client, "Stone Psalm")
+    bid = b["id"]
+    up = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/artwork/upload",
+            headers=H,
+            json={**ME, "files": [_png((1, 2, 3, 255))], "role": "excluded"},
+        )
+    )
+    w = client.get(f"/api/brand-studio/{bid}").json()
+    m = next(x for x in w["members"] if x["artwork_id"] == up["artwork_ids"][0])
+    assert m["role"] == "excluded"
+    # Moving onto the same collection is refused, nothing is removed.
+    r = client.post(
+        "/api/members/bulk",
+        headers=H,
+        json={
+            **ME,
+            "project_id": w["workspace_id"],
+            "member_ids": [m["member_id"]],
+            "action": "move",
+            "target_id": w["workspace_id"],
+        },
+    )
+    assert r.status_code == 422
+    assert len(client.get(f"/api/brand-studio/{bid}").json()["members"]) == 1
+    # Renaming to another brand's name is refused; its own name in new case is fine.
+    r = client.put(
+        f"/api/brand-studio/{bid}/sections/name",
+        headers=H,
+        json={**ME, "content": {"text": "iron  VOW"}},
+    )
+    assert r.status_code in (409, 422), r.text
+    assert client.get(f"/api/brand-studio/{other['id']}").json()["name"] == "Iron Vow"
+    _ok(
+        client.put(
+            f"/api/brand-studio/{bid}/sections/name",
+            headers=H,
+            json={**ME, "content": {"text": "STONE PSALM"}},
+        )
+    )
 
 
 def test_build_from_my_designs_reuses_the_brand_and_dedupes(

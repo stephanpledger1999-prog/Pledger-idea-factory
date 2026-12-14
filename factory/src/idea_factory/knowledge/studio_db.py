@@ -149,7 +149,9 @@ def prepare_pass(
         # lettering is never drawn by the model (it is placed later as its own layer).
         from idea_factory.knowledge import brand_studio as bs
 
-        block = bs.studio_block(conn, d["business_id"], d["brand_id"])
+        block = bs.studio_block(
+            conn, d["business_id"], d["brand_id"], set(clean.get("brand_unlock") or [])
+        )
         prompts = [p + "\n" + block for p in prompts]
     b = st.CAPABILITIES[backend]
     return {

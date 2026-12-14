@@ -212,6 +212,8 @@ def save_section(
     clean = clean_content(section, content)
     if source == "ai" and section_locked(conn, brand, section):
         raise LockedError(f"{SECTION[section].label} is locked against AI changes")
+    if section == "name" and make_current:
+        _check_rename(conn, business, brand, str(clean.get("text") or ""))
     row = conn.execute(
         """SELECT coalesce(max(version), 0) + 1 FROM brand_section_version
            WHERE brand_id = %s AND section = %s""",
@@ -227,6 +229,21 @@ def save_section(
     if make_current:
         _make_current(conn, business, brand, section, version)
     return version
+
+
+def _check_rename(conn: psycopg.Connection, business: UUID, brand: UUID, name: str) -> None:
+    """A rename must not take another live brand's name (name-based imports would become
+    ambiguous). The brand's own current name is always fine (a deliberate duplicate)."""
+    key = _norm(name)
+    own = conn.execute("SELECT name FROM brand WHERE id = %s", (brand,)).fetchone()
+    if not key or (own is not None and _norm(str(own[0])) == key):
+        return
+    for (bname,) in conn.execute(
+        "SELECT name FROM brand WHERE business_id = %s AND status <> 'deleted' AND id <> %s",
+        (business, brand),
+    ).fetchall():
+        if _norm(str(bname)) == key:
+            raise BrandError(f"another brand is already called {bname!r}; choose a different name")
 
 
 def _make_current(
@@ -264,6 +281,13 @@ def restore_section(
     ).fetchone()
     if found is None:
         raise LookupError("no such version")
+    if section == "name":
+        got = conn.execute(
+            """SELECT content->>'text' FROM brand_section_version
+               WHERE brand_id = %s AND section = 'name' AND version = %s""",
+            (brand, version),
+        ).fetchone()
+        _check_rename(conn, business, brand, str(got[0] or "") if got else "")
     _make_current(conn, business, brand, section, version)
 
 
@@ -610,23 +634,36 @@ def duplicate_brand(
     new_ws = ensure_workspace(conn, business, new, by)
     if old_ws is not None:
         _copy_members(conn, business, old_ws, new_ws, by, skip_brand=brand)
-    for c in conn.execute(
-        """SELECT id, name, description, kind FROM collection WHERE brand_id = %s
-           AND business_id = %s AND id <> %s AND status <> 'trashed'
-           AND parent_collection_id IS NULL ORDER BY created_at""",
-        (brand, business, old_ws),
-    ).fetchall():
-        cid = pj.create_project(
-            conn,
-            business,
-            name=c[1],
-            by=by,
-            kind=c[3],
-            description=c[2] or "",
-            brand_id=new,
-            intake="auto",
-        )
-        _copy_members(conn, business, UUID(str(c[0])), cid, by, skip_brand=brand)
+    # The whole collection tree, parents before children, with parent ids remapped.
+    mapped: dict[str, UUID] = {str(old_ws): new_ws} if old_ws is not None else {}
+    pending = [
+        (str(r[0]), r[1], r[2], r[3], str(r[4]) if r[4] else None)
+        for r in conn.execute(
+            """SELECT id, name, description, kind, parent_collection_id FROM collection
+               WHERE brand_id = %s AND business_id = %s AND id IS DISTINCT FROM %s
+                 AND status <> 'trashed' ORDER BY created_at""",
+            (brand, business, old_ws),
+        ).fetchall()
+    ]
+    while pending:
+        ready = [c for c in pending if c[4] is None or c[4] in mapped]
+        if not ready:  # a parent is trashed or outside the brand: keep them at the top
+            ready = pending[:1]
+        for c in ready:
+            pending.remove(c)
+            cid = pj.create_project(
+                conn,
+                business,
+                name=c[1],
+                by=by,
+                kind=c[3],
+                description=c[2] or "",
+                brand_id=new,
+                intake="auto",
+                parent_id=mapped.get(c[4]) if c[4] and c[4] != str(old_ws) else None,
+            )
+            mapped[c[0]] = cid
+            _copy_members(conn, business, UUID(c[0]), cid, by, skip_brand=brand)
     return new
 
 
@@ -1370,14 +1407,19 @@ DEVELOP: dict[str, dict[str, Any]] = {
 }
 
 
-def studio_block(conn: psycopg.Connection, business: UUID, brand: UUID) -> str:
-    """The brand rules added to every Studio image call for a brand design."""
+UNLOCK_LINES = {"palette": ("Palette:",)}  # a lifted lock drops its mandatory brand rule
+
+
+def studio_block(
+    conn: psycopg.Connection, business: UUID, brand: UUID, unlocked: set[str] | None = None
+) -> str:
+    """The brand rules added to every Studio image call for a brand design, minus the rules
+    whose lock the person lifted for this pass."""
     g = brand_guidance(conn, business, brand)
-    lines = [
-        ln
-        for ln in g["text"].splitlines()
-        if not ln.startswith(("Creative memory:", "Customer:", "Slogan:"))
-    ]
+    skip: tuple[str, ...] = ("Creative memory:", "Customer:", "Slogan:")
+    for u in unlocked or set():
+        skip += UNLOCK_LINES.get(u, ())
+    lines = [ln for ln in g["text"].splitlines() if not ln.startswith(skip)]
     return "BRAND RULES (follow all of them):\n" + "\n".join(lines) + "\n" + NO_LETTERING
 
 
@@ -1419,6 +1461,7 @@ def develop_controls(
     if "palette" not in unlocked and palette_hex:
         keep.append("the brand palette " + ", ".join(palette_hex))
     c: dict[str, Any] = {
+        "brand_unlock": sorted(unlocked),
         "keep": "; ".join(keep)[:600],
         "change": p["change"].format(explore=explore)[:600] if explore else "",
         "background": "keep",

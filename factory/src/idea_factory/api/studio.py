@@ -57,6 +57,10 @@ class Controls(BaseModel):
     # Visual Style Studio (ADR 0034): change only the artistic treatment to this blend,
     # keeping subject, composition, proportions and placement.
     restyle: vs.StyleBlend | None = None
+    # Brand Studio (ADR 0037): brand locks the person lifted for this pass on a brand design.
+    brand_unlock: list[Annotated[str, Field(pattern=r"^[a-z_]{2,20}$")]] = Field(
+        default_factory=list, max_length=8
+    )
 
 
 class PassSpec(BaseModel):

@@ -86,6 +86,9 @@ def clean_controls(raw: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"background must be one of {', '.join(BACKGROUNDS)}")
     out["aspect"] = aspect
     out["background"] = background
+    unlock = [str(u).strip().lower() for u in raw.get("brand_unlock") or []]
+    if unlock:  # brand locks a person lifted for this pass (ADR 0037)
+        out["brand_unlock"] = sorted({u for u in unlock if re.fullmatch(r"[a-z_]{2,20}", u)})[:8]
     restyle = str(raw.get("restyle") or "").strip()
     if restyle:
         out["restyle"] = restyle[:MAX_RESTYLE]

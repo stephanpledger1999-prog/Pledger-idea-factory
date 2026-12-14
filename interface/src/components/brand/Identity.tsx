@@ -147,7 +147,7 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
               Rewrite with AI
             </Button>
           )}
-          {s.versions.length > 1 && <Button small tone="ghost" onClick={() => setHistory(!history)}>History ({s.versions.length})</Button>}
+          {(s.versions.length > 1 || s.versions.some((v) => v.version !== s.version)) && <Button small tone="ghost" onClick={() => setHistory(!history)}>History ({s.versions.length})</Button>}
         </div>
       </div>
       {ai !== null && !s.locked && (

@@ -68,6 +68,8 @@ export type Collection = {
   cover_asset_id: string | null;
   artwork_ids: string[];
   member_ids: string[];
+  member_roles: string[];
+  member_featured: boolean[];
 };
 export type Product = {
   kind: "showcase" | "mockup" | "production_file";
