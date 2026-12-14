@@ -840,6 +840,8 @@ def add_asset_version(
         if got is None:
             raise LookupError("no such artwork")
         asset_id = UUID(str(got[0]))
+    # One writer at a time per asset, so overlapping replacements get distinct versions.
+    conn.execute("SELECT 1 FROM brand_asset WHERE id = %s FOR UPDATE", (asset,))
     nxt = conn.execute(
         "SELECT coalesce(max(version), 0) + 1 FROM brand_asset_version WHERE brand_asset_id = %s",
         (asset,),
@@ -1342,7 +1344,7 @@ def brand_guidance(conn: psycopg.Connection, business: UUID, brand: UUID) -> dic
         for r in conn.execute(
             """SELECT m.id, m.artwork_id, m.asset_id, m.reference_role, m.reference_strength,
                       coalesce(w.title, a.brief, 'image'), coalesce(w.master_asset_id, a.id),
-                      m.featured
+                      m.featured, m.member_note
                FROM collection_member m LEFT JOIN artwork w ON w.id = m.artwork_id
                LEFT JOIN asset a ON a.id = m.asset_id
                WHERE m.collection_id = %s AND m.state = 'member'
@@ -1362,6 +1364,7 @@ def brand_guidance(conn: psycopg.Connection, business: UUID, brand: UUID) -> dic
                     "strength": float(r[4]),
                     "title": r[5],
                     "featured": bool(r[7]),
+                    "note": str(r[8] or ""),
                 }
             )
         guided = [x for x in refs if x["role"] != "supporting"][:8]
@@ -1486,6 +1489,7 @@ def studio_refs(
                 "memory_role": r["role"],
                 "strength": STUDIO_STRENGTH.get(r["role"], 55),
                 "title": r["title"],
+                "note": r.get("note", ""),
             }
         )
         if len(out) >= limit:
@@ -1523,9 +1527,18 @@ def studio_refs(
                 "memory_role": "reference",
                 "strength": 45,
                 "title": a["name"],
+                "note": a["notes"] or "",
             }
         )
     return out
+
+
+def _ref_note(r: dict[str, Any]) -> str:
+    """The Studio note of a brand-memory reference: its role, plus the person's own words
+    about it (for example "use the reclining figure, not the background")."""
+    label = MEMORY_ROLES.get(r["memory_role"], ASSET_ROLES.get(r["memory_role"], ""))
+    said = " ".join(str(r.get("note") or "").split())
+    return (f"brand memory: {label}" + (f"; {said}" if said else ""))[:300]
 
 
 def sync_brand_refs(
@@ -1541,14 +1554,18 @@ def sync_brand_refs(
     alone; the person's own references (not brand memory) are never touched."""
     want = studio_refs(conn, business, brand, skip=skip)
     have = conn.execute(
-        """SELECT artwork_id, asset_id, role, strength FROM studio_reference WHERE design_id = %s
-             AND active AND note LIKE 'brand memory:%%' ORDER BY created_at, id""",
+        """SELECT artwork_id, asset_id, role, strength, note FROM studio_reference
+           WHERE design_id = %s AND active AND note LIKE 'brand memory:%%'
+           ORDER BY created_at, id""",
         (design,),
     ).fetchall()
-    # The asset is part of the key: a plain uploaded reference has no artwork id, and a
-    # replaced one must not keep sending the old image.
-    key = [(str(r["artwork_id"]), str(r["asset_id"]), r["role"], int(r["strength"])) for r in want]
-    if sorted(key) == sorted((str(h[0]), str(h[1]), h[2], int(h[3])) for h in have):
+    # The asset is part of the key (a plain uploaded reference has no artwork id, and a
+    # replaced one must not keep sending the old image), and so is the person's note.
+    key = [
+        (str(r["artwork_id"]), str(r["asset_id"]), r["role"], int(r["strength"]), _ref_note(r))
+        for r in want
+    ]
+    if sorted(key) == sorted((str(h[0]), str(h[1]), h[2], int(h[3]), h[4]) for h in have):
         return
     conn.execute(
         """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
@@ -1566,8 +1583,7 @@ def sync_brand_refs(
                 r["artwork_id"],
                 r["role"],
                 r["strength"],
-                "brand memory: "
-                + MEMORY_ROLES.get(r["memory_role"], ASSET_ROLES.get(r["memory_role"], "")),
+                _ref_note(r),
                 by,
             ),
         )

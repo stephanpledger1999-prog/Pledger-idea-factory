@@ -947,6 +947,14 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
         ("style", 40),
         ("style", 45),
     ]
+    # The person's own note about a reference reaches the instruction with it.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE collection_member SET member_note = %s WHERE id = %s",
+            ("use the cracked stone, not the background", tex["member_id"]),
+        )
+    sixth = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    assert "use the cracked stone, not the background" in sixth["preview"]["prompts"][0]
     # A brand held in Quarantine is not developed further.
     with psycopg.connect(db_url, autocommit=True) as conn:
         conn.execute("UPDATE brand SET lifecycle_stage = 'quarantined' WHERE id = %s", (bid,))
