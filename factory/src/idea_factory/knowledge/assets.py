@@ -46,6 +46,17 @@ def _png_size(head: bytes) -> tuple[int, int] | None:
     return None
 
 
+def _decoded_size(path: Path) -> tuple[int, int] | None:
+    """Width and height of a JPEG or WebP (read from its header; the file is unchanged)."""
+    try:
+        from PIL import Image
+
+        with Image.open(path) as im:
+            return int(im.size[0]), int(im.size[1])
+    except Exception:  # noqa: BLE001 - an unreadable size is recorded as unknown
+        return None
+
+
 def store_file(root: Path, source: Path) -> StoredFile:
     suffix = source.suffix.lower()
     if suffix not in MIME:
@@ -64,7 +75,7 @@ def store_file(root: Path, source: Path) -> StoredFile:
         tmp = target.with_suffix(target.suffix + ".part")
         shutil.copyfile(source, tmp)
         tmp.replace(target)
-    size = _png_size(head)
+    size = _png_size(head) or _decoded_size(target)
     return StoredFile(
         sha,
         rel,

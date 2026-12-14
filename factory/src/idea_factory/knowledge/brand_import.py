@@ -287,6 +287,14 @@ def import_folder(
                     conn, business, ws, [("artwork", art)], by=by, role=t.memory_role
                 )
                 entry["memory_role"] = t.memory_role if r.get("added") else "unchanged"
+                if f.note:
+                    # The manifest's note goes with the reference to Studio; a note a person
+                    # wrote since is never replaced.
+                    conn.execute(
+                        """UPDATE collection_member SET member_note = %s
+                           WHERE collection_id = %s AND artwork_id = %s AND member_note = ''""",
+                        (f.note[:500], ws, art),
+                    )
             if t.asset_role:
                 entry["asset"] = _asset(conn, business, brand, f, art, t, by)
             report.files.append(entry)

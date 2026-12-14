@@ -739,6 +739,11 @@ def test_folder_import_checked_repeatable_isolated(
             "09-hero-crown": (10, 10, 10, 255),
         },
     )
+    entries = json.loads((folder / "references.json").read_text())
+    for e in entries:
+        if e["role"] == "strain":
+            e["note"] = "use the cracks, not the colour"
+    (folder / "references.json").write_text(json.dumps(entries))
     explicit = bi.parse_map(["hero-crown=skip", "hero-art=memory:primary"])
     root = tmp_path / "assets"
     with psycopg.connect(db_url, autocommit=True) as conn:
@@ -751,6 +756,12 @@ def test_folder_import_checked_repeatable_isolated(
         assert by_role["wordmark"]["asset"]["role"] == "primary_logo"
         assert by_role["hero-art"]["memory_role"] == "primary"
         assert by_role["strain"]["memory_role"] == "style"  # keyword: texture
+        # The manifest's note is kept with the reference (it reaches Studio with it).
+        got_note = conn.execute(
+            "SELECT member_note FROM collection_member WHERE artwork_id = %s AND state = 'member'",
+            (by_role["strain"]["artwork_id"],),
+        ).fetchone()
+        assert got_note == ("use the cracks, not the colour",)
         # The stored master keeps the original bytes (same SHA-256 as the manifest).
         logo_art = by_role["wordmark"]["artwork_id"]
         sha = conn.execute(
@@ -1267,6 +1278,17 @@ def test_print_layout_keeps_the_original_mark_as_its_own_layer(
     assert back["checks"]["size_px"] == [200, 60]
     assert back["checks"]["mark_pixels"]["unchanged"] is True
     assert back["layers"] == ["Wordmark (original, never redrawn)"]
+
+
+def test_stored_jpeg_and_webp_keep_their_size(tmp_path: Any) -> None:
+    from idea_factory.knowledge.assets import store_file
+
+    for fmt, suffix in (("JPEG", ".jpg"), ("WEBP", ".webp")):
+        src = tmp_path / f"wide{suffix}"
+        Image.new("RGB", (300, 120), (10, 20, 30)).save(src, fmt)
+        got = store_file(tmp_path / "store", src)
+        assert (got.width, got.height) == (300, 120)
+        assert (tmp_path / "store" / got.relpath).read_bytes() == src.read_bytes()
 
 
 def test_import_exclusion_words_win() -> None:
