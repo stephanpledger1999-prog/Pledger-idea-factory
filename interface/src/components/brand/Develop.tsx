@@ -18,6 +18,7 @@ type Prepared = {
   explore: string;
   logo: { asset: string; name: string; version: number } | null;
   references_used: { title: string; role: string; strength: number; why: string }[];
+  chosen: string[];
   studio_link: string;
 };
 
@@ -26,6 +27,8 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
   const { operator } = useOperator();
   const router = useRouter();
   const kinds = useData(() => get<Kinds>("/brand-studio-develop-kinds"), []);
+  // The saved picks for this piece, so the selector shows (and edits) what a run would use.
+  const saved = useData(() => get<{ chosen: string[] }>(`/brand-studio/${w.id}/picks?artwork_id=${piece.artwork_id}`), [w.id, piece.artwork_id]);
   const { busy, error, run } = useAction();
   const [kind, setKind] = useState("next_scene");
   const [explore, setExplore] = useState("");
@@ -35,8 +38,9 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
   // null: keep this piece's earlier picks; a list (even empty) replaces them.
   const [picked, setPicked] = useState<string[] | null>(null);
   const sources = w.members.filter((m) => m.artwork_id && m.artwork_id !== piece.artwork_id && m.role !== "excluded");
+  const current = picked ?? saved.data?.chosen ?? [];
   const togglePick = (id: string) => {
-    const cur = picked ?? [];
+    const cur = current;
     setPrep(null);
     setPicked(cur.includes(id) ? cur.filter((x) => x !== id) : cur.length < 4 ? [...cur, id] : cur);
   };
@@ -44,7 +48,9 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
   const review = () =>
     run(async () => {
       setStarted(null);
-      setPrep(await send<Prepared>("POST", `/brand-studio/${w.id}/develop`, { actor: operator, artwork_id: piece.artwork_id, kind, explore, unlock, count, ...(picked === null ? {} : { references: picked }) }));
+      const p = await send<Prepared>("POST", `/brand-studio/${w.id}/develop`, { actor: operator, artwork_id: piece.artwork_id, kind, explore, unlock, count, ...(picked === null ? {} : { references: picked }) });
+      setPrep(p);
+      setPicked(p.chosen);
     });
   const start = () =>
     prep &&
@@ -115,12 +121,12 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
           {sources.length > 0 && (
             <details data-testid="develop-sources">
               <summary className="cursor-pointer text-xs text-mute">
-                Use specific references {picked && picked.length ? `(${picked.length} chosen)` : "(optional: otherwise the brand's memory picks one per purpose)"}
+                Use specific references {current.length ? `(${current.length} chosen)` : "(optional: otherwise the brand's memory picks one per purpose)"}
               </summary>
               <p className="mt-1 text-xs text-mute">Pick up to 4 of this brand&apos;s pieces, for example a pose and the stone texture a brief names. They go first; brand memory fills any seat left.</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {sources.map((m) => {
-                  const on = (picked ?? []).includes(m.artwork_id as string);
+                  const on = current.includes(m.artwork_id as string);
                   return (
                     <button key={m.member_id} type="button" onClick={() => togglePick(m.artwork_id as string)} title={`${m.title} (${m.role})`} className={cx("w-20 rounded border p-1 text-left text-[10px]", on ? "border-gold" : "border-line opacity-70")} aria-pressed={on}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -130,7 +136,7 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
                   );
                 })}
               </div>
-              {picked !== null && (
+              {current.length > 0 && (
                 <button type="button" className="mt-1 text-xs underline" onClick={() => (setPrep(null), setPicked([]))}>
                   Clear the picks
                 </button>

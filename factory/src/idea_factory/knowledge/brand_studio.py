@@ -1547,7 +1547,7 @@ def studio_refs(
     # Images added under References (brand assets with the reference role) are creative
     # memory too: their official version (else the newest) goes in as a gentle style
     # reference. Removed assets are not listed; a person's excluded artwork stays out.
-    seen = {str(r["artwork_id"] or r["asset_id"]) for r in out}
+    seen = {str(r["artwork_id"] or r["asset_id"]) for r in out} | taken
     ws = workspace_id(conn, business, brand)
     excluded = {
         str(r[0])
@@ -1604,6 +1604,17 @@ def sync_brand_refs(
     alone; the person's own references (not brand memory) are never touched."""
     from idea_factory.knowledge.studio_db import MAX_REFS
 
+    # A piece chosen earlier that was since excluded, removed or held stops reaching the model.
+    picks = chosen_ids(conn, design)
+    if picks:
+        live = live_pieces(conn, business, brand, picks)
+        gone = [p for p in picks if p not in live]
+        if gone:
+            conn.execute(
+                """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
+                     AND note LIKE %s AND artwork_id = ANY(%s::uuid[])""",
+                (design, CHOSEN_NOTE + "%", gone),
+            )
     own = conn.execute(
         """SELECT artwork_id, asset_id, note FROM studio_reference WHERE design_id = %s
              AND active AND note NOT LIKE 'brand memory:%%'""",
@@ -1651,6 +1662,49 @@ def sync_brand_refs(
         )
 
 
+def live_pieces(
+    conn: psycopg.Connection, business: UUID, brand: UUID, artwork_ids: list[str]
+) -> dict[str, dict[str, Any]]:
+    """Which of these artworks are live, non-excluded pieces of the brand right now, with
+    their creative-memory role, strength and note (the whole membership, not a summary)."""
+    ws = workspace_id(conn, business, brand)
+    if ws is None or not artwork_ids:
+        return {}
+    rows = conn.execute(
+        """SELECT m.artwork_id, m.reference_role, m.reference_strength, w.title,
+                  w.master_asset_id, m.member_note
+           FROM collection_member m JOIN artwork w ON w.id = m.artwork_id
+           WHERE m.collection_id = %s AND m.state = 'member'
+             AND m.reference_role <> 'excluded' AND w.business_id = %s
+             AND w.status NOT IN ('quarantined', 'rejected')
+             AND m.artwork_id = ANY(%s::uuid[])""",
+        (ws, business, artwork_ids),
+    ).fetchall()
+    return {
+        str(r[0]): {
+            "artwork_id": r[0],
+            "role": r[1],
+            "strength": float(r[2]),
+            "title": r[3],
+            "asset_id": r[4],
+            "note": str(r[5] or ""),
+        }
+        for r in rows
+    }
+
+
+def chosen_ids(conn: psycopg.Connection, design: UUID) -> list[str]:
+    """The pieces chosen by hand for this design, in order."""
+    return [
+        str(r[0])
+        for r in conn.execute(
+            """SELECT artwork_id FROM studio_reference WHERE design_id = %s AND active
+                 AND note LIKE %s AND artwork_id IS NOT NULL ORDER BY created_at, id""",
+            (design, CHOSEN_NOTE + "%"),
+        ).fetchall()
+    ]
+
+
 def choose_refs(
     conn: psycopg.Connection,
     business: UUID,
@@ -1663,11 +1717,7 @@ def choose_refs(
     such as "02 and 03 in 01's stone"). Each keeps its creative-memory purpose and
     strength; earlier picks for the design are replaced, brand memory fills the rest.
     Only the brand's own live, non-excluded pieces can be chosen."""
-    by_id = {
-        str(r["artwork_id"]): r
-        for r in brand_guidance(conn, business, brand)["references"]
-        if r["artwork_id"] is not None
-    }
+    by_id = live_pieces(conn, business, brand, [str(x) for x in artwork_ids])
     picked: list[dict[str, Any]] = []
     for a in dict.fromkeys(str(x) for x in artwork_ids):
         r = by_id.get(a)

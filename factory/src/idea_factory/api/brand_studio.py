@@ -1498,6 +1498,19 @@ def brand_design(brand_id: UUID, body: DesignIn, ctx: DB) -> dict[str, Any]:
     return {"design_id": str(design_id), "design_created": created}
 
 
+@router.get("/brand-studio/{brand_id}/picks")
+def picks(brand_id: UUID, artwork_id: UUID, ctx: DB) -> dict[str, Any]:
+    """The pieces chosen by hand as references for this piece's brand design (none when the
+    piece has no brand design yet), so the Develop panel starts from the saved selection."""
+    _brand(ctx, brand_id, live=False)
+    row = ctx.conn.execute(
+        """SELECT id FROM studio_design WHERE brand_id = %s AND source_artwork_id = %s
+             AND status = 'active' AND business_id = %s ORDER BY created_at LIMIT 1""",
+        (brand_id, artwork_id, ctx.business_id),
+    ).fetchone()
+    return {"chosen": bs.chosen_ids(ctx.conn, row[0]) if row else []}
+
+
 @router.post("/brand-studio/{brand_id}/develop")
 def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
     """Prepare a brand development step on one piece: open (or reuse) the piece's brand
@@ -1586,6 +1599,7 @@ def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
             }
             for r in preview["refs"]
         ],
+        "chosen": bs.chosen_ids(c, design_id),
         "studio_link": f"/studio?design={design_id}",
     }
 

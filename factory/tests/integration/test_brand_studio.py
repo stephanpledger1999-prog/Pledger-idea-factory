@@ -1393,6 +1393,15 @@ def test_develop_balances_memory_and_uses_chosen_references(
     sent = [r["artwork_id"] for r in chosen["preview"]["refs"]]
     assert len(sent) == len(set(sent)) == 4
     assert set(sent[:2]) == {pose, stone}
+    assert chosen["chosen"] == [pose, stone]
+    saved = client.get(f"/api/brand-studio/{bid}/picks", params={"artwork_id": piece}).json()
+    assert saved["chosen"] == [pose, stone]
+    # Excluding a chosen piece later stops it reaching the model on the next pass.
+    role([stone], "excluded")
+    again = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    assert again["chosen"] == [pose]
+    assert stone not in [r["artwork_id"] for r in again["preview"]["refs"]]
+    role([stone], "style")
     # A piece that is not the brand's is refused; [] clears the picks.
     r = client.post(
         f"/api/brand-studio/{bid}/develop",

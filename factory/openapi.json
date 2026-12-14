@@ -22705,6 +22705,59 @@
         "summary": "Make Layout"
       }
     },
+    "/api/brand-studio/{brand_id}/picks": {
+      "get": {
+        "description": "The pieces chosen by hand as references for this piece's brand design (none when the\npiece has no brand design yet), so the Develop panel starts from the saved selection.",
+        "operationId": "picks_api_brand_studio__brand_id__picks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "artwork_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artwork Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Picks Api Brand Studio  Brand Id  Picks Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Picks"
+      }
+    },
     "/api/brand-studio/{brand_id}/sections/{section}": {
       "put": {
         "description": "A person edits one section. Only that section gets a new version.",
