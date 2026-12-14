@@ -302,14 +302,16 @@ def _asset(
     t: Target,
     by: str,
 ) -> dict[str, Any]:
-    """A brand asset for the file, once: an existing version with this artwork is reused."""
+    """A brand asset for the file, once per asset role: an existing asset of this role with
+    this artwork is reused (the same image may serve as two different assets)."""
     assert t.asset_role is not None  # noqa: S101
     had = conn.execute(
         """SELECT a.id, v.version FROM brand_asset a
            JOIN brand_asset_version v ON v.brand_asset_id = a.id
            WHERE a.brand_id = %s AND a.state = 'active' AND v.artwork_id = %s
+             AND a.role = %s
            ORDER BY v.version LIMIT 1""",
-        (brand, art),
+        (brand, art, t.asset_role),
     ).fetchone()
     if had is not None:
         return {"id": str(had[0]), "role": t.asset_role, "version": had[1], "new": False}

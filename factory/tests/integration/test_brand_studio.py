@@ -879,7 +879,7 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
         "placement",
     }
     # The brand's style memory is attached as a reference; the piece itself is not.
-    assert [(r["role"], r["strength"]) for r in out["references_used"]] == [("style", 65)]
+    assert [(r["role"], r["strength"]) for r in out["references_used"]] == [("style", 60)]
     # Again: the same design is reused; unlocking the palette drops it from Keep.
     again = _ok(
         client.post(
@@ -933,7 +933,7 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
         )
     )
     fourth = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
-    assert [(r["role"], r["strength"]) for r in fourth["references_used"]] == [("style", 40)]
+    assert [(r["role"], r["strength"]) for r in fourth["references_used"]] == [("style", 42)]
     # An image added under References reaches the model too, as a gentle style reference.
     _ok(
         client.post(
@@ -944,7 +944,7 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
     )
     fifth = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
     assert sorted((r["role"], r["strength"]) for r in fifth["references_used"]) == [
-        ("style", 40),
+        ("style", 42),
         ("style", 45),
     ]
     # The person's own note about a reference reaches the instruction with it.
@@ -1140,6 +1140,13 @@ def test_build_from_my_designs_reuses_the_brand_and_dedupes(
         client.post("/api/brand-studio/build-from-designs", headers=H, json=two_logos).status_code
         == 422
     )
+    # Avoid wins over Logo: the image is excluded and never becomes a brand asset.
+    avoid = {**ask, "items": [{"file": _png((5, 5, 5, 255)), "roles": ["logo", "avoid"]}]}
+    got = _ok(client.post("/api/brand-studio/build-from-designs", headers=H, json=avoid))
+    w3 = client.get(f"/api/brand-studio/{bid}").json()
+    assert len(w3["assets"]) == 2
+    avoided = got["items"][0]["artwork_id"]
+    assert {m["artwork_id"]: m["role"] for m in w3["members"]}[avoided] == "excluded"
 
 
 def test_section_rewrite_is_a_draft_and_respects_locks(db_url: str, fake_cli: Any) -> None:  # noqa: F811

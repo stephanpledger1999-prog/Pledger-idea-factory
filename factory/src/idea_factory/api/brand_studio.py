@@ -1666,7 +1666,9 @@ def build_from_designs(body: BuildFromDesigns, ctx: DB) -> dict[str, Any]:
         assets = []
         for r in item.roles:
             role = DESIGN_ROLES[r]["asset"]
-            if role is None:
+            # Avoid wins: an image marked Avoid never becomes a brand asset (no official logo
+            # or layout made from it), whatever else was ticked.
+            if role is None or memory == "excluded":
                 continue
             had = c.execute(
                 """SELECT a.id FROM brand_asset a JOIN brand_asset_version v

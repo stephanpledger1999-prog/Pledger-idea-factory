@@ -1397,7 +1397,14 @@ STUDIO_ROLE = {
     # A general reference: sent as a gentle style reference (weaker than the named roles).
     "supporting": "style",
 }
-STUDIO_STRENGTH = {"primary": 75, "style": 65, "composition": 60, "color": 70, "supporting": 40}
+# A reference goes to Studio at its saved strength (0-1 → percent); a general reference is
+# weighted down so it never outweighs the references a person gave a purpose.
+STUDIO_WEIGHT = {"supporting": 0.7}
+
+
+def studio_strength(memory_role: str, saved: float) -> int:
+    return max(5, min(100, round(float(saved) * 100 * STUDIO_WEIGHT.get(memory_role, 1.0))))
+
 
 # What stays locked by default when developing a piece (START-HERE: name, logo file,
 # garment, palette and placement); each can be unlocked explicitly.
@@ -1414,8 +1421,8 @@ DEVELOP: dict[str, dict[str, Any]] = {
         "label": "Next scene",
         "action": "generate",
         "help": "A new moment in the same story: same world, stone and light, a new scene.",
-        "keep": "the figure's material (weathered stone with its cracks), the rendering, the "
-        "light and the framing language",
+        "keep": "the figure's material and surface exactly as in the source, the rendering, "
+        "the light and the framing language",
         "change": "the moment in the story: {explore}",
         "default": "what happens next, as a new composition",
     },
@@ -1487,7 +1494,7 @@ def studio_refs(
                 "asset_id": r["asset_id"],
                 "role": role,
                 "memory_role": r["role"],
-                "strength": STUDIO_STRENGTH.get(r["role"], 55),
+                "strength": studio_strength(r["role"], r["strength"]),
                 "title": r["title"],
                 "note": r.get("note", ""),
             }
