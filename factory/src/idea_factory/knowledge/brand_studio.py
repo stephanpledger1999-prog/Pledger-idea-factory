@@ -23,6 +23,7 @@ What lives here (database functions, no model calls):
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -456,7 +457,10 @@ def current_sections(conn: psycopg.Connection, brand: UUID) -> dict[str, dict[st
 
 
 def _norm(name: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", name.lower())
+    """A name's comparison key: letters and digits of any script, case-folded, so
+    "Shredded Empire" = "shredded-empire" and "大阪" stays distinct from "東京"."""
+    key = "".join(ch for ch in unicodedata.normalize("NFKC", name).casefold() if ch.isalnum())
+    return key or " ".join(name.split()).casefold()  # no letters at all: compare as typed
 
 
 def find_brand_by_name(conn: psycopg.Connection, business: UUID, name: str) -> UUID | None:

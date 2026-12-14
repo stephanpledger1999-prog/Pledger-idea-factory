@@ -50,7 +50,9 @@ export function AddArtwork({
         : Promise.resolve(null),
     [open, q],
   );
-  const inBrand = new Set(w.members.map((m) => m.artwork_id));
+  // Already in the destination: the collection when adding to one, else the brand.
+  const dest = collectionId ? w.collections.find((c) => c.id === collectionId) : undefined;
+  const inBrand = new Set<string | null>(dest ? dest.artwork_ids : w.members.map((m) => m.artwork_id));
   const upload = (files: FileList | null) =>
     files?.length &&
     void run(async () => {

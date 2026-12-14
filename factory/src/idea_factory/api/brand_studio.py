@@ -1218,6 +1218,19 @@ def merge(collection_id: UUID, body: MergeIn, ctx: DB) -> dict[str, Any]:
                         f"WHERE collection_id = %s AND {pj.COLUMN[kind]} = %s",
                         (r[9], r[10], collection_id, val),
                     )
+        # Written creative directions (note members) come along with their settings.
+        for text, role, strength in c.execute(
+            """SELECT note, reference_role, reference_strength FROM collection_member
+               WHERE collection_id = %s AND state = 'member' AND note IS NOT NULL
+               ORDER BY position""",
+            (src,),
+        ).fetchall():
+            nid = pj.add_note(c, ctx.business_id, collection_id, str(text), by=actor, role=role)
+            c.execute(
+                "UPDATE collection_member SET reference_strength = %s WHERE id = %s",
+                (strength, nid),
+            )
+            moved += 1
         bs.trash_collection(c, ctx.business_id, src, actor)
     ctx.audit(
         actor,

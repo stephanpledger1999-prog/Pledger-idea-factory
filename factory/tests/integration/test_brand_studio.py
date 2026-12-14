@@ -584,6 +584,13 @@ def test_project_merge_convert_and_member_trash(
 
     p1 = proj("Gym chapter", arts[:2])
     p2 = proj("Loose ideas", arts[1:])
+    _ok(
+        client.post(
+            f"/api/projects/{p2['id']}/notes",
+            headers=H,
+            json={**ME, "text": "Cold marble, warm gold", "role": "style"},
+        )
+    )
     # P3 is excluded in the source project: it stays excluded after the merge.
     p2_members = client.get(f"/api/projects/{p2['id']}").json()["members"]
     p3_member = next(x for x in p2_members if x["title"] == "P3")
@@ -604,6 +611,11 @@ def test_project_merge_convert_and_member_trash(
         "P3",
     ]
     with psycopg.connect(db_url, autocommit=True) as conn:
+        note = conn.execute(
+            "SELECT reference_role FROM collection_member WHERE collection_id = %s "
+            "AND note = 'Cold marble, warm gold'",
+            (p1["id"],),
+        ).fetchone()
         role = conn.execute(
             "SELECT reference_role FROM collection_member WHERE collection_id = %s "
             "AND artwork_id = %s",
@@ -611,6 +623,8 @@ def test_project_merge_convert_and_member_trash(
         ).fetchone()
     assert role is not None
     assert role[0] == "excluded"
+    assert note is not None
+    assert note[0] == "style"
     assert p2["id"] not in [
         p["id"] for p in client.get("/api/projects", params={"status": "all"}).json()
     ]
@@ -1108,3 +1122,9 @@ def test_print_layout_keeps_the_original_mark_as_its_own_layer(
     assert back["checks"]["size_px"] == [200, 60]
     assert back["checks"]["mark_pixels"]["unchanged"] is True
     assert back["layers"] == ["Wordmark (original, never redrawn)"]
+
+
+def test_brand_names_compare_across_scripts() -> None:
+    assert bs._norm("Shredded Empire") == bs._norm("shredded-EMPIRE")
+    assert bs._norm("東京") != bs._norm("大阪")
+    assert bs._norm("東京") == bs._norm(" 東京 ")

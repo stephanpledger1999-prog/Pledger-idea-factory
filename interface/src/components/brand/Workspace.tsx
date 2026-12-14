@@ -13,6 +13,9 @@ type Ctx = { w: Workspace; reload: () => void; go: (tab: string) => void };
 
 const STEP_TAB: Record<string, string> = {
   identity: "identity",
+  palette: "identity",
+  typography: "identity",
+  memory: "artwork",
   logo: "assets",
   artwork: "artwork",
   references: "references",
