@@ -455,6 +455,18 @@ def prepare_area_edit(
     prompt = sa.compile_area_instruction(
         clean["change"], clean["keep"], clean["avoid"], restyle=clean.get("restyle", "")
     )
+    if d.get("brand_id"):
+        # A brand design (ADR 0037): the same brand rules as every other pass, including
+        # never redrawing the original lettering, and a person's AI lock is respected.
+        from idea_factory.knowledge import brand_studio as bs
+
+        art = conn.execute(
+            "SELECT artwork_id FROM studio_version WHERE id = %s", (version_id,)
+        ).fetchone()
+        locked = ai_lock(conn, design_id, art[0] if art else None)
+        if locked:
+            raise ValueError(locked)
+        prompt += "\n" + bs.studio_block(conn, d["business_id"], d["brand_id"])
     b = st.CAPABILITIES[backend]
     box = sa.bbox(mask)
     return {

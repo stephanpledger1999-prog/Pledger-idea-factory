@@ -935,6 +935,23 @@ def test_upload_role_same_target_move_and_rename_collision(
     assert chapter["member_roles"] == ["excluded"]
     assert chapter["member_titles"]
     assert chapter["member_images"][0]
+    # Uploading straight into a collection keeps the chosen role there too.
+    _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/artwork/upload",
+            headers=H,
+            json={
+                **ME,
+                "files": [_png((9, 8, 7, 255))],
+                "role": "style",
+                "collection_id": col,
+            },
+        )
+    )
+    chapter = next(
+        c for c in client.get(f"/api/brand-studio/{bid}").json()["collections"] if c["id"] == col
+    )
+    assert sorted(chapter["member_roles"]) == ["excluded", "style"]
     # Moving onto the same collection is refused, nothing is removed.
     r = client.post(
         "/api/members/bulk",
@@ -948,7 +965,7 @@ def test_upload_role_same_target_move_and_rename_collision(
         },
     )
     assert r.status_code == 422
-    assert len(client.get(f"/api/brand-studio/{bid}").json()["members"]) == 1
+    assert len(client.get(f"/api/brand-studio/{bid}").json()["members"]) == 2
     # Renaming to another brand's name is refused; its own name in new case is fine.
     r = client.put(
         f"/api/brand-studio/{bid}/sections/name",

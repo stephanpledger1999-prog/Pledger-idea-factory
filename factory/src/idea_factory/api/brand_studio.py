@@ -851,7 +851,14 @@ def upload_artwork(brand_id: UUID, body: UploadArtwork, ctx: DB) -> dict[str, An
         ctx.conn, ctx.business_id, ws, [("artwork", a) for a in made], by=actor, role=body.role
     )
     if target is not None:
-        pj.add_members(ctx.conn, ctx.business_id, target, [("artwork", a) for a in made], by=actor)
+        pj.add_members(
+            ctx.conn,
+            ctx.business_id,
+            target,
+            [("artwork", a) for a in made],
+            by=actor,
+            role=body.role,
+        )
     _audit(
         ctx,
         actor,
@@ -884,7 +891,12 @@ def add_artwork(brand_id: UUID, body: AddArtwork, ctx: DB) -> dict[str, Any]:
     _join_workspace(ctx, brand_id, body.artwork_ids, actor, role=body.role)
     if target is not None:
         pj.add_members(
-            ctx.conn, ctx.business_id, target, [("artwork", a) for a in body.artwork_ids], by=actor
+            ctx.conn,
+            ctx.business_id,
+            target,
+            [("artwork", a) for a in body.artwork_ids],
+            by=actor,
+            role=body.role,
         )
     _audit(
         ctx, actor, "brand.artwork_add", brand_id, {"artworks": [str(a) for a in body.artwork_ids]}
