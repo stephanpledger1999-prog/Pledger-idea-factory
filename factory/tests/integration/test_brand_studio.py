@@ -841,6 +841,17 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
     third = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
     assert third["design_id"] == out["design_id"]
     assert third["references_used"] == []
+    # A person locks the piece against AI changes: develop stops.
+    _ok(
+        client.post(
+            "/api/approvals",
+            headers=H,
+            json={**ME, "kind": "artwork", "ids": [piece], "locked": True},
+        )
+    )
+    r = client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask)
+    assert r.status_code in (409, 422), r.text
+    assert "locked" in r.text
 
 
 def test_upload_role_same_target_move_and_rename_collision(
@@ -859,6 +870,30 @@ def test_upload_role_same_target_move_and_rename_collision(
     w = client.get(f"/api/brand-studio/{bid}").json()
     m = next(x for x in w["members"] if x["artwork_id"] == up["artwork_ids"][0])
     assert m["role"] == "excluded"
+    # Moving into a collection keeps the piece's role.
+    col = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/collections", headers=H, json={**ME, "name": "Chapter"}
+        )
+    )["collection_id"]
+    _ok(
+        client.post(
+            "/api/members/bulk",
+            headers=H,
+            json={
+                **ME,
+                "project_id": w["workspace_id"],
+                "member_ids": [m["member_id"]],
+                "action": "copy",
+                "target_id": col,
+            },
+        )
+    )
+    got = client.get(f"/api/brand-studio/{bid}").json()
+    chapter = next(c for c in got["collections"] if c["id"] == col)
+    assert chapter["member_roles"] == ["excluded"]
+    assert chapter["member_titles"]
+    assert chapter["member_images"][0]
     # Moving onto the same collection is refused, nothing is removed.
     r = client.post(
         "/api/members/bulk",

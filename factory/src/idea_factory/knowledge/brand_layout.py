@@ -45,12 +45,16 @@ def front(
     """The art on top and the mark centred below it (the first tee's layout)."""
     art, mark = art.convert("RGBA"), mark.convert("RGBA")
     w = min(art.width, MAX_SIDE)
-    a_scale = w / art.width
-    a_size = (w, round(art.height * a_scale))
-    m_scale = min(1.0, (w * mark_share) / mark.width)  # never enlarge the mark
-    m_size = (round(mark.width * m_scale), round(mark.height * m_scale))
-    gap_px = round(w * gap)
-    h = a_size[1] + gap_px + m_size[1]
+    for _ in range(4):  # shrink until the whole composition fits MAX_SIDE both ways
+        a_scale = w / art.width
+        a_size = (w, round(art.height * a_scale))
+        m_scale = min(1.0, (w * mark_share) / mark.width)  # never enlarge the mark
+        m_size = (round(mark.width * m_scale), round(mark.height * m_scale))
+        gap_px = round(w * gap)
+        h = a_size[1] + gap_px + m_size[1]
+        if h <= MAX_SIDE:
+            break
+        w = max(8, int(w * MAX_SIDE / h))
     canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     a = Placed(0, 0, art.width, art.height, a_scale)
     m = Placed((w - m_size[0]) // 2, a_size[1] + gap_px, mark.width, mark.height, m_scale)
@@ -62,7 +66,7 @@ def front(
 def back(mark: Image.Image, *, width: int | None = None) -> tuple[Image.Image, Placed]:
     """The mark alone, small and high on the back: the print file is just the mark."""
     mark = mark.convert("RGBA")
-    scale = min(1.0, (width or mark.width) / mark.width)
+    scale = min(1.0, (width or mark.width) / mark.width, MAX_SIDE / max(mark.size))
     m = Placed(0, 0, mark.width, mark.height, scale)
     canvas = Image.new("RGBA", m.shown, (0, 0, 0, 0))
     canvas.alpha_composite(_scaled(mark, scale), (0, 0))

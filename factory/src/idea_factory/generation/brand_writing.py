@@ -8,6 +8,7 @@ even if it was locked while the call ran.
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from typing import Any
@@ -88,10 +89,17 @@ def build_prompt(
     spec = bs.SECTION[section]
     cur = bs.current_sections(conn, brand)
     guide = bs.brand_guidance(conn, business, brand)["text"]
+    others = []
+    for key, other in bs.SECTION.items():
+        if key == section or not cur.get(key):
+            continue
+        lock = " [LOCKED: final]" if bs.section_locked(conn, brand, key) else ""
+        others.append(f"- {other.label}{lock}: {json.dumps(cur[key], ensure_ascii=False)}")
     parts = [
         f"BRAND SECTION. Rewrite the brand's “{spec.label}” section ({spec.help}).",
         "Everything the brand has decided so far (keep consistent with it; locked sections "
         "are final):\n" + guide,
+        "Every other identity section as it stands now:\n" + ("\n".join(others) or "(none yet)"),
         f"The current “{spec.label}”: {cur.get(section) or 'not written yet'}",
     ]
     if instruction.strip():

@@ -88,6 +88,21 @@ def add_source_version(
     return vid
 
 
+def ai_lock(conn: psycopg.Connection, design_id: UUID, artwork_id: UUID | None) -> str | None:
+    """Why the AI may not work here: a person locked the design, or the artwork it would
+    start from, against AI changes (Brand Studio approvals, ADR 0037). None when free."""
+    rows = conn.execute(
+        """SELECT subject_kind FROM approval_state WHERE locked
+             AND ((subject_kind = 'studio_design' AND subject_id = %s)
+               OR (subject_kind = 'artwork' AND subject_id = %s))""",
+        (design_id, artwork_id),
+    ).fetchall()
+    if not rows:
+        return None
+    what = "design" if any(r[0] == "studio_design" for r in rows) else "artwork"
+    return f"this {what} is locked against AI changes: unlock it first"
+
+
 def prepare_pass(
     conn: psycopg.Connection,
     design_id: UUID,
@@ -106,6 +121,16 @@ def prepare_pass(
         raise ValueError("this design is archived")
     clean = st.clean_controls(controls)
     has_start = base_version_id is not None
+    start_art = d["source_artwork_id"]
+    if has_start:
+        got = conn.execute(
+            "SELECT artwork_id FROM studio_version WHERE id = %s AND design_id = %s",
+            (base_version_id, design_id),
+        ).fetchone()
+        start_art = got[0] if got else start_art
+    locked = ai_lock(conn, design_id, start_art)
+    if locked:
+        raise ValueError(locked)
     if action in ("refine", "variation") and not has_start:
         raise ValueError("choose the version to start from")
     if has_start:

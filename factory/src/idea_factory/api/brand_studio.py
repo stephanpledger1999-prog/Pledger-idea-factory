@@ -422,9 +422,15 @@ def _collections(ctx: Ctx, brand: UUID, ws: UUID | None) -> list[dict[str, Any]]
                   array_agg(m.reference_role ORDER BY m.featured DESC, m.position)
                       FILTER (WHERE m.artwork_id IS NOT NULL),
                   array_agg(m.featured ORDER BY m.featured DESC, m.position)
+                      FILTER (WHERE m.artwork_id IS NOT NULL),
+                  array_agg(aw.title ORDER BY m.featured DESC, m.position)
+                      FILTER (WHERE m.artwork_id IS NOT NULL),
+                  array_agg(coalesce(aw.thumbnail_asset_id, aw.master_asset_id)
+                            ORDER BY m.featured DESC, m.position)
                       FILTER (WHERE m.artwork_id IS NOT NULL)
            FROM collection k
            LEFT JOIN collection_member m ON m.collection_id = k.id AND m.state = 'member'
+           LEFT JOIN artwork aw ON aw.id = m.artwork_id
            WHERE k.brand_id = %s AND k.business_id = %s AND k.status <> 'trashed'
              AND k.id IS DISTINCT FROM %s
            GROUP BY k.id ORDER BY k.parent_collection_id NULLS FIRST, k.created_at""",
@@ -445,6 +451,8 @@ def _collections(ctx: Ctx, brand: UUID, ws: UUID | None) -> list[dict[str, Any]]
             "created_at": r[10],
             "member_roles": list(r[11] or []),
             "member_featured": list(r[12] or []),
+            "member_titles": list(r[13] or []),
+            "member_images": [str(x) if x else None for x in (r[14] or [])],
         }
         for r in rows
     ]
@@ -904,7 +912,8 @@ def bulk_members(body: BulkMembers, ctx: DB) -> dict[str, Any]:
     if proj is None:
         raise HTTPException(404, "no such project or collection")
     rows = c.execute(
-        """SELECT id, artwork_id, asset_id, idea_id FROM collection_member
+        """SELECT id, artwork_id, asset_id, idea_id, reference_role, reference_strength,
+                  featured, member_note FROM collection_member
            WHERE collection_id = %s AND id = ANY(%s)""",
         (body.project_id, body.member_ids),
     ).fetchall()
@@ -960,9 +969,26 @@ def bulk_members(body: BulkMembers, ctx: DB) -> dict[str, Any]:
         items = []
         for r in rows:
             for kind, val in (("artwork", r[1]), ("asset", r[2]), ("idea", r[3])):
-                if val:
-                    items.append((kind, UUID(str(val))))
-        pj.add_members(c, ctx.business_id, body.target_id, items, by=actor)
+                if not val:
+                    continue
+                items.append((kind, UUID(str(val))))
+                # A new membership carries the source's role, strength, featured flag and
+                # note; one already in the target keeps its own settings.
+                got = pj.add_members(
+                    c,
+                    ctx.business_id,
+                    body.target_id,
+                    [(kind, UUID(str(val)))],
+                    by=actor,
+                    role=r[4],
+                    strength=float(r[5]),
+                )
+                if got["added"] and (r[6] or r[7]):
+                    c.execute(
+                        f"UPDATE collection_member SET featured = %s, member_note = %s "  # noqa: S608
+                        f"WHERE collection_id = %s AND {pj.COLUMN[kind]} = %s",
+                        (r[6], r[7], body.target_id, val),
+                    )
         if body.action == "move":
             for r in rows:
                 bs.remove_member(c, ctx.business_id, body.project_id, r[0], actor)
@@ -1718,6 +1744,16 @@ def make_layout(brand_id: UUID, body: LayoutIn, ctx: DB) -> dict[str, Any]:
         raise HTTPException(409, f"no official {what} image yet: add it under Logos & Assets")
     off = mark["official"]
     mark_art = off.get("artwork_id")
+    if mark_art:  # an exclusion hold on the logo artwork stops the layout too
+        from idea_factory.generation.guard import Blocked, check_source
+
+        held = c.execute("SELECT status FROM artwork WHERE id = %s", (mark_art,)).fetchone()
+        if held is not None and held[0] == "quarantined":
+            raise HTTPException(409, "the official mark is held by an exclusion; release it first")
+        try:
+            check_source(c, "artwork", mark_art, action="use it in a print layout")
+        except Blocked as e:
+            raise HTTPException(409, f"Not composing: {e}") from e
     root = asset_root(ctx)
 
     def path_of(asset_id: Any) -> Path:

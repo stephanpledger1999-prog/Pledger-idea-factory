@@ -842,8 +842,8 @@ function CollectionDetail({ w, reload, c }: Ctx & { c: Collection }) {
       ...(m as Member),
       artwork_id: a,
       member_id: c.member_ids[i] ?? a,
-      title: m?.title ?? "Artwork",
-      image: m?.image ?? null,
+      title: m?.title ?? c.member_titles[i] ?? "Artwork",
+      image: m?.image ?? c.member_images[i] ?? null,
       role: c.member_roles[i] ?? "supporting",
       featured: c.member_featured[i] ?? false,
     };

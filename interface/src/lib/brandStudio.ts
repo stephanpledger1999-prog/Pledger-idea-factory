@@ -70,6 +70,8 @@ export type Collection = {
   member_ids: string[];
   member_roles: string[];
   member_featured: boolean[];
+  member_titles: string[];
+  member_images: (string | null)[];
 };
 export type Product = {
   kind: "showcase" | "mockup" | "production_file";

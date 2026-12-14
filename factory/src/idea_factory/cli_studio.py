@@ -53,6 +53,12 @@ def cmd_studio_pass(args: argparse.Namespace) -> None:
             print(f"Not running: its starting version is {p['base_state']} now.")
             sys.exit(base.EXIT_INCOMPLETE)
         business = p["business_id"]
+        locked = studio_db.ai_lock(
+            conn, p["design"]["id"], p["base_artwork_id"] or p["design"]["source_artwork_id"]
+        )
+        if locked:  # locked after the pass was recorded
+            print(f"Not running: {locked}.")
+            sys.exit(base.EXIT_INCOMPLETE)
         if p["base_artwork_id"] is not None:
             base._check_source(conn, "artwork", p["base_artwork_id"], "work on it")
         for r in p["refs"]:
