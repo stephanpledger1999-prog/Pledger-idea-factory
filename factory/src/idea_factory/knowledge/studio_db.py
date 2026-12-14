@@ -90,7 +90,19 @@ def add_source_version(
 
 def ai_lock(conn: psycopg.Connection, design_id: UUID, artwork_id: UUID | None) -> str | None:
     """Why the AI may not work here: a person locked the design, or the artwork it would
-    start from, against AI changes (Brand Studio approvals, ADR 0037). None when free."""
+    start from, against AI changes (Brand Studio approvals, ADR 0037), or the design's brand
+    is held in Quarantine. None when free. Checked when a pass is prepared and again when it
+    runs, so a pass queued before the hold stops too."""
+    held = conn.execute(
+        """SELECT b.name FROM studio_design d JOIN brand b ON b.id = d.brand_id
+           WHERE d.id = %s AND b.lifecycle_stage = 'quarantined'""",
+        (design_id,),
+    ).fetchone()
+    if held:
+        return (
+            f"the brand {held[0]!r} is held by an exclusion; release it from Quarantine "
+            "before developing it further"
+        )
     rows = conn.execute(
         """SELECT subject_kind FROM approval_state WHERE locked
              AND ((subject_kind = 'studio_design' AND subject_id = %s)

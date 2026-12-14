@@ -1473,7 +1473,8 @@ def studio_refs(
 ) -> list[dict[str, Any]]:
     """The brand's creative memory as Studio references, strongest first."""
     out: list[dict[str, Any]] = []
-    for r in brand_guidance(conn, business, brand)["references"]:
+    memory = brand_guidance(conn, business, brand)["references"]
+    for r in memory:
         role = STUDIO_ROLE.get(r["role"])
         if role is None or (skip is not None and str(r["artwork_id"]) == str(skip)):
             continue
@@ -1489,6 +1490,41 @@ def studio_refs(
         )
         if len(out) >= limit:
             break
+    # Images added under References (brand assets with the reference role) are creative
+    # memory too: their official version (else the newest) goes in as a gentle style
+    # reference. Removed assets are not listed; a person's excluded artwork stays out.
+    seen = {str(r["artwork_id"] or r["asset_id"]) for r in out}
+    ws = workspace_id(conn, business, brand)
+    excluded = {
+        str(r[0])
+        for r in conn.execute(
+            """SELECT m.artwork_id FROM collection_member m WHERE m.collection_id = %s
+                 AND m.reference_role = 'excluded' AND m.artwork_id IS NOT NULL
+               UNION SELECT id FROM artwork WHERE business_id = %s
+                 AND status IN ('quarantined', 'rejected')""",
+            (ws, business),
+        ).fetchall()
+    }
+    for a in assets_view(conn, brand):
+        if len(out) >= limit:
+            break
+        v = a["official"] or (a["versions"][0] if a["versions"] else None)
+        if a["role"] != "reference" or v is None or not v.get("asset_id"):
+            continue
+        ident = str(v["artwork_id"] or v["asset_id"])
+        if ident in seen or ident in excluded or (skip is not None and ident == str(skip)):
+            continue
+        seen.add(ident)
+        out.append(
+            {
+                "artwork_id": v["artwork_id"],
+                "asset_id": v["asset_id"],
+                "role": "style",
+                "memory_role": "reference",
+                "strength": 45,
+                "title": a["name"],
+            }
+        )
     return out
 
 
@@ -1505,12 +1541,14 @@ def sync_brand_refs(
     alone; the person's own references (not brand memory) are never touched."""
     want = studio_refs(conn, business, brand, skip=skip)
     have = conn.execute(
-        """SELECT artwork_id, role, strength FROM studio_reference WHERE design_id = %s
+        """SELECT artwork_id, asset_id, role, strength FROM studio_reference WHERE design_id = %s
              AND active AND note LIKE 'brand memory:%%' ORDER BY created_at, id""",
         (design,),
     ).fetchall()
-    key = [(str(r["artwork_id"]), r["role"], int(r["strength"])) for r in want]
-    if sorted(key) == sorted((str(h[0]), h[1], int(h[2])) for h in have):
+    # The asset is part of the key: a plain uploaded reference has no artwork id, and a
+    # replaced one must not keep sending the old image.
+    key = [(str(r["artwork_id"]), str(r["asset_id"]), r["role"], int(r["strength"])) for r in want]
+    if sorted(key) == sorted((str(h[0]), str(h[1]), h[2], int(h[3])) for h in have):
         return
     conn.execute(
         """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
@@ -1528,7 +1566,8 @@ def sync_brand_refs(
                 r["artwork_id"],
                 r["role"],
                 r["strength"],
-                f"brand memory: {MEMORY_ROLES.get(r['memory_role'], r['memory_role'])}",
+                "brand memory: "
+                + MEMORY_ROLES.get(r["memory_role"], ASSET_ROLES.get(r["memory_role"], "")),
                 by,
             ),
         )

@@ -120,6 +120,7 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
   const [compare, setCompare] = useState<number | null>(null);
   const [ai, setAi] = useState<string | null>(null);
   const [asked, setAsked] = useState("");
+  // The highest version number when the rewrite was asked for (the list itself is capped).
   const [waitFrom, setWaitFrom] = useState<number | null>(null);
   const changed = useRef(onChange);
   changed.current = onChange;
@@ -134,7 +135,7 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
       void loadBrand(brand)
         .then((w) => {
           const now = w.sections.find((x) => x.key === s.key);
-          if (now && now.versions.length > waitFrom) {
+          if (now && Math.max(0, ...now.versions.map((v) => v.version)) > waitFrom) {
             clearInterval(t);
             setWaitFrom(null);
             changed.current(w.sections);
@@ -192,7 +193,7 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
               void run(async () => {
                 await send("POST", `/brand-studio/${brand}/sections/${s.key}/regenerate`, { actor: operator, instruction: ai });
                 setAsked("Started. The AI draft appears in this section's History (not made current) in a minute or two.");
-                setWaitFrom(s.versions.length);
+                setWaitFrom(Math.max(0, ...s.versions.map((v) => v.version)));
                 setAi(null);
               })
             }

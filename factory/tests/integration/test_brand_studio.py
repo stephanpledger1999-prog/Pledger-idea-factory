@@ -817,6 +817,7 @@ def test_folder_import_checked_repeatable_isolated(
 
 def test_develop_prepares_a_brand_pass_with_locks_and_memory(
     client: TestClient,  # noqa: F811
+    db_url: str,
 ) -> None:
     b = _create(client, "Marble Oath")
     bid = b["id"]
@@ -933,6 +934,27 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
     )
     fourth = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
     assert [(r["role"], r["strength"]) for r in fourth["references_used"]] == [("style", 40)]
+    # An image added under References reaches the model too, as a gentle style reference.
+    _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/assets",
+            headers=H,
+            json={**ME, "role": "reference", "file": _png((60, 60, 60, 255))},
+        )
+    )
+    fifth = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    assert sorted((r["role"], r["strength"]) for r in fifth["references_used"]) == [
+        ("style", 40),
+        ("style", 45),
+    ]
+    # A brand held in Quarantine is not developed further.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("UPDATE brand SET lifecycle_stage = 'quarantined' WHERE id = %s", (bid,))
+    r = client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask)
+    assert r.status_code in (409, 422), r.text
+    assert "Quarantine" in r.text
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("UPDATE brand SET lifecycle_stage = 'concept' WHERE id = %s", (bid,))
     # A person locks the piece against AI changes: develop stops.
     _ok(
         client.post(
