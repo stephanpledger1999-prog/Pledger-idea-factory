@@ -584,6 +584,14 @@ def test_project_merge_convert_and_member_trash(
 
     p1 = proj("Gym chapter", arts[:2])
     p2 = proj("Loose ideas", arts[1:])
+    # P3 is excluded in the source project: it stays excluded after the merge.
+    p2_members = client.get(f"/api/projects/{p2['id']}").json()["members"]
+    p3_member = next(x for x in p2_members if x["title"] == "P3")
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE collection_member SET reference_role = 'excluded' WHERE id = %s",
+            (p3_member["id"],),
+        )
     _ok(
         client.post(
             f"/api/collections/{p1['id']}/merge", headers=H, json={**ME, "source_ids": [p2["id"]]}
@@ -595,6 +603,14 @@ def test_project_merge_convert_and_member_trash(
         "P2",
         "P3",
     ]
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        role = conn.execute(
+            "SELECT reference_role FROM collection_member WHERE collection_id = %s "
+            "AND artwork_id = %s",
+            (p1["id"], arts[2]),
+        ).fetchone()
+    assert role is not None
+    assert role[0] == "excluded"
     assert p2["id"] not in [
         p["id"] for p in client.get("/api/projects", params={"status": "all"}).json()
     ]
@@ -616,6 +632,12 @@ def test_project_merge_convert_and_member_trash(
     )
     w = client.get(f"/api/brand-studio/{b['brand_id']}").json()
     assert sorted(x["title"] for x in w["members"]) == ["P1", "P2", "P3"]
+    # The project lives on as a collection inside the new workspace, not a second workspace.
+    again = client.get(f"/api/brand-studio/{b['brand_id']}").json()
+    assert again["workspace_id"] == w["workspace_id"] != p1["id"]
+    assert [c["parent_id"] for c in again["collections"] if c["id"] == p1["id"]] == [
+        w["workspace_id"]
+    ]
     assert (
         client.post(
             f"/api/collections/{p1['id']}/to-brand", headers=H, json={**ME, "name": "Again"}

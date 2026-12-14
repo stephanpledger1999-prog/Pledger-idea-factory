@@ -212,8 +212,7 @@ export function ArtworkGrid({
   const [filter, setFilter] = useState("");
   const [develop, setDevelop] = useState<Member | null>(null);
   const [layout, setLayout] = useState<Member | null>(null);
-  const supplied = (m: Member) =>
-    ["imported", "logo", "brand_asset"].includes(m.mode ?? "");
+  const supplied = (m: Member) => m.supplied ?? false;
   const shown = members.filter(
     (m) =>
       !filter ||

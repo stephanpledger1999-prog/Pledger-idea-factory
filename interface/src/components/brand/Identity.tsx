@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { send } from "@/lib/api";
 import { useAction, useOperator } from "@/lib/hooks";
 import type { Content, Font, Section, Swatch, Workspace } from "@/lib/brandStudio";
+import { loadBrand } from "@/lib/brandStudio";
 import { Badge, Button, Card, ErrorBox, cx, input, when } from "@/components/ui";
 
 const GROUPS: [string, string][] = [
@@ -119,7 +120,37 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
   const [compare, setCompare] = useState<number | null>(null);
   const [ai, setAi] = useState<string | null>(null);
   const [asked, setAsked] = useState("");
+  const [waitFrom, setWaitFrom] = useState<number | null>(null);
+  const changed = useRef(onChange);
+  changed.current = onChange;
   useEffect(() => setEditing(false), [brand]);
+  // After "Rewrite with AI": look for the new draft every few seconds (up to 10 minutes) and
+  // show it in History as soon as it lands, without a page reload.
+  useEffect(() => {
+    if (waitFrom === null) return;
+    let tries = 0;
+    const t = setInterval(() => {
+      tries += 1;
+      void loadBrand(brand)
+        .then((w) => {
+          const now = w.sections.find((x) => x.key === s.key);
+          if (now && now.versions.length > waitFrom) {
+            clearInterval(t);
+            setWaitFrom(null);
+            changed.current(w.sections);
+            setHistory(true);
+            setAsked("The AI draft is ready in History below. Compare it, then make it current if you want it.");
+          }
+        })
+        .catch(() => undefined);
+      if (tries >= 120) {
+        clearInterval(t);
+        setWaitFrom(null);
+        setAsked("No draft yet. Check Jobs for the rewrite; it appears in History when it finishes.");
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, [waitFrom, brand, s.key]);
   const other = s.versions.find((v) => v.version === compare);
   return (
     <div className="rounded-md border border-line p-3" data-testid={`section-${s.key}`}>
@@ -161,6 +192,7 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
               void run(async () => {
                 await send("POST", `/brand-studio/${brand}/sections/${s.key}/regenerate`, { actor: operator, instruction: ai });
                 setAsked("Started. The AI draft appears in this section's History (not made current) in a minute or two.");
+                setWaitFrom(s.versions.length);
                 setAi(null);
               })
             }

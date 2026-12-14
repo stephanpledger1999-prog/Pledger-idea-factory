@@ -1447,6 +1447,48 @@ def studio_refs(
     return out
 
 
+def sync_brand_refs(
+    conn: psycopg.Connection,
+    business: UUID,
+    design: UUID,
+    brand: UUID,
+    skip: UUID | None,
+    by: str,
+) -> None:
+    """Make a brand design's brand-memory references match the brand's current roles, so a
+    piece excluded or removed since no longer reaches the model. Unchanged sets are left
+    alone; the person's own references (not brand memory) are never touched."""
+    want = studio_refs(conn, business, brand, skip=skip)
+    have = conn.execute(
+        """SELECT artwork_id, role, strength FROM studio_reference WHERE design_id = %s
+             AND active AND note LIKE 'brand memory:%%' ORDER BY created_at, id""",
+        (design,),
+    ).fetchall()
+    key = [(str(r["artwork_id"]), r["role"], int(r["strength"])) for r in want]
+    if sorted(key) == sorted((str(h[0]), h[1], int(h[2])) for h in have):
+        return
+    conn.execute(
+        """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
+             AND note LIKE 'brand memory:%%'""",
+        (design,),
+    )
+    for r in want:
+        conn.execute(
+            """INSERT INTO studio_reference (business_id, design_id, asset_id, artwork_id,
+                   role, strength, note, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            (
+                business,
+                design,
+                r["asset_id"],
+                r["artwork_id"],
+                r["role"],
+                r["strength"],
+                f"brand memory: {MEMORY_ROLES.get(r['memory_role'], r['memory_role'])}",
+                by,
+            ),
+        )
+
+
 def develop_controls(
     kind: str, explore: str, unlocked: set[str], palette_hex: list[str]
 ) -> dict[str, Any]:

@@ -131,6 +131,17 @@ def prepare_pass(
     locked = ai_lock(conn, design_id, start_art)
     if locked:
         raise ValueError(locked)
+    if d.get("brand_id"):  # brand memory follows the brand's current roles (ADR 0037)
+        from idea_factory.knowledge import brand_studio as bs
+
+        bs.sync_brand_refs(
+            conn,
+            d["business_id"],
+            design_id,
+            d["brand_id"],
+            d["source_artwork_id"],
+            "brand memory",
+        )
     if action in ("refine", "variation") and not has_start:
         raise ValueError("choose the version to start from")
     if has_start:

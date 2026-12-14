@@ -371,7 +371,8 @@ def _members(ctx: Ctx, project: UUID) -> list[dict[str, Any]]:
                   m.featured, m.position, coalesce(w.title, a.brief, 'image'),
                   coalesce(w.thumbnail_asset_id, w.master_asset_id, a.id), w.mode, w.status,
                   w.ip_basis, w.width, w.height, m.added_by, m.added_at,
-                  ap.status, coalesce(ap.locked, false), w.parent_artwork_id, m.member_note
+                  ap.status, coalesce(ap.locked, false), w.parent_artwork_id, m.member_note,
+                  w.provider
            FROM collection_member m LEFT JOIN artwork w ON w.id = m.artwork_id
            LEFT JOIN asset a ON a.id = m.asset_id
            LEFT JOIN approval_state ap ON ap.subject_kind = 'artwork' AND ap.subject_id = w.id
@@ -403,6 +404,9 @@ def _members(ctx: Ctx, project: UUID) -> list[dict[str, Any]]:
             "locked": bool(r[17]),
             "parent_artwork_id": r[18],
             "note": r[19],
+            # Pixels a person supplied (uploaded or imported) vs a new render: from the
+            # artwork's provenance, not its creative mode.
+            "supplied": r[1] is None or r[20] == pj.UPLOAD_PROVIDER,
         }
         for r in rows
     ]
@@ -730,7 +734,7 @@ class AssetVersionIn(Acting):
     artwork_id: UUID | None = None
     data: dict[str, Any] | None = None
     note: str = Field(default="", max_length=500)
-    owned: bool = True
+    owned: bool = False  # a new file is only "owned" when the person says so
     make_official: bool = False
 
 
@@ -1184,19 +1188,36 @@ def merge(collection_id: UUID, body: MergeIn, ctx: DB) -> dict[str, Any]:
             is None
         ):
             raise HTTPException(404, "a project to merge was not found")
-        items = []
         for r in c.execute(
             """SELECT artwork_id, asset_id, idea_id, brand_id, character_id, universe_id,
-                      adaptation_id FROM collection_member
+                      adaptation_id, reference_role, reference_strength, featured, member_note
+               FROM collection_member
                WHERE collection_id = %s AND state = 'member' AND note IS NULL ORDER BY position""",
             (src,),
         ).fetchall():
             for kind, val in zip(
                 pj.MEMBER_KINDS, (r[0], r[2], r[1], r[3], r[4], r[5], r[6]), strict=True
             ):
-                if val:
-                    items.append((kind, UUID(str(val))))
-        moved += pj.add_members(c, ctx.business_id, collection_id, items, by=actor)["added"]
+                if not val:
+                    continue
+                # Reference settings come along (an excluded piece stays excluded); an item
+                # already in the target keeps the target's settings.
+                got = pj.add_members(
+                    c,
+                    ctx.business_id,
+                    collection_id,
+                    [(kind, UUID(str(val)))],
+                    by=actor,
+                    role=r[7],
+                    strength=float(r[8]),
+                )
+                moved += got["added"]
+                if got["added"] and (r[9] or r[10]):
+                    c.execute(
+                        f"UPDATE collection_member SET featured = %s, member_note = %s "  # noqa: S608
+                        f"WHERE collection_id = %s AND {pj.COLUMN[kind]} = %s",
+                        (r[9], r[10], collection_id, val),
+                    )
         bs.trash_collection(c, ctx.business_id, src, actor)
     ctx.audit(
         actor,
@@ -1215,7 +1236,8 @@ class ConvertIn(Acting):
 @router.post("/collections/{collection_id}/to-brand")
 def convert_to_brand(collection_id: UUID, body: ConvertIn, ctx: DB) -> dict[str, Any]:
     """Make a brand from a project: a new brand whose workspace holds the project's artwork
-    (with their roles). The project itself is kept and linked to the brand."""
+    (with their roles). The project itself is kept, linked to the brand as a collection
+    inside its workspace."""
     actor = ctx.actor(body.actor)
     c = ctx.conn
     row = c.execute(
@@ -1239,7 +1261,12 @@ def convert_to_brand(collection_id: UUID, body: ConvertIn, ctx: DB) -> dict[str,
         raise _http(exc) from exc
     ws = bs.ensure_workspace(c, ctx.business_id, brand, actor)
     bs._copy_members(c, ctx.business_id, collection_id, ws, actor, skip_brand=brand)
-    c.execute("UPDATE collection SET brand_id = %s WHERE id = %s", (brand, collection_id))
+    # The project is kept, linked to the brand and nested under its workspace, so the
+    # workspace stays the brand's only root project (no second candidate to pick from).
+    c.execute(
+        "UPDATE collection SET brand_id = %s, parent_collection_id = %s WHERE id = %s",
+        (brand, ws, collection_id),
+    )
     _audit(ctx, actor, "brand.from_project", brand, {"project": str(collection_id)})
     return {"brand_id": str(brand)}
 
@@ -1421,28 +1448,7 @@ def _brand_design(
             brand_id,
             {"design": str(row[0]), "artwork": str(body_artwork_id)},
         )
-    # Brand-memory references follow the brand's current roles every time, so a piece that
-    # was excluded or removed since the design was made no longer reaches the model.
-    c.execute(
-        """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
-             AND note LIKE 'brand memory:%%'""",
-        (row[0],),
-    )
-    for r in bs.studio_refs(c, ctx.business_id, brand_id, skip=body_artwork_id):
-        c.execute(
-            """INSERT INTO studio_reference (business_id, design_id, asset_id, artwork_id,
-                   role, strength, note, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-            (
-                ctx.business_id,
-                row[0],
-                r["asset_id"],
-                r["artwork_id"],
-                r["role"],
-                r["strength"],
-                f"brand memory: {bs.MEMORY_ROLES.get(r['memory_role'], r['memory_role'])}",
-                actor,
-            ),
-        )
+    bs.sync_brand_refs(c, ctx.business_id, row[0], brand_id, body_artwork_id, actor)
     return row[0], created
 
 

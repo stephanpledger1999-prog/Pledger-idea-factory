@@ -1363,7 +1363,8 @@ export interface paths {
         /**
          * Convert To Brand
          * @description Make a brand from a project: a new brand whose workspace holds the project's artwork
-         *     (with their roles). The project itself is kept and linked to the brand.
+         *     (with their roles). The project itself is kept, linked to the brand as a collection
+         *     inside its workspace.
          */
         post: operations["convert_to_brand_api_collections__collection_id__to_brand_post"];
         delete?: never;
@@ -6259,7 +6260,7 @@ export interface components {
             note: string;
             /**
              * Owned
-             * @default true
+             * @default false
              */
             owned: boolean;
         };

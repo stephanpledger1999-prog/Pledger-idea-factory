@@ -58,6 +58,7 @@ export type Member = {
   ip_basis: string | null;
   width: number | null;
   height: number | null;
+  supplied?: boolean;
 };
 export type Collection = {
   id: string;

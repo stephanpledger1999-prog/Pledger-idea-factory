@@ -3013,7 +3013,7 @@
             "type": "string"
           },
           "owned": {
-            "default": true,
+            "default": false,
             "title": "Owned",
             "type": "boolean"
           }
@@ -23345,7 +23345,7 @@
     },
     "/api/collections/{collection_id}/to-brand": {
       "post": {
-        "description": "Make a brand from a project: a new brand whose workspace holds the project's artwork\n(with their roles). The project itself is kept and linked to the brand.",
+        "description": "Make a brand from a project: a new brand whose workspace holds the project's artwork\n(with their roles). The project itself is kept, linked to the brand as a collection\ninside its workspace.",
         "operationId": "convert_to_brand_api_collections__collection_id__to_brand_post",
         "parameters": [
           {

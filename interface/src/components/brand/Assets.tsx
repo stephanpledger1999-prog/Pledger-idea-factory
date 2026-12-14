@@ -33,12 +33,13 @@ function AssetCard({ a, brand, onAssets }: { a: BrandAsset; brand: string; onAss
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState(a.name);
   const [preserve, setPreserve] = useState(a.preserve);
+  const [owned, setOwned] = useState(false);
   const other = a.versions.find((v) => v.version === compare) ?? null;
   const replace = (files: FileList | null) =>
     files?.length &&
     void run(async () => {
       const [file] = await readFiles(files);
-      onAssets((await send<{ assets: BrandAsset[] }>("POST", `/brand-studio/assets/${a.id}/versions`, { actor: operator, file, note: "replaced by upload" })).assets);
+      onAssets((await send<{ assets: BrandAsset[] }>("POST", `/brand-studio/assets/${a.id}/versions`, { actor: operator, file, owned, note: "replaced by upload" })).assets);
     });
   return (
     <div className="rounded-md border border-line p-2" data-testid={`asset-${a.role}`}>
@@ -55,6 +56,9 @@ function AssetCard({ a, brand, onAssets }: { a: BrandAsset; brand: string; onAss
         <label className="cursor-pointer rounded-md border border-line px-2 py-1 text-xs hover:border-gold/60">
           Replace
           <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => replace(e.target.files)} />
+        </label>
+        <label className="flex items-center gap-1 text-[11px] text-mute" title="Say whether you own the replacement file; it is recorded with the version">
+          <input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} aria-label="I own the replacement file" />I own the new file
         </label>
         <Button small tone="ghost" onClick={() => setOpen(!open)}>Versions</Button>
         <Button small tone="ghost" onClick={() => setEdit(!edit)}>Edit</Button>
