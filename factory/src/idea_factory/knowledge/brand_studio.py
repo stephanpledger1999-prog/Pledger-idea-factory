@@ -235,9 +235,16 @@ def save_section(
     return version
 
 
+def lock_brand_names(conn: psycopg.Connection, business: UUID) -> None:
+    """One name check at a time per business, until the transaction ends: two people
+    creating (or renaming to) the same name at once cannot both pass the duplicate check."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"brand-names:{business}",))
+
+
 def _check_rename(conn: psycopg.Connection, business: UUID, brand: UUID, name: str) -> None:
     """A rename must not take another live brand's name (name-based imports would become
     ambiguous). The brand's own current name is always fine (a deliberate duplicate)."""
+    lock_brand_names(conn, business)
     key = _norm(name)
     own = conn.execute("SELECT name FROM brand WHERE id = %s", (brand,)).fetchone()
     if not key or (own is not None and _norm(str(own[0])) == key):
@@ -493,6 +500,7 @@ def create_brand(
     clean = " ".join(name.split())
     if not 2 <= len(clean) <= 80:
         raise BrandError("a brand needs a name of 2 to 80 characters")
+    lock_brand_names(conn, business)
     existing = find_brand_by_name(conn, business, clean)
     if existing is not None and not allow_duplicate:
         raise DuplicateBrandError(existing, clean)

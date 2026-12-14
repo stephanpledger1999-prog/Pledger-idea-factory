@@ -1622,6 +1622,7 @@ def build_from_designs(body: BuildFromDesigns, ctx: DB) -> dict[str, Any]:
         raise HTTPException(422, "each design is an upload or a library artwork, not both")
     if sum("logo" in i.roles for i in body.items) > 1:
         raise HTTPException(422, "choose one logo (others can be added under Logos & Assets)")
+    bs.lock_brand_names(c, ctx.business_id)  # find-or-create is one step per business
     brand = bs.find_brand_by_name(c, ctx.business_id, body.name)
     reused = brand is not None
     if brand is None:

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type DragEvent } from "react";
 import { assetUrl, get, send, type ArtworkPage } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
@@ -208,6 +209,7 @@ export function ArtworkGrid({
   collection,
 }: Ctx & { members: Member[]; projectId: string; collection?: Collection }) {
   const { operator } = useOperator();
+  const router = useRouter();
   const { busy, error, run } = useAction();
   const [sel, setSel] = useState<string[]>([]);
   const [menu, setMenu] = useState<string | null>(null);
@@ -427,12 +429,22 @@ export function ArtworkGrid({
                       >
                         Open, redo or make variations
                       </Link>
-                      <Link
-                        className="block rounded px-2 py-1 hover:bg-gold/10"
-                        href={`/studio?artwork=${m.artwork_id}&step=edit`}
+                      <button
+                        type="button"
+                        className="block w-full rounded px-2 py-1 text-left hover:bg-gold/10"
+                        onClick={() =>
+                          void run(async () => {
+                            // The brand's own design, so its rules and locks apply to the edit.
+                            const d = await send<{ design_id: string }>("POST", `/brand-studio/${w.id}/design`, {
+                              actor: operator,
+                              artwork_id: m.artwork_id,
+                            });
+                            router.push(`/studio?design=${d.design_id}&step=edit`);
+                          })
+                        }
                       >
                         Edit layers or change an area
-                      </Link>
+                      </button>
                       <Link
                         className="block rounded px-2 py-1 hover:bg-gold/10"
                         href={`/showcase?new=1&artwork=${m.artwork_id}&side=front`}
