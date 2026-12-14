@@ -1421,6 +1421,9 @@ class DevelopIn(Acting):
         default_factory=list
     )
     count: int = Field(default=1, ge=1, le=4)
+    # The brand pieces this step should use as references (for example a brief's "02 and 03
+    # in 01's stone"); None keeps the design's earlier picks, [] clears them.
+    references: list[UUID] | None = Field(default=None, max_length=4)
 
 
 @router.get("/brand-studio-develop-kinds")
@@ -1531,6 +1534,12 @@ def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
             "Logo to develop without it)",
         )
     design_id, created = _brand_design(ctx, brand_id, name, body.artwork_id, art, actor)
+    if body.references is not None:
+        try:
+            bs.choose_refs(c, ctx.business_id, design_id, brand_id, body.references, actor)
+        except bs.BrandError as exc:
+            raise _http(exc) from exc
+        bs.sync_brand_refs(c, ctx.business_id, design_id, brand_id, body.artwork_id, actor)
     d = sdb.design(c, design_id)
     base = d["lead_version_id"]
     if base is None:
@@ -1569,7 +1578,12 @@ def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
         if logo
         else None,
         "references_used": [
-            {"title": r["label"], "role": r["role"], "strength": r["strength"]}
+            {
+                "title": r["label"],
+                "role": r["role"],
+                "strength": r["strength"],
+                "why": r.get("note") or "",
+            }
             for r in preview["refs"]
         ],
         "studio_link": f"/studio?design={design_id}",

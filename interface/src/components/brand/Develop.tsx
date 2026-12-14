@@ -17,7 +17,7 @@ type Prepared = {
   keep: { key: string; label: string; locked: boolean }[];
   explore: string;
   logo: { asset: string; name: string; version: number } | null;
-  references_used: { title: string; role: string; strength: number }[];
+  references_used: { title: string; role: string; strength: number; why: string }[];
   studio_link: string;
 };
 
@@ -32,11 +32,19 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
   const [unlock, setUnlock] = useState<string[]>([]);
   const [count, setCount] = useState(2);
   const [prep, setPrep] = useState<Prepared | null>(null);
+  // null: keep this piece's earlier picks; a list (even empty) replaces them.
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const sources = w.members.filter((m) => m.artwork_id && m.artwork_id !== piece.artwork_id && m.role !== "excluded");
+  const togglePick = (id: string) => {
+    const cur = picked ?? [];
+    setPrep(null);
+    setPicked(cur.includes(id) ? cur.filter((x) => x !== id) : cur.length < 4 ? [...cur, id] : cur);
+  };
   const [started, setStarted] = useState<string | null>(null);
   const review = () =>
     run(async () => {
       setStarted(null);
-      setPrep(await send<Prepared>("POST", `/brand-studio/${w.id}/develop`, { actor: operator, artwork_id: piece.artwork_id, kind, explore, unlock, count }));
+      setPrep(await send<Prepared>("POST", `/brand-studio/${w.id}/develop`, { actor: operator, artwork_id: piece.artwork_id, kind, explore, unlock, count, ...(picked === null ? {} : { references: picked }) }));
     });
   const start = () =>
     prep &&
@@ -104,6 +112,31 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
               )}
             </div>
           </div>
+          {sources.length > 0 && (
+            <details data-testid="develop-sources">
+              <summary className="cursor-pointer text-xs text-mute">
+                Use specific references {picked && picked.length ? `(${picked.length} chosen)` : "(optional: otherwise the brand's memory picks one per purpose)"}
+              </summary>
+              <p className="mt-1 text-xs text-mute">Pick up to 4 of this brand&apos;s pieces, for example a pose and the stone texture a brief names. They go first; brand memory fills any seat left.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {sources.map((m) => {
+                  const on = (picked ?? []).includes(m.artwork_id as string);
+                  return (
+                    <button key={m.member_id} type="button" onClick={() => togglePick(m.artwork_id as string)} title={`${m.title} (${m.role})`} className={cx("w-20 rounded border p-1 text-left text-[10px]", on ? "border-gold" : "border-line opacity-70")} aria-pressed={on}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {m.image ? <img src={assetUrl(m.image)} alt="" className="art-surface h-14 w-full rounded object-contain" /> : <div className="art-surface h-14 rounded" />}
+                      <span className="line-clamp-2">{m.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {picked !== null && (
+                <button type="button" className="mt-1 text-xs underline" onClick={() => (setPrep(null), setPicked([]))}>
+                  Clear the picks
+                </button>
+              )}
+            </details>
+          )}
           <Button tone="gold" disabled={busy || !operator} onClick={review}>
             Review the changes
           </Button>
@@ -125,7 +158,7 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
               </p>
               <p className="text-xs">
                 <b>References this run will use:</b>{" "}
-                {prep.references_used.length ? prep.references_used.map((r) => `${r.title} (${r.role}, ${r.strength}%)`).join("; ") : "the piece only"}
+                {prep.references_used.length ? prep.references_used.map((r) => `${r.title} (${r.role}, ${r.strength}%${r.why.startsWith("chosen") ? ", chosen by you" : ""})`).join("; ") : "the piece only"}
               </p>
               <details>
                 <summary className="cursor-pointer text-xs text-mute">The exact instruction ({prep.preview.backend_label})</summary>

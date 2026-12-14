@@ -49,6 +49,14 @@ and the brand's reference roles; it never asks the model for lettering, because 
 wordmark is composited later. The person reviews keep, explore, references and the exact
 instruction before starting. Without an official logo the step stops (409) unless "logo" is unlocked.
 
+Brand memory fills the Studio's reference seats (at most four) one purpose at a time: a primary
+piece, then style, then composition and the rest, before any purpose gets a second seat; general
+(supporting) pieces only fill what is left. A brief that names its sources ("02 and 03 in 01's
+stone") passes `references`: those brand pieces are attached as "chosen for this piece", sent
+first, and brand memory fills only the remaining seats without repeating them (`[]` clears the
+picks). Added after the first Shredded Empire run, where two primary pieces and two logo concepts
+took every seat and the named stone texture (01) never reached the model.
+
 ### 10. Rewrite one section with AI
 Job kind `brand_section` writes a new section version as a draft that is not current; a locked
 section refuses. A person makes it current.
