@@ -746,7 +746,16 @@ export function CollectionsTab({ w, reload }: Ctx) {
                     : "border-line",
               )}
               style={{ marginLeft: depth(c) * 16 }}
+              role="button"
+              tabIndex={0}
+              aria-expanded={open === c.id}
               onClick={() => setOpen(open === c.id ? null : c.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setOpen(open === c.id ? null : c.id);
+                }
+              }}
               data-testid="brand-collection"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
