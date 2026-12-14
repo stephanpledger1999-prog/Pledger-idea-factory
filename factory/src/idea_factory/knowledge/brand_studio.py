@@ -1409,6 +1409,16 @@ STUDIO_ROLE = {
 # A reference goes to Studio at its saved strength (0-1 → percent); a general reference is
 # weighted down so it never outweighs the references a person gave a purpose.
 STUDIO_WEIGHT = {"supporting": 0.7}
+MEMORY_RANK = {
+    "primary": 0,
+    "style": 1,
+    "composition": 2,
+    "character": 3,
+    "subject": 3,
+    "color": 4,
+    "supporting": 9,
+}
+CHOSEN_NOTE = "chosen for this piece"
 
 
 def studio_strength(memory_role: str, saved: float) -> int:
@@ -1488,16 +1498,29 @@ def studio_block(
 
 
 def studio_refs(
-    conn: psycopg.Connection, business: UUID, brand: UUID, *, skip: UUID | None, limit: int = 3
+    conn: psycopg.Connection,
+    business: UUID,
+    brand: UUID,
+    *,
+    skip: UUID | None,
+    limit: int = 3,
+    exclude: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """The brand's creative memory as Studio references, strongest first."""
+    """The brand's creative memory as Studio references, one per purpose first (primary,
+    style, composition, ...), general pieces last. ``exclude`` holds pieces already chosen
+    for this design by hand."""
     out: list[dict[str, Any]] = []
     memory = brand_guidance(conn, business, brand)["references"]
+    taken = {str(x) for x in (exclude or ())}
+    cands = []
     for r in memory:
         role = STUDIO_ROLE.get(r["role"])
+        ident = str(r["artwork_id"] or r["asset_id"])
         if role is None or (skip is not None and str(r["artwork_id"]) == str(skip)):
             continue
-        out.append(
+        if ident in taken:
+            continue
+        cands.append(
             {
                 "artwork_id": r["artwork_id"],
                 "asset_id": r["asset_id"],
@@ -1508,12 +1531,23 @@ def studio_refs(
                 "note": r.get("note", ""),
             }
         )
-        if len(out) >= limit:
-            break
+    # Every purpose the person gave gets a seat before any role gets a second one, and a
+    # general (supporting) piece only fills what is left: two primary pieces must not
+    # crowd out the texture or pose the brand named.
+    cands.sort(key=lambda c: MEMORY_RANK.get(c["memory_role"], 5))
+    for pick_round in (1, 2, limit):
+        for c in cands:
+            if len(out) >= limit:
+                break
+            if c in out or (c["memory_role"] == "supporting" and pick_round < limit):
+                continue
+            if sum(o["memory_role"] == c["memory_role"] for o in out) < pick_round:
+                out.append(c)
+    out.sort(key=lambda c: MEMORY_RANK.get(c["memory_role"], 5))
     # Images added under References (brand assets with the reference role) are creative
     # memory too: their official version (else the newest) goes in as a gentle style
     # reference. Removed assets are not listed; a person's excluded artwork stays out.
-    seen = {str(r["artwork_id"] or r["asset_id"]) for r in out}
+    seen = {str(r["artwork_id"] or r["asset_id"]) for r in out} | taken
     ws = workspace_id(conn, business, brand)
     excluded = {
         str(r[0])
@@ -1568,7 +1602,29 @@ def sync_brand_refs(
     """Make a brand design's brand-memory references match the brand's current roles, so a
     piece excluded or removed since no longer reaches the model. Unchanged sets are left
     alone; the person's own references (not brand memory) are never touched."""
-    want = studio_refs(conn, business, brand, skip=skip)
+    from idea_factory.knowledge.studio_db import MAX_REFS
+
+    # A piece chosen earlier that was since excluded, removed or held stops reaching the model.
+    picks = chosen_ids(conn, design)
+    if picks:
+        live = live_pieces(conn, business, brand, picks)
+        gone = [p for p in picks if p not in live]
+        if gone:
+            conn.execute(
+                """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
+                     AND note LIKE %s AND artwork_id = ANY(%s::uuid[])""",
+                (design, CHOSEN_NOTE + "%", gone),
+            )
+    own = conn.execute(
+        """SELECT artwork_id, asset_id, note FROM studio_reference WHERE design_id = %s
+             AND active AND note NOT LIKE 'brand memory:%%'""",
+        (design,),
+    ).fetchall()
+    chosen = {str(r[0] or r[1]) for r in own if str(r[2] or "").startswith(CHOSEN_NOTE)}
+    # The Studio sends at most MAX_REFS images, the person's own first: brand memory only
+    # fills the seats they left, so a chosen source is never the one cut off.
+    room = max(0, min(3, MAX_REFS - len(own)))
+    want = studio_refs(conn, business, brand, skip=skip, exclude=chosen, limit=room)
     have = conn.execute(
         """SELECT artwork_id, asset_id, role, strength, note FROM studio_reference
            WHERE design_id = %s AND active AND note LIKE 'brand memory:%%'
@@ -1591,7 +1647,8 @@ def sync_brand_refs(
     for r in want:
         conn.execute(
             """INSERT INTO studio_reference (business_id, design_id, asset_id, artwork_id,
-                   role, strength, note, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                   role, strength, note, created_by, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())""",
             (
                 business,
                 design,
@@ -1603,6 +1660,92 @@ def sync_brand_refs(
                 by,
             ),
         )
+
+
+def live_pieces(
+    conn: psycopg.Connection, business: UUID, brand: UUID, artwork_ids: list[str]
+) -> dict[str, dict[str, Any]]:
+    """Which of these artworks are live, non-excluded pieces of the brand right now, with
+    their creative-memory role, strength and note (the whole membership, not a summary)."""
+    ws = workspace_id(conn, business, brand)
+    if ws is None or not artwork_ids:
+        return {}
+    rows = conn.execute(
+        """SELECT m.artwork_id, m.reference_role, m.reference_strength, w.title,
+                  w.master_asset_id, m.member_note
+           FROM collection_member m JOIN artwork w ON w.id = m.artwork_id
+           WHERE m.collection_id = %s AND m.state = 'member'
+             AND m.reference_role <> 'excluded' AND w.business_id = %s
+             AND w.status NOT IN ('quarantined', 'rejected')
+             AND m.artwork_id = ANY(%s::uuid[])""",
+        (ws, business, artwork_ids),
+    ).fetchall()
+    return {
+        str(r[0]): {
+            "artwork_id": r[0],
+            "role": r[1],
+            "strength": float(r[2]),
+            "title": r[3],
+            "asset_id": r[4],
+            "note": str(r[5] or ""),
+        }
+        for r in rows
+    }
+
+
+def chosen_ids(conn: psycopg.Connection, design: UUID) -> list[str]:
+    """The pieces chosen by hand for this design, in order."""
+    return [
+        str(r[0])
+        for r in conn.execute(
+            """SELECT artwork_id FROM studio_reference WHERE design_id = %s AND active
+                 AND note LIKE %s AND artwork_id IS NOT NULL ORDER BY created_at, id""",
+            (design, CHOSEN_NOTE + "%"),
+        ).fetchall()
+    ]
+
+
+def choose_refs(
+    conn: psycopg.Connection,
+    business: UUID,
+    design: UUID,
+    brand: UUID,
+    artwork_ids: list[UUID],
+    by: str,
+) -> list[dict[str, Any]]:
+    """Use these brand pieces as this design's references (a brief naming its sources,
+    such as "02 and 03 in 01's stone"). Each keeps its creative-memory purpose and
+    strength; earlier picks for the design are replaced, brand memory fills the rest.
+    Only the brand's own live, non-excluded pieces can be chosen."""
+    by_id = live_pieces(conn, business, brand, [str(x) for x in artwork_ids])
+    picked: list[dict[str, Any]] = []
+    for a in dict.fromkeys(str(x) for x in artwork_ids):
+        r = by_id.get(a)
+        if r is None:
+            raise BrandError(
+                "a chosen reference is not one of this brand's pieces (or it is excluded)"
+            )
+        picked.append(r)
+    conn.execute(
+        """UPDATE studio_reference SET active = false WHERE design_id = %s AND active
+             AND note LIKE %s""",
+        (design, CHOSEN_NOTE + "%"),
+    )
+    out = []
+    for r in picked:
+        role = STUDIO_ROLE.get(r["role"], "style")
+        label = MEMORY_ROLES.get(r["role"], "")
+        said = " ".join(str(r.get("note") or "").split())
+        note = (f"{CHOSEN_NOTE}: {label}" + (f"; {said}" if said else ""))[:300]
+        strength = studio_strength(r["role"], r["strength"])
+        conn.execute(
+            """INSERT INTO studio_reference (business_id, design_id, asset_id, artwork_id,
+                   role, strength, note, created_by, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())""",
+            (business, design, r["asset_id"], r["artwork_id"], role, strength, note, by),
+        )
+        out.append({"title": r["title"], "role": role, "strength": strength})
+    return out
 
 
 def develop_controls(

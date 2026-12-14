@@ -45,7 +45,10 @@ def active_refs(conn: psycopg.Connection, design_id: UUID) -> list[dict[str, Any
         """SELECT r.id, r.asset_id, r.artwork_id, r.role, r.strength, r.note,
                   coalesce(w.title, 'uploaded image'), w.ip_basis
            FROM studio_reference r LEFT JOIN artwork w ON w.id = r.artwork_id
-           WHERE r.design_id = %s AND r.active ORDER BY r.created_at""",
+           WHERE r.design_id = %s AND r.active
+           ORDER BY CASE WHEN r.note LIKE 'chosen for this piece%%' THEN 0
+                         WHEN r.note LIKE 'brand memory:%%' THEN 2 ELSE 1 END,
+                    r.created_at, r.id""",
         (design_id,),
     ).fetchall()
     return [

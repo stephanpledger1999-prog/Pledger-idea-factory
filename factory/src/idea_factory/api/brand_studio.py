@@ -1421,6 +1421,9 @@ class DevelopIn(Acting):
         default_factory=list
     )
     count: int = Field(default=1, ge=1, le=4)
+    # The brand pieces this step should use as references (for example a brief's "02 and 03
+    # in 01's stone"); None keeps the design's earlier picks, [] clears them.
+    references: list[UUID] | None = Field(default=None, max_length=4)
 
 
 @router.get("/brand-studio-develop-kinds")
@@ -1495,6 +1498,19 @@ def brand_design(brand_id: UUID, body: DesignIn, ctx: DB) -> dict[str, Any]:
     return {"design_id": str(design_id), "design_created": created}
 
 
+@router.get("/brand-studio/{brand_id}/picks")
+def picks(brand_id: UUID, artwork_id: UUID, ctx: DB) -> dict[str, Any]:
+    """The pieces chosen by hand as references for this piece's brand design (none when the
+    piece has no brand design yet), so the Develop panel starts from the saved selection."""
+    _brand(ctx, brand_id, live=False)
+    row = ctx.conn.execute(
+        """SELECT id FROM studio_design WHERE brand_id = %s AND source_artwork_id = %s
+             AND status = 'active' AND business_id = %s ORDER BY created_at LIMIT 1""",
+        (brand_id, artwork_id, ctx.business_id),
+    ).fetchone()
+    return {"chosen": bs.chosen_ids(ctx.conn, row[0]) if row else []}
+
+
 @router.post("/brand-studio/{brand_id}/develop")
 def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
     """Prepare a brand development step on one piece: open (or reuse) the piece's brand
@@ -1531,6 +1547,12 @@ def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
             "Logo to develop without it)",
         )
     design_id, created = _brand_design(ctx, brand_id, name, body.artwork_id, art, actor)
+    if body.references is not None:
+        try:
+            bs.choose_refs(c, ctx.business_id, design_id, brand_id, body.references, actor)
+        except bs.BrandError as exc:
+            raise _http(exc) from exc
+        bs.sync_brand_refs(c, ctx.business_id, design_id, brand_id, body.artwork_id, actor)
     d = sdb.design(c, design_id)
     base = d["lead_version_id"]
     if base is None:
@@ -1569,9 +1591,15 @@ def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
         if logo
         else None,
         "references_used": [
-            {"title": r["label"], "role": r["role"], "strength": r["strength"]}
+            {
+                "title": r["label"],
+                "role": r["role"],
+                "strength": r["strength"],
+                "why": r.get("note") or "",
+            }
             for r in preview["refs"]
         ],
+        "chosen": bs.chosen_ids(c, design_id),
         "studio_link": f"/studio?design={design_id}",
     }
 

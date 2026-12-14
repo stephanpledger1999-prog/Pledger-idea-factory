@@ -1319,3 +1319,97 @@ def test_brand_names_compare_across_scripts() -> None:
     assert bs._norm("Shredded Empire") == bs._norm("shredded-EMPIRE")
     assert bs._norm("東京") != bs._norm("大阪")
     assert bs._norm("東京") == bs._norm(" 東京 ")
+
+
+def test_develop_balances_memory_and_uses_chosen_references(
+    client: TestClient,  # noqa: F811
+    db_url: str,
+) -> None:
+    b = _create(client, "Stone Chapter")
+    bid = b["id"]
+    colors = [(10 * i, 40, 60, 255) for i in range(1, 7)]
+    up = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/artwork/upload",
+            headers=H,
+            json={**ME, "files": [_png(c) for c in colors]},
+        )
+    )
+    piece, hero_a, hero_b, stone, pose, extra = up["artwork_ids"]
+    w = client.get(f"/api/brand-studio/{bid}").json()
+    member = {m["artwork_id"]: m["member_id"] for m in w["members"]}
+
+    def role(ids: list[str], r: str) -> None:
+        _ok(
+            client.post(
+                "/api/members/bulk",
+                headers=H,
+                json={
+                    **ME,
+                    "project_id": w["workspace_id"],
+                    "member_ids": [member[i] for i in ids],
+                    "action": "role",
+                    "role": r,
+                },
+            )
+        )
+
+    role([hero_a, hero_b], "primary")
+    role([stone], "style")
+    role([pose], "composition")
+    role([extra], "supporting")
+    _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/assets",
+            headers=H,
+            json={**ME, "role": "primary_logo", "file": _png((200, 160, 60, 255))},
+        )
+    )
+    ask = {**ME, "artwork_id": piece, "kind": "next_scene", "explore": "brace the column"}
+    out = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    used = out["references_used"]
+    # One seat per named purpose before a second primary; the general piece waits.
+    assert len(used) == 3
+    assert sorted(u["why"].split(";")[0] for u in used) == sorted(
+        [
+            "brand memory: " + bs.MEMORY_ROLES["primary"],
+            "brand memory: " + bs.MEMORY_ROLES["style"],
+            "brand memory: " + bs.MEMORY_ROLES["composition"],
+        ]
+    )
+    # A brief naming its sources: those pieces come first, brand memory fills the rest,
+    # and nothing is sent twice.
+    chosen = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/develop",
+            headers=H,
+            json={**ask, "references": [pose, stone]},
+        )
+    )
+    whys = [u["why"] for u in chosen["references_used"]]
+    # The Studio sends at most four: the chosen pieces first, memory fills the rest.
+    assert [x.startswith("chosen for this piece") for x in whys] == [True, True, False, False]
+    assert all(x.startswith("brand memory: " + bs.MEMORY_ROLES["primary"]) for x in whys[2:])
+    sent = [r["artwork_id"] for r in chosen["preview"]["refs"]]
+    assert len(sent) == len(set(sent)) == 4
+    assert set(sent[:2]) == {pose, stone}
+    assert chosen["chosen"] == [pose, stone]
+    saved = client.get(f"/api/brand-studio/{bid}/picks", params={"artwork_id": piece}).json()
+    assert saved["chosen"] == [pose, stone]
+    # Excluding a chosen piece later stops it reaching the model on the next pass.
+    role([stone], "excluded")
+    again = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    assert again["chosen"] == [pose]
+    assert stone not in [r["artwork_id"] for r in again["preview"]["refs"]]
+    role([stone], "style")
+    # A piece that is not the brand's is refused; [] clears the picks.
+    r = client.post(
+        f"/api/brand-studio/{bid}/develop",
+        headers=H,
+        json={**ask, "references": ["00000000-0000-0000-0000-000000000001"]},
+    )
+    assert r.status_code == 422
+    cleared = _ok(
+        client.post(f"/api/brand-studio/{bid}/develop", headers=H, json={**ask, "references": []})
+    )
+    assert not any(u["why"].startswith("chosen") for u in cleared["references_used"])

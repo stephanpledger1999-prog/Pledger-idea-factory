@@ -1091,6 +1091,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand-studio/{brand_id}/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Picks
+         * @description The pieces chosen by hand as references for this piece's brand design (none when the
+         *     piece has no brand design yet), so the Develop panel starts from the saved selection.
+         */
+        get: operations["picks_api_brand_studio__brand_id__picks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brand-studio/{brand_id}/sections/{section}": {
         parameters: {
             query?: never;
@@ -7437,6 +7458,8 @@ export interface components {
              * @enum {string}
              */
             kind: "next_scene" | "change_pose" | "try_finish" | "redo" | "variations";
+            /** References */
+            references?: string[] | null;
             /** Unlock */
             unlock?: ("name" | "logo" | "palette" | "garment" | "placement")[];
         };
@@ -14441,6 +14464,41 @@ export interface operations {
                 "application/json": components["schemas"]["LayoutIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    picks_api_brand_studio__brand_id__picks_get: {
+        parameters: {
+            query: {
+                artwork_id: string;
+            };
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
