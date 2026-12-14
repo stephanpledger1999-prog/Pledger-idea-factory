@@ -85,6 +85,7 @@ REASONING_WORKFLOWS = (
     DEVELOP,
     "topic_discovery",
     SLOGANS,
+    "brand_writing",
 )
 # Workflows that run on the image backend (Codex on the ChatGPT plan).
 IMAGE_WORKFLOWS = (
@@ -402,6 +403,7 @@ def _launch_reasoning(
     from idea_factory.generation import (  # noqa: F401 - registers the workflows
         art,
         brand,
+        brand_writing,
         curation,
         qualification,
         slogans,
@@ -2866,6 +2868,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_headroom)
 
     from idea_factory.cli_backup import add_commands as add_backup_commands
+    from idea_factory.cli_brand import add_commands as add_brand_commands
     from idea_factory.cli_creative import add_commands
     from idea_factory.cli_dna import add_commands as add_dna_commands
     from idea_factory.cli_equipment import add_commands as add_equipment_commands
@@ -2876,6 +2879,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_equipment_commands(sub, image_args)
     add_studio_commands(sub, image_args)
     add_dna_commands(sub, image_args)
+    add_brand_commands(sub, image_args)
     add_semantic_commands(sub)
     add_backup_commands(sub)
     return p

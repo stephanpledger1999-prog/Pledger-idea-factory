@@ -10,6 +10,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input } 
 import { IdentityTab } from "@/components/brand/Identity";
 import { AssetsTab } from "@/components/brand/Assets";
 import { AddArtwork, ArtworkGrid, CollectionsTab } from "@/components/brand/Artwork";
+import { BuildFromDesigns } from "@/components/brand/BuildFromDesigns";
 import { HistoryTab, OverviewTab, ProductsTab, SettingsTab, TrashList } from "@/components/brand/Workspace";
 
 const TABS: [string, string][] = [
@@ -96,7 +97,14 @@ function BrandList() {
       <PageHeader
         title="Brand Studio"
         intro="Every brand in one place: its identity, logos, artwork, collections and products. Open a brand to keep developing it."
-        actions={<CreateBrand onDone={(id) => router.push(`/brand-studio?id=${id}`)} />}
+        actions={
+          <>
+            <Link href="/brand-studio?build=1" className="btn-gold rounded-md px-3 py-1.5 text-sm font-semibold">
+              Build from my designs
+            </Link>
+            <CreateBrand onDone={(id) => router.push(`/brand-studio?id=${id}`)} />
+          </>
+        }
       />
       <div className="mb-3 flex gap-2 text-sm">
         {[
@@ -219,7 +227,9 @@ function BrandWorkspace({ id }: { id: string }) {
 }
 
 function Page() {
-  const id = useSearchParams().get("id");
+  const params = useSearchParams();
+  const id = params.get("id");
+  if (params.get("build") === "1") return <BuildFromDesigns />;
   return id ? <BrandWorkspace id={id} /> : <BrandList />;
 }
 

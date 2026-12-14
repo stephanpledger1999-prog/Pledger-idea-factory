@@ -371,7 +371,7 @@ def _members(ctx: Ctx, project: UUID) -> list[dict[str, Any]]:
                   m.featured, m.position, coalesce(w.title, a.brief, 'image'),
                   coalesce(w.thumbnail_asset_id, w.master_asset_id, a.id), w.mode, w.status,
                   w.ip_basis, w.width, w.height, m.added_by, m.added_at,
-                  ap.status, coalesce(ap.locked, false), w.parent_artwork_id
+                  ap.status, coalesce(ap.locked, false), w.parent_artwork_id, m.member_note
            FROM collection_member m LEFT JOIN artwork w ON w.id = m.artwork_id
            LEFT JOIN asset a ON a.id = m.asset_id
            LEFT JOIN approval_state ap ON ap.subject_kind = 'artwork' AND ap.subject_id = w.id
@@ -402,6 +402,7 @@ def _members(ctx: Ctx, project: UUID) -> list[dict[str, Any]]:
             "approval": r[16],
             "locked": bool(r[17]),
             "parent_artwork_id": r[18],
+            "note": r[19],
         }
         for r in rows
     ]
@@ -1320,3 +1321,469 @@ def history(brand_id: UUID, ctx: DB, limit: int = 200) -> list[dict[str, Any]]:
 def guidance(brand_id: UUID, ctx: DB) -> dict[str, Any]:
     _brand(ctx, brand_id, live=False)
     return bs.brand_guidance(ctx.conn, ctx.business_id, brand_id)
+
+
+# ---- develop a piece for the brand (Studio passes with the brand's rules) --------------------
+
+
+class DevelopIn(Acting):
+    artwork_id: UUID
+    kind: Literal["next_scene", "change_pose", "try_finish", "redo", "variations"]
+    explore: str = Field(default="", max_length=400)
+    unlock: list[Literal["name", "logo", "palette", "garment", "placement"]] = Field(
+        default_factory=list
+    )
+    count: int = Field(default=1, ge=1, le=4)
+
+
+@router.get("/brand-studio-develop-kinds")
+def develop_kinds() -> dict[str, Any]:
+    return {
+        "kinds": {k: {"label": v["label"], "help": v["help"]} for k, v in bs.DEVELOP.items()},
+        "keep": bs.KEEP_DEFAULTS,
+    }
+
+
+def _brand_design(
+    ctx: Ctx, brand_id: UUID, name: str, artwork_id: UUID, art: Any, actor: str
+) -> tuple[UUID, bool]:
+    """The brand's Studio design for one piece: reused if it exists, else made with the
+    piece as version 1 and the brand's creative memory as references."""
+    from idea_factory.knowledge import studio_db as sdb
+
+    c = ctx.conn
+    body_artwork_id = artwork_id
+    row = c.execute(
+        """SELECT id FROM studio_design WHERE brand_id = %s AND source_artwork_id = %s
+             AND status = 'active' AND business_id = %s ORDER BY created_at LIMIT 1""",
+        (brand_id, body_artwork_id, ctx.business_id),
+    ).fetchone()
+    created = row is None
+    if row is None:
+        row = c.execute(
+            """INSERT INTO studio_design (business_id, title, brief, mode, source_artwork_id,
+                   created_by, brand_id) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+            (
+                ctx.business_id,
+                f"{name}: {art[0]}"[:120],
+                f"Develop “{art[0]}” as another chapter of {name}.",
+                art[1],
+                body_artwork_id,
+                actor,
+                brand_id,
+            ),
+        ).fetchone()
+        assert row is not None  # noqa: S101
+        sdb.add_source_version(c, ctx.business_id, row[0], body_artwork_id, actor)
+        for r in bs.studio_refs(c, ctx.business_id, brand_id, skip=body_artwork_id):
+            c.execute(
+                """INSERT INTO studio_reference (business_id, design_id, asset_id, artwork_id,
+                       role, strength, note, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (
+                    ctx.business_id,
+                    row[0],
+                    r["asset_id"],
+                    r["artwork_id"],
+                    r["role"],
+                    r["strength"],
+                    f"brand memory: {bs.MEMORY_ROLES.get(r['memory_role'], r['memory_role'])}",
+                    actor,
+                ),
+            )
+        _audit(
+            ctx,
+            actor,
+            "brand.develop_design",
+            brand_id,
+            {"design": str(row[0]), "artwork": str(body_artwork_id)},
+        )
+    return row[0], created
+
+
+@router.post("/brand-studio/{brand_id}/develop")
+def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
+    """Prepare a brand development step on one piece: open (or reuse) the piece's brand
+    design in the Studio with the brand's memory as references, and return the exact pass
+    (Keep, Explore, references used, the instruction) for review. Nothing is generated
+    here: the person starts the pass from the review, and every result is a new version
+    (the original is never changed; undo is the Studio's)."""
+    from idea_factory.api import studio as studio_api
+    from idea_factory.knowledge import studio_db as sdb
+
+    actor = ctx.actor(body.actor)
+    _, name, _, _ = _brand(ctx, brand_id)
+    c = ctx.conn
+    art = c.execute(
+        "SELECT title, mode, status FROM artwork WHERE id = %s AND business_id = %s",
+        (body.artwork_id, ctx.business_id),
+    ).fetchone()
+    if art is None:
+        raise HTTPException(404, "no such artwork")
+    if art[2] == "quarantined":
+        raise HTTPException(409, "this artwork is held by an exclusion; release it first")
+    logo = next(
+        (
+            a
+            for a in bs.assets_view(c, brand_id)
+            if a["role"] in ("primary_logo", "wordmark") and a["official"]
+        ),
+        None,
+    )
+    if logo is None and "logo" not in body.unlock:
+        raise HTTPException(
+            409,
+            "this brand has no official logo yet: add one under Logos & Assets (or unlock "
+            "Logo to develop without it)",
+        )
+    design_id, created = _brand_design(ctx, brand_id, name, body.artwork_id, art, actor)
+    d = sdb.design(c, design_id)
+    base = d["lead_version_id"]
+    if base is None:
+        v = c.execute(
+            """SELECT id FROM studio_version WHERE design_id = %s AND state = 'accepted'
+               ORDER BY number DESC LIMIT 1""",
+            (design_id,),
+        ).fetchone()
+        base = v[0] if v else None
+    hexes = [
+        str(s["hex"])
+        for s in (bs.current_sections(c, brand_id).get("palette", {}).get("swatches") or [])
+    ][:8]
+    try:
+        controls = bs.develop_controls(body.kind, body.explore, set(body.unlock), hexes)
+    except bs.BrandError as exc:
+        raise _http(exc) from exc
+    spec = studio_api.PassSpec(
+        action=bs.DEVELOP[body.kind]["action"],
+        base_version_id=base,
+        controls=studio_api.Controls(**controls),
+        count=body.count if body.kind == "variations" else 1,
+    )
+    preview = studio_api.preview_pass(design_id, spec, ctx)
+    keep = [
+        {"key": k, "label": v, "locked": k not in body.unlock} for k, v in bs.KEEP_DEFAULTS.items()
+    ]
+    return {
+        "design_id": design_id,
+        "design_created": created,
+        "pass": spec.model_dump(mode="json"),
+        "preview": preview,
+        "keep": keep,
+        "explore": controls.get("change", ""),
+        "logo": {"asset": logo["id"], "name": logo["name"], "version": logo["official_version"]}
+        if logo
+        else None,
+        "references_used": [
+            {"title": r["label"], "role": r["role"], "strength": r["strength"]}
+            for r in preview["refs"]
+        ],
+        "studio_link": f"/studio?design={design_id}",
+    }
+
+
+# ---- build a brand from my designs (beginner path) -------------------------------------------
+
+DESIGN_ROLES: dict[str, dict[str, Any]] = {
+    # role: (brand asset role, creative-memory role); priority decides the memory role.
+    "logo": {"asset": "primary_logo", "memory": None, "label": "Logo"},
+    "hero": {"asset": "hero_artwork", "memory": "primary", "label": "Hero"},
+    "garment": {"asset": "reference", "memory": "composition", "label": "Garment layout"},
+    "pose": {"asset": None, "memory": "composition", "label": "Pose"},
+    "palette": {"asset": None, "memory": "color", "label": "Palette"},
+    "texture": {"asset": None, "memory": "style", "label": "Texture"},
+    "avoid": {"asset": None, "memory": "excluded", "label": "Avoid"},
+}
+MEMORY_PRIORITY = ("excluded", "primary", "composition", "style", "color")
+DesignRole = Literal["logo", "hero", "garment", "pose", "palette", "texture", "avoid"]
+
+
+class DesignItem(BaseModel):
+    file: FileIn | None = None
+    artwork_id: UUID | None = None
+    roles: list[DesignRole] = Field(default_factory=list, max_length=7)
+    note: str = Field(default="", max_length=500)
+
+
+class BuildFromDesigns(Acting):
+    name: str = Field(min_length=2, max_length=80)
+    purpose: str = Field(default="", max_length=2000)
+    items: list[DesignItem] = Field(min_length=1, max_length=24)
+    owned: bool = True
+
+
+@router.get("/brand-studio-design-roles")
+def design_roles() -> dict[str, str]:
+    return {k: v["label"] for k, v in DESIGN_ROLES.items()}
+
+
+@router.post("/brand-studio/build-from-designs")
+def build_from_designs(body: BuildFromDesigns, ctx: DB) -> dict[str, Any]:
+    """Name and purpose, the person's own designs with simple roles, saved as one brand.
+    An existing brand with the same name is developed instead of a second one being made.
+    Same images (same bytes) are recorded once."""
+    actor = ctx.actor(body.actor)
+    c = ctx.conn
+    if any((i.file is None) == (i.artwork_id is None) for i in body.items):
+        raise HTTPException(422, "each design is an upload or a library artwork, not both")
+    if sum("logo" in i.roles for i in body.items) > 1:
+        raise HTTPException(422, "choose one logo (others can be added under Logos & Assets)")
+    brand = bs.find_brand_by_name(c, ctx.business_id, body.name)
+    reused = brand is not None
+    if brand is None:
+        brand = bs.create_brand(
+            c, ctx.business_id, name=body.name, by=actor, direction=body.purpose
+        )
+        _audit(ctx, actor, "brand.create", brand, {"name": body.name, "from": "designs"})
+    else:
+        _brand(ctx, brand)
+        if body.purpose.strip() and not bs.current_sections(c, brand).get("direction"):
+            bs.save_section(
+                c,
+                ctx.business_id,
+                brand,
+                "direction",
+                {"text": body.purpose},
+                source="person",
+                by=actor,
+            )
+    ws = bs.ensure_workspace(c, ctx.business_id, brand, actor)
+    made: list[dict[str, Any]] = []
+    for item in body.items:
+        if item.file is not None:
+            art = import_artwork(
+                ctx,
+                item.file,
+                actor=actor,
+                title=Path(item.file.filename).stem,
+                owned=body.owned,
+                brand=brand,
+                note=item.note,
+            )
+        else:
+            assert item.artwork_id is not None  # noqa: S101
+            if (
+                c.execute(
+                    "SELECT 1 FROM artwork WHERE id = %s AND business_id = %s",
+                    (item.artwork_id, ctx.business_id),
+                ).fetchone()
+                is None
+            ):
+                raise HTTPException(404, "an artwork was not found")
+            art = item.artwork_id
+        memories = {DESIGN_ROLES[r]["memory"] for r in item.roles} - {None}
+        memory = next((m for m in MEMORY_PRIORITY if m in memories), "supporting")
+        assets = []
+        for r in item.roles:
+            role = DESIGN_ROLES[r]["asset"]
+            if role is None:
+                continue
+            had = c.execute(
+                """SELECT a.id FROM brand_asset a JOIN brand_asset_version v
+                       ON v.brand_asset_id = a.id
+                   WHERE a.brand_id = %s AND a.state = 'active' AND a.role = %s
+                     AND v.artwork_id = %s LIMIT 1""",
+                (brand, role, art),
+            ).fetchone()
+            if had is not None:
+                assets.append(str(had[0]))
+                continue
+            title = c.execute("SELECT title FROM artwork WHERE id = %s", (art,)).fetchone()
+            aid = bs.create_asset(
+                c,
+                ctx.business_id,
+                brand,
+                role=role,
+                name=(str(title[0]) if title else DESIGN_ROLES[r]["label"])[:120],
+                by=actor,
+                notes=item.note,
+                preserve="the lettering, spelling and emblem exactly" if r == "logo" else "",
+            )
+            bs.add_asset_version(
+                c, ctx.business_id, aid, by=actor, source="artwork", artwork_id=art
+            )
+            assets.append(str(aid))
+        if "logo" not in item.roles or len(item.roles) > 1:
+            pj.add_members(c, ctx.business_id, ws, [("artwork", art)], by=actor, role=memory)
+            if item.note.strip():
+                c.execute(
+                    """UPDATE collection_member SET member_note = %s
+                       WHERE collection_id = %s AND artwork_id = %s AND member_note = ''""",
+                    (item.note.strip()[:500], ws, art),
+                )
+        made.append({"artwork_id": str(art), "memory_role": memory, "assets": assets})
+    _audit(ctx, actor, "brand.from_designs", brand, {"items": made, "reused": reused})
+    return {"brand_id": str(brand), "reused_existing": reused, "items": made}
+
+
+class RegenerateIn(Acting):
+    instruction: str = Field(default="", max_length=800)
+
+
+@router.post("/brand-studio/{brand_id}/sections/{section}/regenerate")
+def regenerate_section(brand_id: UUID, section: str, body: RegenerateIn, ctx: DB) -> dict[str, Any]:
+    """Ask the AI for a new draft of one section (only that section). Locked sections are
+    refused. The draft is saved as a version, not made current: the person chooses."""
+    from idea_factory.api import models as m
+    from idea_factory.api.routes import start_job
+
+    actor = ctx.actor(body.actor)
+    _brand(ctx, brand_id)
+    if section not in bs.SECTION:
+        raise HTTPException(404, "no such section")
+    if bs.section_locked(ctx.conn, brand_id, section):
+        raise HTTPException(
+            409, f"{bs.SECTION[section].label} is locked: unlock it to let AI rewrite it"
+        )
+    job = start_job(
+        m.JobRequest(
+            kind="brand_section",
+            actor=actor,
+            subject_kind="brand",
+            subject_id=brand_id,
+            section=section,
+            instruction=body.instruction.strip() if len(body.instruction.strip()) >= 3 else None,
+        ),
+        ctx,
+    )
+    _audit(ctx, actor, "brand.section_regenerate", brand_id, {"section": section})
+    return {"job": job.model_dump(mode="json")}
+
+
+# ---- print layouts: art + the original mark as separate layers --------------------------------
+
+
+class LayoutIn(Acting):
+    artwork_id: UUID | None = None  # the art (front); not needed for a back print
+    side: Literal["front", "back"] = "front"
+    mark_asset_id: UUID | None = None  # a brand asset; default: official logo / emblem
+    back_width: int = Field(default=900, ge=64, le=4000)
+
+
+def _official_mark(ctx: Ctx, brand: UUID, roles: tuple[str, ...], pick: UUID | None) -> Any:
+    assets = bs.assets_view(ctx.conn, brand)
+    if pick is not None:
+        found = next((a for a in assets if str(a["id"]) == str(pick)), None)
+        if found is None:
+            raise HTTPException(404, "that brand asset is not part of this brand")
+        return found
+    for role in roles:
+        a = next((a for a in assets if a["role"] == role and a["official"]), None)
+        if a is not None:
+            return a
+    return None
+
+
+@router.post("/brand-studio/{brand_id}/layout")
+def make_layout(brand_id: UUID, body: LayoutIn, ctx: DB) -> dict[str, Any]:
+    """A print layout: the art and the brand's official mark as separate layers in a saved
+    layered document (open and adjust it in the Studio), flattened into a transparent print
+    file with no garment pixels. The mark is the official file, scaled only, never redrawn;
+    the checks prove its pixels are unchanged. A missing mark stops here."""
+    import base64 as b64
+    import uuid as uuidlib
+
+    from PIL import Image
+
+    from idea_factory.api import studio_layers as sl
+    from idea_factory.knowledge import brand_layout as bl
+    from idea_factory.knowledge import studio_db as sdb
+
+    actor = ctx.actor(body.actor)
+    _, name, _, _ = _brand(ctx, brand_id)
+    c = ctx.conn
+    roles = ("primary_logo", "wordmark") if body.side == "front" else ("emblem", "primary_logo")
+    mark = _official_mark(ctx, brand_id, roles, body.mark_asset_id)
+    if mark is None or not mark["official"] or not mark["official"].get("asset_id"):
+        what = "logo" if body.side == "front" else "emblem or logo"
+        raise HTTPException(409, f"no official {what} image yet: add it under Logos & Assets")
+    off = mark["official"]
+    mark_art = off.get("artwork_id")
+    root = asset_root(ctx)
+
+    def path_of(asset_id: Any) -> Path:
+        r = c.execute("SELECT storage_path FROM asset WHERE id = %s", (asset_id,)).fetchone()
+        if r is None:
+            raise HTTPException(404, "an image is missing from the asset store")
+        return Path(root) / str(r[0])
+
+    mark_path = path_of(off["asset_id"])
+    with Image.open(mark_path) as im:
+        mark_img = im.convert("RGBA")
+    base_art = body.artwork_id if body.side == "front" else (body.artwork_id or mark_art)
+    if base_art is None:
+        raise HTTPException(422, "choose the artwork")
+    art_row = c.execute(
+        "SELECT title, mode, status, master_asset_id FROM artwork WHERE id = %s "
+        "AND business_id = %s",
+        (base_art, ctx.business_id),
+    ).fetchone()
+    if art_row is None:
+        raise HTTPException(404, "no such artwork")
+    if art_row[2] == "quarantined":
+        raise HTTPException(409, "this artwork is held by an exclusion; release it first")
+    design_id, _ = _brand_design(ctx, brand_id, name, base_art, art_row, actor)
+    d = sdb.design(c, design_id)
+    base_version = d["lead_version_id"]
+    if base_version is None:
+        first = c.execute(
+            "SELECT id FROM studio_version WHERE design_id = %s AND state = 'accepted' "
+            "ORDER BY number LIMIT 1",
+            (design_id,),
+        ).fetchone()
+        if first is None:
+            raise HTTPException(409, "the design has no accepted version to start from")
+        base_version = first[0]
+    if body.side == "front":
+        with Image.open(path_of(art_row[3])) as im:
+            art_img = im.convert("RGBA")
+        flat, at_art, at_mark = bl.front(art_img, mark_img)
+        objects = [
+            bl.fabric_image(str(art_row[3]), str(base_art), at_art, name="Artwork",
+                            locked=False, layer_id=uuidlib.uuid4().hex),
+            bl.fabric_image(str(off["asset_id"]), str(mark_art) if mark_art else None, at_mark,
+                            name=f"{mark['name']} (original, never redrawn)", locked=True,
+                            layer_id=uuidlib.uuid4().hex),
+        ]  # fmt: skip
+    else:
+        flat, at_mark = bl.back(mark_img, width=body.back_width)
+        objects = [
+            bl.fabric_image(str(off["asset_id"]), str(mark_art) if mark_art else None, at_mark,
+                            name=f"{mark['name']} (original, never redrawn)", locked=True,
+                            layer_id=uuidlib.uuid4().hex),
+        ]  # fmt: skip
+    check = bl.checks(flat, mark_path, mark_img, at_mark, body.side)
+    if not check["mark_pixels"]["unchanged"]:  # never expected; refuse rather than save
+        raise HTTPException(500, "the mark's pixels changed while composing; nothing saved")
+    buf = io.BytesIO()
+    flat.save(buf, "PNG")
+    label = f"{name} {body.side} print"[:120]
+    saved = sl.create_doc(
+        design_id,
+        sl.LayeredStart(
+            actor=actor,
+            name=label,
+            width=flat.width,
+            height=flat.height,
+            document={"version": "7.4.0", "objects": objects},
+            flat_png="data:image/png;base64," + b64.b64encode(buf.getvalue()).decode(),
+            base_version_id=base_version,
+        ),
+        ctx,
+    )
+    version = c.execute(
+        "SELECT artwork_id FROM studio_version WHERE id = %s", (saved["version_id"],)
+    ).fetchone()
+    assert version is not None  # noqa: S101
+    out = {
+        "design_id": design_id,
+        "layered_doc_id": saved["id"],
+        "version_id": saved["version_id"],
+        "print_artwork_id": version[0],
+        "mark": {"asset": mark["id"], "name": mark["name"], "version": mark["official_version"]},
+        "checks": check,
+        "layers": [o["layerName"] for o in objects],
+        "studio_link": f"/studio?design={design_id}&layered={saved['id']}",
+    }
+    _audit(ctx, actor, "brand.layout", brand_id, {k: out[k] for k in ("checks", "layers")}
+           | {"print_artwork": str(version[0]), "design": str(design_id)})  # fmt: skip
+    return out

@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 from idea_factory.knowledge import brand_studio as bs
 from tests.integration.test_api import H, client, setup_db  # noqa: F401 - fixtures
 from tests.integration.test_api_artwork import _artwork
+from tests.integration.test_cli_slice import fake_cli  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.integration
 ME = {"actor": "Stephan"}
@@ -602,3 +603,365 @@ def test_project_merge_convert_and_member_trash(
         ).status_code
         == 409
     )
+
+
+def _folder(tmp: Any, files: dict[str, tuple[int, int, int, int]], **roles: str) -> Any:
+    import hashlib
+    import json
+
+    root = tmp / "Brand-Folder"
+    (root / "references").mkdir(parents=True)
+    entries = []
+    for name, color in files.items():
+        p = root / "references" / f"{name}.png"
+        Image.new("RGBA", (96, 96), color).save(p, "PNG")
+        entries.append(
+            {
+                "path": f"references/{name}.png",
+                "original": f"{name.title()} original.png",
+                "role": roles.get(name, name.split("-", 1)[1]),
+                "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+            }
+        )
+    (root / "references.json").write_text(json.dumps(entries))
+    return root
+
+
+def test_folder_import_checked_repeatable_isolated(
+    client: TestClient,  # noqa: F811
+    db_url: str,
+    setup_db: UUID,  # noqa: F811
+    tmp_path: Any,
+) -> None:
+    import json
+
+    from idea_factory.knowledge import brand_import as bi
+
+    se = _create(client, "Shredded Empire")["id"]
+    other = _create(client, "OVERLEVEL")["id"]
+    other_before = client.get(f"/api/brand-studio/{other}").json()
+    folder = _folder(
+        tmp_path,
+        {
+            "06-wordmark": (200, 160, 60, 255),
+            "04-hero-art": (120, 120, 120, 255),
+            "01-strain": (90, 80, 70, 255),
+            "09-hero-crown": (10, 10, 10, 255),
+        },
+    )
+    explicit = bi.parse_map(["hero-crown=skip", "hero-art=memory:primary"])
+    root = tmp_path / "assets"
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        rep = bi.import_folder(
+            conn, setup_db, root, UUID(se), folder, by="Stephan", owned=True, explicit=explicit
+        )
+        assert rep.new_artworks == 3
+        by_role = {f["role"]: f for f in rep.files}
+        assert by_role["hero-crown"]["skipped"] is True
+        assert by_role["wordmark"]["asset"]["role"] == "primary_logo"
+        assert by_role["hero-art"]["memory_role"] == "primary"
+        assert by_role["strain"]["memory_role"] == "style"  # keyword: texture
+        # The stored master keeps the original bytes (same SHA-256 as the manifest).
+        logo_art = by_role["wordmark"]["artwork_id"]
+        sha = conn.execute(
+            "SELECT a.sha256 FROM artwork w JOIN asset a ON a.id = w.master_asset_id "
+            "WHERE w.id = %s",
+            (logo_art,),
+        ).fetchone()
+        assert sha is not None
+        assert sha[0] == by_role["wordmark"]["sha256"]
+
+        # Repeat: nothing new, and a person's edit is kept.
+        w = client.get(f"/api/brand-studio/{se}").json()
+        strain = next(m for m in w["members"] if m["artwork_id"] == by_role["strain"]["artwork_id"])
+        _ok(
+            client.post(
+                "/api/members/bulk",
+                headers=H,
+                json={
+                    **ME,
+                    "project_id": w["workspace_id"],
+                    "member_ids": [strain["member_id"]],
+                    "action": "role",
+                    "role": "color",
+                },
+            )
+        )
+        again = bi.import_folder(
+            conn, setup_db, root, UUID(se), folder, by="Stephan", owned=True, explicit=explicit
+        )
+        assert again.new_artworks == 0
+        assert {f["asset"]["new"] for f in again.files if f.get("asset")} == {False}
+        n_assets = conn.execute(
+            "SELECT count(*) FROM brand_asset_version v "
+            "JOIN brand_asset a ON a.id = v.brand_asset_id WHERE a.brand_id = %s",
+            (se,),
+        ).fetchone()
+        assert n_assets is not None
+        assert n_assets[0] == 1
+
+        # A changed file (hash mismatch) or a path outside the folder stops the whole import.
+        entries = json.loads((folder / "references.json").read_text())
+        entries[0]["sha256"] = "0" * 64
+        (folder / "references.json").write_text(json.dumps(entries))
+        with pytest.raises(bi.ImportError_, match="SHA-256"):
+            bi.check_folder(folder)
+        entries[0]["path"] = "../outside.png"
+        (tmp_path / "outside.png").write_bytes(b"x")
+        (folder / "references.json").write_text(json.dumps(entries))
+        with pytest.raises(bi.ImportError_, match="inside the folder"):
+            bi.check_folder(folder)
+
+    w = client.get(f"/api/brand-studio/{se}").json()
+    roles = {m["artwork_id"]: m["role"] for m in w["members"]}
+    assert roles[by_role["strain"]["artwork_id"]] == "color"  # the edit survived
+    assert logo_art not in roles  # the logo is a brand asset, not brand artwork
+    assert by_role["hero-art"]["artwork_id"] in roles
+    official = next(a for a in w["assets"] if a["role"] == "primary_logo")
+    assert official["official"]["artwork_id"] == logo_art
+    # OVERLEVEL is untouched.
+    after = client.get(f"/api/brand-studio/{other}").json()
+    assert after["members"] == other_before["members"]
+    assert after["assets"] == other_before["assets"]
+
+
+def test_develop_prepares_a_brand_pass_with_locks_and_memory(
+    client: TestClient,  # noqa: F811
+) -> None:
+    b = _create(client, "Marble Oath")
+    bid = b["id"]
+    up = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/artwork/upload",
+            headers=H,
+            json={**ME, "files": [_png((90, 80, 70, 255)), _png((20, 20, 20, 255))]},
+        )
+    )
+    piece, texture = up["artwork_ids"]
+    w = client.get(f"/api/brand-studio/{bid}").json()
+    tex = next(m for m in w["members"] if m["artwork_id"] == texture)
+    _ok(
+        client.post(
+            "/api/members/bulk",
+            headers=H,
+            json={
+                **ME,
+                "project_id": w["workspace_id"],
+                "member_ids": [tex["member_id"]],
+                "action": "role",
+                "role": "style",
+            },
+        )
+    )
+    _ok(
+        client.put(
+            f"/api/brand-studio/{bid}/sections/palette",
+            headers=H,
+            json={**ME, "content": {"swatches": [{"hex": "#B08D57", "name": "Gold", "role": ""}]}},
+        )
+    )
+    ask = {**ME, "artwork_id": piece, "kind": "next_scene", "explore": "the grip comes back"}
+    # No official logo yet: stop, unless the person unlocks it.
+    r = client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask)
+    assert r.status_code == 409
+    assert "logo" in r.json()["detail"]
+    _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/assets",
+            headers=H,
+            json={**ME, "role": "primary_logo", "file": _png((200, 160, 60, 255))},
+        )
+    )
+    out = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    assert out["design_created"] is True
+    prompt = out["preview"]["prompts"][0]
+    assert "BRAND RULES" in prompt
+    assert "draw no words, letters, logo" in prompt
+    assert "the grip comes back" in prompt
+    assert "#B08D57" in prompt.upper()
+    assert out["logo"]["version"] == 1
+    assert {k["key"] for k in out["keep"] if k["locked"]} == {
+        "name",
+        "logo",
+        "palette",
+        "garment",
+        "placement",
+    }
+    # The brand's style memory is attached as a reference; the piece itself is not.
+    assert [(r["role"], r["strength"]) for r in out["references_used"]] == [("style", 65)]
+    # Again: the same design is reused; unlocking the palette drops it from Keep.
+    again = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/develop",
+            headers=H,
+            json={**ask, "kind": "try_finish", "explore": "graphite", "unlock": ["palette"]},
+        )
+    )
+    assert again["design_id"] == out["design_id"]
+    assert again["design_created"] is False
+    assert "#B08D57" not in again["preview"]["prompts"][0].upper().split("CHANGE")[0]
+    assert again["pass"]["action"] == "refine"
+    assert "graphite" in again["preview"]["prompts"][0]
+
+
+def test_build_from_my_designs_reuses_the_brand_and_dedupes(
+    client: TestClient,  # noqa: F811
+) -> None:
+    logo, hero, tex = _png((200, 160, 60, 255)), _png((90, 90, 90, 255)), _png((60, 50, 40, 255))
+    ask = {
+        **ME,
+        "name": "Shredded Empire",
+        "purpose": "Marble statues for the reasons people train",
+        "items": [
+            {"file": logo, "roles": ["logo"]},
+            {"file": hero, "roles": ["hero", "pose"], "note": "the reclining figure"},
+            {"file": tex, "roles": ["texture"]},
+        ],
+    }
+    out = _ok(client.post("/api/brand-studio/build-from-designs", headers=H, json=ask))
+    assert out["reused_existing"] is False
+    bid = out["brand_id"]
+    w = client.get(f"/api/brand-studio/{bid}").json()
+    roles = {m["artwork_id"]: m["role"] for m in w["members"]}
+    logo_art, hero_art, tex_art = (i["artwork_id"] for i in out["items"])
+    assert logo_art not in roles
+    assert roles[hero_art] == "primary"
+    assert roles[tex_art] == "style"
+    assert {a["role"] for a in w["assets"]} == {"primary_logo", "hero_artwork"}
+    assert {s["key"]: s for s in w["sections"]}["direction"]["content"]["text"].startswith("Marble")
+    # Again with the same name and files: the same brand, nothing doubled.
+    again = _ok(client.post("/api/brand-studio/build-from-designs", headers=H, json=ask))
+    assert again["reused_existing"] is True
+    assert again["brand_id"] == bid
+    assert [i["artwork_id"] for i in again["items"]] == [logo_art, hero_art, tex_art]
+    w2 = client.get(f"/api/brand-studio/{bid}").json()
+    assert len(w2["assets"]) == 2
+    assert len(w2["members"]) == len(w["members"])
+    two_logos = {
+        **ask,
+        "items": [{"file": logo, "roles": ["logo"]}, {"file": hero, "roles": ["logo"]}],
+    }
+    assert (
+        client.post("/api/brand-studio/build-from-designs", headers=H, json=two_logos).status_code
+        == 422
+    )
+
+
+def test_section_rewrite_is_a_draft_and_respects_locks(db_url: str, fake_cli: Any) -> None:  # noqa: F811
+    """One text call writes an AI draft of one section; it is not made current, nothing
+    else changes, and a locked section is refused before any call."""
+    from tests.integration.test_cli_images import _cli
+
+    assert _cli(db_url, fake_cli, "setup").returncode == 0
+    assert _cli(db_url, fake_cli, "authorize-subscription", "--by", "Stephan").returncode == 0
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        biz = UUID(conn.execute(
+            "SELECT value FROM setting WHERE key = 'slice.business_id'").fetchone()[0])  # type: ignore[index]  # fmt: skip
+        brand = bs.create_brand(conn, biz, name="Marble Oath", by="Stephan", slogan="Carry it")
+        bs.save_section(
+            conn, biz, brand, "philosophy", {"text": "Train anyway."}, source="person", by="S"
+        )
+        before = bs.current_sections(conn, brand)
+    out = _cli(db_url, fake_cli, "brand-section", "--brand-id", str(brand), "--section",
+               "philosophy", "--instruction", "shorter", "--by", "Stephan")  # fmt: skip
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "AI draft of philosophy: version 2" in out.stdout
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        assert bs.current_sections(conn, brand) == before  # a draft, not current
+        v = conn.execute(
+            "SELECT source, content->>'text' FROM brand_section_version "
+            "WHERE brand_id = %s AND section = 'philosophy' AND version = 2",
+            (brand,),
+        ).fetchone()
+        assert v is not None
+        assert v[0] == "ai"
+        assert v[1].startswith("Every crack")
+        bs.lock_section(conn, biz, brand, "philosophy", True, "Stephan")
+        calls = conn.execute(
+            "SELECT count(*) FROM external_operation WHERE workflow = 'brand_writing'"
+        ).fetchone()
+    out = _cli(db_url, fake_cli, "brand-section", "--brand-id", str(brand), "--section",
+               "philosophy", "--by", "Stephan")  # fmt: skip
+    assert out.returncode != 0
+    assert "locked" in out.stdout + out.stderr
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM external_operation WHERE workflow = 'brand_writing'"
+            ).fetchone()
+            == calls
+        )
+
+
+def test_print_layout_keeps_the_original_mark_as_its_own_layer(
+    client: TestClient,  # noqa: F811
+    tmp_path: Any,
+) -> None:
+    import hashlib
+
+    b = _create(client, "Marble Oath")
+    bid = b["id"]
+    up = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/artwork/upload",
+            headers=H,
+            json={**ME, "files": [_png((90, 80, 70, 255), (300, 400))]},
+        )
+    )
+    art = up["artwork_ids"][0]
+    # No logo yet: stop before composing anything.
+    r = client.post(f"/api/brand-studio/{bid}/layout", headers=H, json={**ME, "artwork_id": art})
+    assert r.status_code == 409
+    # A logo with transparent margins and a soft edge.
+    logo = Image.new("RGBA", (400, 120), (0, 0, 0, 0))
+    for x in range(20, 380):
+        for y in range(20, 100):
+            logo.putpixel((x, y), (200, 160, 60, 255 if 30 < y < 90 else 128))
+    buf = io.BytesIO()
+    logo.save(buf, "PNG")
+    raw = buf.getvalue()
+    _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/assets",
+            headers=H,
+            json={
+                **ME,
+                "role": "primary_logo",
+                "name": "Wordmark",
+                "file": {"filename": "w.png", "data_base64": base64.b64encode(raw).decode()},
+            },
+        )
+    )
+    out = _ok(
+        client.post(f"/api/brand-studio/{bid}/layout", headers=H, json={**ME, "artwork_id": art})
+    )
+    ch = out["checks"]
+    assert ch["mark_source_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert ch["mark_redrawn"] is False
+    assert ch["mark_pixels"]["unchanged"] is True
+    assert ch["mark_pixels"]["opaque_pixels"] > 0
+    assert 0 < ch["transparent_share"] < 0.5  # the gap and the logo's margins are clear
+    assert ch["ppi_at_12in"] == 25
+    assert "layout proof" in ch["print_note"]
+    assert out["layers"] == ["Artwork", "Wordmark (original, never redrawn)"]
+    # The saved layered document reopens with two separate image layers.
+    doc = client.get(f"/api/studio/layered/{out['layered_doc_id']}").json()
+    objs = doc["document"]["objects"]
+    assert len(objs) == 2
+    assert objs[1]["layerLocked"] is True
+    assert objs[1]["src"].startswith("asset:")
+    # The print file is a new artwork in the brand; the original art is unchanged.
+    w = client.get(f"/api/brand-studio/{bid}").json()
+    assert out["print_artwork_id"] in [m["artwork_id"] for m in w["members"]]
+    assert art in [m["artwork_id"] for m in w["members"]]
+    # Back: the mark alone, small.
+    back = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/layout",
+            headers=H,
+            json={**ME, "artwork_id": art, "side": "back", "back_width": 200},
+        )
+    )
+    assert back["checks"]["size_px"] == [200, 60]
+    assert back["checks"]["mark_pixels"]["unchanged"] is True
+    assert back["layers"] == ["Wordmark (original, never redrawn)"]

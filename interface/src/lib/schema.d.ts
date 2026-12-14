@@ -722,6 +722,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand-studio-design-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Design Roles */
+        get: operations["design_roles_api_brand_studio_design_roles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio-develop-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Develop Kinds */
+        get: operations["develop_kinds_api_brand_studio_develop_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brand-studio/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -791,6 +825,28 @@ export interface paths {
          *     It only becomes official when the person says so.
          */
         post: operations["add_asset_version_api_brand_studio_assets__asset_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/build-from-designs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build From Designs
+         * @description Name and purpose, the person's own designs with simple roles, saved as one brand.
+         *     An existing brand with the same name is developed instead of a second one being made.
+         *     Same images (same bytes) are recorded once.
+         */
+        post: operations["build_from_designs_api_brand_studio_build_from_designs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -916,6 +972,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand-studio/{brand_id}/develop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Develop
+         * @description Prepare a brand development step on one piece: open (or reuse) the piece's brand
+         *     design in the Studio with the brand's memory as references, and return the exact pass
+         *     (Keep, Explore, references used, the instruction) for review. Nothing is generated
+         *     here: the person starts the pass from the review, and every result is a new version
+         *     (the original is never changed; undo is the Studio's).
+         */
+        post: operations["develop_api_brand_studio__brand_id__develop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brand-studio/{brand_id}/duplicate": {
         parameters: {
             query?: never;
@@ -967,6 +1047,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand-studio/{brand_id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Layout
+         * @description A print layout: the art and the brand's official mark as separate layers in a saved
+         *     layered document (open and adjust it in the Studio), flattened into a transparent print
+         *     file with no garment pixels. The mark is the official file, scaled only, never redrawn;
+         *     the checks prove its pixels are unchanged. A missing mark stops here.
+         */
+        post: operations["make_layout_api_brand_studio__brand_id__layout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brand-studio/{brand_id}/sections/{section}": {
         parameters: {
             query?: never;
@@ -998,6 +1101,27 @@ export interface paths {
         put?: never;
         /** Lock Section */
         post: operations["lock_section_api_brand_studio__brand_id__sections__section__lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brand-studio/{brand_id}/sections/{section}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate Section
+         * @description Ask the AI for a new draft of one section (only that section). Locked sections are
+         *     refused. The draft is saved as a version, not made current: the person chooses.
+         */
+        post: operations["regenerate_section_api_brand_studio__brand_id__sections__section__regenerate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6620,6 +6744,25 @@ export interface components {
             /** Uncertain Operations */
             uncertain_operations: number;
         };
+        /** BuildFromDesigns */
+        BuildFromDesigns: {
+            /** Actor */
+            actor: string;
+            /** Items */
+            items: components["schemas"]["DesignItem"][];
+            /** Name */
+            name: string;
+            /**
+             * Owned
+             * @default true
+             */
+            owned: boolean;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+        };
         /** BuildGroup */
         BuildGroup: {
             /** Actor */
@@ -7212,6 +7355,19 @@ export interface components {
              */
             title: string;
         };
+        /** DesignItem */
+        DesignItem: {
+            /** Artwork Id */
+            artwork_id?: string | null;
+            file?: components["schemas"]["FileIn"] | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Roles */
+            roles?: ("logo" | "hero" | "garment" | "pose" | "palette" | "texture" | "avoid")[];
+        };
         /** DesignUpdate */
         DesignUpdate: {
             /** Actor */
@@ -7222,6 +7378,33 @@ export interface components {
             status?: ("active" | "archived") | null;
             /** Title */
             title?: string | null;
+        };
+        /** DevelopIn */
+        DevelopIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
+            /**
+             * Explore
+             * @default
+             */
+            explore: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "next_scene" | "change_pose" | "try_finish" | "redo" | "variations";
+            /** Unlock */
+            unlock?: ("name" | "logo" | "palette" | "garment" | "placement")[];
         };
         /**
          * DevelopmentPaths
@@ -8377,7 +8560,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails" | "analyze_dna";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails" | "analyze_dna" | "brand_section";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -8415,6 +8598,8 @@ export interface components {
             route: "original" | "fan_art" | "any";
             /** Run Id */
             run_id?: string | null;
+            /** Section */
+            section?: string | null;
             /** Style Keys */
             style_keys?: string[];
             /** Subject Id */
@@ -8680,6 +8865,26 @@ export interface components {
             version_id: string;
             /** Width In */
             width_in?: number | null;
+        };
+        /** LayoutIn */
+        LayoutIn: {
+            /** Actor */
+            actor: string;
+            /** Artwork Id */
+            artwork_id?: string | null;
+            /**
+             * Back Width
+             * @default 900
+             */
+            back_width: number;
+            /** Mark Asset Id */
+            mark_asset_id?: string | null;
+            /**
+             * Side
+             * @default front
+             * @enum {string}
+             */
+            side: "front" | "back";
         };
         /** LayoutStatus */
         LayoutStatus: {
@@ -10312,6 +10517,16 @@ export interface components {
             description: string;
             /** Filename */
             filename: string;
+        };
+        /** RegenerateIn */
+        RegenerateIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Instruction
+             * @default
+             */
+            instruction: string;
         };
         /** Related */
         Related: {
@@ -13558,6 +13773,50 @@ export interface operations {
             };
         };
     };
+    design_roles_api_brand_studio_design_roles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    develop_kinds_api_brand_studio_develop_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     edit_asset_api_brand_studio_assets__asset_id__put: {
         parameters: {
             query?: never;
@@ -13681,6 +13940,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AssetVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_from_designs_api_brand_studio_build_from_designs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildFromDesigns"];
             };
         };
         responses: {
@@ -13920,6 +14214,43 @@ export interface operations {
             };
         };
     };
+    develop_api_brand_studio__brand_id__develop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevelopIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     duplicate_api_brand_studio__brand_id__duplicate_post: {
         parameters: {
             query?: never;
@@ -14025,6 +14356,43 @@ export interface operations {
             };
         };
     };
+    make_layout_api_brand_studio__brand_id__layout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LayoutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     save_section_api_brand_studio__brand_id__sections__section__put: {
         parameters: {
             query?: never;
@@ -14076,6 +14444,44 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_section_api_brand_studio__brand_id__sections__section__regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateIn"];
             };
         };
         responses: {

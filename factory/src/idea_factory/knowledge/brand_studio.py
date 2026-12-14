@@ -204,9 +204,11 @@ def save_section(
     by: str,
     note: str = "",
     operation_id: UUID | None = None,
+    make_current: bool = True,
 ) -> int:
     """Add a version of one section and make it current. Only this section changes.
-    The AI (source 'ai') may not change a locked section; a person may."""
+    The AI (source 'ai') may not change a locked section; a person may. An AI draft can be
+    kept as a version without becoming current, for the person to choose."""
     clean = clean_content(section, content)
     if source == "ai" and section_locked(conn, brand, section):
         raise LockedError(f"{SECTION[section].label} is locked against AI changes")
@@ -222,7 +224,8 @@ def save_section(
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (business, brand, section, version, Jsonb(clean), source, note[:500], operation_id, by),
     )
-    _make_current(conn, business, brand, section, version)
+    if make_current:
+        _make_current(conn, business, brand, section, version)
     return version
 
 
@@ -796,10 +799,12 @@ def set_official(conn: psycopg.Connection, business: UUID, asset: UUID, version:
 def assets_view(conn: psycopg.Connection, brand: UUID) -> list[dict[str, Any]]:
     versions: dict[UUID, list[dict[str, Any]]] = {}
     for r in conn.execute(
-        """SELECT v.brand_asset_id, v.version, v.asset_id, v.artwork_id, v.data, v.source,
+        """SELECT v.brand_asset_id, v.version, coalesce(v.asset_id, w.master_asset_id),
+                  v.artwork_id, v.data, v.source,
                   v.note, v.created_by, v.created_at, s.width, s.height, s.mime
            FROM brand_asset_version v JOIN brand_asset a ON a.id = v.brand_asset_id
-           LEFT JOIN asset s ON s.id = v.asset_id
+           LEFT JOIN artwork w ON w.id = v.artwork_id
+           LEFT JOIN asset s ON s.id = coalesce(v.asset_id, w.master_asset_id)
            WHERE a.brand_id = %s ORDER BY v.brand_asset_id, v.version DESC""",
         (brand,),
     ).fetchall():
@@ -1288,3 +1293,136 @@ def brand_guidance(conn: psycopg.Connection, business: UUID, brand: UUID) -> dic
                 )
             )
     return {"text": "\n".join(lines), "images": images, "references": refs[:24]}
+
+
+# ---- developing artwork for a brand (Studio passes with the brand's rules) ------------------
+
+NO_LETTERING = (
+    "BRAND LETTERING: draw no words, letters, logo, wordmark, monogram or emblem anywhere. "
+    "The brand's original lettering is placed afterwards as its own layer and is never "
+    "redrawn."
+)
+
+# Creative-memory role → the Studio reference role that carries it into an image call.
+STUDIO_ROLE = {
+    "primary": "style",
+    "style": "style",
+    "composition": "composition",
+    "color": "palette",
+    "character": "subject",
+    "subject": "subject",
+}
+STUDIO_STRENGTH = {"primary": 75, "style": 65, "composition": 60, "color": 70}
+
+# What stays locked by default when developing a piece (START-HERE: name, logo file,
+# garment, palette and placement); each can be unlocked explicitly.
+KEEP_DEFAULTS: dict[str, str] = {
+    "name": "The brand name and its spelling",
+    "logo": "The official logo file (placed as its own layer, never redrawn)",
+    "palette": "The brand palette",
+    "garment": "The garment (applies when the design goes on a product)",
+    "placement": "Where the art, lettering, emblem and sleeve graphics sit on the garment",
+}
+
+DEVELOP: dict[str, dict[str, Any]] = {
+    "next_scene": {
+        "label": "Next scene",
+        "action": "generate",
+        "help": "A new moment in the same story: same world, stone and light, a new scene.",
+        "keep": "the figure's material (weathered stone with its cracks), the rendering, the "
+        "light and the framing language",
+        "change": "the moment in the story: {explore}",
+        "default": "what happens next, as a new composition",
+    },
+    "change_pose": {
+        "label": "Change pose",
+        "action": "refine",
+        "help": "The same figure in a new pose; everything else stays.",
+        "keep": "the figure's identity, material and rendering, the props, the framing and "
+        "the background",
+        "change": "only the pose: {explore}",
+        "default": "a different pose that tells the same moment",
+    },
+    "try_finish": {
+        "label": "Try a finish",
+        "action": "refine",
+        "help": "The same layout in a different finish (graphite, stippling, engraving...).",
+        "keep": "the layout, every element's position and size, the pose and the silhouette",
+        "change": "only the rendering finish: {explore}",
+        "default": "a graphite pencil finish",
+    },
+    "redo": {
+        "label": "Redo with changes",
+        "action": "refine",
+        "help": "Change what you describe and keep the rest.",
+        "keep": "everything not named under Change",
+        "change": "{explore}",
+        "default": "",
+    },
+    "variations": {
+        "label": "Variations",
+        "action": "variation",
+        "help": "Several takes on this piece within the brand's rules.",
+        "keep": "the subject and the brand's look",
+        "change": "{explore}",
+        "default": "",
+    },
+}
+
+
+def studio_block(conn: psycopg.Connection, business: UUID, brand: UUID) -> str:
+    """The brand rules added to every Studio image call for a brand design."""
+    g = brand_guidance(conn, business, brand)
+    lines = [
+        ln
+        for ln in g["text"].splitlines()
+        if not ln.startswith(("Creative memory:", "Customer:", "Slogan:"))
+    ]
+    return "BRAND RULES (follow all of them):\n" + "\n".join(lines) + "\n" + NO_LETTERING
+
+
+def studio_refs(
+    conn: psycopg.Connection, business: UUID, brand: UUID, *, skip: UUID | None, limit: int = 3
+) -> list[dict[str, Any]]:
+    """The brand's creative memory as Studio references, strongest first."""
+    out: list[dict[str, Any]] = []
+    for r in brand_guidance(conn, business, brand)["references"]:
+        role = STUDIO_ROLE.get(r["role"])
+        if role is None or (skip is not None and str(r["artwork_id"]) == str(skip)):
+            continue
+        out.append(
+            {
+                "artwork_id": r["artwork_id"],
+                "asset_id": r["asset_id"],
+                "role": role,
+                "memory_role": r["role"],
+                "strength": STUDIO_STRENGTH.get(r["role"], 55),
+                "title": r["title"],
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
+def develop_controls(
+    kind: str, explore: str, unlocked: set[str], palette_hex: list[str]
+) -> dict[str, Any]:
+    """Studio controls for a develop preset, with the brand locks applied."""
+    if kind not in DEVELOP:
+        raise BrandError(f"unknown kind {kind!r}")
+    p = DEVELOP[kind]
+    explore = " ".join(explore.split())[:400] or p["default"]
+    if kind == "redo" and not explore:
+        raise BrandError("say what to change")
+    keep = [p["keep"]]
+    if "palette" not in unlocked and palette_hex:
+        keep.append("the brand palette " + ", ".join(palette_hex))
+    c: dict[str, Any] = {
+        "keep": "; ".join(keep)[:600],
+        "change": p["change"].format(explore=explore)[:600] if explore else "",
+        "background": "keep",
+    }
+    if kind == "try_finish":
+        c["texture"] = explore[:600]
+    return c

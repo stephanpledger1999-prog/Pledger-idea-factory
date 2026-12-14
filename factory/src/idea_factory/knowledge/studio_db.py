@@ -19,7 +19,8 @@ IP_RANK = {"original": 0, "public_domain": 1, "reference_inspired": 2, "licensed
 
 def design(conn: psycopg.Connection, design_id: UUID) -> dict[str, Any]:
     row = conn.execute(
-        """SELECT id, business_id, title, brief, mode, source_artwork_id, lead_version_id, status
+        """SELECT id, business_id, title, brief, mode, source_artwork_id, lead_version_id, status,
+                  brand_id
            FROM studio_design WHERE id = %s""",
         (design_id,),
     ).fetchone()
@@ -34,6 +35,7 @@ def design(conn: psycopg.Connection, design_id: UUID) -> dict[str, Any]:
         "source_artwork_id",
         "lead_version_id",
         "status",
+        "brand_id",
     )
     return dict(zip(keys, row, strict=True))
 
@@ -142,6 +144,13 @@ def prepare_pass(
         )
         for i in range(count)
     ]
+    if d.get("brand_id"):
+        # A brand design (ADR 0037): the brand's rules ride on every output, and its original
+        # lettering is never drawn by the model (it is placed later as its own layer).
+        from idea_factory.knowledge import brand_studio as bs
+
+        block = bs.studio_block(conn, d["business_id"], d["brand_id"])
+        prompts = [p + "\n" + block for p in prompts]
     b = st.CAPABILITIES[backend]
     return {
         "action": action,
@@ -252,6 +261,8 @@ def inherited(
             "commercial_status": None,
         }
     art["title"] = d["title"]
+    if d.get("brand_id"):  # what a brand design makes belongs to that brand
+        art["brand_id"] = str(d["brand_id"])
     for ref in refs:
         if ref.get("artwork_id"):
             row = conn.execute(

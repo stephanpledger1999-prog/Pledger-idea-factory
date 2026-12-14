@@ -90,6 +90,20 @@ test("brand studio: create, identity versions and locks, assets, artwork, collec
   await page.getByTestId("tab-artwork").click();
   await expect(page.getByTestId("brand-artwork")).toHaveCount(2);
 
+  // Develop a piece: the review shows what is kept (the official logo) before anything runs.
+  await page.getByTestId("brand-artwork").first().getByRole("button", { name: "More" }).click();
+  await page.getByTestId("artwork-menu").getByRole("button", { name: /Develop for the brand/ }).click();
+  await page.getByTestId("develop-panel").getByRole("button", { name: /Review/ }).click();
+  await expect(page.getByTestId("develop-review")).toContainText("oath-logo");
+  await expect(page.getByTestId("develop-instruction")).toContainText("draw no words");
+
+  // Print layout: the official logo is its own layer and its pixels are unchanged.
+  await page.getByTestId("brand-artwork").first().getByRole("button", { name: "More" }).click();
+  await page.getByTestId("artwork-menu").getByRole("button", { name: /Make print layout/ }).click();
+  await page.getByTestId("print-layout").getByRole("button", { name: "Make front print" }).click();
+  await expect(page.getByTestId("layout-front")).toContainText("pixels unchanged");
+  await expect(page.getByTestId("layout-front")).toContainText("never redrawn");
+
   // The brief the AI gets carries the locked slogan; history lists the changes.
   await page.getByTestId("tab-settings").click();
   await page.getByRole("button", { name: "Show the brief" }).click();

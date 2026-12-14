@@ -32,6 +32,34 @@ Every change is audited with the brand id in its details, and the History tab re
 ### 7. Screens
 `/brand-studio`: brand list (active, archived, all), create by hand (an existing brand with the same name is offered first), and the trash. `/brand-studio?id=` opens the workspace with tabs Overview, Identity, Logos & Assets, Artwork, Collections, Products, Mockups, References, History and Settings. The artwork grid has large thumbnails, select all and bulk actions, a context menu, drag to reorder and drag onto collections. Settings shows the exact brief the AI will receive (`brand_guidance`), archive, duplicate and trash. "Brands" is a new top-level sidebar place; the incubator's `/brands` stays under Library.
 
+### 8. Build from supplied designs and repeatable folder import
+`POST /brand-studio/build-from-designs` finds the brand by name (never a duplicate) and files each
+uploaded image with a role: logo (one at most, becomes a brand asset, never brand artwork), hero,
+garment layout, pose, palette, texture or avoid, plus a short note (`collection_member.member_note`).
+`brand-import FOLDER` reads a brief folder's `references.json`, checks every path stays inside the
+folder, matches its sha256, decodes it with Pillow and checks type and size before writing anything,
+in one transaction. Content hashes dedupe within the business, so a repeat import adds nothing and an
+existing role is never overwritten. `ROLE=skip` leaves a file out entirely.
+
+### 9. Develop a piece for the brand (Keep / Explore)
+`POST /brand-studio/{id}/develop` prepares a Studio pass (next scene, change pose, try a finish,
+redo, variations) on a brand design (`studio_design.brand_id`). Name, logo, palette, garment and
+placement are kept by default and only change when unlocked. The prompt gets the brand rules block
+and the brand's reference roles; it never asks the model for lettering, because the original
+wordmark is composited later. The person reviews keep, explore, references and the exact
+instruction before starting. Without an official logo the step stops (409) unless "logo" is unlocked.
+
+### 10. Rewrite one section with AI
+Job kind `brand_section` writes a new section version as a draft that is not current; a locked
+section refuses. A person makes it current.
+
+### 11. Print layouts keep the original mark as its own layer
+`POST /brand-studio/{id}/layout` builds a front (art on top, official logo centred below, never
+enlarged) or back (emblem alone) print, saved as a layered Studio document with the mark as a locked
+layer from the official file. Checks report the source sha256, that the mark's opaque pixels are
+identical after composing, size, ppi at 12 in, and the share of semi-transparent pixels. Nothing is
+marked print-ready; a person approves.
+
 ## Consequences
 - Migration 0030 adds the tables and columns above and extends `collection.status` with `trashed` and `reference_role` with `typography`. Existing brands, projects and artwork are untouched until opened.
 - Brand ids, concept versions and incubator jobs are unchanged, so the incubator keeps working beside the studio.

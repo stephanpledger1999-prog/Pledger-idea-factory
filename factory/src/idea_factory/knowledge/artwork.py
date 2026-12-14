@@ -146,8 +146,8 @@ def _record_artwork(
         conn.execute(
             """SELECT w.id FROM artwork w JOIN asset a ON a.id = w.master_asset_id
                WHERE a.sha256 = %s AND a.operation_id IS NOT DISTINCT FROM %s
-                 AND w.parent_artwork_id IS NOT DISTINCT FROM %s""",
-            (master.sha256, art.operation_id, art.parent_artwork_id),
+                 AND w.parent_artwork_id IS NOT DISTINCT FROM %s AND w.business_id = %s""",
+            (master.sha256, art.operation_id, art.parent_artwork_id, art.business_id),
         ).fetchone()
         if art.dedupe
         else None

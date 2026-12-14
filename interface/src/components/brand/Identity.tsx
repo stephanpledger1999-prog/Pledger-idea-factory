@@ -117,6 +117,8 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
   const [compare, setCompare] = useState<number | null>(null);
+  const [ai, setAi] = useState<string | null>(null);
+  const [asked, setAsked] = useState("");
   useEffect(() => setEditing(false), [brand]);
   const other = s.versions.find((v) => v.version === compare);
   return (
@@ -140,9 +142,34 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
               {s.locked ? "Unlock" : "Lock"}
             </Button>
           )}
+          {!s.locked && (
+            <Button small tone="ghost" title="Ask the AI for a new draft of this section only" onClick={() => setAi(ai === null ? "" : null)}>
+              Rewrite with AI
+            </Button>
+          )}
           {s.versions.length > 1 && <Button small tone="ghost" onClick={() => setHistory(!history)}>History ({s.versions.length})</Button>}
         </div>
       </div>
+      {ai !== null && !s.locked && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-gold/40 p-2 text-xs" data-testid={`rewrite-${s.key}`}>
+          <input className={cx(input, "min-w-64 flex-1")} placeholder="What should change? (optional)" value={ai} onChange={(e) => setAi(e.target.value)} aria-label="Rewrite instruction" />
+          <Button
+            small
+            tone="gold"
+            disabled={busy || !operator}
+            onClick={() =>
+              void run(async () => {
+                await send("POST", `/brand-studio/${brand}/sections/${s.key}/regenerate`, { actor: operator, instruction: ai });
+                setAsked("Started. The AI draft appears in this section's History (not made current) in a minute or two.");
+                setAi(null);
+              })
+            }
+          >
+            Start
+          </Button>
+        </div>
+      )}
+      {asked && <p className="mb-2 text-xs text-ok">{asked}</p>}
       <p className="mb-2 text-[11px] text-mute">{s.help}</p>
       {editing ? (
         <Editor
@@ -176,7 +203,7 @@ function SectionCard({ brand, s, onChange }: { brand: string; s: Section; onChan
           {s.versions.map((v) => (
             <div key={v.version} className="flex flex-wrap items-center gap-2">
               <span className={cx(v.version === s.version && "text-gold")}>v{v.version}</span>
-              <span className="text-mute">{v.source} · {v.by} · {when(v.at)}{v.note && ` · ${v.note}`}</span>
+              <span className="text-mute">{v.source === "ai" ? "AI draft" : v.source} · {v.by} · {when(v.at)}{v.note && ` · ${v.note}`}</span>
               <Button small tone="ghost" onClick={() => setCompare(compare === v.version ? null : v.version)}>{compare === v.version ? "Hide comparison" : "Compare"}</Button>
               {v.version !== s.version && (
                 <Button small tone="ghost" disabled={busy} onClick={() => void run(async () => onChange((await send<{ sections: Section[] }>("POST", `/brand-studio/${brand}/sections/${s.key}/restore`, { actor: operator, version: v.version })).sections))}>

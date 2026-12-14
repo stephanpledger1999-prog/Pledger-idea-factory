@@ -330,6 +330,18 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("SLOGAN WRITING."):
             "slogans": [{"text": lines[i % len(lines)], "why": "gym slang"} for i in range(k)]
         }
     )
+elif scenario.startswith("idea_batch:") and stdin.startswith("BRAND SECTION."):
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(
+        structured={
+            "text": "Every crack is a chapter: we train for the reasons nobody photographs.",
+            "items": [],
+            "swatches": [],
+            "fonts": [],
+            "why": "Shorter and tied to the stone imagery.",
+        }
+    )
 elif scenario.startswith("idea_batch:") and "Write the development packet" in stdin:
     packet = {
         "refined_concept": "A brass-inlaid walnut lantern box that holds a family's handwritten "

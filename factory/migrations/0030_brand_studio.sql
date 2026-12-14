@@ -153,6 +153,9 @@ CREATE INDEX trash_item_open_idx ON trash_item (business_id, removed_at DESC)
 
 -- Featured members; typography as a creative-memory role; trashed collections.
 ALTER TABLE collection_member ADD COLUMN featured boolean NOT NULL DEFAULT false;
+-- A person's note about why a piece is in a brand ("the reclining figure", "texture only").
+ALTER TABLE collection_member ADD COLUMN member_note text NOT NULL DEFAULT ''
+    CHECK (length(member_note) <= 500);
 ALTER TABLE collection_member DROP CONSTRAINT collection_member_reference_role_check;
 ALTER TABLE collection_member ADD CONSTRAINT collection_member_reference_role_check
     CHECK (reference_role IN ('primary', 'style', 'subject', 'character', 'composition',
@@ -160,6 +163,11 @@ ALTER TABLE collection_member ADD CONSTRAINT collection_member_reference_role_ch
 ALTER TABLE collection DROP CONSTRAINT collection_status_check;
 ALTER TABLE collection ADD CONSTRAINT collection_status_check
     CHECK (status IN ('active', 'archived', 'trashed'));
+
+-- A Studio design made for a brand: its passes carry the brand's rules and memory, and what
+-- it makes belongs to the brand.
+ALTER TABLE studio_design ADD COLUMN brand_id uuid REFERENCES brand(id);
+CREATE INDEX studio_design_brand_idx ON studio_design (brand_id) WHERE brand_id IS NOT NULL;
 
 GRANT SELECT, INSERT ON brand_section_version, brand_asset_version, approval_event
     TO factory_app;
