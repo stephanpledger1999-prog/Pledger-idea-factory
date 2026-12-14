@@ -674,16 +674,34 @@ def duplicate_brand(
 def _copy_members(
     conn: psycopg.Connection, business: UUID, src: UUID, dst: UUID, by: str, *, skip_brand: UUID
 ) -> int:
+    """Copy every member (artwork, assets, ideas, characters, universes, product files and
+    written creative directions) with its reference settings. The source brand's own
+    membership is left out: the copy belongs to the new brand."""
+    cols = ", ".join(pj.COLUMN[k] for k in pj.MEMBER_KINDS)
     rows = conn.execute(
-        """SELECT artwork_id, asset_id, reference_role, reference_strength, featured
+        f"""SELECT {cols}, note, reference_role, reference_strength, featured, member_note
            FROM collection_member WHERE collection_id = %s AND state = 'member'
-             AND (artwork_id IS NOT NULL OR asset_id IS NOT NULL) ORDER BY position""",
+           ORDER BY position""",  # noqa: S608
         (src,),
     ).fetchall()
     n = 0
-    for art, asset, role, strength, featured in rows:
-        kind, item = ("artwork", art) if art else ("asset", asset)
-        pj.add_members(
+    k = len(pj.MEMBER_KINDS)
+    for r in rows:
+        note, role, strength, featured, member_note = r[k:]
+        if note is not None:
+            nid = pj.add_note(conn, business, dst, str(note), by=by, role=role)
+            conn.execute(
+                "UPDATE collection_member SET reference_strength = %s WHERE id = %s",
+                (strength, nid),
+            )
+            n += 1
+            continue
+        kind, item = next(
+            ((kd, v) for kd, v in zip(pj.MEMBER_KINDS, r[:k], strict=True) if v), (None, None)
+        )
+        if kind is None or (kind == "brand" and str(item) == str(skip_brand)):
+            continue
+        got = pj.add_members(
             conn,
             business,
             dst,
@@ -692,11 +710,11 @@ def _copy_members(
             role=role,
             strength=float(strength),
         )
-        if featured:
+        if got["added"] and (featured or member_note):
             conn.execute(
-                f"UPDATE collection_member SET featured = true WHERE collection_id = %s "  # noqa: S608
-                f"AND {pj.COLUMN[kind]} = %s",
-                (dst, item),
+                f"UPDATE collection_member SET featured = %s, member_note = %s "  # noqa: S608
+                f"WHERE collection_id = %s AND {pj.COLUMN[kind]} = %s",
+                (featured, member_note, dst, item),
             )
         n += 1
     return n

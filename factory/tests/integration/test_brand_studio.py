@@ -496,6 +496,13 @@ def test_brand_duplicate_archive_trash_restore_purge(
     top_id = top["collection_id"]
     _ok(
         client.post(
+            f"/api/projects/{top_id}/notes",
+            headers=H,
+            json={**ME, "text": "every piece is a chapter", "role": "style"},
+        )
+    )
+    _ok(
+        client.post(
             f"/api/brand-studio/{a['id']}/collections",
             headers=H,
             json={**ME, "name": "Drop I sketches", "parent_id": top_id, "artwork_ids": [str(art)]},
@@ -516,6 +523,34 @@ def test_brand_duplicate_archive_trash_restore_purge(
     cols = {c["name"]: c for c in dw["collections"]}
     assert cols["Drop I sketches"]["parent_id"] == cols["Drop I"]["id"]
     assert cols["Drop I sketches"]["artwork_ids"] == [str(art)]
+    # Written creative directions come along with their role.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        notes = conn.execute(
+            "SELECT note, reference_role FROM collection_member WHERE collection_id = %s "
+            "AND note IS NOT NULL",
+            (cols["Drop I"]["id"],),
+        ).fetchall()
+    assert notes == [("every piece is a chapter", "style")]
+    # A product made only from the brand's logo shows under the brand's products.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        logo = _artwork(conn, setup_db, "Logo only")
+    _ok(
+        client.post(
+            f"/api/brand-studio/{a['id']}/assets",
+            headers=H,
+            json={**ME, "role": "emblem", "artwork_id": str(logo)},
+        )
+    )
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            """INSERT INTO studio_showcase (business_id, name, garment, color, front, back,
+                   created_by, updated_by)
+               VALUES (%s, 'Logo tee', 'oversized_drop_shoulder_tee', 'washed_black', %s,
+                       '{}', 'Stephan', 'Stephan')""",
+            (setup_db, Jsonb({"layers": [{"artwork_id": str(logo)}]})),
+        )
+    prods = client.get(f"/api/brand-studio/{a['id']}").json()["products"]
+    assert [p["name"] for p in prods if p["kind"] == "showcase"] == ["Logo tee"]
     # Archive and back.
     _ok(
         client.post(
@@ -1144,6 +1179,15 @@ def test_print_layout_keeps_the_original_mark_as_its_own_layer(
     assert back["checks"]["size_px"] == [200, 60]
     assert back["checks"]["mark_pixels"]["unchanged"] is True
     assert back["layers"] == ["Wordmark (original, never redrawn)"]
+
+
+def test_import_exclusion_words_win() -> None:
+    from idea_factory.knowledge import brand_import as bi
+
+    for role in ("avoid texture", "avoid pose", "exclude logo"):
+        assert bi.target_for(role, {}).memory_role == "excluded"
+        assert bi.target_for(role, {}).asset_role is None
+    assert bi.target_for("wordmark", {}).asset_role == "primary_logo"
 
 
 def test_brand_names_compare_across_scripts() -> None:

@@ -465,9 +465,20 @@ def _collections(ctx: Ctx, brand: UUID, ws: UUID | None) -> list[dict[str, Any]]
 def _products(ctx: Ctx, artwork_ids: list[UUID], brand: UUID) -> list[dict[str, Any]]:
     """Product layouts, front/back showcases and product files made from the brand's
     artwork (or tagged with the brand)."""
+    c = ctx.conn
+    # The brand's logos and emblems are not in the Artwork grid but products use them too.
+    logos = [
+        r[0]
+        for r in c.execute(
+            """SELECT DISTINCT v.artwork_id FROM brand_asset_version v
+               JOIN brand_asset a ON a.id = v.brand_asset_id
+               WHERE a.brand_id = %s AND a.business_id = %s AND v.artwork_id IS NOT NULL""",
+            (brand, ctx.business_id),
+        ).fetchall()
+    ]
+    artwork_ids = list(dict.fromkeys([*artwork_ids, *logos]))
     if not artwork_ids:
         return []
-    c = ctx.conn
     out: list[dict[str, Any]] = []
     for r in c.execute(
         """SELECT s.id, s.name, s.garment, s.color,

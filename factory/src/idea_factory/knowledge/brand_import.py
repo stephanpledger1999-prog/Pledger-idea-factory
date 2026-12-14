@@ -46,8 +46,10 @@ class Target:
     skip: bool = False  # checked but not imported (a person said not to use it)
 
 
-# Keyword → target, first match wins. Explicit maps override these.
+# Keyword → target, first match wins (exclusions first, so "avoid texture" is never used as
+# a texture). Explicit maps override these.
 KEYWORDS: list[tuple[tuple[str, ...], Target]] = [
+    (("avoid", "exclude"), Target(None, "excluded")),
     (("wordmark", "logo"), Target("primary_logo", None, "the lettering, spelling and emblem")),
     (("monogram", "crown"), Target("monogram", None, "the monogram and crown")),
     (("garment", "mockup", "layout", "tee"), Target("reference", "composition")),
@@ -55,7 +57,6 @@ KEYWORDS: list[tuple[tuple[str, ...], Target]] = [
     (("texture", "stone", "strain", "finish"), Target(None, "style")),
     (("pose", "rise", "stance"), Target(None, "composition")),
     (("type", "lettering", "font"), Target(None, "typography")),
-    (("avoid", "exclude"), Target(None, "excluded")),
     (("hero", "character", "figure"), Target(None, "character")),
 ]
 
