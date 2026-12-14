@@ -514,6 +514,8 @@ def ensure_workspace(conn: psycopg.Connection, business: UUID, brand: UUID, by: 
                                                   WHERE brand_id = %s AND artwork_id IS NOT NULL))
                  AND NOT EXISTS (SELECT 1 FROM collection_member m
                                  WHERE m.collection_id = %s AND m.artwork_id = w.id)
+                 AND NOT EXISTS (SELECT 1 FROM brand_asset_version v
+                                 WHERE v.artwork_id = w.id)
                  AND NOT EXISTS (SELECT 1 FROM trash_item t WHERE t.kind = 'member'
                                  AND t.container_id = %s AND t.restored_at IS NULL
                                  AND t.payload->>'artwork_id' = w.id::text)

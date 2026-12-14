@@ -211,9 +211,11 @@ def test_assets_versions_official_never_overwritten_by_ai(
     assert a["official_version"] == 1
     assert a["official"]["artwork_id"]
     original_art = a["official"]["artwork_id"]
-    # The uploaded logo is an artwork in the library and in the brand's workspace.
+    # The uploaded logo is an artwork in the library, shown under Logos & Assets rather than
+    # mixed into the brand's artwork.
     w = client.get(f"/api/brand-studio/{bid}").json()
-    assert original_art in [m["artwork_id"] for m in w["members"]]
+    assert original_art not in [m["artwork_id"] for m in w["members"]]
+    assert client.get(f"/api/artwork/{original_art}").status_code == 200
     # Replace: a new version, not official until chosen; the original stays.
     out = _ok(
         client.post(
@@ -357,7 +359,7 @@ def test_artwork_in_several_brands_memory_roles_trash_and_guidance(
     )
     g = client.get(f"/api/brand-studio/{a['id']}/guidance").json()
     assert "“Titan” for the brand's overall look" in g["text"]
-    assert "“Arch” for its lettering and typography only" in g["text"]  # noqa: PT018
+    assert "“Arch” for its lettering and typography only" in g["text"]
     assert "Chains" not in g["text"]
     assert str(arts[2]) not in [r["artwork_id"] for r in g["references"]]
     # Feature, then remove Titan from brand A: brand B and the library keep it.

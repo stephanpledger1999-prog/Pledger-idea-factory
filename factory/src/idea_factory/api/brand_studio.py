@@ -665,8 +665,6 @@ def add_asset(brand_id: UUID, body: AssetIn, ctx: DB) -> dict[str, Any]:
         )
         src = _version_source(ctx, brand_id, body.role, name, body, actor)
         v = bs.add_asset_version(ctx.conn, ctx.business_id, aid, by=actor, **src)
-        if src.get("artwork_id"):
-            _join_workspace(ctx, brand_id, [src["artwork_id"]], actor)
     except (bs.BrandError, LookupError) as exc:
         raise _http(exc) from exc
     _audit(
@@ -735,8 +733,6 @@ def add_asset_version(asset_id: UUID, body: AssetVersionIn, ctx: DB) -> dict[str
         )
         if body.make_official:
             bs.set_official(ctx.conn, ctx.business_id, asset_id, v)
-        if src.get("artwork_id"):
-            _join_workspace(ctx, brand, [src["artwork_id"]], actor)
     except (bs.BrandError, LookupError) as exc:
         raise _http(exc) from exc
     _audit(

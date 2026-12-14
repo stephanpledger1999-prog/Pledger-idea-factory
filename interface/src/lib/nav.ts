@@ -44,6 +44,13 @@ export const SECTIONS: NavSection[] = [
     counters: ["projects", "collections"],
   },
   {
+    key: "brand-studio",
+    href: "/brand-studio",
+    label: "Brands",
+    hint: "Brand Studio: identity, logos, artwork, collections and products for each brand",
+    paths: ["/brand-studio"],
+  },
+  {
     key: "library",
     href: "/library",
     label: "Library",
