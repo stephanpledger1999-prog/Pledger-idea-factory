@@ -106,6 +106,8 @@ def list_projects(
     if status != "all":
         where.append("c.status = %s")
         params.append(status)
+    else:
+        where.append("c.status <> 'trashed'")  # see the trash (ADR 0037)
     if q.strip():
         where.append("(c.name ILIKE %s OR c.description ILIKE %s OR c.folder ILIKE %s)")
         params += [f"%{q.strip()}%"] * 3
@@ -564,15 +566,15 @@ def update_member(
 @router.post("/projects/{project_id}/members/{member_id}/remove")
 def remove_member(project_id: UUID, member_id: UUID, body: mc.Acting, ctx: DB) -> mc.ProjectDetail:
     """Takes the item out of this project only; the artwork, idea or file is untouched."""
+    from idea_factory.knowledge import brand_studio as bs
+
     actor = ctx.actor(body.actor)
     _member(ctx, project_id, member_id)
-    ctx.conn.execute(
-        "UPDATE collection SET cover_artwork_id = NULL WHERE id = %s AND cover_artwork_id = "
-        "(SELECT artwork_id FROM collection_member WHERE id = %s)",
-        (project_id, member_id),
+    # The membership goes to the trash (ADR 0037) and can be restored as it was.
+    item = bs.remove_member(ctx.conn, ctx.business_id, project_id, member_id, actor)
+    ctx.audit(
+        actor, "project.remove", str(project_id), {"member": str(member_id), "trash_id": str(item)}
     )
-    ctx.conn.execute("DELETE FROM collection_member WHERE id = %s", (member_id,))
-    ctx.audit(actor, "project.remove", str(project_id), {"member": str(member_id)})
     return _detail(ctx, project_id)
 
 

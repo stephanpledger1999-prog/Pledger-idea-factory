@@ -33,6 +33,7 @@ from idea_factory.api import auth
 from idea_factory.api.art_knowledge import router as art_knowledge_router
 from idea_factory.api.artwork import router as artwork_router
 from idea_factory.api.auth import router as auth_router
+from idea_factory.api.brand_studio import router as brand_studio_router
 from idea_factory.api.creative import router as creative_router
 from idea_factory.api.directions import router as directions_router
 from idea_factory.api.dna import router as dna_router
@@ -203,6 +204,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
     app.include_router(studio_edit_router)
     app.include_router(showcase_router)
     app.include_router(studio_layers_router)
+    app.include_router(brand_studio_router)
     app.include_router(quality_router)
     app.include_router(art_knowledge_router)
     app.include_router(dna_router)

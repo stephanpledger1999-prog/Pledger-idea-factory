@@ -34,6 +34,7 @@ ROLES = (
     "character",
     "composition",
     "color",
+    "typography",
     "supporting",
     "excluded",
 )

@@ -15,7 +15,15 @@ from idea_factory.generation.runs import GenerationConfig
 
 MemberKind = Literal["artwork", "idea", "asset", "brand", "character", "universe", "adaptation"]
 Role = Literal[
-    "primary", "style", "subject", "character", "composition", "color", "supporting", "excluded"
+    "primary",
+    "style",
+    "subject",
+    "character",
+    "composition",
+    "color",
+    "typography",
+    "supporting",
+    "excluded",
 ]
 ProjectKind = Literal["project", "album", "board", "collection"]
 SLUG = r"^[a-z0-9][a-z0-9_]{0,79}$"

@@ -39,6 +39,7 @@ LEFT JOIN LATERAL (SELECT concept, version, created_at FROM brand_concept
                    WHERE brand_id = b.id ORDER BY version DESC LIMIT 1) c ON true
 WHERE b.business_id = %s AND (%s::uuid IS NULL OR b.id = %s::uuid)
   AND b.lifecycle_stage <> 'quarantined'  -- held by an exclusion: see Quarantine
+  AND b.status NOT IN ('trashed', 'deleted')  -- see the trash (ADR 0037)
 ORDER BY b.created_at DESC
 """
 
