@@ -215,6 +215,9 @@ def save_section(
         raise LockedError(f"{SECTION[section].label} is locked against AI changes")
     if section == "name" and make_current:
         _check_rename(conn, business, brand, str(clean.get("text") or ""))
+    # One writer at a time per brand, so a person's save and an AI draft finishing together
+    # both keep their own version number.
+    conn.execute("SELECT 1 FROM brand WHERE id = %s FOR UPDATE", (brand,))
     row = conn.execute(
         """SELECT coalesce(max(version), 0) + 1 FROM brand_section_version
            WHERE brand_id = %s AND section = %s""",
@@ -674,15 +677,31 @@ def duplicate_brand(
 def _copy_members(
     conn: psycopg.Connection, business: UUID, src: UUID, dst: UUID, by: str, *, skip_brand: UUID
 ) -> int:
-    """Copy every member (artwork, assets, ideas, characters, universes, product files and
-    written creative directions) with its reference settings. The source brand's own
-    membership is left out: the copy belongs to the new brand."""
+    return copy_members(conn, business, src, dst, by, skip_brand=skip_brand)
+
+
+def copy_members(
+    conn: psycopg.Connection,
+    business: UUID,
+    src: UUID,
+    dst: UUID,
+    by: str,
+    *,
+    member_ids: list[UUID] | None = None,
+    skip_brand: UUID | None = None,
+) -> int:
+    """Copy members (all of them, or the chosen ones): artwork, assets, ideas, characters,
+    universes, product files and written creative directions, with their reference settings.
+    A brand membership equal to `skip_brand` is left out (a duplicate belongs to the new
+    brand). An item already in the target keeps the target's settings."""
     cols = ", ".join(pj.COLUMN[k] for k in pj.MEMBER_KINDS)
+    pick = " AND id = ANY(%s)" if member_ids is not None else ""
+    args: tuple[Any, ...] = (src, member_ids) if member_ids is not None else (src,)
     rows = conn.execute(
         f"""SELECT {cols}, note, reference_role, reference_strength, featured, member_note
-           FROM collection_member WHERE collection_id = %s AND state = 'member'
+           FROM collection_member WHERE collection_id = %s AND state = 'member'{pick}
            ORDER BY position""",  # noqa: S608
-        (src,),
+        args,
     ).fetchall()
     n = 0
     k = len(pj.MEMBER_KINDS)
@@ -699,7 +718,9 @@ def _copy_members(
         kind, item = next(
             ((kd, v) for kd, v in zip(pj.MEMBER_KINDS, r[:k], strict=True) if v), (None, None)
         )
-        if kind is None or (kind == "brand" and str(item) == str(skip_brand)):
+        if kind is None or (
+            kind == "brand" and skip_brand is not None and str(item) == str(skip_brand)
+        ):
             continue
         got = pj.add_members(
             conn,
@@ -1370,8 +1391,10 @@ STUDIO_ROLE = {
     "color": "palette",
     "character": "subject",
     "subject": "subject",
+    # A general reference: sent as a gentle style reference (weaker than the named roles).
+    "supporting": "style",
 }
-STUDIO_STRENGTH = {"primary": 75, "style": 65, "composition": 60, "color": 70}
+STUDIO_STRENGTH = {"primary": 75, "style": 65, "composition": 60, "color": 70, "supporting": 40}
 
 # What stays locked by default when developing a piece (START-HERE: name, logo file,
 # garment, palette and placement); each can be unlocked explicitly.

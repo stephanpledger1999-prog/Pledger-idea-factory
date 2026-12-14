@@ -917,6 +917,22 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
     )
     assert d == {"design_id": out["design_id"], "design_created": False}
     assert third["references_used"] == []
+    # A general reference is still sent, gently, as a style reference.
+    _ok(
+        client.post(
+            "/api/members/bulk",
+            headers=H,
+            json={
+                **ME,
+                "project_id": w["workspace_id"],
+                "member_ids": [tex["member_id"]],
+                "action": "role",
+                "role": "supporting",
+            },
+        )
+    )
+    fourth = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
+    assert [(r["role"], r["strength"]) for r in fourth["references_used"]] == [("style", 40)]
     # A person locks the piece against AI changes: develop stops.
     _ok(
         client.post(
@@ -932,6 +948,7 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
 
 def test_upload_role_same_target_move_and_rename_collision(
     client: TestClient,  # noqa: F811
+    db_url: str,
 ) -> None:
     other = _create(client, "Iron Vow")
     b = _create(client, "Stone Psalm")
@@ -987,6 +1004,40 @@ def test_upload_role_same_target_move_and_rename_collision(
         c for c in client.get(f"/api/brand-studio/{bid}").json()["collections"] if c["id"] == col
     )
     assert sorted(chapter["member_roles"]) == ["excluded", "style"]
+    # A written direction moves too (it is added to the target before leaving the source).
+    _ok(
+        client.post(
+            f"/api/projects/{col}/notes",
+            headers=H,
+            json={**ME, "text": "carry the weight", "role": "style"},
+        )
+    )
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        note_id = conn.execute(
+            "SELECT id FROM collection_member WHERE collection_id = %s AND note IS NOT NULL",
+            (col,),
+        ).fetchone()[0]
+    moved = _ok(
+        client.post(
+            "/api/members/bulk",
+            headers=H,
+            json={
+                **ME,
+                "project_id": col,
+                "member_ids": [str(note_id)],
+                "action": "move",
+                "target_id": w["workspace_id"],
+            },
+        )
+    )
+    assert moved["done"] == 1
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        got_notes = conn.execute(
+            "SELECT note, reference_role FROM collection_member WHERE collection_id = %s "
+            "AND note IS NOT NULL AND state = 'member'",
+            (w["workspace_id"],),
+        ).fetchall()
+    assert got_notes == [("carry the weight", "style")]
     # Moving onto the same collection is refused, nothing is removed.
     r = client.post(
         "/api/members/bulk",

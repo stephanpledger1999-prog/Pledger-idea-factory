@@ -993,33 +993,14 @@ def bulk_members(body: BulkMembers, ctx: DB) -> dict[str, Any]:
         ).fetchone()
         if tgt is None or tgt[0] == "trashed":
             raise HTTPException(404, "no such target")
-        items = []
-        for r in rows:
-            for kind, val in (("artwork", r[1]), ("asset", r[2]), ("idea", r[3])):
-                if not val:
-                    continue
-                items.append((kind, UUID(str(val))))
-                # A new membership carries the source's role, strength, featured flag and
-                # note; one already in the target keeps its own settings.
-                got = pj.add_members(
-                    c,
-                    ctx.business_id,
-                    body.target_id,
-                    [(kind, UUID(str(val)))],
-                    by=actor,
-                    role=r[4],
-                    strength=float(r[5]),
-                )
-                if got["added"] and (r[6] or r[7]):
-                    c.execute(
-                        f"UPDATE collection_member SET featured = %s, member_note = %s "  # noqa: S608
-                        f"WHERE collection_id = %s AND {pj.COLUMN[kind]} = %s",
-                        (r[6], r[7], body.target_id, val),
-                    )
+        # Every kind of member comes along (written directions, characters and the rest)
+        # with its settings, before anything is removed from the source.
+        done = bs.copy_members(
+            c, ctx.business_id, body.project_id, body.target_id, actor, member_ids=body.member_ids
+        )
         if body.action == "move":
             for r in rows:
                 bs.remove_member(c, ctx.business_id, body.project_id, r[0], actor)
-        done = len(items)
     c.execute("UPDATE collection SET updated_at = now() WHERE id = %s", (body.project_id,))
     details = body.model_dump(mode="json", exclude={"actor"}, exclude_none=True)
     if proj[0]:
