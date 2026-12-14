@@ -5904,6 +5904,27 @@
         "title": "DesignCreate",
         "type": "object"
       },
+      "DesignIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "artwork_id": {
+            "format": "uuid",
+            "title": "Artwork Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "artwork_id"
+        ],
+        "title": "DesignIn",
+        "type": "object"
+      },
       "DesignItem": {
         "properties": {
           "artwork_id": {
@@ -22358,6 +22379,59 @@
           }
         },
         "summary": "Create Collection"
+      }
+    },
+    "/api/brand-studio/{brand_id}/design": {
+      "post": {
+        "description": "This brand's Studio design for one piece (made if missing), so any Studio step on it,\nsuch as editing a selected area, keeps the brand: results join the brand's artwork.",
+        "operationId": "brand_design_api_brand_studio__brand_id__design_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Brand Design Api Brand Studio  Brand Id  Design Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brand Design"
       }
     },
     "/api/brand-studio/{brand_id}/develop": {

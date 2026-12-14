@@ -1465,6 +1465,28 @@ def _brand_design(
     return row[0], created
 
 
+class DesignIn(Acting):
+    artwork_id: UUID
+
+
+@router.post("/brand-studio/{brand_id}/design")
+def brand_design(brand_id: UUID, body: DesignIn, ctx: DB) -> dict[str, Any]:
+    """This brand's Studio design for one piece (made if missing), so any Studio step on it,
+    such as editing a selected area, keeps the brand: results join the brand's artwork."""
+    actor = ctx.actor(body.actor)
+    _, name, _, _ = _brand(ctx, brand_id)
+    art = ctx.conn.execute(
+        "SELECT title, mode, status FROM artwork WHERE id = %s AND business_id = %s",
+        (body.artwork_id, ctx.business_id),
+    ).fetchone()
+    if art is None:
+        raise HTTPException(404, "no such artwork")
+    if art[2] == "quarantined":
+        raise HTTPException(409, "this artwork is held by an exclusion; release it first")
+    design_id, created = _brand_design(ctx, brand_id, name, body.artwork_id, art, actor)
+    return {"design_id": str(design_id), "design_created": created}
+
+
 @router.post("/brand-studio/{brand_id}/develop")
 def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
     """Prepare a brand development step on one piece: open (or reuse) the piece's brand

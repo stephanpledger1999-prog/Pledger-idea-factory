@@ -972,6 +972,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand-studio/{brand_id}/design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Brand Design
+         * @description This brand's Studio design for one piece (made if missing), so any Studio step on it,
+         *     such as editing a selected area, keeps the brand: results join the brand's artwork.
+         */
+        post: operations["brand_design_api_brand_studio__brand_id__design_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brand-studio/{brand_id}/develop": {
         parameters: {
             query?: never;
@@ -7357,6 +7378,16 @@ export interface components {
              * @default
              */
             title: string;
+        };
+        /** DesignIn */
+        DesignIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * Artwork Id
+             * Format: uuid
+             */
+            artwork_id: string;
         };
         /** DesignItem */
         DesignItem: {
@@ -14192,6 +14223,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CollectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    brand_design_api_brand_studio__brand_id__design_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignIn"];
             };
         };
         responses: {

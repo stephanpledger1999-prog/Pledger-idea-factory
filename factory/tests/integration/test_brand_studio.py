@@ -876,6 +876,11 @@ def test_develop_prepares_a_brand_pass_with_locks_and_memory(
     )
     third = _ok(client.post(f"/api/brand-studio/{bid}/develop", headers=H, json=ask))
     assert third["design_id"] == out["design_id"]
+    # Editing an area opens the same brand design (the result stays in the brand).
+    d = _ok(
+        client.post(f"/api/brand-studio/{bid}/design", headers=H, json={**ME, "artwork_id": piece})
+    )
+    assert d == {"design_id": out["design_id"], "design_created": False}
     assert third["references_used"] == []
     # A person locks the piece against AI changes: develop stops.
     _ok(

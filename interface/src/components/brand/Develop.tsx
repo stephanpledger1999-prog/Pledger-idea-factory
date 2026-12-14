@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { assetUrl, get, send } from "@/lib/api";
 import { useAction, useData, useOperator } from "@/lib/hooks";
@@ -23,6 +24,7 @@ type Prepared = {
 /** Develop one piece for the brand: choose a step, review Keep and Explore, then start. */
 export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Member; onClose: () => void }) {
   const { operator } = useOperator();
+  const router = useRouter();
   const kinds = useData(() => get<Kinds>("/brand-studio-develop-kinds"), []);
   const { busy, error, run } = useAction();
   const [kind, setKind] = useState("next_scene");
@@ -56,9 +58,20 @@ export function DevelopPanel({ w, piece, onClose }: { w: Workspace; piece: Membe
                   {v.label}
                 </button>
               ))}
-            <Link href={`/studio?artwork=${piece.artwork_id}&step=edit`} className="rounded-md border border-line px-3 py-1 hover:border-gold/60">
+            <button
+              type="button"
+              disabled={busy || !operator}
+              title="Opens this piece's brand design in the Studio, so the edit stays in the brand"
+              onClick={() =>
+                void run(async () => {
+                  const d = await send<{ design_id: string }>("POST", `/brand-studio/${w.id}/design`, { actor: operator, artwork_id: piece.artwork_id });
+                  router.push(`/studio?design=${d.design_id}&step=edit`);
+                })
+              }
+              className="rounded-md border border-line px-3 py-1 hover:border-gold/60"
+            >
               Edit selected area
-            </Link>
+            </button>
           </div>
           {k && <p className="text-xs text-mute">{k.kinds[kind]?.help}</p>}
           <div className="grid gap-3 md:grid-cols-2">
