@@ -6068,6 +6068,22 @@
             "title": "Kind",
             "type": "string"
           },
+          "references": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "References"
+          },
           "unlock": {
             "items": {
               "enum": [

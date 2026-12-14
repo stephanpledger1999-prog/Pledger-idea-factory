@@ -7437,6 +7437,8 @@ export interface components {
              * @enum {string}
              */
             kind: "next_scene" | "change_pose" | "try_finish" | "redo" | "variations";
+            /** References */
+            references?: string[] | null;
             /** Unlock */
             unlock?: ("name" | "logo" | "palette" | "garment" | "placement")[];
         };
