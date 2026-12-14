@@ -1045,6 +1045,21 @@ def test_upload_role_same_target_move_and_rename_collision(
         c for c in client.get(f"/api/brand-studio/{bid}").json()["collections"] if c["id"] == col
     )
     assert sorted(chapter["member_roles"]) == ["excluded", "style"]
+    # Quarantined artwork leaves the collection view as it leaves the Artwork tab.
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        was = conn.execute(
+            "SELECT status FROM artwork WHERE id = %s", (up["artwork_ids"][0],)
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE artwork SET status = 'quarantined' WHERE id = %s", (up["artwork_ids"][0],)
+        )
+    held = next(
+        c for c in client.get(f"/api/brand-studio/{bid}").json()["collections"] if c["id"] == col
+    )
+    assert held["member_roles"] == ["style"]
+    assert len(held["member_titles"]) == len(held["member_images"]) == 1
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("UPDATE artwork SET status = %s WHERE id = %s", (was, up["artwork_ids"][0]))
     # A written direction moves too (it is added to the target before leaving the source).
     _ok(
         client.post(

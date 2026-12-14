@@ -549,12 +549,13 @@ def ensure_workspace(conn: psycopg.Connection, business: UUID, brand: UUID, by: 
                  AND NOT EXISTS (SELECT 1 FROM collection_member m
                                  WHERE m.collection_id = %s AND m.artwork_id = w.id)
                  AND NOT EXISTS (SELECT 1 FROM brand_asset_version v
-                                 WHERE v.artwork_id = w.id)
+                                 JOIN brand_asset ba ON ba.id = v.brand_asset_id
+                                 WHERE v.artwork_id = w.id AND ba.brand_id = %s)
                  AND NOT EXISTS (SELECT 1 FROM trash_item t WHERE t.kind = 'member'
                                  AND t.container_id = %s AND t.restored_at IS NULL
                                  AND t.payload->>'artwork_id' = w.id::text)
                ORDER BY w.created_at""",
-            (business, brand, brand, ws, ws),
+            (business, brand, brand, ws, brand, ws),
         ).fetchall()
     ]
     if missing:

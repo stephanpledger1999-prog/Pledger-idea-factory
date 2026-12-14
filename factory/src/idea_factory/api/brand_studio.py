@@ -417,7 +417,8 @@ def _collections(ctx: Ctx, brand: UUID, ws: UUID | None) -> list[dict[str, Any]]
         """SELECT k.id, k.name, k.description, k.kind, k.parent_collection_id, k.status,
                   k.cover_artwork_id,
                   coalesce((SELECT coalesce(w.thumbnail_asset_id, w.master_asset_id)
-                            FROM artwork w WHERE w.id = k.cover_artwork_id), NULL),
+                            FROM artwork w WHERE w.id = k.cover_artwork_id
+                              AND w.status <> 'quarantined'), NULL),
                   array_remove(array_agg(m.artwork_id ORDER BY m.featured DESC, m.position),
                                NULL),
                   array_remove(array_agg(m.id ORDER BY m.featured DESC, m.position)
@@ -434,6 +435,9 @@ def _collections(ctx: Ctx, brand: UUID, ws: UUID | None) -> list[dict[str, Any]]
                       FILTER (WHERE m.artwork_id IS NOT NULL)
            FROM collection k
            LEFT JOIN collection_member m ON m.collection_id = k.id AND m.state = 'member'
+                 -- quarantined artwork is hidden here as in the Artwork tab
+                 AND NOT EXISTS (SELECT 1 FROM artwork q WHERE q.id = m.artwork_id
+                                 AND q.status = 'quarantined')
            LEFT JOIN artwork aw ON aw.id = m.artwork_id
            WHERE k.brand_id = %s AND k.business_id = %s AND k.status <> 'trashed'
              AND k.id IS DISTINCT FROM %s
