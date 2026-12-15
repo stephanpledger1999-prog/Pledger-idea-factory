@@ -669,6 +669,8 @@ def run_art(
         if result.get("concepts"):
             st.summary.setdefault("concepts", []).append(result["concepts"])
         for a in result.get("artworks", []):
+            if a.get("replaced"):
+                continue  # kept in the library, replaced by a spare (ADR 0038)
             (excluded if a.get("state") == "quarantined" else made).append(a)
         excluded += [
             {"title": e["title"], "stage": "brief"} for e in result.get("excluded_briefs", [])
@@ -1299,7 +1301,8 @@ def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
         """SELECT slice_no, output_type, count(*) FROM generation_output WHERE run_id = %s
              AND state IN ('accepted', 'pending_review')
              AND NOT EXISTS (SELECT 1 FROM artwork w WHERE w.id = generation_output.artwork_id
-                               AND w.relation_to_parent = 'revision')
+                               AND (w.relation_to_parent = 'revision'
+                                    OR w.brief ? 'replaced_by'))
              GROUP BY slice_no, output_type""",
         (st.run_id,),
     ).fetchall()

@@ -69,8 +69,11 @@ def test_overhaul_candidates_blind_scoring_and_replacement(  # type: ignore[no-u
         assert first["art_director"]["target"] == 80
         assert first["art_director"]["action"] == "replace"
         assert all(e["version"] == "critique-v3" for e in evals)
-        # Every artwork is kept, the rejected one included.
+        # Every artwork is kept, the rejected one included, and it records its spare.
         assert c.execute("SELECT count(*) FROM artwork").fetchone() == (3,)
+        assert c.execute("SELECT count(*) FROM artwork WHERE brief ? 'replaced_by'").fetchone() == (
+            1,
+        )
         # Calibration reads the scores against the person's ratings.
         arts = c.execute("SELECT id, business_id FROM artwork ORDER BY created_at").fetchall()
         for (aid, bid), stars in zip(arts, (2, 5, 4), strict=True):

@@ -366,7 +366,8 @@ def for_request(data: Any, mode: str, output_type: str = "") -> ArtDirection:
         ad = ArtDirection(controls=ArtControls(interpretation="literal"))
     else:
         ad = ArtDirection()
-    if output_type == "headwear" and ad.placement not in ("", "artwork_only"):
+    if output_type == "headwear" and ad.placement != "artwork_only":
+        # Also with no placement chosen, so a later review knows the piece is a mark.
         ad = ad.model_copy(update={"placement": "headwear", "garments": ["hat"]})
     if ad.controls.ambition is None:
         # The ambition the output implies (ADR 0038); the person's choice always wins.

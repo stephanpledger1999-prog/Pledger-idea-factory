@@ -509,6 +509,17 @@ def brief_verdict_step(
 
 
 @DBOS.step()
+def mark_replaced_step(original_id: str, replacement_id: str) -> None:
+    """Record on a rejected original's brief that a spare replaced it (ADR 0038)."""
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        conn.execute(
+            "UPDATE artwork SET brief = brief || jsonb_build_object('replaced_by', %s::text) "
+            "WHERE id = %s",
+            (replacement_id, UUID(original_id)),
+        )
+
+
+@DBOS.step()
 def link_art_step(req_fields: dict[str, Any], art_id: str, areas: list[str]) -> str:
     from idea_factory.generation.screening import link_output
 
@@ -821,6 +832,8 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
             )
             if art_id:
                 entry: dict[str, Any] = {"id": art_id, "title": b.title}
+                if n in replacing:
+                    entry["spare"] = True
                 if b.concept_id:
                     engine.link_concept_step(b.concept_id, art_id)
                 if req.run_id:
@@ -858,9 +871,12 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                         )
                 summary["artworks"].append(entry)
                 if n in replacing:
-                    # The rejected original stays in the library but is not handed over.
-                    summary["artworks"][replacing[n]]["replaced"] = True
-                    entry["replaces"] = summary["artworks"][replacing[n]]["id"]
+                    # The rejected original stays in the library but is not handed over;
+                    # its brief records the replacement so a resumed run counts it too.
+                    original = summary["artworks"][replacing[n]]
+                    original["replaced"] = True
+                    entry["replaces"] = original["id"]
+                    mark_replaced_step(original["id"], art_id)
                 if stop:
                     summary["status"] = stop
                     return summary
@@ -1056,6 +1072,11 @@ def _review_and_refine_v2(
         entry["review"]["score"] = verdict["score"]
         entry["review"]["verdict"] = verdict["verdict"]
         entry["review"]["target"] = verdict["target"]
+        spare = bool(entry.get("spare"))
+        if spare and act in ("replace", "recompose"):
+            # A spare already is the piece's one redo: it is kept as drawn (its review
+            # says what is wrong) and gets only the mode's own refinements.
+            act = "fix"
         if act == "replace":
             entry["replace"] = True
             entry["best"] = current
@@ -1066,7 +1087,7 @@ def _review_and_refine_v2(
                 req, art_id, brief, n, quality, entry, summary, outstanding, rv["review"]
             )
         if act == "fix":
-            attempts = max(quality.refine, quality.redo)
+            attempts = quality.refine if spare else max(quality.refine, quality.redo)
     for attempt in range(attempts):
         fix = cr.needs_fix(current_review)
         if act == "keep" and fix is not None and not _technical_fix(current_review, fix):

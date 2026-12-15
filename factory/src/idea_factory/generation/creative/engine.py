@@ -1082,8 +1082,14 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
             return todo
 
         todo = sent_back(selected[: req.count])
-        if todo:
-            todo += sent_back(selected[req.count :])
+        spare_todo = sent_back(selected[req.count :])
+        # A spare whose subject failed is never drawn as it stood: it is rewritten here,
+        # or dropped below when no rewrite comes back (ADR 0038).
+        weak_spares = {
+            c["ref"] for c, r, _f in spare_todo if _subject_fails(c, r, guard.get(c["ref"]))
+        }
+        if todo or weak_spares:
+            todo += spare_todo
             rev = _call(
                 req,
                 cc.REVISION_WORKFLOW,
@@ -1112,6 +1118,12 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 )
             else:
                 out["rejected"].append({"stage": "revision", "error": "revision call failed"})
+        if weak_spares:
+            selected = [
+                c
+                for i, c in enumerate(selected)
+                if i < req.count or c["ref"] not in weak_spares or c.get("revision")
+            ]
     out["concepts"] = {
         "written": len(concepts),
         "selected": [
