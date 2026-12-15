@@ -14,6 +14,8 @@ Kinds (every one is tee-ready: transparent outside the art):
 - inverted: colours inverted, background removed
 - duotone: two inks (default charcoal and metallic gold, the house palette), background
   removed
+- cutout: the artwork in full colour, unchanged, with only the background removed (for art
+  that came back on a solid background but has to print on a garment)
 
 Ink edges for the one-colour and dark-tee versions: `dither` (default) turns partial ink
 into a fine dot pattern so the film is a true single ink and tones survive; `threshold`
@@ -38,6 +40,7 @@ KINDS: dict[str, str] = {
     "dark_tee": "white ink plus accent colours, for black and dark garments",
     "inverted": "inverted colours",
     "duotone": "two inks",
+    "cutout": "full colour, background removed",
 }
 DEFAULT_KINDS = ("bw", "one_color_white", "one_color_black", "dark_tee")
 DUOTONE = ("#2b2b2b", "#c9a24b")
@@ -204,6 +207,11 @@ def make(
             alpha = ImageChops.lighter(alpha, accent)
             op |= {"accents": f"saturation >= {ACCENT_SATURATION}, value >= {ACCENT_VALUE}"}
         out.putalpha(alpha)
+    elif kind == "cutout":
+        # Full colour: only a plain, edge-connected background is removed, never pixels
+        # guessed from ink contrast (that would eat light or dark details inside the art).
+        out, removal = remove_background(rgba)
+        op |= {"background": removal}
     else:
         alpha, removal = _art_alpha(rgba)
         op |= {"background": removal}

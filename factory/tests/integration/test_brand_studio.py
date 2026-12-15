@@ -1413,3 +1413,107 @@ def test_develop_balances_memory_and_uses_chosen_references(
         client.post(f"/api/brand-studio/{bid}/develop", headers=H, json={**ask, "references": []})
     )
     assert not any(u["why"].startswith("chosen") for u in cleared["references_used"])
+
+
+def test_layout_cuts_out_a_solid_background_and_develop_keeps_cutouts(
+    client: TestClient,  # noqa: F811
+) -> None:
+    b = _create(client, "Black Ground")
+    bid = b["id"]
+    # Art painted on solid black: a light figure in the middle.
+    painted = Image.new("RGBA", (300, 400), (12, 12, 12, 255))
+    for x in range(100, 200):
+        for y in range(120, 300):
+            painted.putpixel((x, y), (220, 200, 160, 255))
+    buf = io.BytesIO()
+    painted.save(buf, "PNG")
+    cut = Image.new("RGBA", (300, 400), (0, 0, 0, 0))
+    cut.paste(painted.crop((100, 120, 200, 300)), (100, 120))
+    buf2 = io.BytesIO()
+    cut.save(buf2, "PNG")
+    files = [
+        {"filename": "painted.png", "data_base64": base64.b64encode(buf.getvalue()).decode()},
+        {"filename": "cut.png", "data_base64": base64.b64encode(buf2.getvalue()).decode()},
+    ]
+    up = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/artwork/upload", headers=H, json={**ME, "files": files}
+        )
+    )
+    painted_id, cut_id = up["artwork_ids"]
+    _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/assets",
+            headers=H,
+            json={**ME, "role": "primary_logo", "file": _png((200, 160, 60, 255))},
+        )
+    )
+    out = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/layout", headers=H, json={**ME, "artwork_id": painted_id}
+        )
+    )
+    bg = out["checks"]["background"]
+    assert bg["applied"] is True
+    assert out["checks"]["transparent_share"] > 0.5  # the black is gone
+    doc = client.get(f"/api/studio/layered/{out['layered_doc_id']}").json()
+    art_layer = doc["document"]["objects"][0]
+    # The person can keep the background.
+    kept = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/layout",
+            headers=H,
+            json={**ME, "artwork_id": painted_id, "remove_background": False},
+        )
+    )
+    assert "background" not in kept["checks"]
+    kept_doc = client.get(f"/api/studio/layered/{kept['layered_doc_id']}").json()
+    assert kept_doc["document"]["objects"][0]["src"] != art_layer["src"]  # a cut-out copy
+    # Developing a cut-out asks for a transparent result; opaque art keeps its background.
+    ask = {**ME, "kind": "next_scene", "explore": "the next moment"}
+    dev_cut = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/develop", headers=H, json={**ask, "artwork_id": cut_id}
+        )
+    )
+    assert dev_cut["pass"]["controls"]["background"] == "transparent"
+    dev_painted = _ok(
+        client.post(
+            f"/api/brand-studio/{bid}/develop", headers=H, json={**ask, "artwork_id": painted_id}
+        )
+    )
+    assert dev_painted["pass"]["controls"]["background"] == "keep"
+
+
+def test_cutout_version_keeps_colour_and_clears_the_background(tmp_path: Any) -> None:
+    from idea_factory.knowledge.colorways import make
+
+    painted = Image.new("RGBA", (120, 160), (10, 10, 10, 255))
+    for x in range(40, 80):
+        for y in range(40, 120):
+            painted.putpixel((x, y), (210, 170, 70, 255))
+    src = tmp_path / "p.png"
+    painted.save(src)
+    out, op = make(src, "cutout", tmp_path)
+    with Image.open(out) as im:
+        rgba = im.convert("RGBA")
+    assert rgba.getpixel((5, 5))[3] == 0
+    assert rgba.getpixel((60, 80)) == (210, 170, 70, 255)
+    assert op["background"]["applied"] is True
+
+
+def test_cutout_never_guesses_a_busy_background(tmp_path: Any) -> None:
+    from idea_factory.knowledge.colorways import make
+
+    busy = Image.new("RGBA", (120, 160), (10, 10, 10, 255))
+    busy.putpixel((119, 159), (240, 240, 240, 255))  # corners differ: not a plain background
+    for x in range(40, 80):
+        for y in range(40, 120):
+            busy.putpixel((x, y), (250, 250, 250, 255))  # light detail inside the art
+    src = tmp_path / "b.png"
+    busy.save(src)
+    out, op = make(src, "cutout", tmp_path)
+    with Image.open(out) as im:
+        rgba = im.convert("RGBA")
+    assert op["background"]["applied"] is False
+    assert rgba.getchannel("A").getextrema() == (255, 255)  # nothing removed

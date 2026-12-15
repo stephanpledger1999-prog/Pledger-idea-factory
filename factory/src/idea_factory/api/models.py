@@ -552,7 +552,9 @@ JobKind = Literal[
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
 # image model can redraw (generation/colorways.TARGETS).
-VersionKind = Literal["bw", "one_color_black", "one_color_white", "dark_tee", "inverted", "duotone"]
+VersionKind = Literal[
+    "bw", "one_color_black", "one_color_white", "dark_tee", "inverted", "duotone", "cutout"
+]
 RedrawTarget = Literal["dark_tee", "one_color_white", "one_color_black", "two_color"]
 
 

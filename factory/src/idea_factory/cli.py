@@ -2456,6 +2456,9 @@ def cmd_signin_reset(args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     assert_process_safe()
+    from idea_factory.ops.parent_watch import watch_parent
+
+    watch_parent()  # a job worker stops itself when the app that started it is gone
     args = build_parser().parse_args(argv)
     args.func(args)
 

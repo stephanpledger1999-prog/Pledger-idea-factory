@@ -72,3 +72,15 @@ marked print-ready; a person approves.
 - Migration 0030 adds the tables and columns above and extends `collection.status` with `trashed` and `reference_role` with `typography`. Existing brands, projects and artwork are untouched until opened.
 - Brand ids, concept versions and incubator jobs are unchanged, so the incubator keeps working beside the studio.
 - Not yet in this step: generation that uses the brand brief and assets (next scene, redo with keep/change, section regeneration, consistency check, product logo choice), layer-level selective editing and the Shredded Empire build. They come in later changes under this ADR.
+
+### Follow-up (2026-12-15): transparent results and jobs that outlive the app
+- Brand passes on a cut-out piece ask for a transparent result (`background: transparent`,
+  knocked out locally after the image model paints its solid background).
+- A front print layout cuts out art that is fully opaque (`remove_background`, default on):
+  the cut-out is stored as its own layer image; the artwork itself is never changed, and a
+  cut that would remove the art (a plain image) is skipped. The colour-version kind `cutout`
+  (full colour, background removed) does the same for an existing artwork.
+- Closing the app stops its jobs: a clean stop cancels them in the app's shutdown, and each
+  worker watches the app's process (pid and start time) and stops itself and its provider
+  processes when the app is gone (`ops/parent_watch.py`), so a killed app no longer leaves a
+  job spending plan limits. The next start still settles the interrupted run.
