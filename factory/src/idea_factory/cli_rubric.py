@@ -15,7 +15,8 @@ STARS = {5: 92, 4: 82, 3: 65, 2: 45, 1: 30}
 
 def pairs(conn: Any, business: Any, actor: str | None = None) -> list[dict[str, Any]]:
     """Each rated artwork with a rubric score: its latest score and the person's latest
-    star rating (favourites count as 5, rejected pieces as 1 when there is no rating)."""
+    star rating. Without an actor, favourites count as 5 and rejected pieces as 1 when no
+    one rated them; with one, only that person's own ratings count."""
     rows = conn.execute(
         """WITH score AS (
                SELECT DISTINCT ON (artwork_id) artwork_id, (scores->>'score')::int AS score
@@ -31,8 +32,9 @@ def pairs(conn: Any, business: Any, actor: str | None = None) -> list[dict[str, 
                ORDER BY artwork_id, created_at DESC
            )
            SELECT w.id, w.title, s.score,
-                  COALESCE(r.rating, CASE w.status WHEN 'favorite' THEN 5
-                                                   WHEN 'rejected' THEN 1 END)
+                  COALESCE(r.rating, CASE WHEN %(a)s::text IS NOT NULL THEN NULL
+                                          WHEN w.status = 'favorite' THEN 5
+                                          WHEN w.status = 'rejected' THEN 1 END)
            FROM score s JOIN artwork w ON w.id = s.artwork_id
            LEFT JOIN rating r ON r.artwork_id = s.artwork_id
            WHERE w.business_id = %(b)s""",
