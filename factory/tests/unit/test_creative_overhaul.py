@@ -167,3 +167,18 @@ def test_taste_exploration_is_translated_per_concept_call() -> None:
     assert "more figures" in first
     second = chunk_taste(note, 16, 12, 12)
     assert "Concepts ref 4 to 11 are exploration" in second
+
+
+def test_fallback_quality_accepts_replace_subject_without_desirability() -> None:
+    from idea_factory.generation.creative import concepts as cc
+
+    scores = {
+        k: 7
+        for k in (
+            "originality", "emotional_impact", "message_clarity", "visual_potential",
+            "commercial_appeal", "brief_fit", "cliche_risk",
+        )
+    }  # fmt: skip
+    review = {"verdict": "replace_subject", "scores": scores}
+    develop = {"verdict": "develop", "scores": scores}
+    assert cc.quality(review, has_words=False) < cc.quality(develop, has_words=False)

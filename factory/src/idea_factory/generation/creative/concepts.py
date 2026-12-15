@@ -877,6 +877,10 @@ def parse_critique(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
     return out
 
 
+# Reviews without the desirability test (older prompts, or a reviewer that skipped it).
+FALLBACK_BONUS = {"develop": 0.3, "revise": 0.0, "replace_subject": -1.2, "drop": -2.0}
+
+
 def quality(review: dict[str, Any] | None, has_words: bool, method: str = "") -> float:
     """One 0-10 number from a review: craft and appeal up, cliché down, verdict counts.
 
@@ -899,7 +903,7 @@ def quality(review: dict[str, Any] | None, has_words: bool, method: str = "") ->
         weights.append(1.0)
     base = sum(v * w for v, w in zip(vals, weights, strict=True)) / sum(weights)
     base -= max(0.0, float(s["cliche_risk"]) - 5) * 0.35
-    base += {"develop": 0.3, "revise": 0.0, "drop": -2.0}[review["verdict"]]
+    base += FALLBACK_BONUS.get(review["verdict"], 0.0)
     base -= adm.check_penalty(review, method)
     return round(max(0.0, min(10.0, base)), 3)
 
