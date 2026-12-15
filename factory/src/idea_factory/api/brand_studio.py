@@ -17,6 +17,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from idea_factory.api.context import DB, Ctx
@@ -1511,6 +1512,27 @@ def picks(brand_id: UUID, artwork_id: UUID, ctx: DB) -> dict[str, Any]:
     return {"chosen": bs.chosen_ids(ctx.conn, row[0]) if row else []}
 
 
+def _has_cutout(ctx: Ctx, version_id: Any) -> bool:
+    """Is this Studio version's image a cut-out (a transparent background)?"""
+    if version_id is None:
+        return False
+    row = ctx.conn.execute(
+        """SELECT a.storage_path FROM studio_version v JOIN artwork w ON w.id = v.artwork_id
+           JOIN asset a ON a.id = w.master_asset_id WHERE v.id = %s""",
+        (version_id,),
+    ).fetchone()
+    if row is None:
+        return False
+    try:
+        with Image.open(Path(asset_root(ctx)) / str(row[0])) as im:
+            if im.mode not in ("RGBA", "LA", "PA") and "transparency" not in im.info:
+                return False
+            low = im.convert("RGBA").getchannel("A").getextrema()[0]
+    except OSError:
+        return False
+    return isinstance(low, int) and low < 255
+
+
 @router.post("/brand-studio/{brand_id}/develop")
 def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
     """Prepare a brand development step on one piece: open (or reuse) the piece's brand
@@ -1570,6 +1592,11 @@ def develop(brand_id: UUID, body: DevelopIn, ctx: DB) -> dict[str, Any]:
         controls = bs.develop_controls(body.kind, body.explore, set(body.unlock), hexes)
     except bs.BrandError as exc:
         raise _http(exc) from exc
+    if controls.get("background") == "keep" and _has_cutout(ctx, base):
+        # A cut-out piece must come back as one: the image model paints a solid background,
+        # so the result is knocked out locally (the first Shredded Empire run came back on
+        # solid black).
+        controls["background"] = "transparent"
     spec = studio_api.PassSpec(
         action=bs.DEVELOP[body.kind]["action"],
         base_version_id=base,
@@ -1780,9 +1807,50 @@ def regenerate_section(brand_id: UUID, section: str, body: RegenerateIn, ctx: DB
 
 class LayoutIn(Acting):
     artwork_id: UUID | None = None  # the art (front); not needed for a back print
+    # Art on a solid background is cut out for the layout (the artwork is never changed).
+    remove_background: bool = True
     side: Literal["front", "back"] = "front"
     mark_asset_id: UUID | None = None  # a brand asset; default: official logo / emblem
     back_width: int = Field(default=900, ge=64, le=4000)
+
+
+def _cut_out(ctx: Ctx, path: Path, parent: Any, actor: str) -> tuple[Image.Image, dict[str, Any]]:
+    """A cut-out copy of opaque art, stored as its own layer image, and what was removed."""
+    from idea_factory.knowledge.assets import AssetLineage, record_asset, store_file
+    from idea_factory.knowledge.colorways import knock_out
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cut, removal = knock_out(path, Path(tmp))
+        with Image.open(cut) as im:
+            img = im.convert("RGBA")
+        alpha = img.getchannel("A")
+        low = alpha.getextrema()[0]
+        kept = sum(alpha.histogram()[128:]) / (img.width * img.height)
+        if isinstance(low, int) and low == 255:  # nothing could be removed: keep the art
+            return img, removal | {"applied": False}
+        if kept < 0.02:  # it would remove the art itself (a plain image): keep it as it is
+            with Image.open(path) as im:
+                return im.convert("RGBA"), removal | {
+                    "applied": False,
+                    "reason": "removing the background would remove the art; kept as is",
+                }
+        stored = store_file(asset_root(ctx), cut)
+    asset_id = record_asset(
+        ctx.conn,
+        stored,
+        AssetLineage(
+            business_id=ctx.business_id,
+            kind="layer_image",
+            brief="the artwork with its solid background removed, for a print layout",
+            prompt="background removed locally (flood fill from the edges)",
+            prompt_version="brand-layout-cutout-v1",
+            provider="local",
+            license_terms="Derived locally from the brand's own artwork.",
+            created_by=actor,
+            parent_id=parent,
+        ),
+    )
+    return img, removal | {"asset_id": asset_id}
 
 
 def _official_mark(ctx: Ctx, brand: UUID, roles: tuple[str, ...], pick: UUID | None) -> Any:
@@ -1869,12 +1937,21 @@ def make_layout(brand_id: UUID, body: LayoutIn, ctx: DB) -> dict[str, Any]:
         if first is None:
             raise HTTPException(409, "the design has no accepted version to start from")
         base_version = first[0]
+    removal: dict[str, Any] | None = None
+    art_asset = art_row[3]
     if body.side == "front":
         with Image.open(path_of(art_row[3])) as im:
             art_img = im.convert("RGBA")
+        low = art_img.getchannel("A").getextrema()[0]
+        if body.remove_background and isinstance(low, int) and low == 255:
+            # Art painted on a solid background can't print on a garment as it is: the
+            # layout uses a cut-out copy (the artwork itself is never changed).
+            art_img, removal = _cut_out(ctx, path_of(art_row[3]), art_row[3], actor)
+            if removal.get("asset_id"):
+                art_asset = removal["asset_id"]
         flat, at_art, at_mark = bl.front(art_img, mark_img)
         objects = [
-            bl.fabric_image(str(art_row[3]), str(base_art), at_art, name="Artwork",
+            bl.fabric_image(str(art_asset), str(base_art), at_art, name="Artwork",
                             locked=False, layer_id=uuidlib.uuid4().hex),
             bl.fabric_image(str(off["asset_id"]), str(mark_art) if mark_art else None, at_mark,
                             name=f"{mark['name']} (original, never redrawn)", locked=True,
@@ -1888,6 +1965,8 @@ def make_layout(brand_id: UUID, body: LayoutIn, ctx: DB) -> dict[str, Any]:
                             layer_id=uuidlib.uuid4().hex),
         ]  # fmt: skip
     check = bl.checks(flat, mark_path, mark_img, at_mark, body.side)
+    if removal is not None:
+        check["background"] = {k: v for k, v in removal.items() if k != "asset_id"}
     if not check["mark_pixels"]["unchanged"]:  # never expected; refuse rather than save
         raise HTTPException(500, "the mark's pixels changed while composing; nothing saved")
     buf = io.BytesIO()

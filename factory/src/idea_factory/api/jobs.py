@@ -28,6 +28,7 @@ from psycopg import sql
 
 from idea_factory.api.models import Job, JobRequest
 from idea_factory.ops.ledger import InvalidState, mark_uncertain, release
+from idea_factory.ops.parent_watch import parent_env
 
 FACTORY_DIR = Path(__file__).resolve().parents[3]
 MAX_LOG_LINES = 200
@@ -713,6 +714,7 @@ class JobRunner:
             env["PYTHONUNBUFFERED"] = "1"
             job_id = uuid.uuid4().hex[:12]
             env["FACTORY_JOB_ID"] = job_id
+            env.update(parent_env())  # the worker stops itself if this app goes away
             # Every database session of the job carries its id, so notifications about
             # what it makes are grouped per job (migration 0015).
             env["PGOPTIONS"] = f"{env.get('PGOPTIONS', '')} -c app.job_id={job_id}".strip()
@@ -802,6 +804,15 @@ class JobRunner:
             ids = [r.id for r in self._runs.values() if r.exit_code is None]
         for job_id in ids:
             self.cancel(job_id, reason)
+
+    def shutdown(self, timeout: float = 30.0) -> None:
+        """The app is closing: stop every running job and wait (bounded) until its
+        processes are gone, so no worker keeps using plan limits after the app."""
+        self.cancel_all("the app was closed")
+        with self._lock:
+            runs = [r for r in self._runs.values() if r.exit_code is None]
+        for r in runs:
+            r.done.wait(timeout)
 
     def wait(self, job_id: str, timeout: float) -> Job:
         run = self._runs[job_id]

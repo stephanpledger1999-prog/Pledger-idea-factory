@@ -9495,7 +9495,8 @@
                 "one_color_white",
                 "dark_tee",
                 "inverted",
-                "duotone"
+                "duotone",
+                "cutout"
               ],
               "type": "string"
             },
@@ -10122,6 +10123,11 @@
               }
             ],
             "title": "Mark Asset Id"
+          },
+          "remove_background": {
+            "default": true,
+            "title": "Remove Background",
+            "type": "boolean"
           },
           "side": {
             "default": "front",

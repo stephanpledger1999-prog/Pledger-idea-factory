@@ -101,7 +101,7 @@ def test_preview_and_unknown(tmp_path: Path) -> None:
         assert im.getpixel((right + 44, pad + 100)) == (255, 255, 255)
     with pytest.raises(ValueError, match="unknown version"):
         make(_linework(tmp_path), "neon", tmp_path / "v")
-    assert len(KINDS) == 6
+    assert len(KINDS) == 7  # incl. cutout (full colour, background removed)
 
 
 def test_topic_score_falls_with_use_and_recovers() -> None:

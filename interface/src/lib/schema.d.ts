@@ -8671,7 +8671,7 @@ export interface components {
             /** Universe Id */
             universe_id?: string | null;
             /** Version Kinds */
-            version_kinds?: ("bw" | "one_color_black" | "one_color_white" | "dark_tee" | "inverted" | "duotone")[];
+            version_kinds?: ("bw" | "one_color_black" | "one_color_white" | "dark_tee" | "inverted" | "duotone" | "cutout")[];
         };
         /** KeywordPick */
         KeywordPick: {
@@ -8936,6 +8936,11 @@ export interface components {
             back_width: number;
             /** Mark Asset Id */
             mark_asset_id?: string | null;
+            /**
+             * Remove Background
+             * @default true
+             */
+            remove_background: boolean;
             /**
              * Side
              * @default front

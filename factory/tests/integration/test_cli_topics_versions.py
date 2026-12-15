@@ -108,7 +108,7 @@ def test_versions_are_child_artworks_with_inherited_rights(db_url: str, fake_cli
     out = _cli(db_url, fake_cli, *args)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "exploration_only" in out.stdout
-    assert len(list(previews.glob("*.png"))) == 6
+    assert len(list(previews.glob("*.png"))) == 7  # every kind, incl. cutout
     assert _cli(db_url, fake_cli, *args).returncode == 0  # idempotent
     redraw = _cli(
         db_url, fake_cli, "versions", str(art_id), "--kinds", "bw", "--redraw", "dark_tee"
@@ -132,7 +132,7 @@ def test_versions_are_child_artworks_with_inherited_rights(db_url: str, fake_cli
                FROM artwork WHERE parent_artwork_id = %s""",
             (art_id,),
         ).fetchall()
-    assert len(kids) == 7  # 6 local versions + 1 redraw
+    assert len(kids) == 8  # 7 local versions + 1 redraw
     assert {k[0] for k in kids} == {"colorway"}
     assert {(k[1], k[2]) for k in kids} == {("fan_art", "exploration_only")}
     assert sorted(k[3] for k in kids).count("codex_cli") == 1

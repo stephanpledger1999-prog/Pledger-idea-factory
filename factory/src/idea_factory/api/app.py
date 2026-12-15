@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
@@ -135,6 +136,7 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
         redoc_url=None,
+        lifespan=_lifespan,
     )
 
     @app.middleware("http")
@@ -242,3 +244,13 @@ def create_app(ui_dir: Path | None = None, hosts: frozenset[str] | None = None) 
             )
 
     return app
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    # Closing the app (Ctrl+C, a clean stop) ends its jobs too; a hard kill is covered by
+    # the worker watching the app's process (ops/parent_watch.py).
+    from idea_factory.api.jobs import JOBS
+
+    await run_in_threadpool(JOBS.shutdown)

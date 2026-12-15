@@ -14,6 +14,8 @@ Kinds (every one is tee-ready: transparent outside the art):
 - inverted: colours inverted, background removed
 - duotone: two inks (default charcoal and metallic gold, the house palette), background
   removed
+- cutout: the artwork in full colour, unchanged, with only the background removed (for art
+  that came back on a solid background but has to print on a garment)
 
 Ink edges for the one-colour and dark-tee versions: `dither` (default) turns partial ink
 into a fine dot pattern so the film is a true single ink and tones survive; `threshold`
@@ -38,6 +40,7 @@ KINDS: dict[str, str] = {
     "dark_tee": "white ink plus accent colours, for black and dark garments",
     "inverted": "inverted colours",
     "duotone": "two inks",
+    "cutout": "full colour, background removed",
 }
 DEFAULT_KINDS = ("bw", "one_color_white", "one_color_black", "dark_tee")
 DUOTONE = ("#2b2b2b", "#c9a24b")
@@ -209,6 +212,8 @@ def make(
         op |= {"background": removal}
         if kind == "bw":
             out = ImageOps.autocontrast(rgba.convert("L"), cutoff=1).convert("RGBA")
+        elif kind == "cutout":
+            out = rgba.copy()
         elif kind == "inverted":
             out = ImageOps.invert(rgba.convert("RGB")).convert("RGBA")
         else:  # duotone
