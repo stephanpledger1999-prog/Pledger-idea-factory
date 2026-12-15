@@ -677,11 +677,15 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
             if req.engine == "v2":
                 # Reviewed with the v2 critique (also when a resumed run still owes it).
                 b["engine"] = "v2"
-            if ad is not None and req.art_direction:
+            if ad is not None:
                 from idea_factory.generation.creative import art_direction as adm
 
-                b["look"] = adm.render_rules(ad, str(b.get("interpretation") or ""))
+                # The settings it was made with, inferred ones included, so the review
+                # scores against the same ambition (ADR 0038); the fixed render rule only
+                # when the person set any (ADR 0033).
                 b["art_direction"] = ad.model_dump(mode="json")
+                if req.art_direction:
+                    b["look"] = adm.render_rules(ad, str(b.get("interpretation") or ""))
         briefs.append(b)
     return briefs
 
