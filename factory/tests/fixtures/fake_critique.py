@@ -122,6 +122,32 @@ def critique(prompt: str) -> dict:
     }
     if revision:
         answer["fix_check"] = {"resolved": True, "regressions": [], "note": "The hand is fixed."}
+    if "100-point rubric" in prompt:
+        # ADR 0038: the rubric, the desirability test and the art director's verdict. A
+        # first image whose subject names an iron plate is an ordinary object: replace it.
+        # A recomposed image ("Art director's redirect") of anything scores higher.
+        plain = "iron plate" in prompt.split("ART CRITIQUE.", 1)[-1][:1500] and not revision
+        recomposed = "a fresh composition" in prompt
+        pts = (
+            {"visual_impact": 8, "originality": 6, "artistic_execution": 9,
+             "emotional_impact": 5, "composition": 6, "visual_storytelling": 4,
+             "audience_brand": 6, "commercial_desirability": 2}
+            if plain
+            else {"visual_impact": 17, "originality": 13, "artistic_execution": 13,
+                  "emotional_impact": 13, "composition": 9, "visual_storytelling": 8,
+                  "audience_brand": 8, "commercial_desirability": 4}
+        )  # fmt: skip
+        answer["rubric"] = pts
+        answer["desirability"] = {
+            k: (2 if plain else 4)
+            for k in ("wear", "scroll_stop", "wordless", "identity", "linger", "emotion",
+                      "premium", "imagination")
+        }  # fmt: skip
+        answer["verdict"] = "replace_subject" if plain else "approve"
+        answer["redirect"] = "a titan bracing a falling column" if plain else ""
+        answer["mundane_subject"] = plain
+        _ = recomposed
+
     if "The person's art direction for this piece" in prompt:
         # ADR 0033: the first look follows the settings except for one avoided look.
         answer["direction_check"] = {

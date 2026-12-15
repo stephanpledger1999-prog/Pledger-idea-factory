@@ -219,7 +219,14 @@ def art_calls(count: int, quality_mode: str, visual: bool) -> int:
     # (ADR 0033) at most one rewrite of concepts the art director sent back; v1 makes
     # neither, so this stays an upper bound for both.
     study = 2 if q.concept_stage else 0
-    return batches * (q.reasoning_calls() + study + 1) + count * (q.calls_per_piece() + looks)
+    # ADR 0038: the competing candidates are written and critiqued in chunks (the first
+    # chunk is in reasoning_calls), weak ones get one redevelopment round (write + critique)
+    # and one rewrite. Each piece gets at most one redo: a recomposition (render + review)
+    # or, when it is replaced, its spare rendered and reviewed like any other piece.
+    extra = (q.candidate_calls(min(count, 4)) - 2 + 3) if q.concept_stage else 0
+    per_piece = q.calls_per_piece() + looks
+    redo = q.redo * max(2 + (1 if visual else 0), per_piece)
+    return batches * (q.reasoning_calls() + study + 1 + extra) + count * (per_piece + redo)
 
 
 def universe_calls(visual: bool) -> int:
@@ -573,10 +580,16 @@ def run_art(
     remaining = sl.count
     batch = 0
     while remaining > 0:
+        # The largest batch (up to four) whose worst case fits the run's call limit; the
+        # rest waits for the next resume (ADR 0038 batches can make more calls per piece).
+        room = st.cfg.max_external_calls - rt.calls_used
         count = min(4, remaining)
-        if rt.calls_used + art_calls(count, st.cfg.art_quality(), visual) > (
-            st.cfg.max_external_calls
-        ):
+        if art_calls(count, st.cfg.art_quality(), visual) > room:
+            # A collection's pieces are planned together, so it is never split.
+            count = 0 if sl.output_type == "collections" else count
+        while count > 0 and art_calls(count, st.cfg.art_quality(), visual) > room:
+            count -= 1
+        if count == 0:
             status = "call_limit"
             break
         remaining -= count

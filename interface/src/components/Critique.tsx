@@ -25,7 +25,62 @@ export type CritiqueV2 = {
   /** ADR 0033: the picture compared with the person's art direction settings. */
   direction_check?: { matches: boolean; too_literal: boolean; avoided_seen: string[]; off_settings: string[]; note: string } | null;
   critic?: string;
+  /** ADR 0038: the 100-point rubric, judged from the image alone, and the art director's verdict. */
+  rubric?: Record<string, number> | null;
+  score?: number | null;
+  desirability?: Record<string, number> | null;
+  verdict?: string | null;
+  redirect?: string;
+  mundane_subject?: boolean | null;
+  art_director?: { verdict: string; reasons?: string[]; critic_verdict?: string | null; score?: number | null; target: number; ambition?: string; action?: string } | null;
 };
+
+const RUBRIC: [string, string, number][] = [
+  ["visual_impact", "Visual impact", 20],
+  ["originality", "Originality", 15],
+  ["artistic_execution", "Artistic execution", 15],
+  ["emotional_impact", "Emotional impact", 15],
+  ["composition", "Composition", 10],
+  ["visual_storytelling", "Visual storytelling", 10],
+  ["audience_brand", "Audience & brand", 10],
+  ["commercial_desirability", "Commercial desirability", 5],
+];
+const VERDICT: Record<string, { label: string; cls: string }> = {
+  approve: { label: "Approve", cls: "text-ok" },
+  minor_refinement: { label: "Minor refinement", cls: "text-gold" },
+  major_revision: { label: "Major revision", cls: "text-warn" },
+  replace_composition: { label: "Replace composition", cls: "text-warn" },
+  replace_subject: { label: "Replace subject", cls: "text-warn" },
+  abandon: { label: "Abandon and start again", cls: "text-warn" },
+};
+
+/** The rubric score and the art director's verdict, when the critique has them. */
+function RubricView({ review }: { review: CritiqueV2 }) {
+  const ad = review.art_director;
+  if (review.score == null || !review.rubric) return null;
+  const v = VERDICT[ad?.verdict ?? review.verdict ?? ""];
+  return (
+    <div className="mt-1 rounded border border-line p-1.5" data-testid="critique-rubric">
+      <div className="flex items-baseline justify-between">
+        <span>
+          <span className={cx("text-sm font-semibold", ad && review.score >= ad.target ? "text-ok" : "text-warn")}>{review.score}</span>
+          <span className="text-mute">/100{ad ? ` · target ${ad.target}` : ""}</span>
+        </span>
+        {v && <span className={v.cls} data-testid="critique-verdict">Art director: {v.label}</span>}
+      </div>
+      <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 sm:grid-cols-4">
+        {RUBRIC.map(([k, label, max]) => (
+          <span key={k} className="text-mute">
+            {label} <span className="text-text">{review.rubric?.[k] ?? "?"}</span>/{max}
+          </span>
+        ))}
+      </div>
+      {ad?.reasons?.length ? <p className="mt-0.5 text-mute">Why: {ad.reasons.join("; ")}</p> : null}
+      {review.redirect && <p className="mt-0.5 text-mute">Next: {review.redirect}</p>}
+      <p className="mt-0.5 text-[10px] text-mute">Scored from the image alone; the concept&apos;s explanation is not shown to the critic.</p>
+    </div>
+  );
+}
 
 const SETTING_LABEL: Record<string, string> = {
   interpretation: "interpretation",
@@ -47,7 +102,7 @@ const ASSESS: Record<string, { label: string; cls: string }> = {
 const SCOPE: Record<string, string> = { region: "one area", whole: "whole image", typography: "lettering", color: "colours" };
 const CRITIC: Record<string, string> = { codex_cli: "Codex", claude_cli: "Claude" };
 
-export const isCritiqueV2 = (evaluator: string | null | undefined) => (evaluator ?? "").startsWith("critique-v2");
+export const isCritiqueV2 = (evaluator: string | null | undefined) => /^critique-v[23]/.test(evaluator ?? "");
 
 function KeyChips({ keys, names }: { keys?: string[]; names?: Record<string, { name: string }> }) {
   if (!keys?.length) return null;
@@ -89,8 +144,9 @@ export function CritiqueView({
     <div className="rounded-md border border-line p-2 text-xs" data-testid="critique-v2">
       <div className="flex items-baseline justify-between">
         <span className="text-text">Critique of the finished image</span>
-        <span className="text-mute">by {CRITIC[critic] ?? critic} · no score</span>
+        <span className="text-mute">by {CRITIC[critic] ?? critic}{review.score == null ? " · no score" : ""}</span>
       </div>
+      <RubricView review={review} />
       {review.summary && <p className="mt-1">{review.summary}</p>}
       {review.seen && (
         <p className="mt-1 text-mute">

@@ -19,6 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from idea_factory.generation.creative import ambition as amb
 from idea_factory.generation.creative import art_direction as adm
 from idea_factory.generation.creative import strategies as cs
 from idea_factory.generation.creative.templates import Template
@@ -40,6 +41,13 @@ DIRECTION_VERSION_V3 = "direction-v3"
 # verdict rewrites the concept with the art director's concerns too.
 CONCEPT_VERSION_V4 = "concepts-v4"
 REVISION_VERSION = "concept-revision-v2"
+# The creative overhaul (ADR 0038): emotion first, a compelling subject, 8-12 competing
+# candidates per piece, the visual desirability test, the low-effort guard, and a critique
+# that judges only what would be seen (never the explanation).
+CONCEPT_VERSION_V5 = "concepts-v5"
+CRITIQUE_VERSION_V3 = "critique-panel-v2"
+REVISION_VERSION_V3 = "concept-revision-v3"
+REDEVELOP_VERSION = "concept-redevelop-v1"
 REVISION_WORKFLOW = "creative_revision"
 LENSES = (
     "creative_director", "graphic_designer", "illustrator", "typographer",
@@ -163,6 +171,12 @@ class Concept(BaseModel):
         "abstract", "narrative", "atmospheric", "minimalist",
     ] = ""  # fmt: skip
     bridge: str = Field(default="", max_length=300)
+    # The creative overhaul (ADR 0038): the emotion behind the theme, what the eye lands
+    # on, what stops the scroll, and what a stranger gets from the image alone.
+    emotional_core: str = Field(default="", max_length=240)
+    hero_subject: str = Field(default="", max_length=120)
+    visual_hook: str = Field(default="", max_length=240)
+    wordless_read: str = Field(default="", max_length=240)
 
 
 class ProposedStrategy(BaseModel):
@@ -213,7 +227,7 @@ class Check(BaseModel):
     criterion: Literal[
         "originality", "storytelling", "literalness", "cartoon_traits", "maturity",
         "streetwear_credibility", "composition", "typography_fit", "preference_fit",
-        "production", "style_fit",
+        "production", "style_fit", "subject_strength", "desirability",
     ]  # fmt: skip
     verdict: Literal["pass", "concern", "fail"]
     note: str = Field(default="", max_length=240)
@@ -224,14 +238,16 @@ class Review(BaseModel):
 
     ref: int = Field(ge=0, le=99)
     scores: Scores
-    verdict: Literal["develop", "revise", "drop"]
+    # replace_subject (ADR 0038): keep the emotion, find a stronger subject; drop = abandon.
+    verdict: Literal["develop", "revise", "replace_subject", "drop"]
     generic_flags: list[str] = Field(default_factory=list, max_length=5)
     similar_to: list[str] = Field(default_factory=list, max_length=5)
     strengths: str = Field(default="", max_length=300)
     weaknesses: str = Field(default="", max_length=300)
     improvement: str = Field(default="", max_length=400)
     lenses: list[Lens] = Field(default_factory=list, max_length=6)
-    checks: list[Check] = Field(default_factory=list, max_length=11)
+    checks: list[Check] = Field(default_factory=list, max_length=13)
+    desirability: amb.Desirability | None = None
 
 
 class Critique(BaseModel):
@@ -274,7 +290,12 @@ def concept_prompt(
     study_directions: list[str] | None = None,
     knowledge: str = "",
     art_direction: str = "",
+    development: str = "",
+    written: list[str] | None = None,
 ) -> str:
+    """`development` is the overhaul's process and standards (ambition.concept_rules);
+    `written` lists concepts already written for this batch by an earlier call, when the
+    candidates are written in several calls."""
     parts = [
         "CREATIVE CONCEPTS. Develop concepts before anything is drawn.",
         f"Output: {output_label}. {mode_direction}".strip(),
@@ -346,6 +367,18 @@ def concept_prompt(
             "symbolic concept is a symbol, not a scene with a symbol in it). bridge: one "
             "sentence on how the piece connects to its audience and its slogan without "
             "illustrating either literally."
+        )
+    if development:
+        parts.append(development)
+        parts.append(
+            "- Fill emotional_core, hero_subject, visual_hook and wordless_read for every "
+            "concept. These are competing candidates: make each a genuinely different "
+            "subject, composition and storytelling approach, so the strongest can win."
+        )
+    if written:
+        parts.append(
+            "Already written for this request by another call (do not repeat or lightly "
+            "vary these; find different subjects and approaches):\n- " + "\n- ".join(written[:40])
         )
     if knowledge:
         parts.append(
@@ -424,7 +457,18 @@ def critique_prompt(
     study: str = "",
     panel: bool = False,
     art_direction: str = "",
+    visible_only: bool = False,
+    minimal_ok: bool = False,
 ) -> str:
+    """`visible_only` (ADR 0038): the critic sees only what the image would show (hero
+    subject, visual idea, hook, what a stranger reads from it, the words) and never the
+    concept's explanation (idea, message, originality claim, bridge), and answers the
+    visual desirability test; explanations cannot raise a score."""
+    if visible_only:
+        return _visible_critique_prompt(
+            concepts, brief, library_summary, collection, study=study, panel=panel,
+            art_direction=art_direction, minimal_ok=minimal_ok,
+        )  # fmt: skip
     items = []
     for c in concepts:
         slogan = c.get("slogan") or {}
@@ -490,6 +534,135 @@ def critique_prompt(
         parts.append("Library pieces:\n- " + "\n- ".join(library_summary[:25]))
     parts.append('Return {"reviews": [...]}, one review per concept.')
     return "\n\n".join(parts)
+
+
+def _visible(c: dict[str, Any]) -> dict[str, Any]:
+    """What a concept would put in front of a viewer, without its explanation."""
+    slogan = c.get("slogan") or {}
+    out: dict[str, Any] = {
+        "ref": c["ref"],
+        "hero_subject": c.get("hero_subject") or (c.get("fingerprint") or {}).get("subject", ""),
+        "visual": c["visual_idea"],
+        "hook": c.get("visual_hook", ""),
+        "a_stranger_sees": c.get("wordless_read", ""),
+        "words": slogan.get("text", ""),
+        "style": c.get("style_direction", ""),
+        "palette": c.get("palette_direction", ""),
+        "applications": c["applications"],
+    }
+    if c.get("interpretation"):
+        out["interpretation"] = c["interpretation"]
+    return out
+
+
+def _visible_critique_prompt(
+    concepts: list[dict[str, Any]],
+    brief: str,
+    library_summary: list[str],
+    collection: bool,
+    *,
+    study: str,
+    panel: bool,
+    art_direction: str,
+    minimal_ok: bool,
+) -> str:
+    items = [json.dumps(_visible(c), ensure_ascii=False) for c in concepts]
+    parts = [
+        "CONCEPT CRITIQUE. You are the art director deciding which candidates deserve to "
+        "be drawn. You see only what each image would show: its hero subject, the visual, "
+        "its hook, what a stranger would take from it and its words. Judge the visual "
+        "experience; there are no explanations here on purpose, and a concept that only "
+        "works once it is explained is weak.",
+        "Brief:\n" + brief.strip()[:2500],
+        "Candidates:\n" + "\n".join(items),
+        "Score each 1-10: originality, emotional_impact (felt from the image), "
+        "message_clarity (can the feeling be read without words), visual_potential (will "
+        "it make a striking image), commercial_appeal (would its audience buy it at "
+        "premium prices), brief_fit; slogan_quality 1-10 when it has words (does the line "
+        "add another dimension instead of captioning the image), 0 when it has none; "
+        "cliche_risk 1-10 (10 = a cliché anyone would make). Flag generic elements in "
+        "generic_flags. In similar_to name candidates in this list (by ref) or library "
+        "pieces (by title) it repeats in subject or composition.",
+        amb.desirability_text()
+        + "\nFill desirability with those eight answers for every candidate.",
+        "verdict: develop (worth drawing as it is), revise (good subject, fixable "
+        "problems), replace_subject (the emotion is worth keeping but the subject "
+        "carrying it is weak: an ordinary object, an empty place, a predictable image), "
+        "drop (abandon: the idea is weak; do not polish it). Most candidates in a batch of "
+        "this size should not be developed; be decisive. improvement: one concrete change "
+        "that would make it stronger (for replace_subject: the stronger subject).",
+    ]
+    if not minimal_ok:
+        parts.append(amb.low_effort_text())
+    if study:
+        parts.insert(2, "What the person wants (from the study):\n" + study)
+    if art_direction:
+        parts.append(art_direction)
+        parts.append(adm.review_text())
+    if panel:
+        parts.append(
+            "Review as a panel of specialists, each with their own expertise. In lenses, "
+            "give a one-line note from each role that has something specific to say about "
+            "this candidate (at most 5 roles; skip roles with nothing to add):\n"
+            + "\n".join(f"- {k}: {v}" for k, v in LENS_FOCUS.items())
+            + "\nThe scores and verdict are the panel's combined judgement. A deliberate "
+            "rule break that serves the image is a strength, not a fault."
+        )
+    if collection:
+        parts.append(
+            "These belong to one collection: shared style and palette are intended; judge "
+            "whether each piece still has its own subject and role."
+        )
+    if library_summary:
+        parts.append("Library pieces:\n- " + "\n- ".join(library_summary[:25]))
+    parts.append('Return {"reviews": [...]}, one review per candidate.')
+    return "\n\n".join(parts)
+
+
+def redevelop_prompt(
+    rejected: list[tuple[dict[str, Any], dict[str, Any] | None]],
+    *,
+    count: int,
+    start_ref: int,
+    brief: str,
+    art_direction: str,
+    development: str,
+    assignments: list[dict[str, str]],
+    taste: str = "",
+) -> str:
+    """CONCEPT REDEVELOPMENT (ADR 0038): too few candidates passed the art director, so
+    fresh ones are written from scratch with what made the rejected ones weak."""
+    why = []
+    for c, r in rejected[:16]:
+        reason = (r or {}).get("weaknesses") or (r or {}).get("improvement") or ""
+        why.append(
+            f"- {c.get('hero_subject') or c['fingerprint'].get('subject', '')}: "
+            f"{(r or {}).get('verdict', 'weak')}. {reason}".strip()
+        )
+    lines = []
+    for i, a in enumerate(assignments[:count]):
+        s = cs.get(a["strategy"])
+        how = cs.describe(s) if s else a.get("method", a["strategy"])
+        interp = (
+            f" Interpretation: {adm.describe(a['interpretation'])}."
+            if a.get("interpretation")
+            else ""
+        )
+        lines.append(f"ref {i}: strategy {a['strategy']} — {how}{interp}")
+    parts = [
+        "CONCEPT REDEVELOPMENT. The art director rejected these candidates because the "
+        "subjects were too weak, predictable or ordinary:\n" + "\n".join(why),
+        "The brief:\n" + brief.strip()[:2500],
+        art_direction,
+        development,
+        taste,
+        f"Write {count} new concepts from scratch (refs 0..{count - 1}), each built around "
+        "a compelling subject in a charged moment. Do not rework the rejected ones. Same "
+        "fields as before, including a fingerprint.\n" + "\n".join(lines),
+        'Return {"niche_map": [], "concepts": [...], "proposed_strategies": []}.',
+    ]
+    _ = start_ref
+    return "\n\n".join(p for p in parts if p)
 
 
 def direction_prompt(
@@ -584,6 +757,7 @@ def revision_prompt(
     brief: str,
     art_direction: str,
     taste: str = "",
+    development: str = "",
 ) -> str:
     """CONCEPT REVISION: the concepts the art director failed, each with what failed, to
     be rewritten before any image is made. Same refs; the idea may change, the brief and
@@ -612,7 +786,17 @@ def revision_prompt(
         "The brief:\n" + brief.strip()[:2500],
         art_direction,
         taste,
+        development,
         "Concepts to revise:\n" + "\n\n".join(blocks),
+        (
+            "Where subject_strength or desirability failed, or the art director asked to "
+            "replace the subject: do not polish the old subject. Keep the emotional core "
+            "and find a new, compelling hero_subject (a figure, creature, character or "
+            "transformed thing in a charged moment); an ordinary object may stay only as "
+            "a supporting detail."
+            if development
+            else ""
+        ),
         "Return every concept complete with the same fields as before (and the same "
         "ref), including a fresh fingerprint. Do not illustrate the slogan or the "
         "audience literally; do not use any of the looks to avoid.\n"
@@ -694,9 +878,15 @@ def parse_critique(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
 
 
 def quality(review: dict[str, Any] | None, has_words: bool, method: str = "") -> float:
-    """One 0-10 number from a review: craft and appeal up, cliché down, verdict counts."""
+    """One 0-10 number from a review: craft and appeal up, cliché down, verdict counts.
+
+    A review with the visual desirability test (ADR 0038) is weighed on what would be
+    seen: half the number is the test, the rest leans on visual potential and emotional
+    impact, and message clarity (how well the explanation reads) barely counts."""
     if not review:
         return 5.0
+    if review.get("desirability"):
+        return _visual_quality(review, has_words, method)
     s = review["scores"]
     keys = [
         "originality", "emotional_impact", "message_clarity", "visual_potential",
@@ -714,6 +904,43 @@ def quality(review: dict[str, Any] | None, has_words: bool, method: str = "") ->
     return round(max(0.0, min(10.0, base)), 3)
 
 
+VERDICT_BONUS = {"develop": 0.4, "revise": 0.0, "replace_subject": -1.5, "drop": -2.5}
+
+
+def _visual_quality(review: dict[str, Any], has_words: bool, method: str) -> float:
+    s = review["scores"]
+    keys = [
+        "visual_potential", "emotional_impact", "originality", "commercial_appeal",
+        "brief_fit", "message_clarity",
+    ]  # fmt: skip
+    weights = [1.6, 1.4, 1.1, 0.8, 0.8, 0.3]
+    vals = [float(s[k]) for k in keys]
+    if has_words and s.get("slogan_quality", 0) > 0:
+        vals.append(float(s["slogan_quality"]))
+        weights.append(0.6)
+    base = sum(v * w for v, w in zip(vals, weights, strict=True)) / sum(weights)
+    des = amb.desirability_score(review.get("desirability"))
+    if des is not None:
+        base = 0.5 * base + 0.5 * (1 + 9 * des)
+    base -= max(0.0, float(s["cliche_risk"]) - 5) * 0.35
+    base += VERDICT_BONUS.get(review["verdict"], 0.0)
+    base -= adm.check_penalty(review, method)
+    return round(max(0.0, min(10.0, base)), 3)
+
+
+def passes(review: dict[str, Any] | None, low_effort: bool = False) -> bool:
+    """Whether a candidate may be drawn as it stands (ADR 0038): not dropped or sent for a
+    new subject, the desirability test passed, and no ordinary object as its whole idea."""
+    if low_effort:
+        return False
+    if not review:
+        return True
+    if review.get("verdict") in ("drop", "replace_subject"):
+        return False
+    des = amb.desirability_score(review.get("desirability"))
+    return des is None or des >= amb.DESIRABILITY_PASS
+
+
 def select(
     concepts: list[dict[str, Any]],
     reviews: dict[int, dict[str, Any]],
@@ -725,6 +952,8 @@ def select(
     diversity_weight: float = 1.0,
     explore_from: int | None = None,
     reserve_within: int | None = None,
+    penalties: dict[int, float] | None = None,
+    failing: set[int] | None = None,
 ) -> list[dict[str, Any]]:
     """Greedy quality + diversity selection (maximal marginal relevance).
 
@@ -735,19 +964,33 @@ def select(
     With `explore_from` (Creative DNA in use) concepts from that ref on were written free
     of taste, and about one pick in three is reserved for them so taste cannot narrow
     everything. `reserve_within` is how many picks are actually rendered (the rest are
-    spares): the reserved exploration picks fall inside that many."""
+    spares): the reserved exploration picks fall inside that many.
+
+    `penalties` (ref -> points) come from outside the critique (the low-effort guard);
+    `failing` refs failed the art director's gate and are treated like dropped ones: they
+    are drawn only when nothing better is left (and are then rewritten first)."""
+    pen = penalties or {}
+    fail = failing or set()
     scored = [
         (
             c,
-            quality(
-                reviews.get(c["ref"]),
-                bool((c.get("slogan") or {}).get("text")),
-                str(c.get("interpretation") or ""),
+            round(
+                quality(
+                    reviews.get(c["ref"]),
+                    bool((c.get("slogan") or {}).get("text")),
+                    str(c.get("interpretation") or ""),
+                )
+                - pen.get(c["ref"], 0.0),
+                3,
             ),
         )
         for c in concepts
     ]
-    keep = [x for x in scored if (reviews.get(x[0]["ref"]) or {}).get("verdict") != "drop"]
+    keep = [
+        x
+        for x in scored
+        if (reviews.get(x[0]["ref"]) or {}).get("verdict") != "drop" and x[0]["ref"] not in fail
+    ]
     limit = min(count, reserve_within or count)
     # Dropped concepts come back only if the kept ones cannot fill the rendered picks;
     # otherwise they can at most be spares, after every kept concept.

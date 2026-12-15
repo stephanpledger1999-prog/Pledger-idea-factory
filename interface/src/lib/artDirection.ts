@@ -87,33 +87,63 @@ export const CONTROLS: ControlDef[] = [
   },
 ];
 
+/** Creative ambition (ADR 0038): how far the art reaches. `null` = from the output
+ *  (statement for garment graphics, minimalist for logos and emblems, artistic otherwise). */
+export const AMBITIONS: { key: NonNullable<Controls["ambition"]>; label: string; hint: string }[] = [
+  { key: "minimalist", label: "Minimalist", hint: "One strong mark or silhouette. For logos, small emblems and when you want restraint." },
+  { key: "commercial", label: "Commercial", hint: "Broad appeal, instantly readable, a subject people buy without an explanation." },
+  { key: "artistic", label: "Artistic", hint: "A crafted illustration with a real subject, mood and point of view." },
+  { key: "imaginative", label: "Highly imaginative", hint: "Surreal or mythic: scenes that could not exist, drawn convincingly." },
+  { key: "experimental", label: "Experimental", hint: "Takes creative risks with form, medium and composition." },
+  { key: "statement", label: "Statement piece", hint: "Premium back-print art: a powerful subject, real emotion, dense craft." },
+];
+
+export type DialKey = keyof NonNullable<Controls["dials"]>;
+
+/** The eight ambition dials, 1 (low) to 5 (high); unset = from the ambition level. */
+export const DIALS: { key: DialKey; label: string; low: string; high: string }[] = [
+  { key: "complexity", label: "Visual complexity", low: "Few elements", high: "Layered scene" },
+  { key: "emotional_depth", label: "Emotional depth", low: "Light", high: "Heavy, precise emotion" },
+  { key: "symbolism", label: "Symbolism", low: "Plain", high: "Layered meaning" },
+  { key: "realism", label: "Realism", low: "Stylised", high: "Realistic anatomy and materials" },
+  { key: "darkness", label: "Darkness", low: "Bright", high: "Dark" },
+  { key: "drama", label: "Dramatic intensity", low: "Calm", high: "Decisive, dramatic moment" },
+  { key: "artistic_detail", label: "Artistic detail", low: "Clean", high: "Dense craft" },
+  { key: "creative_risk", label: "Creative risk", low: "Safe", high: "Bold risks" },
+];
+
 /** The nine interpretation methods (advanced). Empty = rotate through what the
  *  Interpretation setting allows. */
 export const METHODS: { key: string; label: string; hint: string }[] = [
   { key: "literal", label: "Literal", hint: "The subject itself, with a real idea behind it." },
-  { key: "symbolic", label: "Symbolic", hint: "One symbol or emblem that carries the meaning." },
+  { key: "symbolic", label: "Symbolic", hint: "A compelling subject charged with symbols, never a lone object." },
   { key: "metaphorical", label: "Metaphorical", hint: "The idea shown as something else that shares its essence." },
   { key: "psychological", label: "Psychological", hint: "The inner state: focus, doubt, obsession, calm." },
   { key: "mythological", label: "Mythological", hint: "Myth, legend or archetype: a fallen knight rising." },
   { key: "abstract", label: "Abstract", hint: "Form, rhythm and texture alone." },
   { key: "narrative", label: "Narrative", hint: "One moment of a story the viewer completes." },
-  { key: "atmospheric", label: "Atmospheric", hint: "Mood, light, weather and silence." },
-  { key: "minimalist", label: "Minimalist", hint: "One mark or shape, lots of space." },
+  { key: "atmospheric", label: "Atmospheric", hint: "Mood, light and weather around a subject that holds the eye." },
+  { key: "minimalist", label: "Minimalist", hint: "One mark or shape, lots of space. Best for logos and emblems." },
 ];
 
 /** "Symbolic · Mature · Bold" for a card or a summary line. */
 export function lookLine(c: Partial<Controls> | null | undefined): string {
   if (!c) return "";
-  return CONTROLS.map((d) => {
+  const ambition = AMBITIONS.find((a) => a.key === c.ambition)?.label;
+  return [ambition ?? "", ...CONTROLS.map((d) => {
     const v = c[d.key];
     const level = d.levels.find((l) => l.key === v);
     if (!level) return "";
     return d.key === "interpretation" ? level.label : `${d.label.replace("Art maturity", "Maturity")} ${level.label.toLowerCase()}`;
-  })
+  })]
     .filter(Boolean)
     .join(" · ");
 }
 
 export function sameControls(a: Partial<Controls> | null | undefined, b: Partial<Controls> | null | undefined): boolean {
-  return CONTROLS.every((d) => (a?.[d.key] ?? null) === (b?.[d.key] ?? null));
+  return (
+    CONTROLS.every((d) => (a?.[d.key] ?? null) === (b?.[d.key] ?? null)) &&
+    (a?.ambition ?? null) === (b?.ambition ?? null) &&
+    DIALS.every((d) => (a?.dials?.[d.key] ?? null) === (b?.dials?.[d.key] ?? null))
+  );
 }

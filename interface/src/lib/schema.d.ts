@@ -5578,10 +5578,13 @@ export interface components {
          *     apply; maturity, intensity and detail are None when the person left them open.
          */
         ArtControls: {
+            /** Ambition */
+            ambition?: ("minimalist" | "commercial" | "artistic" | "imaginative" | "experimental" | "statement") | null;
             /** Anime Influence */
             anime_influence?: ("subtle" | "recognizable" | "full_manga") | null;
             /** Detail */
             detail?: ("minimal" | "detailed" | "intricate") | null;
+            dials?: components["schemas"]["Dials"];
             /** Gym Imagery */
             gym_imagery?: ("none" | "subtle" | "prominent") | null;
             /** Intensity */
@@ -7521,6 +7524,28 @@ export interface components {
             unit_cost_total_usd: number;
             /** Version */
             version: number;
+        };
+        /**
+         * Dials
+         * @description 1 (low) .. 5 (high); None = left to the ambition level.
+         */
+        Dials: {
+            /** Artistic Detail */
+            artistic_detail?: number | null;
+            /** Complexity */
+            complexity?: number | null;
+            /** Creative Risk */
+            creative_risk?: number | null;
+            /** Darkness */
+            darkness?: number | null;
+            /** Drama */
+            drama?: number | null;
+            /** Emotional Depth */
+            emotional_depth?: number | null;
+            /** Realism */
+            realism?: number | null;
+            /** Symbolism */
+            symbolism?: number | null;
         };
         /** Digest */
         Digest: {

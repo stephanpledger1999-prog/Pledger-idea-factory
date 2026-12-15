@@ -961,6 +961,25 @@
         "additionalProperties": false,
         "description": "The six simple settings. Gym imagery and anime influence are None when they do not\napply; maturity, intensity and detail are None when the person left them open.",
         "properties": {
+          "ambition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minimalist",
+                  "commercial",
+                  "artistic",
+                  "imaginative",
+                  "experimental",
+                  "statement"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambition"
+          },
           "anime_influence": {
             "anyOf": [
               {
@@ -992,6 +1011,9 @@
               }
             ],
             "title": "Detail"
+          },
+          "dials": {
+            "$ref": "#/components/schemas/Dials"
           },
           "gym_imagery": {
             "anyOf": [
@@ -6264,6 +6286,118 @@
           "open_questions"
         ],
         "title": "DevelopmentSummary",
+        "type": "object"
+      },
+      "Dials": {
+        "additionalProperties": false,
+        "description": "1 (low) .. 5 (high); None = left to the ambition level.",
+        "properties": {
+          "artistic_detail": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artistic Detail"
+          },
+          "complexity": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complexity"
+          },
+          "creative_risk": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Creative Risk"
+          },
+          "darkness": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Darkness"
+          },
+          "drama": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drama"
+          },
+          "emotional_depth": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emotional Depth"
+          },
+          "realism": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realism"
+          },
+          "symbolism": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbolism"
+          }
+        },
+        "title": "Dials",
         "type": "object"
       },
       "Digest": {

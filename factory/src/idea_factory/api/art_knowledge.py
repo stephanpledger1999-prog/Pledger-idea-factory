@@ -279,7 +279,7 @@ def why_it_works(artwork_id: UUID, ctx: DB) -> WhyItWorks:
         keys += d.get("knowledge") or []
     ev = store.latest_evaluation(ctx.conn, artwork_id, "visual_quality")
     critique = None
-    if ev and str(ev.get("evaluator", "")).startswith(cr.CRITIC_VERSION):
+    if ev and str(ev.get("evaluator", "")).startswith(cr.CRITIC_VERSIONS):
         scores: dict[str, Any] = ev["scores"]
         critique = {**scores, "evaluator": ev["evaluator"], "at": ev.get("created_at")}
         keys += cr.knowledge_keys(scores)

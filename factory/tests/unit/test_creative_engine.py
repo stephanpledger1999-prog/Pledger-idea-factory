@@ -255,8 +255,11 @@ def test_art_estimate_counts_a_look_at_every_refinement() -> None:
     hq = qm.get("high_quality")
     assert hq.director
     assert hq.refine >= 1
+    # A look at each render: the piece and its refinements, and its one redo (ADR 0038):
+    # a recomposition, or a spare with its own refinements when the piece is replaced.
+    looks = 1 + hq.refine
     assert art_calls(4, "high_quality", True) - art_calls(4, "high_quality", False) == 4 * (
-        1 + hq.refine
+        looks + hq.redo * looks
     )
     assert art_calls(4, "quick", True) - art_calls(4, "quick", False) == 4
 

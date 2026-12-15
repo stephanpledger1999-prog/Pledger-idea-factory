@@ -16,6 +16,10 @@ QualityModeName = Literal[
 ]
 
 
+CANDIDATE_CAP = 36  # a batch of four pieces at most: 9 per piece
+CANDIDATE_CHUNK = 12  # candidates per concept call (and per critique call)
+
+
 @dataclass(frozen=True)
 class QualityMode:
     name: str
@@ -27,6 +31,20 @@ class QualityMode:
     director: bool  # vision review of every rendered piece
     refine: int  # targeted refinement renders per piece, at most
     brand_locked: bool = False
+    # Pipeline v2 since the creative overhaul (ADR 0038): competing candidates written per
+    # piece before one is chosen, and how many times per piece the art director may have
+    # a rejected image recomposed or replaced by a spare concept.
+    candidates_per_piece: int = 8
+    redo: int = 1
+
+    def candidate_count(self, pieces: int) -> int:
+        """8 to 12 candidates per piece, at most CANDIDATE_CAP for a whole batch."""
+        return max(8, min(CANDIDATE_CAP, pieces * self.candidates_per_piece))
+
+    def candidate_calls(self, pieces: int) -> int:
+        """Concept and critique calls for the candidates, written CANDIDATE_CHUNK at a time."""
+        chunks = -(-self.candidate_count(pieces) // CANDIDATE_CHUNK)
+        return 2 * chunks
 
     def concept_count(self, pieces: int) -> int:
         # At most 20 per call to keep the concept call focused, but never fewer than the
@@ -56,6 +74,8 @@ MODES: dict[str, QualityMode] = {
             alternatives=False,
             director=False,
             refine=0,
+            candidates_per_piece=0,
+            redo=0,
         ),
         QualityMode(
             "balanced",
@@ -78,6 +98,7 @@ MODES: dict[str, QualityMode] = {
             alternatives=False,
             director=True,
             refine=1,
+            candidates_per_piece=10,
         ),
         QualityMode(
             "deep_exploration",
@@ -89,6 +110,7 @@ MODES: dict[str, QualityMode] = {
             alternatives=True,
             director=True,
             refine=0,
+            candidates_per_piece=12,
         ),
         QualityMode(
             "brand_consistent",

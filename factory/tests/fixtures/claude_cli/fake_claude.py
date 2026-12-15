@@ -684,6 +684,9 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("ART DIRECTION"):
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     made = [directed(int(n), int(r)) for n, r in blocks]
+    if "overhaul-test" in stdin and made:
+        # ADR 0038 test: the first piece is an ordinary object the art director rejects.
+        made[0]["subject"] = "a single iron plate on a gym floor"
     if "decisions: 4 to 8" in stdin:
         made = [with_decisions(b) for b in made]
     result(structured={"briefs": made})

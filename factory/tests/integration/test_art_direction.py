@@ -67,7 +67,7 @@ def test_make_art_follows_the_art_direction_settings(  # type: ignore[no-untyped
         # original idea; the ones not chosen were not worth a rewrite.
         rows = c.execute("SELECT selected, concept FROM creative_concept").fetchall()
         chosen = [x for sel, x in rows if sel]
-        assert len(chosen) == 4
+        assert len(chosen) == 6  # four pieces and two spares (ADR 0038)
         for x in chosen:
             assert x["revision"]["failed"] == ["literalness"]
             assert x["title"].startswith("Revised ")
@@ -214,10 +214,12 @@ def test_direction_settings_references_and_scoped_feedback(
     d = _save(client)
     did = d["id"]
     # Six settings with words for every level; the starter is mature, symbolic, behind.
-    assert d["controls"] == {
+    assert {k: v for k, v in d["controls"].items() if k not in ("ambition", "dials")} == {
         "interpretation": "symbolic", "maturity": "mature", "intensity": "bold",
         "detail": "intricate", "gym_imagery": "subtle", "anime_influence": "recognizable",
     }  # fmt: skip
+    # The creative ambition (ADR 0038) is left to the output until the person picks one.
+    assert d["controls"]["ambition"] is None
     assert "Symbolic" in d["look"]
     # An uploaded reference with chosen traits; an artwork trait must be a reference.
     up = client.post(

@@ -1043,17 +1043,28 @@ def _art_pipeline(args: argparse.Namespace, conn: psycopg.Connection, env: str) 
 def _look(args: argparse.Namespace) -> dict[str, Any]:
     """Art direction settings from the command line (ADR 0033): --look interpretation=
     symbolic maturity=mature ... and --avoid-look "chibi characters" ..."""
+    from idea_factory.generation.creative import ambition as amb
     from idea_factory.generation.creative import art_direction as adm
 
-    controls: dict[str, str] = {}
+    controls: dict[str, Any] = {}
+    dials: dict[str, int] = {}
     for item in getattr(args, "look", None) or []:
         key, _, value = item.partition("=")
+        if key == "ambition" and value in amb.AMBITIONS:
+            controls["ambition"] = value
+            continue
+        if key in amb.DIALS and value in {"1", "2", "3", "4", "5"}:
+            dials[key] = int(value)
+            continue
         if key not in adm.CONTROLS or value not in adm.CONTROLS[key][1]:
             sys.exit(
                 f"--look {item}: use SETTING=LEVEL, e.g. interpretation=symbolic; settings: "
                 + "; ".join(f"{k} ({'/'.join(v[1])})" for k, v in adm.CONTROLS.items())
+                + f"; ambition ({'/'.join(amb.AMBITIONS)}); dials 1-5: {', '.join(amb.DIALS)}"
             )
         controls[key] = value
+    if dials:
+        controls["dials"] = dials
     avoid = list(getattr(args, "avoid_look", None) or [])
     if not (controls or avoid):
         return {}
@@ -1104,7 +1115,7 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
         # Legacy prompts vs the v1 engine (ADR 0030), or the v1 engine vs pipeline v2
         # (ADR 0032), judged by the critic configured now.
         version = "v1" if args.baseline == "legacy" else "v2"
-        judge = f"{cr.CRITIC_VERSION}@{cset.critic(conn, env)[0]}" if version == "v2" else ""
+        judge = f"{cr.CRITIC_VERSION_V3}@{cset.critic(conn, env)[0]}" if version == "v2" else ""
         row = conn.execute(
             """INSERT INTO creative_benchmark (business_id, name, categories, per_arm,
                    engine_mode, created_by, baseline, engine_version, judge)
@@ -1281,6 +1292,13 @@ def cmd_review_art(args: argparse.Namespace) -> None:
         else:
             line = _review_line({"counts": result.get("counts") or {}})
             print(f"Critique ({result.get('critic')}): {line}. {result['summary']}")
+            ad = result.get("art_director") or {}
+            if result.get("score") is not None and ad:
+                print(
+                    f"Score: {result['score']}/100 (target {ad.get('target')}). "
+                    f"Art director: {str(ad.get('verdict', '')).replace('_', ' ')}"
+                    + (f" ({'; '.join(ad['reasons'])})" if ad.get("reasons") else "")
+                )
     finally:
         DBOS.destroy()
         conn.close()
@@ -2875,6 +2893,7 @@ def build_parser() -> argparse.ArgumentParser:
     from idea_factory.cli_creative import add_commands
     from idea_factory.cli_dna import add_commands as add_dna_commands
     from idea_factory.cli_equipment import add_commands as add_equipment_commands
+    from idea_factory.cli_rubric import add_commands as add_rubric_commands
     from idea_factory.cli_semantic import add_commands as add_semantic_commands
     from idea_factory.cli_studio import add_commands as add_studio_commands
 
@@ -2884,6 +2903,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_dna_commands(sub, image_args)
     add_brand_commands(sub, image_args)
     add_semantic_commands(sub)
+    add_rubric_commands(sub)
     add_backup_commands(sub)
     return p
 

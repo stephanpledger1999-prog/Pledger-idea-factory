@@ -63,7 +63,7 @@ def test_v2_studies_builds_on_knowledge_critiques_and_fixes_one_region(  # type:
             "SELECT status, origin FROM art_knowledge WHERE name = 'Chalk dust as tone'"
         ).fetchone() == ("proposed", "model")
         concepts = c.execute("SELECT concept, version FROM creative_concept").fetchall()
-        assert {v for _, v in concepts} == {"concepts-v4"}
+        assert {v for _, v in concepts} == {"concepts-v5"}
         # Unknown keys a model invents are dropped.
         assert all("not_a_key" not in k["influences"] for k, _ in concepts)
         arts = c.execute(
@@ -76,7 +76,7 @@ def test_v2_studies_builds_on_knowledge_critiques_and_fixes_one_region(  # type:
         assert len(revisions) == 2
         for _id, brief, *_ in originals:
             assert brief["engine"] == "v2"
-            assert brief["prompt_version"].startswith("creative-engine-v2/direction-v3/")
+            assert brief["prompt_version"].startswith("creative-engine-v2.1/direction-v3/")
             assert brief["decisions"]
             assert all(d["purpose"] for d in brief["decisions"])
             assert all("made_up_key" not in d["knowledge"] for d in brief["decisions"])
@@ -93,7 +93,7 @@ def test_v2_studies_builds_on_knowledge_critiques_and_fixes_one_region(  # type:
                WHERE kind = 'visual_quality'"""
         ).fetchall()
         assert len(rows) == 4
-        assert {r[0] for r in rows} == {"critique-v2@codex_cli"}
+        assert {r[0] for r in rows} == {"critique-v3@codex_cli"}
         assert all(r[1] is None for r in rows)  # no overall score
         assert all(len(r[2]["findings"]) == 11 for r in rows)
         assert sum(1 for r in rows if (r[2].get("fix_check") or {}).get("resolved")) == 2
@@ -166,7 +166,7 @@ def test_vision_check_gates_claude_as_critic(db_url: str, fake_cli) -> None:  # 
             "SELECT evaluator, scores FROM artwork_evaluation WHERE kind = 'visual_quality'"
         ).fetchone()
         assert row is not None
-        assert row[0] == "critique-v2@claude_cli"
+        assert row[0] == "critique-v3@claude_cli"
         assert row[1]["critic"] == "claude_cli"
 
 
@@ -190,17 +190,17 @@ def test_benchmark_v1_engine_against_v2_with_one_judge(db_url: str, fake_cli) ->
         ).fetchall()
         assert [a[0] for a in arms] == ["baseline", "engine"]
         assert arms[0][1].startswith("creative-engine-v1/")
-        assert arms[1][1].startswith("creative-engine-v2/")
+        assert arms[1][1].startswith("creative-engine-v2.1/")
         # Both arms judged by the same critique; the v1 arm's own review does not count.
         judged = c.execute(
             """SELECT count(DISTINCT e.artwork_id) FROM artwork_evaluation e
                JOIN creative_benchmark_item i ON i.artwork_id = e.artwork_id
-               WHERE e.evaluator = 'critique-v2@codex_cli'"""
+               WHERE e.evaluator = 'critique-v3@codex_cli'"""
         ).fetchone()
         assert judged == (2,)
     rep = json.loads(_cli(db_url, fake_cli, "benchmark", "report", bid).stdout)
     assert rep["engine_version"] == "v2"
-    assert rep["judge"] == "critique-v2@codex_cli"
+    assert rep["judge"] == "critique-v3@codex_cli"
     assert rep["category_info"]["humor_slang"]["brief"].startswith("Tee that uses lifter slang")
     for arm in ("baseline", "engine"):
         o = rep["overall"][arm]

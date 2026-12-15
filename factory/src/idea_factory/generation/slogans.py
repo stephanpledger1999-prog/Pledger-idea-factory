@@ -17,12 +17,13 @@ import psycopg
 from dbos import DBOS
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from idea_factory.generation.creative import ambition as amb
 from idea_factory.knowledge import directions as dr
 from idea_factory.knowledge import taste
 from idea_factory.ops.dispatch import dispatch
 
 WORKFLOW = "slogan_writing"
-PROMPT_VERSION = "slogans-v1"
+PROMPT_VERSION = "slogans-v2"
 
 SYSTEM_PROMPT = (
     "You are the copywriter of an independent streetwear and design studio. You write short, "
@@ -128,11 +129,20 @@ def build_prompt(
         parts.append(f"Already tried for this artwork (do not repeat or lightly reword): {tried}")
     if note.strip():
         parts.append(f"The person adds: {' '.join(note.split())[:300]}")
+    parts.append(amb.SLOGAN_RULES)
     parts.append(
-        "Rules: original lines only, under 8 words each, no famous slogans, lyrics, film "
+        "Explore different kinds of line across the set: a narrative fragment, a "
+        "philosophical statement, an emotional observation, a line spoken from inside the "
+        "story, culturally precise language. Never: "
+        + ", ".join(f'"{g}"' for g in amb.GENERIC_SLOGANS[:14])
+        + " or anything like them."
+    )
+    parts.append(
+        "Rules: original lines only, under 9 words each, no famous slogans, lyrics, film "
         "quotes, brand names or trademarks. Make the lines genuinely different from each "
-        "other (structure, angle, humour), not variations of one line. For each, `why` says "
-        'in one sentence why it suits the artwork. Return {"slogans": [...]}.'
+        "other (structure, angle, voice), not variations of one line. For each, `why` says "
+        "in one sentence what the line adds to the artwork that the image does not already "
+        'say. Return {"slogans": [...]}.'
     )
     return "\n\n".join(parts)
 
@@ -150,8 +160,8 @@ def store_slogans_step(
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         for s in batch.slogans:
             text = " ".join(s.text.split()).strip(" \"'“”")
-            if not text:
-                continue
+            if not text or amb.generic_slogan(text):
+                continue  # a generic motivational phrase is not kept (ADR 0038)
             cur = conn.execute(
                 """INSERT INTO design_slogan (business_id, artwork_id, text, why, source,
                        direction_id, project_id, operation_id, created_by)
