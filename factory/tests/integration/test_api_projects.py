@@ -367,6 +367,9 @@ class _FakeJobs:
             started_at=datetime.now(UTC), finished_at=None, exit_code=None, log_tail=[],
         )  # fmt: skip
 
+    def shutdown(self, timeout: float = 30.0) -> None:
+        """The app closing stops nothing here (no real workers)."""
+
 
 def test_runs_are_recorded_then_started_as_jobs(
     client: TestClient,  # noqa: F811
