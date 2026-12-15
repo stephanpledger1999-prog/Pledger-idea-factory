@@ -768,7 +768,9 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
     # rendered only to replace a piece the art director rejected (ADR 0038), within the
     # mode's redo allowance and caps.
     summary["surplus_briefs"] = max(0, len(briefs) - req.count)
-    queue = list(enumerate(briefs[: req.count]))
+    queue: list[tuple[int, dict[str, Any]]] = list(enumerate(briefs[: req.count]))
+    # A spare's queue number -> the index in summary["artworks"] of the piece it replaces.
+    replacing: dict[int, int] = {}
     spare_briefs = list(briefs[req.count :])
     replacements = req.count * quality.redo if (req.engine == "v2" and not req.legacy) else 0
     while queue:
@@ -855,6 +857,10 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                             req, art_id, brief, n, quality, entry, summary, dr, outstanding
                         )
                 summary["artworks"].append(entry)
+                if n in replacing:
+                    # The rejected original stays in the library but is not handed over.
+                    summary["artworks"][replacing[n]]["replaced"] = True
+                    entry["replaces"] = summary["artworks"][replacing[n]]["id"]
                 if stop:
                     summary["status"] = stop
                     return summary
@@ -865,7 +871,9 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                         replacements -= 1
                         spare = spare_briefs.pop(0)
                         entry["replaced_by"] = spare.get("title")
-                        queue.append((req.count + len(summary.get("replacements", [])), spare))
+                        sn = req.count + len(summary.get("replacements", []))
+                        replacing[sn] = len(summary["artworks"]) - 1
+                        queue.append((sn, spare))
                         summary.setdefault("replacements", []).append(
                             {"rejected": art_id, "with": spare.get("title")}
                         )
@@ -1159,6 +1167,20 @@ def _review_and_refine_v2(
             record["counts"] = again["review"]["counts"]
             record["fix_check"] = again["review"].get("fix_check")
             kept = cr.kept(again["review"])
+            dec = again["review"].get("art_director") or {}
+            before = current_review.get("score")
+            if (
+                kept
+                and dec
+                and (
+                    dec.get("action") == "replace"
+                    or (before is not None and (dec.get("score") or 0) < before)
+                )
+            ):
+                # The fix worked but the art director rejects the result (ADR 0038): the
+                # earlier version stays selected.
+                kept = False
+                record["rejected_by_director"] = dec.get("verdict")
             if kept:
                 current, current_review, rv = new_id, again["review"], again
         record["kept"] = kept
@@ -1214,6 +1236,27 @@ def _recompose_v2(
         + " Art director's redirect for this new version (a fresh composition, not an "
         "edit of an earlier image): " + redirect
     )
+    # The same references as the first render: character sheets keep a universe's cast,
+    # the person's reference images keep their look.
+    payload: dict[str, Any] = {"prompt": instruction, "workflow": RENDER_WORKFLOW}
+    refs = universe_refs_step(asdict(req), b.characters) if req.universe_id else None
+    inputs: list[str] = []
+    notes: list[str] = []
+    if refs and refs["paths"]:
+        inputs += refs["paths"]
+        notes.append(
+            "The attached images are character reference sheets: keep those characters"
+            " exactly as shown (face, outfit, signature details)."
+        )
+    ctx = req.run_ctx or {}
+    ref_images = ctx.get("reference_images") or []
+    if ref_images:
+        inputs = [r["path"] for r in ref_images] + inputs
+        notes.insert(0, reference_instruction(ref_images, ctx.get("novelty", "new_concept")))
+    if inputs:
+        payload["input_images"] = inputs
+        instruction = instruction + " " + " ".join(notes)
+        payload["prompt"] = instruction
     out = dispatch(
         {
             "environment": req.environment,
@@ -1223,7 +1266,7 @@ def _recompose_v2(
             "estimate_usd": "0",
             "budget_ids": [],
             "idempotency_key": f"{req.idempotency_key}/recompose{n}",
-            "payload": {"prompt": instruction, "workflow": RENDER_WORKFLOW},
+            "payload": payload,
             "max_attempts": 1,
         }
     )
@@ -1241,7 +1284,7 @@ def _recompose_v2(
     refinement = {"scope": "recompose", "redirect": redirect, "verdict": first.get("verdict")}
     new_id = record_art_step(
         fields, {**brief, "refinement": refinement, "concept_id": None},
-        out["operation_id"], out["result"], None, instruction,
+        out["operation_id"], out["result"], refs["ids"] if refs else None, instruction,
     )  # fmt: skip
     if not new_id:
         entry["recompose"] = {"status": "not_recorded"}

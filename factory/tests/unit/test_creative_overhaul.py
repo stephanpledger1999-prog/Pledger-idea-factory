@@ -152,3 +152,18 @@ def test_candidate_counts_stay_bounded() -> None:
     m = modes.get("balanced")
     assert m.candidate_count(1) >= 8
     assert m.candidate_count(10) == modes.CANDIDATE_CAP
+
+
+def test_taste_exploration_is_translated_per_concept_call() -> None:
+    from idea_factory.generation.creative.engine import chunk_taste
+    from idea_factory.knowledge import taste
+
+    note = taste.taste_text(
+        [("Stephan's taste", {"signals": 99, "aspects": {}, "notes": ["more figures"]})], 16, 24
+    )
+    assert "ref 16 to 23" in note
+    first = chunk_taste(note, 16, 0, 12)
+    assert "exploration" not in first
+    assert "more figures" in first
+    second = chunk_taste(note, 16, 12, 12)
+    assert "Concepts ref 4 to 11 are exploration" in second

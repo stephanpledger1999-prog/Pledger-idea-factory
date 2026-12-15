@@ -223,7 +223,9 @@ def art_calls(count: int, quality_mode: str, visual: bool) -> int:
     # chunk is in reasoning_calls), weak ones get one redevelopment round (write + critique)
     # and one rewrite. Each piece gets at most one redo: a recomposition (render + review)
     # or, when it is replaced, its spare rendered and reviewed like any other piece.
-    extra = (q.candidate_calls(min(count, 4)) - 2 + 3) if q.concept_stage else 0
+    first = min(count, 4)
+    planned = first + max(1, -(-first // 2))  # the pieces plus their spares, as planned
+    extra = (q.candidate_calls(planned) - 2 + 3) if q.concept_stage else 0
     per_piece = q.calls_per_piece() + looks
     redo = q.redo * max(2 + (1 if visual else 0), per_piece)
     return batches * (q.reasoning_calls() + study + 1 + extra) + count * (per_piece + redo)

@@ -970,7 +970,13 @@ def cmd_make_art(args: argparse.Namespace) -> None:
             result = DBOS.start_workflow(art_generation, req).get_result()
         _finish_guard(guard, result, "artwork", _artwork_items(conn, result.get("artworks", [])))
         if args.benchmark:
-            made = [a for a in result.get("artworks", []) if a.get("state") != "quarantined"]
+            # What the arm hands over: not quarantined, and not an original the art
+            # director replaced with a spare (ADR 0038; it stays in the library).
+            made = [
+                a
+                for a in result.get("artworks", [])
+                if a.get("state") != "quarantined" and not a.get("replaced")
+            ]
             conn.execute(
                 """INSERT INTO creative_benchmark_attempt
                        (benchmark_id, business_id, category, arm, calls, made, status)

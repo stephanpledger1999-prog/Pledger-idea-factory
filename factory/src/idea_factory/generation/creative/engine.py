@@ -12,6 +12,7 @@ restarted workflow repeats nothing it already did.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
@@ -215,6 +216,24 @@ def _taste(
         )
     note = taste.taste_text(profiles, explore, count)
     return (note, explore) if note else ("", None)
+
+
+_EXPLORE = re.compile(r" Concepts ref \d+ to \d+ are exploration: [^.]*\.")
+
+
+def chunk_taste(note: str, explore: int | None, start: int, n: int) -> str:
+    """The taste note for one call writing concepts start..start+n-1 (refs 0..n-1 in that
+    call): the batch's exploration range translated into the call's own refs."""
+    if not note or explore is None:
+        return note
+    line = ""
+    if explore < start + n:
+        lo, hi = max(explore, start) - start, n - 1
+        line = (
+            f" Concepts ref {lo} to {hi} are exploration: ignore these preferences on "
+            "purpose and try directions they have not seen."
+        )
+    return _EXPLORE.sub(line, note, count=1)
 
 
 # Knowledge and study (pipeline v2) -----------------------------------------------------------
@@ -851,7 +870,10 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 f"{c['title']}: {c.get('hero_subject') or c['fingerprint']['subject']}"
                 for c in concepts
             ],
-            **prompt_args,
+            **{
+                **prompt_args,
+                "taste": chunk_taste(plan["taste"], plan.get("explore_from"), start, len(part)),
+            },
         )
         key = "concepts" if start == 0 else f"concepts-{start}"
         call = _call(req, CONCEPT_WORKFLOW, key, prompt, cc.CONCEPT_SYSTEM, cc.concept_schema())
