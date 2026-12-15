@@ -1500,3 +1500,20 @@ def test_cutout_version_keeps_colour_and_clears_the_background(tmp_path: Any) ->
     assert rgba.getpixel((5, 5))[3] == 0
     assert rgba.getpixel((60, 80)) == (210, 170, 70, 255)
     assert op["background"]["applied"] is True
+
+
+def test_cutout_never_guesses_a_busy_background(tmp_path: Any) -> None:
+    from idea_factory.knowledge.colorways import make
+
+    busy = Image.new("RGBA", (120, 160), (10, 10, 10, 255))
+    busy.putpixel((119, 159), (240, 240, 240, 255))  # corners differ: not a plain background
+    for x in range(40, 80):
+        for y in range(40, 120):
+            busy.putpixel((x, y), (250, 250, 250, 255))  # light detail inside the art
+    src = tmp_path / "b.png"
+    busy.save(src)
+    out, op = make(src, "cutout", tmp_path)
+    with Image.open(out) as im:
+        rgba = im.convert("RGBA")
+    assert op["background"]["applied"] is False
+    assert rgba.getchannel("A").getextrema() == (255, 255)  # nothing removed

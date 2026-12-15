@@ -1815,25 +1815,28 @@ class LayoutIn(Acting):
 
 
 def _cut_out(ctx: Ctx, path: Path, parent: Any, actor: str) -> tuple[Image.Image, dict[str, Any]]:
-    """A cut-out copy of opaque art, stored as its own layer image, and what was removed."""
-    from idea_factory.knowledge.assets import AssetLineage, record_asset, store_file
-    from idea_factory.knowledge.colorways import knock_out
+    """A cut-out copy of opaque art, stored as its own layer image, and what was removed.
 
+    Only a plain background that touches the edges is removed (the conservative cut); when
+    that can't be done the art is used as it is, never guessed from ink contrast."""
+    from idea_factory.knowledge.adaptation import remove_background
+    from idea_factory.knowledge.assets import AssetLineage, record_asset, store_file
+
+    with Image.open(path) as im:
+        original = im.convert("RGBA")
+    img, removal = remove_background(original)
+    if not removal.get("applied"):
+        return original, removal
+    alpha = img.getchannel("A")
+    kept = sum(alpha.histogram()[128:]) / (img.width * img.height)
+    if kept < 0.02:  # it would remove the art itself (a plain image): keep it as it is
+        return original, removal | {
+            "applied": False,
+            "reason": "removing the background would remove the art; kept as is",
+        }
     with tempfile.TemporaryDirectory() as tmp:
-        cut, removal = knock_out(path, Path(tmp))
-        with Image.open(cut) as im:
-            img = im.convert("RGBA")
-        alpha = img.getchannel("A")
-        low = alpha.getextrema()[0]
-        kept = sum(alpha.histogram()[128:]) / (img.width * img.height)
-        if isinstance(low, int) and low == 255:  # nothing could be removed: keep the art
-            return img, removal | {"applied": False}
-        if kept < 0.02:  # it would remove the art itself (a plain image): keep it as it is
-            with Image.open(path) as im:
-                return im.convert("RGBA"), removal | {
-                    "applied": False,
-                    "reason": "removing the background would remove the art; kept as is",
-                }
+        cut = Path(tmp) / "cutout.png"
+        img.save(cut, "PNG", optimize=True)
         stored = store_file(asset_root(ctx), cut)
     asset_id = record_asset(
         ctx.conn,

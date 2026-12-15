@@ -207,13 +207,16 @@ def make(
             alpha = ImageChops.lighter(alpha, accent)
             op |= {"accents": f"saturation >= {ACCENT_SATURATION}, value >= {ACCENT_VALUE}"}
         out.putalpha(alpha)
+    elif kind == "cutout":
+        # Full colour: only a plain, edge-connected background is removed, never pixels
+        # guessed from ink contrast (that would eat light or dark details inside the art).
+        out, removal = remove_background(rgba)
+        op |= {"background": removal}
     else:
         alpha, removal = _art_alpha(rgba)
         op |= {"background": removal}
         if kind == "bw":
             out = ImageOps.autocontrast(rgba.convert("L"), cutoff=1).convert("RGBA")
-        elif kind == "cutout":
-            out = rgba.copy()
         elif kind == "inverted":
             out = ImageOps.invert(rgba.convert("RGB")).convert("RGBA")
         else:  # duotone
