@@ -18,7 +18,7 @@ jobs:
     # 24.04: its archive has the PostgreSQL 16 client tools the backup tests need
     # (the server here is 16; a newer pg_dump writes settings 16 rejects).
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: pgvector/pgvector:pg16
