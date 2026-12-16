@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui";
-import { CONTROLS, METHODS, type ControlKey } from "@/lib/artDirection";
+import { AMBITIONS, CONTROLS, DIALS, METHODS, type ControlKey, type DialKey } from "@/lib/artDirection";
 import type { Controls } from "@/lib/directions";
 
 /** A tiny picture of each level, so the choice makes sense without design words. Simple
@@ -183,9 +183,76 @@ export function ArtControls({
   disabled?: boolean;
 }) {
   const [advanced, setAdvanced] = useState(Boolean(methods?.length));
+  const dialsSet = Object.values(value.dials ?? {}).filter((v) => v != null).length;
+  const [showDials, setShowDials] = useState(dialsSet > 0);
   const set = (key: ControlKey, level: string | null) => onChange({ interpretation: "symbolic", ...value, [key]: level } as Controls);
+  const setAmbition = (a: Controls["ambition"]) => onChange({ interpretation: "symbolic", ...value, ambition: a } as Controls);
+  const setDial = (key: DialKey, level: number | null) =>
+    onChange({ interpretation: "symbolic", ...value, dials: { ...(value.dials ?? {}), [key]: level } } as Controls);
+  const ambition = AMBITIONS.find((a) => a.key === value.ambition);
   return (
     <div className="space-y-3" data-testid="art-controls">
+      <fieldset className="min-w-0" data-testid="control-ambition">
+        <legend className="text-xs text-text">
+          Creative ambition <span className="text-mute">· how far the art reaches</span>
+        </legend>
+        <div className="mt-1 flex flex-wrap gap-1" role="radiogroup" aria-label="Creative ambition">
+          {[{ key: null, label: "Auto", hint: "From the output: statement for shirts, minimalist for logos and emblems." }, ...AMBITIONS].map((a) => {
+            const on = (value.ambition ?? null) === a.key;
+            return (
+              <button
+                key={a.key ?? "auto"}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={disabled}
+                title={a.hint}
+                onClick={() => setAmbition(a.key)}
+                data-testid={`control-ambition-${a.key ?? "auto"}`}
+                className={cx("rounded-md border px-2 py-1 text-[11px]", on ? "border-gold bg-gold/10 text-gold-hi" : "border-line text-mute hover:border-gold/60 hover:text-text")}
+              >
+                {a.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-0.5 text-[11px] text-mute">{ambition ? ambition.hint : "Auto: statement art for shirts and prints, minimalist for logos and small emblems."}</p>
+        <button type="button" className="mt-1 text-xs text-gold hover:underline" onClick={() => setShowDials(!showDials)} aria-expanded={showDials}>
+          {showDials ? "▾" : "▸"} Fine-tune the ambition{dialsSet ? `: ${dialsSet} set` : ""}
+        </button>
+        {showDials && (
+          <div className="mt-1 grid gap-2 sm:grid-cols-2" data-testid="ambition-dials">
+            {DIALS.map((d) => {
+              const v = value.dials?.[d.key] ?? null;
+              return (
+                <div key={d.key} className="text-[11px]" data-testid={`dial-${d.key}`}>
+                  <div className="flex items-center justify-between text-text">
+                    <span>{d.label}</span>
+                    <button type="button" className={cx("text-[10px]", v == null ? "text-gold" : "text-mute hover:text-gold")} disabled={disabled} onClick={() => setDial(d.key, null)}>
+                      {v == null ? "Auto" : "Reset"}
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={5}
+                    step={1}
+                    value={v ?? 3}
+                    disabled={disabled}
+                    aria-label={d.label}
+                    onChange={(e) => setDial(d.key, Number(e.target.value))}
+                    className={cx("w-full accent-[var(--color-gold,#c9a227)]", v == null && "opacity-40")}
+                  />
+                  <div className="flex justify-between text-mute">
+                    <span>{d.low}</span>
+                    <span>{d.high}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         {CONTROLS.map((c) => {
           const current = (value[c.key] as string | null | undefined) ?? (c.key === "interpretation" ? "symbolic" : null);

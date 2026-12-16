@@ -12,6 +12,7 @@ restarted workflow repeats nothing it already did.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
@@ -19,6 +20,7 @@ from uuid import UUID, uuid4
 import psycopg
 from dbos import DBOS
 
+from idea_factory.generation.creative import ambition as amb
 from idea_factory.generation.creative import art_direction as adm
 from idea_factory.generation.creative import concepts as cc
 from idea_factory.generation.creative import critic as cr
@@ -27,6 +29,7 @@ from idea_factory.generation.creative import intents
 from idea_factory.generation.creative import legacy as old_prompts
 from idea_factory.generation.creative import modes as qm
 from idea_factory.generation.creative import niches as nm
+from idea_factory.generation.creative import rubric as rb
 from idea_factory.generation.creative import strategies as cs
 from idea_factory.generation.creative import study as st
 from idea_factory.generation.creative import templates as tp
@@ -42,6 +45,8 @@ DIRECTION_WORKFLOW = "creative_direction"
 REVIEW_WORKFLOW = "visual_quality"
 ENGINE_VERSION = "creative-engine-v1"
 ENGINE_VERSION_V2 = "creative-engine-v2"
+# The creative overhaul (ADR 0038) runs inside pipeline v2.
+ENGINE_VERSION_V2_OVERHAUL = "creative-engine-v2.1"
 STUDY_WORKFLOW = st.STUDY_WORKFLOW
 # Familiar AI-image habits every v2 critique looks for, whatever the brief.
 ALWAYS_CHECK = (
@@ -57,6 +62,15 @@ def _db() -> psycopg.Connection:
 # Planning ---------------------------------------------------------------------------------
 
 
+def spares(req: ArtRequest) -> int:
+    """Concepts selected beyond the pieces asked for. v1: one for a run (an excluded brief
+    is replaced). v2 since ADR 0038: about one for every two pieces, so the art director
+    can have a rejected image replaced by the next strongest concept."""
+    if req.engine == "v2":
+        return max(1, -(-req.count // 2))
+    return 1 if req.run_id else 0
+
+
 @DBOS.step()
 def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
     """Strategy and angle for every concept, the niche, and what the library already has."""
@@ -67,7 +81,14 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
     req = ArtRequest(**req_fields)
     quality = qm.get(mode_name)
     business = UUID(req.business_id)
-    count = quality.concept_count(req.count + (1 if req.run_id else 0))
+    pieces = req.count + spares(req)
+    # Pipeline v2 writes 8 to 12 competing candidates per piece (ADR 0038); v1 is the
+    # benchmark baseline and keeps its own count.
+    count = (
+        quality.candidate_count(pieces)
+        if req.engine == "v2" and quality.concept_stage
+        else quality.concept_count(pieces)
+    )
     with _db() as conn:
         found = nm.detect(req.areas, req.mode, req.extra_direction, req.output_type)
         maps = [m for m in (store.niche_map(conn, business, k) for k in found) if m]
@@ -197,6 +218,24 @@ def _taste(
     return (note, explore) if note else ("", None)
 
 
+_EXPLORE = re.compile(r" Concepts ref \d+ to \d+ are exploration: [^.]*\.")
+
+
+def chunk_taste(note: str, explore: int | None, start: int, n: int) -> str:
+    """The taste note for one call writing concepts start..start+n-1 (refs 0..n-1 in that
+    call): the batch's exploration range translated into the call's own refs."""
+    if not note or explore is None:
+        return note
+    line = ""
+    if explore < start + n:
+        lo, hi = max(explore, start) - start, n - 1
+        line = (
+            f" Concepts ref {lo} to {hi} are exploration: ignore these preferences on "
+            "purpose and try directions they have not seen."
+        )
+    return _EXPLORE.sub(line, note, count=1)
+
+
 # Knowledge and study (pipeline v2) -----------------------------------------------------------
 
 
@@ -308,23 +347,37 @@ def select_step(
     reviews = cc.parse_critique(critique, {c["ref"] for c in concepts})
     business = UUID(req.business_id)
     collection = req.output_type == "collections" or quality.brand_locked
+    # The low-effort guard's penalties and the candidates that failed the art director's
+    # gate (ADR 0038); empty for v1.
+    guard = {int(k): float(v) for k, v in (batch.get("guard") or {}).items()}
+    failing = {
+        c["ref"]
+        for c in concepts
+        if not cc.passes(reviews.get(c["ref"]), c["ref"] in set(batch.get("low_effort") or []))
+    } if batch.get("guard") is not None else set()  # fmt: skip
     with _db() as conn:
         cmp = comparer_for(conn, req.environment)
         chosen = cc.select(
             concepts,
             reviews,
-            req.count + (1 if req.run_id else 0),
+            req.count + spares(req),
             similarity=cmp.repeats,
             library=[] if quality.brand_locked else plan["library"],
             collection=collection,
             explore_from=plan.get("explore_from"),
             reserve_within=req.count,
+            penalties=guard,
+            failing=failing,
         )
         scores = {
-            c["ref"]: cc.quality(
-                reviews.get(c["ref"]),
-                bool((c.get("slogan") or {}).get("text")),
-                str(c.get("interpretation") or ""),
+            c["ref"]: round(
+                cc.quality(
+                    reviews.get(c["ref"]),
+                    bool((c.get("slogan") or {}).get("text")),
+                    str(c.get("interpretation") or ""),
+                )
+                - guard.get(c["ref"], 0.0),
+                3,
             )
             for c in concepts
         }
@@ -341,7 +394,13 @@ def select_step(
             reviews=reviews,
             scores=scores,
             selected={c["ref"]: c["selection"] for c in chosen},
-            version=cc.CONCEPT_VERSION_V4 if known else cc.CONCEPT_VERSION,
+            version=(
+                cc.CONCEPT_VERSION_V5
+                if batch.get("guard") is not None
+                else cc.CONCEPT_VERSION_V4
+                if known
+                else cc.CONCEPT_VERSION
+            ),
         )
         if known:
             uses = []
@@ -390,6 +449,30 @@ def select_step(
     return {"selected": chosen, "reviews": {str(k): v for k, v in reviews.items()}}
 
 
+def _subject_fails(
+    c: dict[str, Any], review: dict[str, Any] | None, guard: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """Why a selected candidate needs a new subject (ADR 0038): the art director asked
+    for one, the low-effort guard caught an ordinary object, or the image would not pass
+    the visual desirability test."""
+    out: list[dict[str, Any]] = []
+    if guard and guard.get("flag"):
+        out.append({"criterion": "subject_strength", "verdict": "fail", "note": guard["why"]})
+    if review and review.get("verdict") == "replace_subject":
+        out.append({
+            "criterion": "subject_strength", "verdict": "fail",
+            "note": review.get("improvement") or "replace the subject; keep the emotion",
+        })  # fmt: skip
+    des = amb.desirability_score((review or {}).get("desirability"))
+    if des is not None and des < amb.DESIRABILITY_PASS:
+        out.append({
+            "criterion": "desirability", "verdict": "fail",
+            "note": f"visual desirability {round(des * 100)}% "
+            f"(pass {round(amb.DESIRABILITY_PASS * 100)}%)",
+        })  # fmt: skip
+    return out
+
+
 @DBOS.step()
 def revise_step(
     req_fields: dict[str, Any],
@@ -424,7 +507,9 @@ def revise_step(
                 "notes": [f.get("note", "") for f in fails[str(c["ref"])]][:4],
                 "from_title": c["title"],
                 "from_idea": c["core_idea"],
-                "version": cc.REVISION_VERSION,
+                "version": (
+                    cc.REVISION_VERSION_V3 if new.get("hero_subject") else cc.REVISION_VERSION
+                ),
             }
             t = tp.choose(
                 req.mode,
@@ -591,7 +676,7 @@ def directed_step(
             ks = set(known)
             final["engine"] = "v2"
             final["prompt_version"] = (
-                f"{ENGINE_VERSION_V2}/{cc.DIRECTION_VERSION_V3}/{c['template']}"
+                f"{ENGINE_VERSION_V2_OVERHAUL}/{cc.DIRECTION_VERSION_V3}/{c['template']}"
             )
             # The settings it was made with, the concept's interpretation, and (when the
             # person set any) the fixed art-direction rule of the render (ADR 0033).
@@ -601,7 +686,7 @@ def directed_step(
             final["look"] = (
                 adm.render_rules(ad, str(c.get("interpretation") or ""))
                 if req.art_direction
-                else ""
+                else amb.render_words(adm.ambition_of(ad), adm.dials_of(ad))
             )
             final["decisions"] = [
                 {**d, "knowledge": ak.valid_keys(d.get("knowledge") or [], ks, 3)}
@@ -744,48 +829,87 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 "proposed_knowledge": study.get("proposed_keys", []),
             }
     knowledge = knowledge_text_step(req.business_id, st.used_keys(study), "digest") if study else ""
-    prompt = cc.concept_prompt(
-        output_label=OUTPUT_LABELS.get(req.output_type, "Artwork"),
-        mode_direction=plan["mode_direction"],
-        direction=req.extra_direction,
-        count=plan["count"],
-        assignments=plan["assignments"],
-        niche_labels=plan["niche_labels"],
-        write_niche_map=plan["write_niche_map"],
-        library_summary=[] if quality.brand_locked else plan["library_summary"],
-        taste=plan["taste"],
-        brand_locked=quality.brand_locked,
-        original_only=req.mode in ("original_anime", "character_design") or bool(req.universe_id),
-        fan_art=req.mode == "fan_art",
-        study=study_text,
-        study_directions=st.direction_lines(study) if study else None,
-        knowledge=knowledge or (kn["catalog"] if v2 else ""),
-        art_direction=settings,
+    # The creative overhaul (ADR 0038, pipeline v2): the ambition, the development process
+    # and standards every concept call carries, and the low-effort exemption for marks.
+    ad = adm.for_request(req.art_direction, req.mode, req.output_type) if v2 else None
+    ambition = adm.ambition_of(ad) if ad is not None else ""
+    minimal_ok = (
+        amb.minimal_allowed(ambition, req.output_type, ad.placement) if ad is not None else True
     )
-    first = _call(req, CONCEPT_WORKFLOW, "concepts", prompt, cc.CONCEPT_SYSTEM, cc.concept_schema())
-    out["calls"] += 1
-    if first.get("status") != "succeeded":
-        out["status"] = f"concepts_{first.get('status')}"
-        return out
-    batch, errors = cc.parse_concepts(first["result"].get("structured_output"))
-    out["rejected"] += [{"stage": "concepts", "error": e} for e in errors]
-    if batch is None:
-        out["status"] = "concepts_unusable"
-        return out
-    concepts = [c.model_dump() for c in batch.concepts]
-    if v2:
-        # A concept that does not name its interpretation keeps the one it was assigned.
-        assigned = plan["assignments"]
-        for c in concepts:
-            if not c.get("interpretation") and c["ref"] < len(assigned):
-                c["interpretation"] = assigned[c["ref"]].get("interpretation", "")
+    development = amb.concept_rules(ambition, req.output_type, ad.placement) if ad else ""
+    prompt_args: dict[str, Any] = {
+        "output_label": OUTPUT_LABELS.get(req.output_type, "Artwork"),
+        "mode_direction": plan["mode_direction"],
+        "direction": req.extra_direction,
+        "niche_labels": plan["niche_labels"],
+        "library_summary": [] if quality.brand_locked else plan["library_summary"],
+        "taste": plan["taste"],
+        "brand_locked": quality.brand_locked,
+        "original_only": req.mode in ("original_anime", "character_design")
+        or bool(req.universe_id),
+        "fan_art": req.mode == "fan_art",
+        "study": study_text,
+        "study_directions": st.direction_lines(study) if study else None,
+        "knowledge": knowledge or (kn["catalog"] if v2 else ""),
+        "art_direction": settings,
+        "development": development,
+    }
+    # The candidates: one call for v1; for v2, CANDIDATE_CHUNK at a time, each call told
+    # what the earlier ones wrote so the candidates compete instead of repeating.
+    chunk = qm.CANDIDATE_CHUNK if v2 else plan["count"]
+    concepts: list[dict[str, Any]] = []
+    niche_map: list[str] = []
+    proposed: list[dict[str, Any]] = []
+    for start in range(0, plan["count"], chunk):
+        part = plan["assignments"][start : start + chunk]
+        prompt = cc.concept_prompt(
+            count=len(part),
+            assignments=part,
+            write_niche_map=plan["write_niche_map"] and start == 0,
+            written=[
+                f"{c['title']}: {c.get('hero_subject') or c['fingerprint']['subject']}"
+                for c in concepts
+            ],
+            **{
+                **prompt_args,
+                "taste": chunk_taste(plan["taste"], plan.get("explore_from"), start, len(part)),
+            },
+        )
+        key = "concepts" if start == 0 else f"concepts-{start}"
+        call = _call(req, CONCEPT_WORKFLOW, key, prompt, cc.CONCEPT_SYSTEM, cc.concept_schema())
+        out["calls"] += 1
+        if call.get("status") != "succeeded":
+            if start and call.get("status") == "failed" and concepts:
+                out["rejected"].append({"stage": "concepts", "error": f"{key} call failed"})
+                continue
+            out["status"] = f"concepts_{call.get('status')}"
+            return out
+        batch, errors = cc.parse_concepts(
+            call["result"].get("structured_output"), start_ref=len(concepts)
+        )
+        out["rejected"] += [{"stage": "concepts", "error": e} for e in errors]
+        if batch is None:
+            if concepts:
+                continue
+            out["status"] = "concepts_unusable"
+            return out
+        got = [c.model_dump() for c in batch.concepts]
+        if v2:
+            # A concept that does not name its interpretation keeps the one it was assigned.
+            for i, c in enumerate(got):
+                if not c.get("interpretation") and i < len(part):
+                    c["interpretation"] = part[i].get("interpretation", "")
+        concepts += got
+        niche_map = niche_map or batch.niche_map
+        proposed += [p.model_dump() for p in batch.proposed_strategies]
     if quality.alternatives and len(concepts) >= 2:
-        k = max(2, len(concepts) // 2)
+        k = max(2, min(12, len(concepts) // 2))
         names = [s.name for s in cs.assign(k, offset=len(concepts) + 3)]
         brief_alt = (
             _brief_text(req, plan)
             + (f"\n{study_text}" if study_text else "")
             + (f"\n{settings}" if settings else "")
+            + (f"\n{development}" if development else "")
         )
         alt = _call(
             req,
@@ -805,33 +929,135 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         elif alt.get("status") != "failed":
             out["status"] = f"concepts_{alt.get('status')}"
             return out
-    crit = _call(
-        req,
-        CRITIQUE_WORKFLOW,
-        "critique",
-        cc.critique_prompt(
-            concepts,
-            req.extra_direction or plan["mode_direction"],
-            [] if quality.brand_locked else plan["library_summary"],
-            req.output_type == "collections" or quality.brand_locked,
-            study=study_text,
-            panel=v2,
-            art_direction=settings,
-        ),
-        cc.CRITIC_SYSTEM,
-        cc.critique_schema(),
-    )
-    out["calls"] += 1
-    if crit.get("status") not in ("succeeded", "failed"):
-        out["status"] = f"critique_{crit.get('status')}"
-        return out
-    structured = (
-        crit["result"].get("structured_output") if crit.get("status") == "succeeded" else None
-    )
+    critique_brief = req.extra_direction or plan["mode_direction"]
+    collection = req.output_type == "collections" or quality.brand_locked
+    library_summary = [] if quality.brand_locked else plan["library_summary"]
+
+    def critique(items: list[dict[str, Any]], key: str) -> tuple[str, Any]:
+        """One critique call; v2 judges only what would be seen (ADR 0038)."""
+        crit = _call(
+            req,
+            CRITIQUE_WORKFLOW,
+            key,
+            cc.critique_prompt(
+                items,
+                critique_brief,
+                library_summary,
+                collection,
+                study=study_text,
+                panel=v2,
+                art_direction=settings,
+                visible_only=v2,
+                minimal_ok=minimal_ok,
+            ),
+            cc.CRITIC_SYSTEM,
+            cc.critique_schema(),
+        )
+        out["calls"] += 1
+        return crit.get("status", ""), (
+            crit["result"].get("structured_output") if crit.get("status") == "succeeded" else None
+        )
+
+    reviews_raw: list[Any] = []
+    for start in range(0, len(concepts), chunk):
+        status, structured = critique(
+            concepts[start : start + chunk], "critique" if start == 0 else f"critique-{start}"
+        )
+        if status not in ("succeeded", "failed"):
+            out["status"] = f"critique_{status}"
+            return out
+        if isinstance(structured, dict):
+            reviews_raw += list(structured.get("reviews") or [])
+    # The low-effort guard (ADR 0038): an ordinary object as the whole idea.
+    guard: dict[int, dict[str, Any]] = {}
+    if v2 and ad is not None:
+        for c in concepts:
+            g = amb.low_effort(
+                c, ambition=ambition, output_type=req.output_type, placement=ad.placement
+            )
+            if g["flag"]:
+                guard[c["ref"]] = g
+                c["low_effort"] = {"objects": g["objects"], "why": g["why"]}
+            generic = amb.generic_slogan(str((c.get("slogan") or {}).get("text") or ""))
+            if generic:
+                # A generic motivational line costs a point, it does not make the idea
+                # low effort on its own.
+                c["generic_slogan"] = generic
+                if c["ref"] not in guard:
+                    guard[c["ref"]] = {"flag": False, "penalty": 1.0, "why": ""}
+    reviews_now = cc.parse_critique({"reviews": reviews_raw}, {c["ref"] for c in concepts})
+
+    def flagged(ref: int) -> bool:
+        return bool(guard.get(ref, {}).get("flag"))
+
+    passing = [c for c in concepts if cc.passes(reviews_now.get(c["ref"]), flagged(c["ref"]))]
+    need = req.count + spares(req)
+    if v2 and len(passing) < need:
+        # Too few candidates survived the art director: write fresh ones from scratch with
+        # what made the rejected ones weak, and judge them the same way (one round).
+        failed = [(c, reviews_now.get(c["ref"])) for c in concepts if c not in passing]
+        fresh_n = min(qm.CANDIDATE_CHUNK, max(4, 2 * (need - len(passing))))
+        offset = len(concepts)
+        assign = [
+            {"strategy": s.name, **({"interpretation": m} if m else {})}
+            for s, m in zip(
+                cs.assign(fresh_n, offset=offset),
+                adm.assign(fresh_n, ad, offset) if ad is not None else [""] * fresh_n,
+                strict=True,
+            )
+        ]
+        red = _call(
+            req,
+            CONCEPT_WORKFLOW,
+            "redevelop",
+            cc.redevelop_prompt(
+                failed,
+                count=fresh_n,
+                start_ref=offset,
+                brief=_brief_text(req, plan) + (f"\n{study_text}" if study_text else ""),
+                art_direction=settings,
+                development=development,
+                assignments=assign,
+                taste=plan["taste"],
+            ),
+            cc.CONCEPT_SYSTEM,
+            cc.concept_schema(),
+        )
+        out["calls"] += 1
+        if red.get("status") not in ("succeeded", "failed"):
+            out["status"] = f"redevelop_{red.get('status')}"
+            return out
+        fresh: list[dict[str, Any]] = []
+        if red.get("status") == "succeeded":
+            more, _ = cc.parse_concepts(red["result"].get("structured_output"), start_ref=offset)
+            if more is not None:
+                fresh = [c.model_dump() for c in more.concepts]
+        for i, c in enumerate(fresh):
+            c["redeveloped"] = True
+            if not c.get("interpretation") and i < len(assign):
+                c["interpretation"] = assign[i].get("interpretation", "")
+            g = amb.low_effort(
+                c, ambition=ambition, output_type=req.output_type, placement=ad.placement
+            ) if ad is not None else {"flag": False}  # fmt: skip
+            if g["flag"]:
+                guard[c["ref"]] = g
+                c["low_effort"] = {"objects": g["objects"], "why": g["why"]}
+        if fresh:
+            status, structured = critique(fresh, "critique-redevelop")
+            if status not in ("succeeded", "failed"):
+                out["status"] = f"critique_{status}"
+                return out
+            if isinstance(structured, dict):
+                reviews_raw += list(structured.get("reviews") or [])
+            concepts += fresh
+        out["redeveloped"] = len(fresh)
+    structured = {"reviews": reviews_raw} if reviews_raw else None
     batch_dump = {
         "concepts": concepts,
-        "niche_map": batch.niche_map,
-        "proposed_strategies": [p.model_dump() for p in batch.proposed_strategies],
+        "niche_map": niche_map,
+        "proposed_strategies": proposed,
+        "guard": {str(k): v["penalty"] for k, v in guard.items()},
+        "low_effort": [k for k, v in guard.items() if v.get("flag")],
     }
     sel = select_step(req_fields, mode_name, plan, batch_dump, structured, batch_key)
     selected = sel["selected"]
@@ -840,21 +1066,30 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         # The art director's review sent some concepts back: rewrite them before any image
         # is made (ADR 0033). Only the pieces that will be rendered are worth a call of
         # their own; a spare joins a call that is made anyway, so a spare that replaces a
-        # failed render is not drawn as it stood.
+        # failed render is not drawn as it stood. Since ADR 0038 a candidate whose subject
+        # is weak (replace_subject, the low-effort guard, a failed desirability test) is
+        # rewritten with a new subject, never polished.
         def sent_back(cs_: list[dict[str, Any]]) -> list[Any]:
-            todo = [
-                (
-                    c,
-                    reviews.get(c["ref"]),
-                    adm.needs_revision(reviews.get(c["ref"]), str(c.get("interpretation") or "")),
-                )
-                for c in cs_
-            ]
-            return [t for t in todo if t[2]]
+            todo = []
+            for c in cs_:
+                r = reviews.get(c["ref"])
+                fails = adm.needs_revision(r, str(c.get("interpretation") or ""))
+                extra = _subject_fails(c, r, guard.get(c["ref"]))
+                fails = fails + [f for f in extra if f["criterion"] not in
+                                 {x.get("criterion") for x in fails}]  # fmt: skip
+                if fails:
+                    todo.append((c, r, fails))
+            return todo
 
         todo = sent_back(selected[: req.count])
-        if todo:
-            todo += sent_back(selected[req.count :])
+        spare_todo = sent_back(selected[req.count :])
+        # A spare whose subject failed is never drawn as it stood: it is rewritten here,
+        # or dropped below when no rewrite comes back (ADR 0038).
+        weak_spares = {
+            c["ref"] for c, r, _f in spare_todo if _subject_fails(c, r, guard.get(c["ref"]))
+        }
+        if todo or weak_spares:
+            todo += spare_todo
             rev = _call(
                 req,
                 cc.REVISION_WORKFLOW,
@@ -864,6 +1099,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                     brief=_brief_text(req, plan) + (f"\n{study_text}" if study_text else ""),
                     art_direction=settings,
                     taste=plan["taste"],
+                    development=development,
                 ),
                 cc.CONCEPT_SYSTEM,
                 cc.concept_schema(),
@@ -882,6 +1118,12 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 )
             else:
                 out["rejected"].append({"stage": "revision", "error": "revision call failed"})
+        if weak_spares:
+            selected = [
+                c
+                for i, c in enumerate(selected)
+                if i < req.count or c["ref"] not in weak_spares or c.get("revision")
+            ]
     out["concepts"] = {
         "written": len(concepts),
         "selected": [
@@ -1033,7 +1275,18 @@ def _critique_context(
         if isinstance(settings, dict)
         else ""
     )
+    # ADR 0038: score against the 100-point rubric, blind to the explanation.
+    from idea_factory.generation.creative.settings import rubric_target
+
+    ad = adm.parse(settings) if isinstance(settings, dict) else adm.ArtDirection()
+    ambition = adm.ambition_of(ad)
+    scoring = {
+        "target": rb.target_for(ambition, rubric_target(conn)),
+        "minimal_ok": amb.minimal_allowed(ambition, "", ad.placement),
+        "ambition": ambition,
+    }
     return {
+        "scoring": scoring,
         "direction": direction,
         "study": st.as_text(study) if study else "",
         "knowledge": ak.signals(entries, keys, limit=len(keys)),
@@ -1152,6 +1405,7 @@ def review(
             knowledge=vin.get("knowledge", ""),
             check=check,
             direction=vin.get("direction", ""),
+            scoring=vin.get("scoring"),
         )
     else:
         payload["prompt"] = dr.prompt(
@@ -1189,6 +1443,26 @@ def review(
         if parsed is None:
             return {"status": "unreadable"}
         parsed["critic"] = backend
+        sc = vin.get("scoring")
+        if sc is not None:
+            # The verdict that stands: the critic's, made stricter by the score and the
+            # low-effort guard (ADR 0038).
+            decided = rb.decide(
+                parsed.get("verdict"),
+                parsed.get("score"),
+                target=sc["target"],
+                mundane=bool(parsed.get("mundane_subject")),
+                minimal_allowed=sc["minimal_ok"],
+            )
+            parsed["art_director"] = {
+                **decided,
+                "critic_verdict": parsed.get("verdict"),
+                "score": parsed.get("score"),
+                "target": sc["target"],
+                "ambition": sc["ambition"],
+                "action": rb.action(decided["verdict"]),
+                "version": rb.RUBRIC_VERSION,
+            }
         uses = [
             {"key": k, "stage": "critique", "artwork_id": art_id,
              "batch_key": vin.get("batch_key") or "", "concept_id": vin.get("concept_id"),
@@ -1199,7 +1473,7 @@ def review(
         ]  # fmt: skip
         save_review_step(
             req.business_id, art_id, parsed, out.get("operation_id"),
-            f"{cr.CRITIC_VERSION}@{backend}", uses,
+            f"{parsed['version']}@{backend}", uses,
         )  # fmt: skip
     else:
         parsed = dr.parse(data)
@@ -1308,4 +1582,6 @@ def quality_review(req_fields: dict[str, Any]) -> dict[str, Any]:
         if req.engine == "v2":
             out["counts"] = rv["review"]["counts"]
             out["critic"] = rv["review"].get("critic")
+            out["score"] = rv["review"].get("score")
+            out["art_director"] = rv["review"].get("art_director")
     return out

@@ -509,6 +509,17 @@ def brief_verdict_step(
 
 
 @DBOS.step()
+def mark_replaced_step(original_id: str, replacement_id: str) -> None:
+    """Record on a rejected original's brief that a spare replaced it (ADR 0038)."""
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        conn.execute(
+            "UPDATE artwork SET brief = brief || jsonb_build_object('replaced_by', %s::text) "
+            "WHERE id = %s",
+            (replacement_id, UUID(original_id)),
+        )
+
+
+@DBOS.step()
 def link_art_step(req_fields: dict[str, Any], art_id: str, areas: list[str]) -> str:
     from idea_factory.generation.screening import link_output
 
@@ -666,11 +677,15 @@ def _direct_briefs(req: ArtRequest, summary: dict[str, Any]) -> list[dict[str, A
             if req.engine == "v2":
                 # Reviewed with the v2 critique (also when a resumed run still owes it).
                 b["engine"] = "v2"
-            if ad is not None and req.art_direction:
+            if ad is not None:
                 from idea_factory.generation.creative import art_direction as adm
 
-                b["look"] = adm.render_rules(ad, str(b.get("interpretation") or ""))
+                # The settings it was made with, inferred ones included, so the review
+                # scores against the same ambition (ADR 0038); the fixed render rule only
+                # when the person set any (ADR 0033).
                 b["art_direction"] = ad.model_dump(mode="json")
+                if req.art_direction:
+                    b["look"] = adm.render_rules(ad, str(b.get("interpretation") or ""))
         briefs.append(b)
     return briefs
 
@@ -764,9 +779,17 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
             areas_by_brief[len(kept)] = v.get("areas", [])
             kept.append(raw)
         briefs = kept
-    # Never render more than asked: the count is also what mode caps allowed.
+    # Never render more than asked: the count is also what mode caps allowed. A spare is
+    # rendered only to replace a piece the art director rejected (ADR 0038), within the
+    # mode's redo allowance and caps.
     summary["surplus_briefs"] = max(0, len(briefs) - req.count)
-    for n, brief in enumerate(briefs[: req.count]):
+    queue: list[tuple[int, dict[str, Any]]] = list(enumerate(briefs[: req.count]))
+    # A spare's queue number -> the index in summary["artworks"] of the piece it replaces.
+    replacing: dict[int, int] = {}
+    spare_briefs = list(briefs[req.count :])
+    replacements = req.count * quality.redo if (req.engine == "v2" and not req.legacy) else 0
+    while queue:
+        n, brief = queue.pop(0)
         if ctx.get("aspect") in ("square", "portrait", "landscape"):
             brief = {**brief, "aspect": ctx["aspect"]}
         b = ArtBrief.model_validate(brief)
@@ -813,6 +836,8 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
             )
             if art_id:
                 entry: dict[str, Any] = {"id": art_id, "title": b.title}
+                if n in replacing:
+                    entry["spare"] = True
                 if b.concept_id:
                     engine.link_concept_step(b.concept_id, art_id)
                 if req.run_id:
@@ -839,7 +864,7 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                 stop = None
                 if quality.director and entry.get("state") != "quarantined":
                     # Originals still to render keep their room under the mode's caps.
-                    outstanding = max(0, min(req.count, len(briefs)) - n - 1)
+                    outstanding = len(queue)
                     if req.engine == "v2" and not req.legacy:
                         stop = _review_and_refine_v2(
                             req, art_id, brief, n, quality, entry, summary, outstanding
@@ -849,9 +874,31 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
                             req, art_id, brief, n, quality, entry, summary, dr, outstanding
                         )
                 summary["artworks"].append(entry)
+                if n in replacing:
+                    # The rejected original stays in the library but is not handed over;
+                    # its brief records the replacement so a resumed run counts it too.
+                    original = summary["artworks"][replacing[n]]
+                    original["replaced"] = True
+                    entry["replaces"] = original["id"]
+                    mark_replaced_step(original["id"], art_id)
                 if stop:
                     summary["status"] = stop
                     return summary
+                if entry.get("replace") and spare_briefs and replacements > 0:
+                    if engine.refine_allowed_step(
+                        req.business_id, req.environment, req.mode, len(queue)
+                    ):
+                        replacements -= 1
+                        spare = spare_briefs.pop(0)
+                        entry["replaced_by"] = spare.get("title")
+                        sn = req.count + len(summary.get("replacements", []))
+                        replacing[sn] = len(summary["artworks"]) - 1
+                        queue.append((sn, spare))
+                        summary.setdefault("replacements", []).append(
+                            {"rejected": art_id, "with": spare.get("title")}
+                        )
+                    else:
+                        entry["replace_status"] = "mode_cap_reached"
             continue
         summary["not_rendered"].append(
             {"title": b.title, "status": status, "detail": out.get("error") or out.get("reason")}
@@ -1020,8 +1067,37 @@ def _review_and_refine_v2(
         return f"review_{rv['status']}" if rv.get("status") in STOPPING else None
     entry["review"] = {"summary": rv["review"]["summary"], "counts": rv["review"]["counts"]}
     current, current_review = art_id, rv["review"]
-    for attempt in range(quality.refine):
+    # The art director's verdict (ADR 0038): a weak idea is recomposed or replaced, not
+    # polished; only a piece worth keeping gets targeted fixes.
+    verdict = rv["review"].get("art_director")
+    act = verdict["action"] if verdict else None
+    attempts = quality.refine
+    if verdict:
+        entry["review"]["score"] = verdict["score"]
+        entry["review"]["verdict"] = verdict["verdict"]
+        entry["review"]["target"] = verdict["target"]
+        spare = bool(entry.get("spare"))
+        if spare and act in ("replace", "recompose"):
+            # A spare already is the piece's one redo: it is kept as drawn (its review
+            # says what is wrong) and gets only the mode's own refinements.
+            act = "fix"
+        if act == "replace":
+            entry["replace"] = True
+            entry["best"] = current
+            return None
+        if act == "recompose":
+            entry["best"] = current
+            return _recompose_v2(
+                req, art_id, brief, n, quality, entry, summary, outstanding, rv["review"]
+            )
+        if act == "fix":
+            attempts = quality.refine if spare else max(quality.refine, quality.redo)
+    for attempt in range(attempts):
         fix = cr.needs_fix(current_review)
+        if act == "keep" and fix is not None and not _technical_fix(current_review, fix):
+            # An approved piece is not reworked for taste; only wrong lettering or a
+            # major defect is fixed.
+            fix = None
         if fix is None:
             break
         if not engine.refine_allowed_step(req.business_id, req.environment, req.mode, outstanding):
@@ -1116,6 +1192,20 @@ def _review_and_refine_v2(
             record["counts"] = again["review"]["counts"]
             record["fix_check"] = again["review"].get("fix_check")
             kept = cr.kept(again["review"])
+            dec = again["review"].get("art_director") or {}
+            before = current_review.get("score")
+            if (
+                kept
+                and dec
+                and (
+                    dec.get("action") == "replace"
+                    or (before is not None and (dec.get("score") or 0) < before)
+                )
+            ):
+                # The fix worked but the art director rejects the result (ADR 0038): the
+                # earlier version stays selected.
+                kept = False
+                record["rejected_by_director"] = dec.get("verdict")
             if kept:
                 current, current_review, rv = new_id, again["review"], again
         record["kept"] = kept
@@ -1126,6 +1216,131 @@ def _review_and_refine_v2(
         if not kept:
             break  # a fix that did not hold is not retried blindly
     entry["best"] = current
+    return None
+
+
+def _technical_fix(review: dict[str, Any], fix: dict[str, Any]) -> bool:
+    """Whether a fix repairs a fault (lettering, a major defect) rather than taste."""
+    if review.get("spelling_ok") is False:
+        return True
+    majors = [d for d in review.get("defects") or [] if d["severity"] in ("major", "critical")]
+    return bool(majors) and fix.get("dimension") in ("execution", "technical", "typography")
+
+
+def _recompose_v2(
+    req: ArtRequest,
+    art_id: str,
+    brief: dict[str, Any],
+    n: int,
+    quality: Any,
+    entry: dict[str, Any],
+    summary: dict[str, Any],
+    outstanding: int,
+    review: dict[str, Any],
+) -> str | None:
+    """A fresh render of the same concept with the art director's redirect (a new
+    composition, or the parts to redo), for a major revision or a replaced composition
+    (ADR 0038). The new image is a revision of the original (which is kept); it becomes
+    the best version only if its own rubric score is higher."""
+    from idea_factory.generation.creative import engine
+
+    first = entry["review"]
+    if quality.redo < 1:
+        entry["recompose"] = {"status": "not_in_mode"}
+        return None
+    if not engine.refine_allowed_step(req.business_id, req.environment, req.mode, outstanding):
+        entry["recompose"] = {"status": "mode_cap_reached"}
+        return None
+    redirect = str(review.get("redirect") or "").strip() or (
+        "keep the subject and its emotion; build a stronger, more dramatic composition with "
+        "a clearer focal point, more scale and a decisive moment"
+    )
+    b = ArtBrief.model_validate(brief)
+    instruction = (
+        render_instruction(b)
+        + " Art director's redirect for this new version (a fresh composition, not an "
+        "edit of an earlier image): " + redirect
+    )
+    # The same references as the first render: character sheets keep a universe's cast,
+    # the person's reference images keep their look.
+    payload: dict[str, Any] = {"prompt": instruction, "workflow": RENDER_WORKFLOW}
+    refs = universe_refs_step(asdict(req), b.characters) if req.universe_id else None
+    inputs: list[str] = []
+    notes: list[str] = []
+    if refs and refs["paths"]:
+        inputs += refs["paths"]
+        notes.append(
+            "The attached images are character reference sheets: keep those characters"
+            " exactly as shown (face, outfit, signature details)."
+        )
+    ctx = req.run_ctx or {}
+    ref_images = ctx.get("reference_images") or []
+    if ref_images:
+        inputs = [r["path"] for r in ref_images] + inputs
+        notes.insert(0, reference_instruction(ref_images, ctx.get("novelty", "new_concept")))
+    if inputs:
+        payload["input_images"] = inputs
+        instruction = instruction + " " + " ".join(notes)
+        payload["prompt"] = instruction
+    out = dispatch(
+        {
+            "environment": req.environment,
+            "backend": req.image_backend,
+            "category": req.category,
+            "workflow": RENDER_WORKFLOW,
+            "estimate_usd": "0",
+            "budget_ids": [],
+            "idempotency_key": f"{req.idempotency_key}/recompose{n}",
+            "payload": payload,
+            "max_attempts": 1,
+        }
+    )
+    summary["calls"] += 1
+    if out.get("status") != "succeeded":
+        entry["recompose"] = {"status": out.get("status")}
+        return f"render_{out.get('status')}" if out.get("status") in STOPPING else None
+    fields = asdict(req)
+    fields["run_ctx"] = {
+        **(req.run_ctx or {}),
+        "parent_artwork_id": art_id,
+        "relation": "revision",
+        "reference_images": [],
+    }
+    refinement = {"scope": "recompose", "redirect": redirect, "verdict": first.get("verdict")}
+    new_id = record_art_step(
+        fields, {**brief, "refinement": refinement, "concept_id": None},
+        out["operation_id"], out["result"], refs["ids"] if refs else None, instruction,
+    )  # fmt: skip
+    if not new_id:
+        entry["recompose"] = {"status": "not_recorded"}
+        return None
+    record: dict[str, Any] = {"id": new_id, "scope": "recompose", "redirect": redirect}
+    gate = _gate_revision(req, fields, new_id, brief, f"{n}-recompose", entry, record, summary)
+    if gate == "held":
+        entry["recompose"] = record
+        return None
+    if gate:
+        entry["recompose"] = record
+        return gate
+    record["technical"] = engine.technical_step(
+        req.business_id, new_id, req.asset_root, brief.get("product_applications") or []
+    )
+    again = engine.review(req, new_id, f"review{n}-recompose")
+    summary["calls"] += 1
+    if again.get("status") == "succeeded":
+        dec = again["review"].get("art_director") or {}
+        record["score"] = dec.get("score")
+        record["verdict"] = dec.get("verdict")
+        better = (dec.get("score") or 0) > (first.get("score") or 0)
+        record["kept"] = better
+        if better:
+            entry["best"] = new_id
+        # One redo per piece: a recomposition that still fails is kept for the person to
+        # see, not replaced as well (so a piece costs at most one extra render).
+    elif again.get("status") in STOPPING:
+        entry["recompose"] = record
+        return f"review_{again['status']}"
+    entry["recompose"] = record
     return None
 
 

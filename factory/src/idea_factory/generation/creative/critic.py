@@ -30,9 +30,16 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from idea_factory.generation.creative import ambition as amb
 from idea_factory.generation.creative import lenient
+from idea_factory.generation.creative import rubric as rb
 
 CRITIC_VERSION = "critique-v2"
+# The creative overhaul (ADR 0038): the 100-point rubric, the visual desirability test and
+# the art director's verdict, judged without the concept's explanation.
+CRITIC_VERSION_V3 = "critique-v3"
+# Evaluator prefixes of the observation-based critique (v3 adds the rubric).
+CRITIC_VERSIONS = (CRITIC_VERSION, CRITIC_VERSION_V3)
 DIMENSIONS = (
     "originality", "concept", "composition", "typography", "color", "impact",
     "execution", "emotion", "cohesion", "audience", "technical",
@@ -153,9 +160,26 @@ class Critique(BaseModel):
     summary: str = Field(default="", max_length=600)
     fix_check: FixCheck | None = None
     direction_check: DirectionCheck | None = None
+    # ADR 0038
+    rubric: rb.Rubric | None = None
+    desirability: amb.Desirability | None = None
+    verdict: rb.Verdict | None = None
+    redirect: str = Field(default="", max_length=400)
+    mundane_subject: bool | None = None
 
 
-def _brief_context(brief: dict[str, Any]) -> dict[str, Any]:
+# What the critic may know about a piece when it scores it (ADR 0038): what was to be
+# drawn and for what, never why (title, description, message, purposes), so the
+# explanation cannot inflate the score.
+BLIND_KEEP = (
+    "subject", "style", "composition", "medium", "background", "product_applications",
+    "audience",
+)  # fmt: skip
+
+
+def _brief_context(brief: dict[str, Any], *, blind: bool = False) -> dict[str, Any]:
+    if blind:
+        return {k: brief[k] for k in BLIND_KEEP if brief.get(k)}
     keep = (
         "title", "description", "subject", "style", "mood", "composition", "visual_hierarchy",
         "message", "emotional_objective", "audience", "medium", "background",
@@ -179,11 +203,19 @@ def prompt(
     knowledge: str = "",
     check: dict[str, Any] | None = None,
     direction: str = "",
+    scoring: dict[str, Any] | None = None,
 ) -> str:
     """The critique instruction (the image is attached). `expected_text` None means the
     brief predates structured lettering. `check` is the fix being verified
-    ({"fix": {...}, "preserve": [...]}), for the review of a refinement."""
-    ctx = _brief_context(brief)
+    ({"fix": {...}, "preserve": [...]}), for the review of a refinement.
+
+    `scoring` (ADR 0038: {"target", "minimal_ok"}) adds the 100-point rubric, the visual
+    desirability test and the art director's verdict, and hides the concept's explanation
+    (title, description, message, purposes, the study) from the critic."""
+    blind = scoring is not None
+    ctx = _brief_context(brief, blind=blind)
+    if blind:
+        study = ""
     if expected_text is None and brief.get("render_prompt"):
         ctx["render_prompt"] = brief["render_prompt"]
     text_line = (
@@ -200,8 +232,10 @@ def prompt(
         "ART CRITIQUE. Look carefully at the attached image as a demanding, fair art "
         "director and critic. Judge the image itself, not the brief: describe only what you "
         "can actually see.",
-        "What it was meant to be:\n" + json.dumps(ctx, ensure_ascii=False)[:3000],
-    ]
+        ("What was to be drawn and for what (its explanation is withheld on purpose: judge "
+         "the image a viewer would see):\n" if blind else "What it was meant to be:\n")
+        + json.dumps(ctx, ensure_ascii=False)[:3000],
+    ]  # fmt: skip
     if study:
         parts.append("What the person wanted and for whom:\n" + study[:1500])
     parts.append(text_line)
@@ -250,9 +284,32 @@ def prompt(
         "need none.\n"
         "- summary: two sentences a non-designer understands: what works and what would "
         "make it better.\n"
-        "Do not give scores or numbers. Be honest: name real weaknesses, and do not invent "
-        "problems in a piece that works."
+        + (
+            "Be honest: name real weaknesses, and do not invent problems in a piece that works."
+            if blind
+            else "Do not give scores or numbers. Be honest: name real weaknesses, and do not "
+            "invent problems in a piece that works."
+        )
     )
+    if scoring is not None:
+        parts.append(
+            rb.rubric_text()
+            + "\nScore what you see. A plain everyday object, an empty place or a shadow "
+            "as the whole image scores low on visual impact, originality and emotional "
+            "impact however good its idea sounds"
+            + (
+                " (intentional minimalism is exempt here: judge the mark's craft)."
+                if scoring.get("minimal_ok")
+                else "."
+            )
+            + f" The target for this piece is {scoring.get('target', rb.DEFAULT_TARGET)} "
+            "of 100; most generated images are not 80s.\n\n"
+            + amb.desirability_text()
+            + "\n\n"
+            + rb.verdict_text()
+            + "\nmundane_subject: true when an ordinary object or an empty place is the "
+            "whole subject of the image."
+        )
     if check:
         fix = check.get("fix") or {}
         parts.append(
@@ -269,7 +326,8 @@ def prompt(
         )
     parts.append(
         "Reply with only JSON in exactly this shape, with these keys and no others "
-        "(severity is minor, major or critical; scope is region, whole, typography or "
+        + ("(also rubric, desirability, verdict, redirect and mundane_subject) " if blind else "")
+        + "(severity is minor, major or critical; scope is region, whole, typography or "
         "color; dimension is one of the eleven keys above; box values are fractions "
         "from 0 to 1, or null):\n"
         + SHAPE
@@ -280,6 +338,7 @@ def prompt(
             if direction
             else ""
         )
+        + (SCORING_SHAPE if blind else "")
         + "}"
     )
     return "\n\n".join(parts)
@@ -302,6 +361,16 @@ SHAPE = (
     '"dimension": "execution", "priority": 1, "box": {"x0": 0.0, "y0": 0.0, "x1": 1.0, '
     '"y1": 1.0}}],\n'
     ' "summary": ""'
+)
+
+
+SCORING_SHAPE = (
+    ',\n "rubric": {'
+    + ", ".join(f'"{k}": 0' for k in rb.CATEGORIES)
+    + '},\n "desirability": {'
+    + ", ".join(f'"{k}": 3' for k in amb.DESIRABILITY)
+    + '},\n "verdict": "approve|minor_refinement|major_revision|replace_composition|'
+    'replace_subject|abandon",\n "redirect": "",\n "mundane_subject": false'
 )
 
 
@@ -434,7 +503,71 @@ def normalize(data: dict[str, Any]) -> dict[str, Any]:
             "off_settings": [s for s in dict.fromkeys(off) if s in _SETTINGS],
             "note": lenient.text(dc.get("note"), 300),
         }
+    # ADR 0038: the rubric, the desirability test and the art director's verdict.
+    rub = _points(data.get("rubric") or data.get("scores"), RUBRIC_WORDS, rb.CATEGORIES)
+    if rub is not None:
+        out["rubric"] = rub
+    des = _points(data.get("desirability"), DESIRABILITY_WORDS, None)
+    if des is not None:
+        out["desirability"] = des
+    v = lenient.word(lenient.first(data, "verdict", "decision", "recommendation"), VERDICT_WORDS)
+    if v:
+        out["verdict"] = v
+    out["redirect"] = lenient.text(lenient.first(data, "redirect", "new_direction"), 400)
+    ms = lenient.boolean(data.get("mundane_subject"))
+    if ms is not None:
+        out["mundane_subject"] = ms
     return out
+
+
+RUBRIC_WORDS: dict[str, str] = {
+    **{k: k for k in rb.CATEGORIES},
+    **{v[0].lower(): k for k, v in rb.CATEGORIES.items()},
+    "impact": "visual_impact", "execution": "artistic_execution", "craft": "artistic_execution",
+    "emotion": "emotional_impact", "storytelling": "visual_storytelling",
+    "audience": "audience_brand", "brand": "audience_brand", "alignment": "audience_brand",
+    "audience_and_brand_alignment": "audience_brand", "commercial": "commercial_desirability",
+    "desirability": "commercial_desirability",
+}  # fmt: skip
+DESIRABILITY_WORDS: dict[str, str] = {k: k for k in amb.DESIRABILITY}
+VERDICT_WORDS: dict[str, str] = {
+    **{k: k for k in rb.VERDICTS},
+    **{v[0].lower(): k for k, v in rb.VERDICTS.items()},
+    "approved": "approve", "accept": "approve", "keep": "approve",
+    "minor": "minor_refinement", "refine": "minor_refinement", "minor revision": "minor_refinement",
+    "major": "major_revision", "revise": "major_revision", "rework": "major_revision",
+    "recompose": "replace_composition", "new composition": "replace_composition",
+    "new subject": "replace_subject", "reject": "abandon", "start again": "abandon",
+    "abandon concept": "abandon", "start over": "abandon",
+}  # fmt: skip
+
+
+def _points(
+    v: Any, words: dict[str, str], caps: dict[str, tuple[str, int, str]] | None
+) -> dict[str, int] | None:
+    """A {key: number} block read leniently; None unless every key is present. `caps`
+    clamps rubric points to each category's maximum (else 1..5 for the test)."""
+    if isinstance(v, list):
+        v = {
+            str(lenient.first(x, "category", "name", "key", "question") or ""): lenient.first(
+                x, "points", "score", "value", "answer"
+            )
+            for x in v
+            if isinstance(x, dict)
+        }
+    if not isinstance(v, dict):
+        return None
+    got: dict[str, int] = {}
+    for k, x in v.items():
+        key = lenient.word(str(k), words)
+        n = lenient.number(x.get("points") if isinstance(x, dict) else x)
+        if key is None or n is None:
+            continue
+        hi = caps[key][1] if caps else 5
+        lo = 0 if caps else 1
+        got[key] = int(max(lo, min(hi, round(n))))
+    want = caps.keys() if caps else words.values()
+    return got if all(k in got for k in want) else None
 
 
 def _items(v: Any) -> list[Any]:
@@ -463,7 +596,9 @@ def parse(data: Any, known_keys: set[str] | None = None) -> dict[str, Any] | Non
     out["findings"] = sorted(findings, key=lambda f: DIMENSIONS.index(f["dimension"]))
     out["overall"] = None
     out["counts"] = counts(out)
-    out["version"] = CRITIC_VERSION
+    out["version"] = CRITIC_VERSION_V3 if out.get("rubric") is not None else CRITIC_VERSION
+    out["score"] = rb.total(out.get("rubric"))
+    out["desirability_share"] = amb.desirability_score(out.get("desirability"))
     return out
 
 

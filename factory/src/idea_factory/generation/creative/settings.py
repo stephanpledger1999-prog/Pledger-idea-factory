@@ -23,6 +23,9 @@ ENGINE_KEY = "creative.engine"
 CRITIC_KEY = "creative.critic"
 CRITIC_MODEL_KEY = "creative.critic_model"
 VISION_KEY = "creative.vision_check"
+# ADR 0038: the rubric target after calibration against the person's own ratings
+# ({"target": int, "at": iso, "pairs": n}); absent = the defaults per ambition.
+RUBRIC_TARGET_KEY = "creative.rubric_target"
 ENGINES = ("v1", "v2")
 CLAUDE_CRITIC = "claude_cli"
 CRITICS = ("codex_cli", CLAUDE_CRITIC)
@@ -108,3 +111,17 @@ def set_critic(
     _put(conn, CRITIC_KEY, backend, by, env)
     if model is not None:
         _put(conn, CRITIC_MODEL_KEY, model, by, env)
+
+
+def rubric_target(conn: psycopg.Connection, env: str | None = None) -> int | None:
+    v = _get(conn, RUBRIC_TARGET_KEY, env)
+    t = v.get("target") if isinstance(v, dict) else None
+    return t if isinstance(t, int) and 40 <= t <= 95 else None
+
+
+def set_rubric_target(
+    conn: psycopg.Connection, target: int, by: str, detail: dict[str, Any], env: str | None = None
+) -> None:
+    if not 40 <= target <= 95:
+        raise ValueError("the rubric target is between 40 and 95")
+    _put(conn, RUBRIC_TARGET_KEY, {"target": target, **detail}, by, env)

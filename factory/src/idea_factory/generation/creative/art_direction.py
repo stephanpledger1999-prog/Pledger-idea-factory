@@ -26,6 +26,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from idea_factory.generation.creative import ambition as amb
 from idea_factory.generation.creative import visual_styles as vs
 
 Interpretation = Literal[
@@ -41,8 +42,9 @@ INTERPRETATIONS: dict[str, tuple[str, str]] = {
     ),
     "symbolic": (
         "Symbolic",
-        "stand for the idea with one symbol or emblem that carries its meaning (a cracked "
-        "crown for a hard-won comeback), not a scene of it",
+        "a compelling subject (a figure, creature or transformed thing) charged with "
+        "symbols that carry the meaning (a titan wearing a cracked crown he refuses to "
+        "take off), never a lone everyday object with an explanation",
     ),
     "metaphorical": (
         "Metaphorical",
@@ -51,8 +53,8 @@ INTERPRETATIONS: dict[str, tuple[str, str]] = {
     ),
     "psychological": (
         "Psychological",
-        "show the inner state (focus, doubt, obsession, calm) through a face, a gesture, a "
-        "shadow or a distortion, rather than the activity",
+        "show the inner state (focus, doubt, obsession, calm) through a figure's face, "
+        "body and gesture, or a distortion of the figure itself, rather than the activity",
     ),
     "mythological": (
         "Mythological",
@@ -61,8 +63,8 @@ INTERPRETATIONS: dict[str, tuple[str, str]] = {
     ),
     "abstract": (
         "Abstract",
-        "express the idea through form, rhythm, texture, weight and tension alone; no "
-        "recognisable subject is needed",
+        "express the idea through form, rhythm, texture, weight and tension; abstraction "
+        "must still be visually arresting, never an empty or plain arrangement",
     ),
     "narrative": (
         "Narrative",
@@ -71,11 +73,13 @@ INTERPRETATIONS: dict[str, tuple[str, str]] = {
     ),
     "atmospheric": (
         "Atmospheric",
-        "let mood carry it: light, weather, space and silence (fog over a ruined arena at dawn)",
+        "let mood carry it: light, weather and scale around a subject that holds the eye "
+        "(a lone giant kneeling in fog over a ruined arena at dawn), never an empty place",
     ),
     "minimalist": (
         "Minimalist",
-        "reduce it to one mark, one shape or one line with strong negative space",
+        "reduce it to one distinctive, beautifully drawn mark or silhouette with strong "
+        "negative space (for logos, emblems or when minimalism is asked for)",
     ),
 }
 
@@ -83,8 +87,8 @@ INTERPRETATIONS: dict[str, tuple[str, str]] = {
 METHODS_FOR: dict[str, tuple[str, ...]] = {
     "literal": ("literal", "narrative", "literal", "symbolic"),
     "symbolic": (
-        "symbolic", "metaphorical", "mythological", "psychological", "atmospheric",
-        "narrative", "minimalist",
+        "symbolic", "metaphorical", "mythological", "psychological", "narrative",
+        "atmospheric",
     ),
     "abstract": ("abstract", "minimalist", "atmospheric", "psychological", "symbolic"),
 }  # fmt: skip
@@ -117,8 +121,9 @@ CONTROLS: dict[str, tuple[str, dict[str, tuple[str, str]]]] = {
             ),
             "symbolic": (
                 "Symbolic",
-                "show the idea through symbols, metaphor, myth, inner states or mood; never "
-                "illustrate the slogan's words or the activity literally",
+                "show the idea through a compelling subject charged with symbols, metaphor, "
+                "myth or inner states; never illustrate the slogan's words literally and "
+                "never reduce it to an everyday object",
             ),
             "abstract": (
                 "Abstract",
@@ -270,8 +275,11 @@ INDEPENDENT = (
     "audience is who wears it, not what is drawn: a design for lifters can show a fallen "
     "knight, a dragon, a mythical creature or an abstract form of perseverance, and the "
     "link to lifting can come through symbolism and the slogan alone. Gym apparel does not "
-    "need barbells, dumbbells, muscular characters or exercise scenes; anime-inspired work "
-    "does not need cartoon characters. Never illustrate the slogan's words literally."
+    "need barbells, dumbbells or exercise scenes; anime-inspired work does not need cartoon "
+    "characters. Never illustrate the slogan's words literally. Avoiding the obvious does "
+    "not mean avoiding a subject: the piece still needs a compelling subject (a figure, "
+    "creature, character or transformed thing) in a charged moment, not an empty room, a "
+    "shadow or one everyday object."
 )
 
 
@@ -287,6 +295,10 @@ class ArtControls(BaseModel):
     detail: Literal["minimal", "detailed", "intricate"] | None = None
     gym_imagery: Literal["none", "subtle", "prominent"] | None = None
     anime_influence: Literal["subtle", "recognizable", "full_manga"] | None = None
+    # Creative ambition and its eight dials (ADR 0038). None = from the output (statement
+    # for garment graphics, minimalist for marks, artistic otherwise).
+    ambition: amb.Ambition | None = None
+    dials: amb.Dials = Field(default_factory=amb.Dials)
 
 
 class ArtDirection(BaseModel):
@@ -354,9 +366,24 @@ def for_request(data: Any, mode: str, output_type: str = "") -> ArtDirection:
         ad = ArtDirection(controls=ArtControls(interpretation="literal"))
     else:
         ad = ArtDirection()
-    if output_type == "headwear" and ad.placement not in ("", "artwork_only"):
+    if output_type == "headwear" and ad.placement != "artwork_only":
+        # Also with no placement chosen, so a later review knows the piece is a mark.
         ad = ad.model_copy(update={"placement": "headwear", "garments": ["hat"]})
+    if ad.controls.ambition is None:
+        # The ambition the output implies (ADR 0038); the person's choice always wins.
+        lit = mode in LITERAL_MODES and not data
+        guess = "commercial" if lit else amb.default_ambition(output_type, ad.placement)
+        ad = ad.model_copy(update={"controls": ad.controls.model_copy(update={"ambition": guess})})
     return ad
+
+
+def ambition_of(ad: ArtDirection) -> str:
+    """The run's creative ambition: the person's, else what the placement implies."""
+    return ad.controls.ambition or amb.default_ambition("", ad.placement)
+
+
+def dials_of(ad: ArtDirection) -> dict[str, int]:
+    return amb.effective_dials(ambition_of(ad), ad.controls.dials)
 
 
 def methods(ad: ArtDirection) -> list[str]:
@@ -424,6 +451,7 @@ def garment_lines(ad: ArtDirection) -> list[str]:
 def settings_text(ad: ArtDirection, *, feedback: str = "") -> str:
     """The art direction block every reasoning stage reads."""
     lines = ["ART DIRECTION SETTINGS (the person's choices; every concept must follow them):"]
+    lines.append(amb.ambition_text(ambition_of(ad), dials_of(ad)))
     for key, level, words in _settings(ad):
         lines.append(f"- {CONTROLS[key][0]}: {level}: {words}.")
     ms = methods(ad)
@@ -495,6 +523,9 @@ def render_rules(ad: ArtDirection, method: str = "") -> str:
         parts.append("conceptual and symbolic, not a literal illustration of the words")
     elif how == "abstract":
         parts.append("abstract: form, texture and space carry the idea")
+    ambition_words = amb.render_words(ambition_of(ad), dials_of(ad))
+    if ambition_words:
+        parts.append(ambition_words)
     if c.maturity == "mature":
         parts.append("mature and serious, realistic adult proportions")
     elif c.maturity == "balanced":
@@ -554,7 +585,8 @@ LOOK_MAX = RENDER_RULES_MAX + STYLE_RULE_MAX + 1  # ArtBrief.look
 
 def critique_text(ad: ArtDirection, interpretation: str = "") -> str:
     """What the critic of the finished image compares it with."""
-    lines = [f"- {CONTROLS[k][0]}: {level}: {words}." for k, level, words in _settings(ad)]
+    lines = [amb.ambition_text(ambition_of(ad), dials_of(ad))]
+    lines += [f"- {CONTROLS[k][0]}: {level}: {words}." for k, level, words in _settings(ad)]
     if interpretation in INTERPRETATIONS:
         lines.append(f"- This piece's interpretation method: {describe(interpretation)}.")
     looks = avoid_looks(ad)
@@ -575,6 +607,8 @@ def critique_text(ad: ArtDirection, interpretation: str = "") -> str:
 def short(ad: ArtDirection, *, styles: bool = False) -> str:
     """One line for summaries: "Symbolic · Mature · Bold · Intricate detail ..."."""
     bits = []
+    if ad.controls.ambition:
+        bits.append(amb.AMBITIONS[ad.controls.ambition][0])
     for key, level, _ in _settings(ad):
         name = CONTROLS[key][0]
         bits.append(level if key in ("interpretation",) else f"{name} {level.lower()}")
@@ -591,9 +625,18 @@ def short(ad: ArtDirection, *, styles: bool = False) -> str:
 CRITERIA: dict[str, str] = {
     "originality": "not the first image anyone would make; not derivative of a known work",
     "storytelling": "a moment, symbol or tension the viewer completes",
-    "literalness": "fails when it just illustrates the slogan's words or the niche's obvious "
-    "props (a concept whose interpretation method is literal only fails when it is clip "
-    "art of the words)",
+    "literalness": "fails when it is clip art of the slogan's words or a plain picture of the "
+    "niche's obvious props; showing a powerful figure or a real moment directly is NOT "
+    "too literal (a concept whose interpretation method is literal only fails when it is "
+    "clip art of the words)",
+    "subject_strength": "fails when an ordinary object or an empty place (paper, checklist, "
+    "calendar, compass, clock, chair, empty room, shadow, door, window, arrow, simple "
+    "mountain, quote graphic, generic gym equipment) is the entire concept without an "
+    "artistic transformation; passes with a compelling figure, creature, character or "
+    "transformed subject (exempt for intentional minimalism: logos, small emblems, the "
+    "Minimalist ambition)",
+    "desirability": "fails when the image would not stop a scroll, would not be worn, or "
+    "only works once its explanation is read",
     "cartoon_traits": "fails on unwanted cartoon traits: chibi or childish proportions, cute "
     "mascots, cartoon equipment, oversized eyes, generic cel shading, sticker style "
     "(unless the settings ask for playful)",
@@ -607,7 +650,10 @@ CRITERIA: dict[str, str] = {
     "style_fit": "when a visual style blend is set: the primary style leads, each style "
     "shapes only what it owns, and the whole reads as one hand rather than a collage",
 }
-FIX_FIRST = ("literalness", "cartoon_traits", "maturity", "preference_fit")
+FIX_FIRST = (
+    "literalness", "cartoon_traits", "maturity", "preference_fit", "subject_strength",
+    "desirability",
+)  # fmt: skip
 
 
 def review_text() -> str:
@@ -616,9 +662,10 @@ def review_text() -> str:
         "criterion, verdict pass, concern or fail, and a short note (what exactly is wrong "
         "and how to fix it):\n"
         + "\n".join(f"- {k}: {v}" for k, v in CRITERIA.items())
-        + "\nA concept that fails literalness, cartoon_traits, maturity or preference_fit "
-        "gets verdict revise (or drop when it cannot be saved): it is rewritten before any "
-        "image is made."
+        + "\nA concept that fails literalness, cartoon_traits, maturity, preference_fit, "
+        "subject_strength or desirability gets verdict revise, replace_subject (keep the "
+        "emotion, find a stronger subject) or drop (abandon: the idea cannot be saved): it "
+        "is rewritten or replaced before any image is made."
     )
 
 
