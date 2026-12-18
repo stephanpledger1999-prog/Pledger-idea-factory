@@ -156,3 +156,24 @@ def test_board_and_draw_fit_the_default_call_limit() -> None:
         assert re_.chosen_calls(6, q, True) < re_.art_calls(6, q, True), q
     assert re_.chosen_calls(6, "balanced", False) <= 40
     assert re_.chosen_calls(6, "deep_exploration", False) <= 40
+
+
+def test_chosen_draw_is_one_slice_sized_to_the_choice() -> None:
+    from uuid import uuid4
+
+    from idea_factory.generation import run_engine as re_
+    from idea_factory.generation.runs import GenerationConfig, Slice
+
+    cfg = GenerationConfig.model_validate({"chosen_concepts": [str(uuid4()) for _ in range(6)]})
+    slices = [
+        Slice("artwork", 2, areas=["gym"], no=0),
+        Slice("ideas", 3, no=1),
+        Slice("artwork", 2, areas=["faith"], no=2),
+        Slice("artwork", 2, areas=["anime"], no=3),
+    ]
+    out = re_._collapse_chosen(slices, cfg)
+    art = [s for s in out if s.output_type == "artwork"]
+    assert len(art) == 1
+    assert (art[0].count, art[0].areas, art[0].no) == (6, [], 0)
+    assert [s.output_type for s in out] == ["artwork", "ideas"]
+    assert re_._collapse_chosen(slices, GenerationConfig()) == slices

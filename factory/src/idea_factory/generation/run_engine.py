@@ -628,10 +628,9 @@ def run_art(
         if not chosen:
             st.summary["chosen_already_drawn"] = True
             return {"made": [], "excluded": [], "status": "done"}
-        # Every chosen concept is drawn in this one slice, in the mode its board was
-        # written for (a run's later slices are skipped), never redistributed by area.
-        remaining = len(chosen)
-        st.summary["chosen_drawn_in_slice"] = sl.no
+        # Every chosen concept is drawn in this one slice (_collapse_chosen), in the mode
+        # its board was written for, never redistributed by area.
+        remaining = min(sl.count, len(chosen))
         row = rt.conn.execute(
             """SELECT b.request->>'mode' FROM creative_concept c
                JOIN creative_board b ON b.id = c.board_id WHERE c.id = %s""",
@@ -1438,6 +1437,23 @@ def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
     return left
 
 
+def _collapse_chosen(slices: list[Slice], cfg: GenerationConfig) -> list[Slice]:
+    """Chosen board concepts (ADR 0039) are drawn together in one slice sized to the
+    choice, so admission, resume accounting and made/asked all count the same pieces;
+    any other art slices of the plan are dropped (the board already decided the art)."""
+    if not cfg.chosen_concepts:
+        return slices
+    out: list[Slice] = []
+    kept = False
+    for sl in slices:
+        if EXECUTORS[sl.output_type][0] not in ("art", "collection"):
+            out.append(sl)
+        elif not kept:
+            out.append(replace(sl, count=len(cfg.chosen_concepts), areas=[], combine=False))
+            kept = True
+    return out
+
+
 def _execute(rt: Runtime, st: RunState) -> None:
     cfg = st.cfg
     tax, eff = run_constraints(rt.conn, st.run_id)
@@ -1463,6 +1479,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
     st.summary["visual_check"] = visual
     slices = eg.split_slices(expand_for_action(plan(cfg, eff), cfg, st.action), st.equipment)
     slices = [replace(s, no=i) for i, s in enumerate(slices)]
+    slices = _collapse_chosen(slices, cfg)
     _check_unchecked(rt, st, slices)
     _review_unreviewed(rt, st)
     slices = _remaining(rt, st, slices)
@@ -1495,13 +1512,6 @@ def _execute(rt: Runtime, st: RunState) -> None:
         ):
             # One board per run (ADR 0039): its concepts are drawn with one request.
             entry["status"] = "skipped: this run's concepts are already on its board"
-            continue
-        if (
-            executor in ("art", "collection")
-            and cfg.chosen_concepts
-            and st.summary.get("chosen_drawn_in_slice") not in (None, sl.no)
-        ):
-            entry["status"] = "skipped: the chosen concepts are drawn in one slice"
             continue
         wanted = sl.count
         allow = allowance(rt.conn, rt.env, mode, rt.business, wanted)
