@@ -1,6 +1,48 @@
 {
   "components": {
     "schemas": {
+      "ActIn": {
+        "properties": {
+          "action": {
+            "enum": [
+              "explore",
+              "combine",
+              "refine"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "concept_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Concept Ids",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 800,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "action",
+          "concept_ids"
+        ],
+        "title": "ActIn",
+        "type": "object"
+      },
       "Acting": {
         "properties": {
           "actor": {
@@ -5742,6 +5784,76 @@
         "title": "CreativeMode",
         "type": "object"
       },
+      "CreativeProfile": {
+        "additionalProperties": false,
+        "description": "An audience's psychology and, for a brand, the world its art draws from.",
+        "properties": {
+          "audience": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Audience",
+            "type": "string"
+          },
+          "avoid": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Avoid",
+            "type": "array"
+          },
+          "experiences": {
+            "items": {
+              "$ref": "#/components/schemas/Experience"
+            },
+            "maxItems": 30,
+            "title": "Experiences",
+            "type": "array"
+          },
+          "lens_weights": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Lens Weights",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "subject_notes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Subject Notes",
+            "type": "array"
+          },
+          "vary": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Vary",
+            "type": "array"
+          },
+          "worlds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Worlds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreativeProfile",
+        "type": "object"
+      },
       "CustomStyleIn": {
         "properties": {
           "actor": {
@@ -7025,6 +7137,32 @@
         "title": "DnaBlendPreview",
         "type": "object"
       },
+      "DrawIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "concept_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Concept Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actor",
+          "concept_ids"
+        ],
+        "title": "DrawIn",
+        "type": "object"
+      },
       "DuplicateIn": {
         "properties": {
           "actor": {
@@ -7433,6 +7571,28 @@
           "recent"
         ],
         "title": "Execution",
+        "type": "object"
+      },
+      "Experience": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 3,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Experience",
         "type": "object"
       },
       "ExtractIn": {
@@ -8106,11 +8266,25 @@
               }
             ]
           },
+          "chosen_concepts": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Chosen Concepts",
+            "type": "array"
+          },
           "collection_name": {
             "default": "",
             "maxLength": 80,
             "title": "Collection Name",
             "type": "string"
+          },
+          "concept_board": {
+            "default": false,
+            "title": "Concept Board",
+            "type": "boolean"
           },
           "creative_freedom": {
             "default": 3,
@@ -9297,12 +9471,49 @@
             ],
             "title": "Asset Id"
           },
+          "board_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "explore",
+                  "combine",
+                  "refine"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Action"
+          },
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "characters": {
             "default": 3,
             "maximum": 5.0,
             "minimum": 2.0,
             "title": "Characters",
             "type": "integer"
+          },
+          "concept_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Concept Ids",
+            "type": "array"
           },
           "count": {
             "default": 1,
@@ -9406,7 +9617,8 @@
               "extract_styles",
               "style_thumbnails",
               "analyze_dna",
-              "brand_section"
+              "brand_section",
+              "board_action"
             ],
             "title": "Kind",
             "type": "string"
@@ -14821,48 +15033,6 @@
         "title": "Release",
         "type": "object"
       },
-      "RememberIn": {
-        "properties": {
-          "actor": {
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Actor",
-            "type": "string"
-          },
-          "blend": {
-            "$ref": "#/components/schemas/StyleBlend"
-          },
-          "scope": {
-            "enum": [
-              "person",
-              "project",
-              "collection",
-              "brand"
-            ],
-            "title": "Scope",
-            "type": "string"
-          },
-          "scope_id": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scope Id"
-          }
-        },
-        "required": [
-          "actor",
-          "scope",
-          "blend"
-        ],
-        "title": "RememberIn",
-        "type": "object"
-      },
       "Remembered": {
         "properties": {
           "blend": {
@@ -15220,6 +15390,18 @@
       },
       "Results": {
         "properties": {
+          "board_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Id"
+          },
           "config": {
             "additionalProperties": true,
             "title": "Config",
@@ -17674,6 +17856,31 @@
         "title": "Starter",
         "type": "object"
       },
+      "StateIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "shown",
+              "chosen",
+              "rejected"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "state"
+        ],
+        "title": "StateIn",
+        "type": "object"
+      },
       "Status": {
         "properties": {
           "assets": {
@@ -19727,6 +19934,25 @@
         "title": "WhyItWorks",
         "type": "object"
       },
+      "WorldIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/CreativeProfile"
+          }
+        },
+        "required": [
+          "actor",
+          "profile"
+        ],
+        "title": "WorldIn",
+        "type": "object"
+      },
       "WriteSlogans": {
         "properties": {
           "actor": {
@@ -19801,6 +20027,75 @@
         "title": "StatusIn",
         "type": "object"
       },
+      "idea_factory__api__boards__RememberIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience"
+          },
+          "brand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "scope": {
+            "default": "everything",
+            "enum": [
+              "brand",
+              "project",
+              "audience",
+              "everything"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "statement": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "statement"
+        ],
+        "title": "RememberIn",
+        "type": "object"
+      },
       "idea_factory__api__brand_studio__StatusIn": {
         "properties": {
           "actor": {
@@ -19844,6 +20139,48 @@
           "id"
         ],
         "title": "ItemRef",
+        "type": "object"
+      },
+      "idea_factory__api__visual_styles__RememberIn": {
+        "properties": {
+          "actor": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Actor",
+            "type": "string"
+          },
+          "blend": {
+            "$ref": "#/components/schemas/StyleBlend"
+          },
+          "scope": {
+            "enum": [
+              "person",
+              "project",
+              "collection",
+              "brand"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Id"
+          }
+        },
+        "required": [
+          "actor",
+          "scope",
+          "blend"
+        ],
+        "title": "RememberIn",
         "type": "object"
       },
       "idea_factory__generation__runs__ItemRef": {
@@ -22537,6 +22874,98 @@
         "summary": "Create Collection"
       }
     },
+    "/api/brand-studio/{brand_id}/creative-world": {
+      "get": {
+        "operationId": "creative_world_api_brand_studio__brand_id__creative_world_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Creative World Api Brand Studio  Brand Id  Creative World Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Creative World"
+      },
+      "put": {
+        "operationId": "save_world_api_brand_studio__brand_id__creative_world_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorldIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save World Api Brand Studio  Brand Id  Creative World Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save World"
+      }
+    },
     "/api/brand-studio/{brand_id}/design": {
       "post": {
         "description": "This brand's Studio design for one piece (made if missing), so any Studio step on it,\nsuch as editing a selected area, keeps the brand: results join the brand's artwork.",
@@ -23732,6 +24161,309 @@
         "summary": "Trash Collection"
       }
     },
+    "/api/concept-boards": {
+      "get": {
+        "operationId": "list_boards_api_concept_boards_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Boards Api Concept Boards Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Boards"
+      }
+    },
+    "/api/concept-boards/lenses": {
+      "get": {
+        "description": "The interpretation lenses and the quality gate, for the screens.",
+        "operationId": "lenses_api_concept_boards_lenses_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Lenses Api Concept Boards Lenses Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Lenses"
+      }
+    },
+    "/api/concept-boards/{board_id}": {
+      "get": {
+        "operationId": "get_board_api_concept_boards__board_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Board Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Board Api Concept Boards  Board Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Board"
+      }
+    },
+    "/api/concept-boards/{board_id}/act": {
+      "post": {
+        "description": "Explore one concept further, combine two to four, or refine one with the person's\nown words. Runs as a job (two reasoning calls).",
+        "operationId": "act_api_concept_boards__board_id__act_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Board Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Act Api Concept Boards  Board Id  Act Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Act"
+      }
+    },
+    "/api/concept-boards/{board_id}/archive": {
+      "post": {
+        "operationId": "archive_api_concept_boards__board_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Board Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Archive Api Concept Boards  Board Id  Archive Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive"
+      }
+    },
+    "/api/concept-boards/{board_id}/concepts/{concept_id}/state": {
+      "post": {
+        "operationId": "set_state_api_concept_boards__board_id__concepts__concept_id__state_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Board Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set State Api Concept Boards  Board Id  Concepts  Concept Id  State Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set State"
+      }
+    },
+    "/api/concept-boards/{board_id}/draw": {
+      "post": {
+        "description": "Draw the chosen concepts: a run with the board's settings that writes no new\nconcepts (ADR 0039).",
+        "operationId": "draw_api_concept_boards__board_id__draw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Board Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Draw Api Concept Boards  Board Id  Draw Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draw"
+      }
+    },
     "/api/control": {
       "post": {
         "operationId": "control_api_control_post",
@@ -24438,6 +25170,116 @@
           }
         },
         "summary": "Reset Preferences"
+      }
+    },
+    "/api/creative/remembered": {
+      "get": {
+        "operationId": "remembered_api_creative_remembered_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remembered Api Creative Remembered Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Remembered"
+      },
+      "post": {
+        "operationId": "remember_api_creative_remembered_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/idea_factory__api__boards__RememberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remember Api Creative Remembered Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remember"
+      }
+    },
+    "/api/creative/remembered/{pref_id}/forget": {
+      "post": {
+        "operationId": "forget_api_creative_remembered__pref_id__forget_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pref_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pref Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Forget Api Creative Remembered  Pref Id  Forget Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget"
       }
     },
     "/api/creative/repetition": {
@@ -33928,7 +34770,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RememberIn"
+                "$ref": "#/components/schemas/idea_factory__api__visual_styles__RememberIn"
               }
             }
           },

@@ -98,6 +98,7 @@ JOB_WHAT: dict[str, str] = {
     "style_thumbnails": "style sample images",
     "analyze_dna": "Artwork DNA analysis",
     "brand_section": "brand identity writing",
+    "board_action": "concept board",
 }
 
 IMAGE_OUTPUTS = frozenset(
@@ -590,6 +591,17 @@ def _analyze_dna(req: JobRequest, img: list[str], d: list[str], actor: str) -> l
     return ["analyze-dna", *opts, "--missing", str(min(req.count, TEXT_CAP["analyze_dna"]))]
 
 
+def _board_action(req: JobRequest, img: list[str], d: list[str], actor: str) -> list[str]:
+    if req.board_id is None or req.board_action is None or not req.concept_ids:
+        raise JobError("choose the board, the action and the concepts")
+    concepts = [f"--concept={c}" for c in req.concept_ids]
+    note = [f"--note={req.instruction}"] if req.instruction else []
+    return [
+        "board-act", f"--board={req.board_id}", f"--action={req.board_action}", *concepts,
+        *note, f"--by={actor}",
+    ]  # fmt: skip
+
+
 _Builder = Callable[[JobRequest, list[str], list[str], str], list[str]]
 _BUILDERS: dict[str, _Builder] = {
     "generate": lambda r, img, d, a: ["generate", "--ideas", str(r.count)],
@@ -631,6 +643,7 @@ _BUILDERS: dict[str, _Builder] = {
     "review_art": _review_art,
     "write_slogans": _write_slogans,
     "brand_section": _brand_section,
+    "board_action": _board_action,
     "study_references": _study_references,
     "extract_styles": _extract_styles,
     "style_thumbnails": _style_thumbnails,
@@ -641,7 +654,7 @@ _BUILDERS: dict[str, _Builder] = {
 SINGLE_STEP = {
     "incubate_brand", "create_universe", "edit_asset", "adapt", "versions", "analyze",
     "expand_projects", "research_equipment", "studio_pass", "studio_mockup", "review_art",
-    "study_references", "extract_styles", "brand_section",
+    "study_references", "extract_styles", "brand_section", "board_action",
 }  # fmt: skip
 
 

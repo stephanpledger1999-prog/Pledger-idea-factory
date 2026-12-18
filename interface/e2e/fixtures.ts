@@ -22,6 +22,7 @@ export const PAGES: [path: string, heading: string, place: string, tab: string |
   ["/", "Home", "Home", null],
   ["/create", "Create", "Create", "Start something new"],
   ["/generate", "Runs and all controls", "Create", "Runs and all controls"],
+  ["/concepts", "Concept boards", "Create", "Concept boards"],
   ["/projects", "Projects", "Projects", "All projects"],
   ["/library", "Library", "Library", "Overview"],
   ["/artwork", "Artwork", "Library", "Artwork"],

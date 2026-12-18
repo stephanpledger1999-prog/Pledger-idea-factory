@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from idea_factory.generation.creative import ambition as amb
 from idea_factory.generation.creative import art_direction as adm
+from idea_factory.generation.creative import interpretation as ip
 from idea_factory.generation.creative import strategies as cs
 from idea_factory.generation.creative.templates import Template
 
@@ -177,6 +178,16 @@ class Concept(BaseModel):
     hero_subject: str = Field(default="", max_length=120)
     visual_hook: str = Field(default="", max_length=240)
     wordless_read: str = Field(default="", max_length=240)
+    # Creative interpretation (ADR 0039): the human experience it speaks to, the lens that
+    # found the image, the decisions about the subject itself, and what the person sees
+    # when choosing between concepts before anything is drawn.
+    lens: ip.LensName = ""
+    human_experience: str = Field(default="", max_length=240)
+    subject_study: ip.SubjectStudy | None = None
+    hidden_meaning: str = Field(default="", max_length=300)
+    audience_connection: str = Field(default="", max_length=300)
+    why_wear: str = Field(default="", max_length=300)
+    typography_suggestion: str = Field(default="", max_length=200)
 
 
 class ProposedStrategy(BaseModel):
@@ -233,6 +244,36 @@ class Check(BaseModel):
     note: str = Field(default="", max_length=240)
 
 
+class Gate(BaseModel):
+    """The quality gate's extra questions (ADR 0039), 1 (no) .. 5 (without doubt)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pose: int | None = Field(default=None, ge=1, le=5)
+    audience: int | None = Field(default=None, ge=1, le=5)
+    depth: int | None = Field(default=None, ge=1, le=5)
+    silhouette: int | None = Field(default=None, ge=1, le=5)
+    without_slogan: int | None = Field(default=None, ge=1, le=5)
+    print: int | None = Field(default=None, ge=1, le=5)
+
+
+def gate_share(gate: dict[str, Any] | None) -> float | None:
+    """0..1 over the gate questions answered; None when fewer than four were."""
+    if not isinstance(gate, dict):
+        return None
+    vals = [
+        float(v)
+        for k, v in gate.items()
+        if k in ip.GATE and isinstance(v, (int, float)) and not isinstance(v, bool)
+    ]
+    if len(vals) < 4:
+        return None
+    return round((sum(vals) - len(vals)) / (4 * len(vals)), 3)
+
+
+GATE_PASS = 0.4  # an average answer of about 2.6 of 5
+
+
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -248,6 +289,7 @@ class Review(BaseModel):
     lenses: list[Lens] = Field(default_factory=list, max_length=6)
     checks: list[Check] = Field(default_factory=list, max_length=13)
     desirability: amb.Desirability | None = None
+    gate: Gate | None = None
 
 
 class Critique(BaseModel):
@@ -332,7 +374,8 @@ def concept_prompt(
             else ""
         )
         lead = f" Develop study direction: {dirs[i % len(dirs)]}" if dirs else ""
-        lines.append(f"ref {i}: strategy {a['strategy']} — {how}{angle}{interp}{lead}")
+        lens = f" Lens: {ip.describe(a['lens'])}." if a.get("lens") else ""
+        lines.append(f"ref {i}: strategy {a['strategy']} — {how}{angle}{interp}{lens}{lead}")
     parts.append("\n".join(lines))
     if dirs:
         parts.append(
@@ -552,7 +595,36 @@ def _visible(c: dict[str, Any]) -> dict[str, Any]:
     }
     if c.get("interpretation"):
         out["interpretation"] = c["interpretation"]
+    if c.get("lens"):
+        out["lens"] = c["lens"]
+    if c.get("human_experience"):
+        # The experience is what the audience lives, not an explanation of the image: the
+        # critic needs it to judge whether the picture reaches them (ADR 0039).
+        out["for_people_who_know"] = c["human_experience"]
+    study = c.get("subject_study") or {}
+    seen = {k: study[k] for k in VISIBLE_STUDY if study.get(k) and study[k] != "n/a"}
+    if seen:
+        out["subject"] = seen
     return out
+
+
+# The subject-study choices a viewer can see (the backstory and the moments around the
+# scene are explanation, so the critic does not get them).
+VISIBLE_STUDY = (
+    "physique", "gender_expression", "allure", "expression", "gaze", "hands", "posture",
+    "drapery", "camera", "material",
+)  # fmt: skip
+
+
+def gate_text() -> str:
+    return (
+        "Quality gate (answer each 1 = no .. 5 = without doubt; fill gate for every "
+        "candidate):\n"
+        + "\n".join(f"- {k}: {q}" for k, q in ip.GATE.items())
+        + "\nReject generic candidates that rely on a motivational quote, an obvious prop "
+        "(gym equipment carrying the idea), decorative filler or a written explanation to "
+        "be interesting: verdict drop or replace_subject."
+    )
 
 
 def _visible_critique_prompt(
@@ -585,6 +657,7 @@ def _visible_critique_prompt(
         "pieces (by title) it repeats in subject or composition.",
         amb.desirability_text()
         + "\nFill desirability with those eight answers for every candidate.",
+        gate_text(),
         "verdict: develop (worth drawing as it is), revise (good subject, fixable "
         "problems), replace_subject (the emotion is worth keeping but the subject "
         "carrying it is weak: an ordinary object, an empty place, a predictable image), "
@@ -720,6 +793,13 @@ def direction_prompt(
         "words, the exact text in quotes with its lettering and placement. No signature or "
         "watermark. Never describe a product mockup unless the template asks for one.",
     ]
+    if any(c.get("subject_study") for c in selected):
+        parts.append(
+            "Each concept carries a subject_study (physique, expression, gaze, hands, "
+            "posture, drapery, camera, material...). Those choices are the concept: carry "
+            "every visible one into the render_prompt precisely, and keep the concept's "
+            "lens and subtlety (do not add equipment or props it did not ask for)."
+        )
     if decisions:
         parts.append(
             "decisions: 4 to 8 key art-direction decisions for each brief (composition, "
@@ -812,7 +892,7 @@ def parse_revisions(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
     items = data.get("concepts") if isinstance(data, dict) else None
     for raw in items or []:
         if isinstance(raw, dict):
-            raw = {k: v for k, v in raw.items() if k in Concept.model_fields}
+            raw = _soften({k: v for k, v in raw.items() if k in Concept.model_fields})
         try:
             c = Concept.model_validate(raw)
         except ValidationError:
@@ -830,6 +910,35 @@ def parse_revisions(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
 
 
 # Parsing and selection -------------------------------------------------------------------
+_SOFT_TEXT = {
+    "human_experience": 240, "hidden_meaning": 300, "audience_connection": 300,
+    "why_wear": 300, "typography_suggestion": 200,
+}  # fmt: skip
+
+
+def _soften(raw: Any) -> Any:
+    """The interpretation fields (ADR 0039) never cost a concept its place: an unknown
+    lens is cleared, over-long text is cut, unknown subject-study keys are dropped."""
+    if not isinstance(raw, dict):
+        return raw
+    raw = dict(raw)
+    if raw.get("lens") not in ip.LENSES:
+        raw["lens"] = ""
+    for k, n in _SOFT_TEXT.items():
+        if k in raw:
+            raw[k] = str(raw[k] or "")[:n]
+    study = raw.get("subject_study")
+    if isinstance(study, dict):
+        fields = ip.SubjectStudy.model_fields
+        raw["subject_study"] = {
+            k: str(v or "")[: next((m.max_length for m in fields[k].metadata
+                                    if hasattr(m, "max_length")), 160)]
+            for k, v in study.items()
+            if k in fields
+        }  # fmt: skip
+    elif study is not None:
+        raw["subject_study"] = None
+    return raw
 
 
 def parse_concepts(data: Any, *, start_ref: int = 0) -> tuple[ConceptBatch | None, list[str]]:
@@ -840,7 +949,7 @@ def parse_concepts(data: Any, *, start_ref: int = 0) -> tuple[ConceptBatch | Non
     good: list[Concept] = []
     for i, raw in enumerate(data["concepts"]):
         try:
-            c = Concept.model_validate(raw)
+            c = Concept.model_validate(_soften(raw))
         except ValidationError as exc:
             errors.append(f"concept {i}: {str(exc.errors(include_url=False))[:300]}")
             continue
@@ -868,6 +977,13 @@ def parse_critique(data: Any, refs: set[int]) -> dict[int, dict[str, Any]]:
     out: dict[int, dict[str, Any]] = {}
     items = data.get("reviews") if isinstance(data, dict) else None
     for raw in items or []:
+        if isinstance(raw, dict) and not isinstance(raw.get("gate"), (dict, type(None))):
+            raw = {**raw, "gate": None}
+        elif isinstance(raw, dict) and isinstance(raw.get("gate"), dict):
+            raw = {**raw, "gate": {
+                k: max(1, min(5, int(v))) for k, v in raw["gate"].items()
+                if k in ip.GATE and isinstance(v, (int, float)) and not isinstance(v, bool)
+            }}  # fmt: skip
         try:
             r = Review.model_validate(raw)
         except ValidationError:
@@ -926,6 +1042,11 @@ def _visual_quality(review: dict[str, Any], has_words: bool, method: str) -> flo
     des = amb.desirability_score(review.get("desirability"))
     if des is not None:
         base = 0.5 * base + 0.5 * (1 + 9 * des)
+    gs = gate_share(review.get("gate"))
+    if gs is not None:
+        # The quality gate (ADR 0039): pose, audience, depth, silhouette, works without
+        # the slogan, printable. Up to a point either way around the middle.
+        base += (gs - 0.5) * 2.0
     base -= max(0.0, float(s["cliche_risk"]) - 5) * 0.35
     base += VERDICT_BONUS.get(review["verdict"], 0.0)
     base -= adm.check_penalty(review, method)
@@ -942,7 +1063,10 @@ def passes(review: dict[str, Any] | None, low_effort: bool = False) -> bool:
     if review.get("verdict") in ("drop", "replace_subject"):
         return False
     des = amb.desirability_score(review.get("desirability"))
-    return des is None or des >= amb.DESIRABILITY_PASS
+    if des is not None and des < amb.DESIRABILITY_PASS:
+        return False
+    gs = gate_share(review.get("gate"))
+    return gs is None or gs >= GATE_PASS
 
 
 def select(

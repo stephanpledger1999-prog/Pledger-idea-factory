@@ -581,6 +581,15 @@ def run_art(
     status = "done"
     remaining = sl.count
     batch = 0
+    # A concept board (ADR 0039) is one batch of candidates whatever the quantity; chosen
+    # concepts are drawn in order, a batch at a time.
+    board = st.cfg.concept_board and not st.cfg.chosen_concepts
+    if board:
+        remaining = 1
+    chosen = [str(x) for x in st.cfg.chosen_concepts]
+    if chosen:
+        remaining = min(remaining, len(chosen)) if remaining else len(chosen)
+    drawn = 0
     while remaining > 0:
         # The largest batch (up to four) whose worst case fits the run's call limit; the
         # rest waits for the next resume (ADR 0038 batches can make more calls per piece).
@@ -625,6 +634,11 @@ def run_art(
             "eval_backend": rt.reasoning.backend,
             "eval_model": rt.reasoning.model,
         }
+        if board:
+            ctx["board"] = True
+        if chosen:
+            ctx["chosen_concepts"] = chosen[drawn : drawn + count]
+            drawn += count
         if st.cfg.novelty in ("variation", "combination") and refs["parent_artwork_id"]:
             ctx["parent_artwork_id"] = refs["parent_artwork_id"]
             ctx["relation"] = st.cfg.novelty
@@ -668,6 +682,10 @@ def run_art(
         )
         if result.get("concepts"):
             st.summary.setdefault("concepts", []).append(result["concepts"])
+        if result.get("board_id"):
+            st.summary["board_id"] = result["board_id"]
+            status = "board_ready"
+            break
         for a in result.get("artworks", []):
             if a.get("replaced"):
                 continue  # kept in the library, replaced by a spare (ADR 0038)
@@ -1558,6 +1576,8 @@ def _execute(rt: Runtime, st: RunState) -> None:
     if st.stopped:
         st.summary["stopped"] = st.stopped
         status = "stopped" if made == 0 else "partial"
+    elif st.summary.get("board_id") and made == 0:
+        status = "done"  # the concepts wait on their board for the person (ADR 0039)
     elif made == 0:
         status = "failed"
     elif made < asked or shortfalls:

@@ -548,6 +548,7 @@ JobKind = Literal[
     "style_thumbnails",
     "analyze_dna",
     "brand_section",
+    "board_action",
 ]
 
 # Colour versions made locally from the master (knowledge/colorways.KINDS) and the ones the
@@ -613,6 +614,11 @@ class JobRequest(Acting):
     # analyze_dna (ADR 0035): member_ids (artworks), asset_id, project_id, or the newest
     # `count` never-analysed artworks; again = analyse already-analysed ones too.
     again: bool = False
+    # board_action (ADR 0039): explore / combine / refine concepts on a concept board;
+    # the feedback or note goes in `instruction`.
+    board_id: UUID | None = None
+    board_action: Literal["explore", "combine", "refine"] | None = None
+    concept_ids: list[UUID] = Field(default_factory=list, max_length=4)
 
     @field_validator("version_kinds", "redraw")
     @classmethod

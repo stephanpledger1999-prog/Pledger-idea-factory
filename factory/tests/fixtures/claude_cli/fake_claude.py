@@ -521,6 +521,19 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("CREATIVE CONCEPTS"
                 "commercial_concept": "gym tee",
             },
         }
+        # The lens named on this ref's line (ADR 0039), and the board fields.
+        from idea_factory.generation.creative import interpretation as _ip
+
+        labels = {v[0]: k for k, v in _ip.LENSES.items()}
+        line = _re.search(rf"^ref {i}: .*? Lens: ([^:]+):", stdin, _re.M)
+        if line and line.group(1) in labels:
+            c["lens"] = labels[line.group(1)]
+            c["human_experience"] = "training after heartbreak"
+            c["hidden_meaning"] = "the body keeps what the heart lost"
+            c["why_wear"] = "people who train through grief recognise it"
+            c["subject_study"] = {"gaze": "lowered", "hands": "taping the wrist", "after": ""}
+        if "REMEMBERED PREFERENCES" in stdin:
+            c["core_idea"] += " (remembered)"
         if "Develop study direction" in stdin:
             known = fake_critique.catalog_keys(stdin)
             c["direction"] = "Quiet object" if i % 2 == 0 else "Loud type"
@@ -586,6 +599,37 @@ elif scenario.startswith("idea_batch:") and stdin.startswith("CONCEPT CRITIQUE")
     init()
     rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
     result(structured={"reviews": [review(r) for r in refs]})
+elif scenario.startswith("idea_batch:") and stdin.startswith("CONCEPT REFINEMENT."):
+    # Reads the feedback, keeps the concept, changes its visual (ADR 0039).
+    import re as _re
+
+    raw = stdin.split("The concept:\n", 1)[1].split("\n", 1)[0]
+    c = json.loads(raw)
+    c["ref"] = 0
+    c["visual_idea"] = "The same figure, lit from one low window, face turned away."
+    if "REMEMBERED PREFERENCES" in stdin:
+        c["core_idea"] = c.get("core_idea", "") + " (remembered)"
+    lasting = (
+        []
+        if "only this one" in stdin
+        else [
+            {"statement": "Prefer feminine strength read from posture over props", "scope": "brand"}
+        ]
+    )
+    init()
+    rate("allowed", "five_hour", 0.1, resets_ms=now_ms + 3_600_000)
+    result(
+        structured={
+            "reading": {
+                "intent": "softer, more feminine, less literal",
+                "changes": ["the visual"],
+                "preserve": ["subject", "composition", "words"],
+                "lasting": lasting,
+                "revision_only": "" if lasting else "fits this concept only",
+            },
+            "concepts": [c],
+        }
+    )
 elif scenario.startswith("idea_batch:") and stdin.startswith("CONCEPT REVISION."):
     # Rewrite each concept sent back: same ref and fields, a symbolic idea instead.
     revised = []

@@ -1,0 +1,66 @@
+{
+  "name": "Shredded Empire",
+  "audience": "serious lifters, men and women, who train through what life does to them; they know the quiet minute after the set, they treat the body as a long work in progress, and they want premium garments that say something without shouting",
+  "experiences": [
+    {"name": "Body dysmorphia", "note": "the statue that only sees its cracks; never seeing what others see"},
+    {"name": "Training after heartbreak", "note": "grief poured into stone, one set at a time"},
+    {"name": "The pursuit of perfection", "note": "the sculptor who cannot stop carving"},
+    {"name": "Quiet confidence", "note": "strength that no longer needs to be shown or explained"},
+    {"name": "Physical and emotional exhaustion", "note": "the minute after the set, when the effort catches up"},
+    {"name": "Masculinity and femininity", "note": "what strength means for each, and the space between"},
+    {"name": "Obsession with progress", "note": "the log book, the mirror check, the number that has to move"},
+    {"name": "Training as an escape", "note": "the one hour where nothing else exists"},
+    {"name": "Pre-workout rituals", "note": "wrapping hands, tying hair back, chalk, the same order every day"},
+    {"name": "The loneliness of self-improvement", "note": "5 a.m., nobody else awake, nobody watching"},
+    {"name": "The relationship between beauty and strength", "note": "being looked at versus being capable"},
+    {"name": "Fear of becoming who you used to be", "note": "the old self is one bad month away"},
+    {"name": "Discipline as devotion", "note": "training as a private religion with its own liturgy"},
+    {"name": "Anger turned into fuel", "note": "rage that becomes control instead of damage"},
+    {"name": "Scars and injuries", "note": "the body that broke and was rebuilt, carrying its repair"},
+    {"name": "Being underestimated", "note": "the quiet one nobody expected to rise"},
+    {"name": "Ageing and keeping strength", "note": "the older body that refuses to decline"},
+    {"name": "The weight carried for others", "note": "training to be strong for a child, a parent, a partner"},
+    {"name": "Recovery after addiction or illness", "note": "the gym as the place a life was rebuilt"}
+  ],
+  "worlds": [
+    "Greek and Roman sculpture: contrapposto, carved musculature, the torso fragment, the bust, the unfinished figure emerging from the block, drapery carved as if wet, weathered and broken marble",
+    "Myths of effort and fate: Sisyphus, Atlas, Prometheus, Heracles and his labours, Achilles and his heel, Icarus, the Titans",
+    "Myths of beauty and the gaze: Narcissus at the water, Pygmalion and Galatea (stone becoming flesh), Medusa (the gaze that turns to stone), Aphrodite, Psyche",
+    "Women of strength in myth and history: Athena, Artemis, Atalanta, the Amazons, Nike of the drapery, Spartan women, Roman empresses",
+    "Philosophy: Stoicism (Marcus Aurelius, Epictetus, Seneca), amor fati, memento mori, arete (excellence as a practice), kalokagathia (beauty and goodness together), hubris and nemesis",
+    "The ancient athlete: the palaestra, oil and strigil, olive wreaths, the stadium at dawn, gladiators and their rituals",
+    "The sculptor's studio and ruins: chisels, scaffolds, plaster casts, fallen columns, temples open to the sky, Greek-key borders",
+    "Transformation and repair: kintsugi-like gold in the fractures, flesh breaking through stone, stone overtaking flesh, erosion and restoration"
+  ],
+  "subject_notes": [
+    "Realistic, weathered or cracked marble anatomy with fine engraving-grade shading; the stone still feels pain",
+    "Antique gold is the one accent: fractures, framing, hardware, laurel; never a rainbow palette",
+    "Both men and women: masculine figures need not be warriors, feminine figures are strong and sensual (tasteful, sculptural, never explicit)",
+    "Emotion lives in the body: posture, grip, a hand hanging loose, hair being gathered, a head bowed or thrown back",
+    "Prefer the moments people rarely photograph: before the lift, after the set, the private ritual",
+    "Reads on washed-black oversized tees: clear silhouette, open black around it, the wordmark is added later as its own layer (never drawn into the art)"
+  ],
+  "avoid": [
+    "cute mascots or cartoon muscle men",
+    "generic lifting slogans and motivational quotes",
+    "repeated centred warrior poses",
+    "dumbbells, barbells or machines carrying the idea",
+    "red fire, lightning and full rectangular skies in the core line",
+    "the crown and S monogram (ref 09)"
+  ],
+  "lens_weights": {
+    "body_language": 2,
+    "mythological": 2,
+    "physical_transformation": 2,
+    "moment_before_after": 2,
+    "psychological_symbolism": 2
+  },
+  "vary": [
+    "the figure (gender, age, build)",
+    "the myth or story",
+    "the moment (before, during, after)",
+    "camera and crop",
+    "the setting (studio, ruin, temple, quarry, sea)",
+    "the treatment (engraving, graphite, marble render, gold leaf)"
+  ]
+}

@@ -87,10 +87,24 @@ class Proposal(BaseModel):
     why_it_works: str = Field(min_length=20, max_length=400)
 
 
+class HumanExperience(BaseModel):
+    """One real experience of the audience (ADR 0039)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=3, max_length=80)
+    behavior: str = Field(default="", max_length=200)
+    motivation: str = Field(default="", max_length=200)
+    insecurity_or_desire: str = Field(default="", max_length=200)
+    emotion: str = Field(default="", max_length=120)
+    source: Literal["given", "discovered"] = "given"
+
+
 class Study(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     understanding: Understanding
+    experiences: list[HumanExperience] = Field(default_factory=list, max_length=16)
     influences: list[Influence] = Field(min_length=1, max_length=10)
     directions: list[Direction] = Field(min_length=2, max_length=6)
     pitfalls: list[Influence] = Field(default_factory=list, max_length=6)
@@ -110,11 +124,16 @@ def prompt(
     taste: str = "",
     count: int,
     art_direction: str = "",
+    psychology: str = "",
 ) -> str:
+    """`psychology` (ADR 0039): the audience profile and, for a brand, its creative world;
+    the study then lists the human experiences the concepts will speak to."""
     parts = [
         "CREATIVE STUDY. Study this request before any concept is written.",
         "The request:\n" + brief.strip()[:3000],
     ]
+    if psychology:
+        parts.append(psychology)
     if art_direction:
         parts.append(art_direction)
     if taste:
@@ -165,7 +184,9 @@ def prompt(
         parts.append("The person asked not to use: " + ", ".join(avoided) + ".")
     parts.append("Knowledge list (key: name and one line):\n" + catalog)
     parts.append(
-        'Return {"understanding": {...}, "influences": [...], "directions": [...], '
+        'Return {"understanding": {...}, '
+        + ('"experiences": [...], ' if psychology else "")
+        + '"influences": [...], "directions": [...], '
         '"pitfalls": [...], "proposed_knowledge": [...]}.'
     )
     return "\n\n".join(parts)
@@ -176,6 +197,17 @@ def parse(data: Any, known: set[str], pinned: list[str] | None = None) -> dict[s
     lose all their keys keep their idea (they still steer concepts)."""
     if not isinstance(data, dict):
         return None
+    if not isinstance(data.get("experiences"), (list, type(None))):
+        data = {**data, "experiences": []}
+    elif data.get("experiences"):
+        # An experience the model wrote badly is dropped, not the whole study.
+        good = []
+        for e in data["experiences"][:16]:
+            try:
+                good.append(HumanExperience.model_validate(e).model_dump())
+            except ValidationError:
+                continue
+        data = {**data, "experiences": good}
     try:
         s = Study.model_validate(data)
     except ValidationError:
@@ -193,6 +225,7 @@ def parse(data: Any, known: set[str], pinned: list[str] | None = None) -> dict[s
         directions.append(dd)
     return {
         "understanding": s.understanding.model_dump(),
+        "experiences": [e.model_dump() for e in s.experiences],
         "influences": influences,
         "directions": directions,
         "pitfalls": [p.model_dump() for p in s.pitfalls if p.key in known],
@@ -214,6 +247,22 @@ def as_text(study: dict[str, Any]) -> str:
     for q in u.get("open_questions") or []:
         lines.append(f"Open question: {q['question']} Working assumption: {q['assumption']}")
     lines.append(f"Success looks like: {u['success']}")
+    if study.get("experiences"):
+        lines.append(
+            "Human experiences to speak to (each concept picks one; spread them):\n"
+            + "\n".join(
+                f"- {e['name']}: "
+                + "; ".join(
+                    x
+                    for x in (
+                        e.get("behavior"), e.get("motivation"),
+                        e.get("insecurity_or_desire"), e.get("emotion"),
+                    )
+                    if x
+                )
+                for e in study["experiences"]
+            )
+        )  # fmt: skip
     if study.get("influences"):
         lines.append(
             "Build on: " + "; ".join(f"{i['key']} ({i['why']})" for i in study["influences"])

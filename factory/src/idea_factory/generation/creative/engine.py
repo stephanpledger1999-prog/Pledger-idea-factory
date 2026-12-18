@@ -26,9 +26,11 @@ from idea_factory.generation.creative import concepts as cc
 from idea_factory.generation.creative import critic as cr
 from idea_factory.generation.creative import director as dr
 from idea_factory.generation.creative import intents
+from idea_factory.generation.creative import interpretation as ip
 from idea_factory.generation.creative import legacy as old_prompts
 from idea_factory.generation.creative import modes as qm
 from idea_factory.generation.creative import niches as nm
+from idea_factory.generation.creative import psychology as psy
 from idea_factory.generation.creative import rubric as rb
 from idea_factory.generation.creative import strategies as cs
 from idea_factory.generation.creative import study as st
@@ -71,6 +73,52 @@ def spares(req: ArtRequest) -> int:
     return 1 if req.run_id else 0
 
 
+def board_mode(req: ArtRequest) -> bool:
+    """A concept board run (ADR 0039): write and judge the candidates, show the strongest,
+    draw nothing until the person chooses."""
+    return req.engine == "v2" and bool((req.run_ctx or {}).get("board"))
+
+
+def chosen_ids(req: ArtRequest) -> list[str]:
+    """Concepts the person chose on a board, to be drawn without writing new ones."""
+    return [str(x) for x in (req.run_ctx or {}).get("chosen_concepts") or []]
+
+
+BOARD_CANDIDATES = 12  # Deep exploration's twelve genuinely different directions
+
+
+def _interpretation_context(conn: Any, req: ArtRequest) -> dict[str, Any]:
+    """The audience psychology, a brand's own creative world, and the lasting preferences
+    that apply to this work (ADR 0039). A brand's profile is read only for that brand."""
+    from idea_factory.knowledge import interpretation_store as ist
+
+    business = UUID(req.business_id)
+    taste_of = req.taste_of or {}
+    brand_raw = taste_of.get("brand_id") or req.brand_id
+    brand = UUID(brand_raw) if brand_raw else None
+    audience = psy.detect(req.extra_direction, " ".join(req.areas), req.mode)
+    own = ist.brand_profile(conn, business, brand)
+    profile = psy.merged(own, audience)
+    prefs = ist.preferences(
+        conn,
+        business,
+        brand_id=brand,
+        project_id=UUID(taste_of["project_id"]) if taste_of.get("project_id") else None,
+        direction_id=UUID(taste_of["direction_id"]) if taste_of.get("direction_id") else None,
+        audience=audience,
+    )
+    return {
+        "audience": audience or "",
+        "brand_profile": own is not None,
+        "profile_name": profile.name if profile else "",
+        "psychology": psy.study_text(profile, brand=own is not None),
+        "profile_text": psy.profile_text(profile, brand=own is not None) if profile else "",
+        "lens_weights": dict(profile.lens_weights) if profile else {},
+        "preferences": ist.preferences_text(prefs),
+        "preference_count": len(prefs),
+    }
+
+
 @DBOS.step()
 def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
     """Strategy and angle for every concept, the niche, and what the library already has."""
@@ -89,7 +137,12 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
         if req.engine == "v2" and quality.concept_stage
         else quality.concept_count(pieces)
     )
+    if board_mode(req):
+        count = BOARD_CANDIDATES
+    interp: dict[str, Any] = {}
     with _db() as conn:
+        if req.engine == "v2":
+            interp = _interpretation_context(conn, req)
         found = nm.detect(req.areas, req.mode, req.extra_direction, req.output_type)
         maps = [m for m in (store.niche_map(conn, business, k) for k in found) if m]
         angles: list[str] = []
@@ -144,6 +197,18 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
         if req.engine == "v2"
         else []
     )
+    # Creative interpretation (ADR 0039): one lens per candidate, so the batch covers
+    # fundamentally different ways of communicating; a brand's favoured lenses come up
+    # more often. The rotation starts somewhere different for every batch.
+    lenses = (
+        ip.assign_lenses(
+            count,
+            offset=sum(req.idempotency_key.encode()) % len(ip.LENSES),
+            weights=interp.get("lens_weights"),
+        )
+        if req.engine == "v2"
+        else []
+    )
     assignments = []
     for i, s in enumerate(picked):
         a = {"strategy": s.name, "angle": angles[i] if i < len(angles) else ""}
@@ -151,6 +216,8 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
             a["method"] = f"{s.label}: {s.method}"
         if interps:
             a["interpretation"] = interps[i]
+        if lenses:
+            a["lens"] = lenses[i]
         assignments.append(a)
     summary = [
         f"{x['title']} — {x['fingerprint'].get('concept', '')}; subject: "
@@ -167,9 +234,10 @@ def plan_step(req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
         "library_summary": summary,
         "library": [x["fingerprint"] for x in library],
         "mode_direction": ART_MODES.get(req.mode, ""),
-        "taste": taste_note,
+        "taste": "\n\n".join(x for x in (taste_note, interp.get("preferences", "")) if x),
         "explore_from": explore,
         "feedback": feedback,
+        "interpretation": {k: v for k, v in interp.items() if k != "preferences"},
     }
 
 
@@ -360,7 +428,7 @@ def select_step(
         chosen = cc.select(
             concepts,
             reviews,
-            req.count + spares(req),
+            BOARD_SHOWN if board_mode(req) else req.count + spares(req),
             similarity=cmp.repeats,
             library=[] if quality.brand_locked else plan["library"],
             collection=collection,
@@ -438,6 +506,14 @@ def select_step(
             )
         if batch.get("proposed_strategies"):
             store.propose_strategies(conn, business, batch["proposed_strategies"], CONCEPT_WORKFLOW)
+    # The whole batch in the order a board shows it (ADR 0039): the selection first, then
+    # the candidates that passed by score, then the rest.
+    picked = [c["ref"] for c in chosen]
+    rest = sorted(
+        (c for c in concepts if c["ref"] not in picked),
+        key=lambda c: (c["ref"] in failing, -scores.get(c["ref"], 0.0), c["ref"]),
+    )
+    ranked_ids = [ids[r] for r in picked] + [ids[c["ref"]] for c in rest]
     for c in chosen:
         c["concept_id"] = ids[c["ref"]]
         t = tp.choose(
@@ -446,7 +522,113 @@ def select_step(
             typography_led=c["typography_role"] in ("headline", "primary"),
         )
         c["template"] = t.key
-    return {"selected": chosen, "reviews": {str(k): v for k, v in reviews.items()}}
+    return {
+        "selected": chosen,
+        "reviews": {str(k): v for k, v in reviews.items()},
+        "ranked_ids": ranked_ids,
+    }
+
+
+BOARD_SHOWN = 6
+
+
+def _interpretation_checks(
+    concepts: list[dict[str, Any]],
+    guard: dict[int, dict[str, Any]],
+    ad: Any,
+    only: set[int] | None = None,
+) -> None:
+    """Surface variants and obvious props (ADR 0039) lower a candidate's score; they add
+    to the low-effort guard's penalty without making the candidate unselectable."""
+    wanted = getattr(getattr(ad, "controls", None), "gym_imagery", None) == "prominent"
+    for ref, found in ip.checks(concepts, props_wanted=wanted).items():
+        if only is not None and ref not in only:
+            continue
+        g = guard.setdefault(ref, {"flag": False, "penalty": 0.0, "why": ""})
+        g["penalty"] = float(g.get("penalty", 0.0)) + float(found["penalty"])
+
+
+@DBOS.step()
+def board_step(
+    req_fields: dict[str, Any],
+    ranked_ids: list[str],
+    study: dict[str, Any],
+    plan: dict[str, Any],
+) -> str:
+    """Create the run's concept board and place the batch on it (ADR 0039)."""
+    from idea_factory.generation.art import ArtRequest
+    from idea_factory.knowledge import interpretation_store as ist
+
+    req = ArtRequest(**req_fields)
+    business = UUID(req.business_id)
+    with _db() as conn:
+        run = UUID(req.run_id) if req.run_id else None
+        existing = ist.board_for_run(conn, run) if run else None
+        if existing is not None:
+            return str(existing)
+        row = (
+            conn.execute(
+                "SELECT config, requested_by, project_id FROM generation_run WHERE id = %s",
+                (run,),
+            ).fetchone()
+            if run
+            else None
+        )
+        config = dict(row[0]) if row else {}
+        taste_of = req.taste_of or {}
+        brand = taste_of.get("brand_id") or req.brand_id or config.get("brand_id")
+        interp = plan.get("interpretation") or {}
+        title = (req.extra_direction.strip().splitlines() or ["Concepts"])[0][:120]
+        board = ist.create_board(
+            conn,
+            business,
+            run_id=run,
+            brand_id=UUID(brand) if brand else None,
+            project_id=row[2] if row and row[2] else None,
+            direction_id=UUID(config["direction_id"]) if config.get("direction_id") else None,
+            title=title,
+            request={k: v for k, v in req_fields.items() if k != "idempotency_key"},
+            config=config,
+            study={
+                **study,
+                "audience": interp.get("audience", ""),
+                "profile": interp.get("profile_name", ""),
+                "brand_profile": interp.get("brand_profile", False),
+                "preferences": interp.get("preference_count", 0),
+            },
+            by=row[1] if row else "factory",
+        )
+        ist.place(conn, board, ranked_ids, origin={"kind": "run"})
+    return str(board)
+
+
+@DBOS.step()
+def chosen_step(req_fields: dict[str, Any]) -> dict[str, Any]:
+    """The concepts a person chose on a board, ready for art direction (ADR 0039)."""
+    from idea_factory.generation.art import ArtRequest
+    from idea_factory.knowledge import interpretation_store as ist
+
+    req = ArtRequest(**req_fields)
+    ids = [UUID(x) for x in chosen_ids(req)]
+    with _db() as conn:
+        found = ist.concepts_by_id(conn, UUID(req.business_id), ids)
+    selected: list[dict[str, Any]] = []
+    reviews: dict[str, Any] = {}
+    for i, c in enumerate(found):
+        review = c.pop("stored_review", None)
+        score = c.pop("stored_score", None)
+        c.pop("board_id", None)
+        c["ref"] = i
+        c["selection"] = {"quality": score or 0.0, "chosen_by_person": True}
+        c["template"] = tp.choose(
+            req.mode,
+            req.output_type,
+            typography_led=c.get("typography_role") in ("headline", "primary"),
+        ).key
+        if review:
+            reviews[str(i)] = {**review, "ref": i}
+        selected.append(c)
+    return {"selected": selected, "reviews": reviews}
 
 
 def _subject_fails(
@@ -761,6 +943,64 @@ def _brief_text(req: ArtRequest, plan: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _draw_chosen(
+    req: ArtRequest, req_fields: dict[str, Any], quality: qm.QualityMode
+) -> dict[str, Any]:
+    """Art direction for concepts the person chose on a board: no new concepts are written
+    and nothing they chose is rewritten (ADR 0039)."""
+    out: dict[str, Any] = {"status": "ok", "briefs": [], "rejected": [], "calls": 0}
+    got = chosen_step(req_fields)
+    selected = got["selected"]
+    if not selected:
+        out["status"] = "concepts_unusable"
+        return out
+    reviews = {int(k): v for k, v in got["reviews"].items()}
+    settings = adm.settings_text(adm.for_request(req.art_direction, req.mode, req.output_type))
+    templates = {c["ref"]: _template(c["template"]) for c in selected}
+    out["concepts"] = {
+        "written": 0,
+        "chosen": [c["title"] for c in selected],
+        "selected": [
+            {"title": c["title"], "strategy": c.get("strategy", ""), "angle": c.get("angle", ""),
+             "quality": c["selection"]["quality"], "lens": c.get("lens", ""),
+             "interpretation": c.get("interpretation", ""), "chosen_by_person": True}
+            for c in selected
+        ],
+    }  # fmt: skip
+    direction = _call(
+        req,
+        DIRECTION_WORKFLOW,
+        "direction",
+        cc.direction_prompt(
+            selected,
+            reviews,
+            templates,
+            mode_label=quality.label,
+            brief=req.extra_direction,
+            aspect=(req.run_ctx or {}).get("aspect", "auto"),
+            decisions=True,
+            art_direction=settings,
+        ),
+        cc.DIRECTOR_SYSTEM,
+        directed_schema(len(selected), decisions=True),
+    )
+    out["calls"] += 1
+    if direction.get("status") not in ("succeeded", "failed"):
+        out["status"] = f"direction_{direction.get('status')}"
+        return out
+    parsed = directed_step(
+        req_fields,
+        selected,
+        direction["result"].get("structured_output")
+        if direction.get("status") == "succeeded"
+        else None,
+        [],
+    )
+    out["briefs"] = parsed["briefs"]
+    out["rejected"] += parsed["rejected"]
+    return out
+
+
 def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -> dict[str, Any]:
     """(Study ->) concepts -> (alternatives) -> critique -> selection -> art direction.
 
@@ -772,6 +1012,8 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
 
     v2 = req.engine == "v2"
     quality = qm.get(mode_name)
+    if chosen_ids(req):
+        return _draw_chosen(req, req_fields, quality)
     plan = plan_step(req_fields, mode_name)
     out: dict[str, Any] = {"status": "ok", "briefs": [], "rejected": [], "calls": 0}
     batch_key = f"{req.idempotency_key}/concepts"
@@ -804,6 +1046,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 taste=plan["taste"],
                 count=plan["count"],
                 art_direction=settings,
+                psychology=(plan.get("interpretation") or {}).get("psychology", ""),
             ),
             st.STUDY_SYSTEM,
             st.schema(),
@@ -827,6 +1070,7 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 "influences": [i["key"] for i in study["influences"]],
                 "directions": [d["name"] for d in study["directions"]],
                 "proposed_knowledge": study.get("proposed_keys", []),
+                "experiences": [e["name"] for e in study.get("experiences") or []],
             }
     knowledge = knowledge_text_step(req.business_id, st.used_keys(study), "digest") if study else ""
     # The creative overhaul (ADR 0038, pipeline v2): the ambition, the development process
@@ -837,6 +1081,12 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         amb.minimal_allowed(ambition, req.output_type, ad.placement) if ad is not None else True
     )
     development = amb.concept_rules(ambition, req.output_type, ad.placement) if ad else ""
+    if ad is not None:
+        # Creative interpretation (ADR 0039): human experience first, the lens, the
+        # subject study, subtlety, genuinely different candidates, and the board fields.
+        development += "\n\n" + ip.concept_text(
+            (plan.get("interpretation") or {}).get("profile_text", "")
+        )
     prompt_args: dict[str, Any] = {
         "output_label": OUTPUT_LABELS.get(req.output_type, "Artwork"),
         "mode_direction": plan["mode_direction"],
@@ -985,6 +1235,8 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
                 c["generic_slogan"] = generic
                 if c["ref"] not in guard:
                     guard[c["ref"]] = {"flag": False, "penalty": 1.0, "why": ""}
+    if v2 and ad is not None:
+        _interpretation_checks(concepts, guard, ad)
     reviews_now = cc.parse_critique({"reviews": reviews_raw}, {c["ref"] for c in concepts})
 
     def flagged(ref: int) -> bool:
@@ -999,10 +1251,11 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
         fresh_n = min(qm.CANDIDATE_CHUNK, max(4, 2 * (need - len(passing))))
         offset = len(concepts)
         assign = [
-            {"strategy": s.name, **({"interpretation": m} if m else {})}
-            for s, m in zip(
+            {"strategy": s.name, **({"interpretation": m} if m else {}), "lens": lens}
+            for s, m, lens in zip(
                 cs.assign(fresh_n, offset=offset),
                 adm.assign(fresh_n, ad, offset) if ad is not None else [""] * fresh_n,
+                ip.assign_lenses(fresh_n, offset=offset + 3),
                 strict=True,
             )
         ]
@@ -1042,6 +1295,8 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
             if g["flag"]:
                 guard[c["ref"]] = g
                 c["low_effort"] = {"objects": g["objects"], "why": g["why"]}
+        if fresh and ad is not None:
+            _interpretation_checks([*concepts, *fresh], guard, ad, only={c["ref"] for c in fresh})
         if fresh:
             status, structured = critique(fresh, "critique-redevelop")
             if status not in ("succeeded", "failed"):
@@ -1062,6 +1317,19 @@ def concept_stage(req: ArtRequest, req_fields: dict[str, Any], mode_name: str) -
     sel = select_step(req_fields, mode_name, plan, batch_dump, structured, batch_key)
     selected = sel["selected"]
     reviews = {int(k): v for k, v in sel["reviews"].items()}
+    if board_mode(req):
+        # The person chooses (ADR 0039): the strongest six go on the board with the
+        # critic's notes; nothing is rewritten or drawn until they decide.
+        board = board_step(req_fields, sel["ranked_ids"], out.get("study") or {}, plan)
+        out["status"] = "board"
+        out["board_id"] = board
+        out["concepts"] = {
+            "written": len(concepts),
+            "board_id": board,
+            "shown": [c["title"] for c in selected],
+            "niche": plan["niche"],
+        }
+        return out
     if v2:
         # The art director's review sent some concepts back: rewrite them before any image
         # is made (ADR 0033). Only the pieces that will be rendered are worth a call of

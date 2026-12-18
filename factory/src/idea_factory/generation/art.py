@@ -740,6 +740,11 @@ def art_generation(req_fields: dict[str, Any]) -> dict[str, Any]:
         summary["calls"] += stage["calls"]
         summary["concepts"] = stage.get("concepts")
         summary["rejected_briefs"] = stage["rejected"]
+        if stage["status"] == "board":
+            # A concept board (ADR 0039): the person chooses before anything is drawn.
+            summary["status"] = "board_ready"
+            summary["board_id"] = stage["board_id"]
+            return summary
         if stage["status"] != "ok":
             summary["status"] = stage["status"]
             return summary

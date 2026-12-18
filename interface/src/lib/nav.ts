@@ -24,9 +24,10 @@ export const SECTIONS: NavSection[] = [
     href: "/create",
     label: "Create",
     hint: "Make artwork, product designs, collections or business ideas",
-    paths: ["/create", "/generate"],
+    paths: ["/create", "/generate", "/concepts"],
     tabs: [
       { href: "/create", label: "Start something new" },
+      { href: "/concepts", label: "Concept boards" },
       { href: "/generate", label: "Runs and all controls", counters: ["areas"] },
     ],
     counters: ["areas"],
