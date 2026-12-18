@@ -902,6 +902,8 @@ class Results(BaseModel):
     # project, else its concept's), so a paired try-on keeps the back's headline.
     pair_slogan: str = ""
     pair_slogan_chosen: bool = False
+    # A "show me concepts first" run stops at a concept board (ADR 0039).
+    board_id: UUID | None = None
 
 
 def _tags(
@@ -1010,9 +1012,18 @@ def run_results(
         other_outputs=int(other[0]) if other else 0,
         pair_slogan=pair_slogan,
         pair_slogan_chosen=pair_chosen,
+        board_id=_board_of(ctx, run_id),
         note="Held pieces (quarantined by an exclusion) are listed with state 'quarantined' "
         "and stay out of projects until a person releases them.",
     )
+
+
+def _board_of(ctx: Any, run_id: UUID) -> UUID | None:
+    row = ctx.conn.execute(
+        "SELECT id FROM creative_board WHERE run_id = %s AND business_id = %s",
+        (run_id, ctx.business_id),
+    ).fetchone()
+    return row[0] if row else None
 
 
 # Slogans ---------------------------------------------------------------------------------

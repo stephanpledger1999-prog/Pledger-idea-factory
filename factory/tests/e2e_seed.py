@@ -65,6 +65,7 @@ def main() -> None:
             )
         art = _artwork_with_versions(conn, business)
         _direction_run(conn, business, art)
+        _board(conn, business)
         _dna(conn, business, art)
         _topics(conn, business)
         print(f"seeded {len(ideas)} ideas, 1 artwork with 2 versions, {len(TOPICS)} topics")
@@ -156,6 +157,45 @@ def _artwork_with_versions(conn: psycopg.Connection, business: Any) -> Any:
 # A finished run (no model call) whose one piece carries a slogan written beside the art, so
 # the Create results and their actions can be shown. Its id is fixed for the browser test.
 DIRECTION_RUN = "00000000-0000-4000-8000-0000000000e2"
+
+
+BOARD = "00000000-0000-4000-8000-0000000000b0"
+
+
+def _board(conn: psycopg.Connection, business: Any) -> None:
+    """A concept board with seven concepts: six shown, one waiting under More (ADR 0039)."""
+    conn.execute(
+        """INSERT INTO creative_board (id, business_id, title, request, config, study,
+               created_by) VALUES (%s, %s, 'Back print about training after heartbreak',
+               '{}', %s, %s, 'e2e-seed')""",
+        (
+            BOARD,
+            business,
+            Jsonb({"output_types": ["artwork"], "quantity": 2}),
+            Jsonb({"audience": "gym", "experiences": ["training after heartbreak"]}),
+        ),
+    )
+    lenses = ["body_language", "mythological", "moment_before_after", "historical",
+              "physical_transformation", "visual_contradiction", "human_behavior"]  # fmt: skip
+    for i, lens in enumerate(lenses):
+        concept = {
+            "title": f"Board concept {i}",
+            "visual_idea": f"A weathered marble figure, concept {i}.",
+            "human_experience": "training after heartbreak",
+            "hidden_meaning": "the body keeps what the heart lost",
+            "why_wear": "people who train through grief recognise it",
+            "lens": lens,
+            "subject_study": {"gaze": "lowered", "hands": "taping the wrist"},
+        }
+        conn.execute(
+            """INSERT INTO creative_concept (business_id, batch_key, ref, output_type, intent,
+                   quality_mode, title, strategy, concept, fingerprint, version, score,
+                   board_id, board_state, board_rank)
+               VALUES (%s, 'e2e-board', %s, 'artwork', 'art', 'deep_exploration', %s,
+                       'narrative', %s, '{}', 'e2e', %s, %s, %s, %s)""",
+            (business, i, concept["title"], Jsonb(concept), 8 - i * 0.3, BOARD,
+             "shown" if i < 6 else "more", i),
+        )  # fmt: skip
 
 
 def _direction_run(conn: psycopg.Connection, business: Any, art: Any) -> None:

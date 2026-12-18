@@ -1474,6 +1474,8 @@ _OWNED_TARGET = {
     "layout": "SELECT 1 FROM studio_layout WHERE id = %s AND business_id = %s",
     "brand": "SELECT 1 FROM brand WHERE id = %s AND business_id = %s",
     "direction": "SELECT 1 FROM creative_direction WHERE id = %s AND business_id = %s",
+    "board": "SELECT 1 FROM creative_board WHERE id = %s AND business_id = %s",
+    "concept": "SELECT 1 FROM creative_concept WHERE id = %s AND business_id = %s",
 }
 
 
@@ -1528,6 +1530,9 @@ def _check_job_targets(ctx: Ctx, body: m.JobRequest) -> None:
         targets.append((body.layout_id, "layout"))
     if body.kind == "brand_section":
         targets.append((body.subject_id, "brand"))
+    if body.kind == "board_action":
+        targets.append((body.board_id, "board"))
+        targets += [(c, "concept") for c in body.concept_ids]
     for value, what in targets:
         if value and not c.execute(_OWNED_TARGET[what], (value, ctx.business_id)).fetchone():
             raise HTTPException(404, f"no such {what}")

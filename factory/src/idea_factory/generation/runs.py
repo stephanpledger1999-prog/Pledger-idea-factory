@@ -208,6 +208,10 @@ class GenerationConfig(BaseModel):
     # imagery, anime influence, audience/subject/meaning, looks to avoid, reference
     # guidance and the garment it is designed for.
     art_direction: ArtDirection | None = None
+    # Creative interpretation (ADR 0039): show a board of concepts first and draw nothing
+    # until the person chooses; or draw concepts already chosen on a board.
+    concept_board: bool = False
+    chosen_concepts: list[UUID] = Field(default_factory=list, max_length=6)
 
     def art_quality(self) -> str:
         return "quick" if self.direct_image else self.quality_mode
@@ -216,6 +220,14 @@ class GenerationConfig(BaseModel):
     @classmethod
     def _unique(cls, v: list[str]) -> list[str]:
         return list(dict.fromkeys(v))
+
+    @model_validator(mode="after")
+    def _board(self) -> GenerationConfig:
+        if self.concept_board and self.art_quality() == "quick":
+            raise ValueError("a concept board needs a quality mode with concepts (not quick)")
+        if self.chosen_concepts and len(set(self.chosen_concepts)) != len(self.chosen_concepts):
+            raise ValueError("each chosen concept may appear once")
+        return self
 
     @field_validator("styles", "subjects", "palette")
     @classmethod

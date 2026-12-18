@@ -972,6 +972,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brand-studio/{brand_id}/creative-world": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Creative World */
+        get: operations["creative_world_api_brand_studio__brand_id__creative_world_get"];
+        /** Save World */
+        put: operations["save_world_api_brand_studio__brand_id__creative_world_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/brand-studio/{brand_id}/design": {
         parameters: {
             query?: never;
@@ -1435,6 +1453,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/concept-boards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Boards */
+        get: operations["list_boards_api_concept_boards_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concept-boards/lenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lenses
+         * @description The interpretation lenses and the quality gate, for the screens.
+         */
+        get: operations["lenses_api_concept_boards_lenses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concept-boards/{board_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Board */
+        get: operations["get_board_api_concept_boards__board_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concept-boards/{board_id}/act": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Act
+         * @description Explore one concept further, combine two to four, or refine one with the person's
+         *     own words. Runs as a job (two reasoning calls).
+         */
+        post: operations["act_api_concept_boards__board_id__act_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concept-boards/{board_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive */
+        post: operations["archive_api_concept_boards__board_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concept-boards/{board_id}/concepts/{concept_id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set State */
+        post: operations["set_state_api_concept_boards__board_id__concepts__concept_id__state_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concept-boards/{board_id}/draw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw
+         * @description Draw the chosen concepts: a run with the board's settings that writes no new
+         *     concepts (ADR 0039).
+         */
+        post: operations["draw_api_concept_boards__board_id__draw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control": {
         parameters: {
             query?: never;
@@ -1689,6 +1837,41 @@ export interface paths {
          * @description Remove one's own learned preferences: chosen ones, one scope, a project's, or all.
          */
         post: operations["reset_preferences_api_creative_preferences_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/remembered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remembered */
+        get: operations["remembered_api_creative_remembered_get"];
+        put?: never;
+        /** Remember */
+        post: operations["remember_api_creative_remembered_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/creative/remembered/{pref_id}/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forget */
+        post: operations["forget_api_creative_remembered__pref_id__forget_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5174,6 +5357,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActIn */
+        ActIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "explore" | "combine" | "refine";
+            /** Actor */
+            actor: string;
+            /** Concept Ids */
+            concept_ids: string[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** Acting */
         Acting: {
             /** Actor */
@@ -7334,6 +7534,33 @@ export interface components {
             /** Weekly Limit */
             weekly_limit: number;
         };
+        /**
+         * CreativeProfile
+         * @description An audience's psychology and, for a brand, the world its art draws from.
+         */
+        CreativeProfile: {
+            /**
+             * Audience
+             * @default
+             */
+            audience: string;
+            /** Avoid */
+            avoid?: string[];
+            /** Experiences */
+            experiences?: components["schemas"]["Experience"][];
+            /** Lens Weights */
+            lens_weights?: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Subject Notes */
+            subject_notes?: string[];
+            /** Vary */
+            vary?: string[];
+            /** Worlds */
+            worlds?: string[];
+        };
         /** CustomStyleIn */
         CustomStyleIn: {
             /** Actor */
@@ -7790,6 +8017,13 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** DrawIn */
+        DrawIn: {
+            /** Actor */
+            actor: string;
+            /** Concept Ids */
+            concept_ids: string[];
+        };
         /** DuplicateIn */
         DuplicateIn: {
             /** Actor */
@@ -7909,6 +8143,16 @@ export interface components {
             recent: components["schemas"]["Operation"][];
             /** Routes */
             routes: components["schemas"]["RouteRow"][];
+        };
+        /** Experience */
+        Experience: {
+            /** Name */
+            name: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
         /** ExtractIn */
         ExtractIn: {
@@ -8181,11 +8425,18 @@ export interface components {
             /** Brand Id */
             brand_id?: string | null;
             brand_options?: components["schemas"]["BrandOptions"] | null;
+            /** Chosen Concepts */
+            chosen_concepts?: string[];
             /**
              * Collection Name
              * @default
              */
             collection_name: string;
+            /**
+             * Concept Board
+             * @default false
+             */
+            concept_board: boolean;
             /**
              * Creative Freedom
              * @default 3
@@ -8612,11 +8863,17 @@ export interface components {
             artwork_id?: string | null;
             /** Asset Id */
             asset_id?: string | null;
+            /** Board Action */
+            board_action?: ("explore" | "combine" | "refine") | null;
+            /** Board Id */
+            board_id?: string | null;
             /**
              * Characters
              * @default 3
              */
             characters: number;
+            /** Concept Ids */
+            concept_ids?: string[];
             /**
              * Count
              * @default 1
@@ -8642,7 +8899,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails" | "analyze_dna" | "brand_section";
+            kind: "generate" | "visualize" | "make_art" | "qualify" | "develop" | "send_to_review" | "incubate_brand" | "create_universe" | "edit_asset" | "adapt" | "versions" | "discover_topics" | "create_run" | "analyze" | "expand_projects" | "research_equipment" | "plan_ideas" | "studio_pass" | "studio_mockup" | "review_art" | "write_slogans" | "study_references" | "extract_styles" | "style_thumbnails" | "analyze_dna" | "brand_section" | "board_action";
             /** Layout Id */
             layout_id?: string | null;
             /** Member Ids */
@@ -10651,19 +10908,6 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** RememberIn */
-        RememberIn: {
-            /** Actor */
-            actor: string;
-            blend: components["schemas"]["StyleBlend"];
-            /**
-             * Scope
-             * @enum {string}
-             */
-            scope: "person" | "project" | "collection" | "brand";
-            /** Scope Id */
-            scope_id?: string | null;
-        };
         /** Remembered */
         Remembered: {
             /** Blend */
@@ -10779,6 +11023,8 @@ export interface components {
         };
         /** Results */
         Results: {
+            /** Board Id */
+            board_id?: string | null;
             /** Config */
             config: {
                 [key: string]: unknown;
@@ -11634,6 +11880,16 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** StateIn */
+        StateIn: {
+            /** Actor */
+            actor: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "shown" | "chosen" | "rejected";
+        };
         /** Status */
         Status: {
             /** Assets */
@@ -12387,6 +12643,12 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** WorldIn */
+        WorldIn: {
+            /** Actor */
+            actor: string;
+            profile: components["schemas"]["CreativeProfile"];
+        };
         /** WriteSlogans */
         WriteSlogans: {
             /** Actor */
@@ -12416,6 +12678,25 @@ export interface components {
              */
             status: "active" | "retired";
         };
+        /** RememberIn */
+        idea_factory__api__boards__RememberIn: {
+            /** Actor */
+            actor: string;
+            /** Audience */
+            audience?: string | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Scope
+             * @default everything
+             * @enum {string}
+             */
+            scope: "brand" | "project" | "audience" | "everything";
+            /** Statement */
+            statement: string;
+        };
         /** StatusIn */
         idea_factory__api__brand_studio__StatusIn: {
             /** Actor */
@@ -12435,6 +12716,19 @@ export interface components {
             id: string;
             /** Type */
             type: string;
+        };
+        /** RememberIn */
+        idea_factory__api__visual_styles__RememberIn: {
+            /** Actor */
+            actor: string;
+            blend: components["schemas"]["StyleBlend"];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "person" | "project" | "collection" | "brand";
+            /** Scope Id */
+            scope_id?: string | null;
         };
         /** ItemRef */
         idea_factory__generation__runs__ItemRef: {
@@ -14301,6 +14595,76 @@ export interface operations {
             };
         };
     };
+    creative_world_api_brand_studio__brand_id__creative_world_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_world_api_brand_studio__brand_id__creative_world_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorldIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     brand_design_api_brand_studio__brand_id__design_post: {
         parameters: {
             query?: never;
@@ -15133,6 +15497,232 @@ export interface operations {
             };
         };
     };
+    list_boards_api_concept_boards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    lenses_api_concept_boards_lenses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    get_board_api_concept_boards__board_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    act_api_concept_boards__board_id__act_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_api_concept_boards__board_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_state_api_concept_boards__board_id__concepts__concept_id__state_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: string;
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draw_api_concept_boards__board_id__draw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     control_api_control_post: {
         parameters: {
             query?: never;
@@ -15627,6 +16217,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResetResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remembered_api_creative_remembered_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    remember_api_creative_remembered_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["idea_factory__api__boards__RememberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_api_creative_remembered__pref_id__forget_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pref_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -22347,7 +23031,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RememberIn"];
+                "application/json": components["schemas"]["idea_factory__api__visual_styles__RememberIn"];
             };
         };
         responses: {

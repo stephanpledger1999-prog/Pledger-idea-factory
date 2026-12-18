@@ -2899,6 +2899,7 @@ def build_parser() -> argparse.ArgumentParser:
     from idea_factory.cli_creative import add_commands
     from idea_factory.cli_dna import add_commands as add_dna_commands
     from idea_factory.cli_equipment import add_commands as add_equipment_commands
+    from idea_factory.cli_interpret import add_commands as add_interpret_commands
     from idea_factory.cli_rubric import add_commands as add_rubric_commands
     from idea_factory.cli_semantic import add_commands as add_semantic_commands
     from idea_factory.cli_studio import add_commands as add_studio_commands
@@ -2910,6 +2911,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_brand_commands(sub, image_args)
     add_semantic_commands(sub)
     add_rubric_commands(sub)
+    add_interpret_commands(sub)
     add_backup_commands(sub)
     return p
 

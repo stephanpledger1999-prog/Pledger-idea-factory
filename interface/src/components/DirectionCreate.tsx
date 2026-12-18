@@ -149,6 +149,9 @@ function Brief({
   const [variety, setVariety] = useState<Variety>(direction.variety as Variety);
   const [quantity, setQuantity] = useState(direction.quantity);
   const [quality, setQuality] = useState<NonNullable<GenConfig["quality_mode"]>>("balanced");
+  // "Show me concepts first" (ADR 0039): twelve directions are written and judged, the best
+  // six wait on a concept board, and nothing is drawn until the person chooses.
+  const [board, setBoard] = useState(false);
   const [carry, setCarry] = useState<Carry | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const [artKnowledge, setArtKnowledge] = useState<KnowledgePicks | null>(null);
@@ -158,6 +161,7 @@ function Brief({
     setArtKnowledge(ak && (ak.pin?.length || ak.avoid?.length) ? { pin: ak.pin ?? [], avoid: ak.avoid ?? [] } : null);
     const q = QUALITY_MODES.find((m) => m.value === cfg.quality_mode);
     if (q) setQuality(q.value as typeof quality);
+    setBoard(cfg.concept_board === true);
     const ad = cfg.art_direction as { controls?: Controls; interpretations?: string[] } | null | undefined;
     if (ad?.controls) setControls(ad.controls);
     if (ad?.interpretations) setMethods(ad.interpretations);
@@ -222,8 +226,18 @@ function Brief({
   const current = composed !== null && composedKey === key;
   const summary = edited ?? composed?.summary ?? "";
   const config = useMemo<GenConfig | null>(
-    () => (composed && current ? ({ ...composed.config, direction: summary, quality_mode: quality, art_knowledge: artKnowledge } as GenConfig) : null),
-    [composed, current, summary, quality, artKnowledge],
+    () =>
+      composed && current
+        ? ({
+            ...composed.config,
+            direction: summary,
+            // A board needs the concept stage, which the quick mode skips.
+            quality_mode: board && quality === "quick" ? "balanced" : quality,
+            art_knowledge: artKnowledge,
+            concept_board: board,
+          } as GenConfig)
+        : null,
+    [composed, current, summary, quality, artKnowledge, board],
   );
   const cfgKey = JSON.stringify(config);
   const latestCfg = useRef(cfgKey);
@@ -426,6 +440,16 @@ function Brief({
               </label>
             </div>
 
+            <label className="flex items-start gap-2 rounded-md border border-line p-2 text-sm" data-testid="concept-board-toggle">
+              <input type="checkbox" className="mt-1" checked={board} onChange={(e) => setBoard(e.target.checked)} />
+              <span>
+                Show me concepts first
+                <span className="block text-xs text-mute">
+                  Twelve different directions are written and judged; you see the best six with what each means and who it is for, and choose, combine, explore or refine them before anything is drawn. Costs two or three AI calls, no images.
+                </span>
+              </span>
+            </label>
+
             <label className="block text-sm">
               Keep the results in a project <span className="text-xs text-mute">(remembers this direction and your picks)</span>
               <select value={projectId ?? ""} onChange={(e) => onUrl({ ...url, direction: direction.id, project: e.target.value || null })} className={`${input} mt-1 w-full`} aria-label="Project">
@@ -524,7 +548,7 @@ function Brief({
               ))}
               <ErrorBox error={act.error} />
               <Button tone="gold" disabled={!operator || !config || !preview || act.busy || blocked || summary.trim().length === 0} onClick={() => void generate()}>
-                {blocked ? "Can't generate with these settings" : `Generate ${quantity}`}
+                {blocked ? "Can't generate with these settings" : board ? "Write concepts to choose from" : `Generate ${quantity}`}
               </Button>
               <p className="text-[11px] text-mute">{preview ? `Up to ${preview.estimated_calls} AI calls on your Claude and ChatGPT plans. ` : ""}Never a paid API.</p>
             </div>
@@ -583,7 +607,15 @@ function RunResults({ runId, direction, projectId, onCarry, onSettings }: { runI
             </label>
           ))}
         </div>
-        {res.data && res.data.results.length === 0 && (
+        {res.data?.board_id && (
+          <p className="rounded border border-gold/50 p-2 text-sm" data-testid="board-ready">
+            Your concepts are ready to choose from.{" "}
+            <Link href={`/concepts?id=${res.data.board_id}`} className="text-gold hover:underline">
+              Open the concept board
+            </Link>
+          </p>
+        )}
+        {res.data && res.data.results.length === 0 && !res.data.board_id && (
           <div className="text-sm text-mute">
             <p>{running ? "Working on it. Results appear here as each piece is finished." : "This run made no artwork."}</p>
             {!running && res.data.failure_reason && (

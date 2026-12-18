@@ -198,6 +198,10 @@ def _estimate(
     if executor == "mockups":
         return 3 * -(-sl.count // 10) + sl.count * (2 if visual else 1)
     if executor in ("art", "collection"):
+        if cfg.concept_board and not cfg.chosen_concepts:
+            return board_calls(cfg.art_quality())
+        if cfg.chosen_concepts:
+            return chosen_calls(sl.count, cfg.art_quality(), visual)
         return art_calls(sl.count, cfg.art_quality(), visual)
     if executor == "brand":
         return sl.count * brand_calls(visual)
@@ -229,6 +233,30 @@ def art_calls(count: int, quality_mode: str, visual: bool) -> int:
     per_piece = q.calls_per_piece() + looks
     redo = q.redo * max(2 + (1 if visual else 0), per_piece)
     return batches * (q.reasoning_calls() + study + 1 + extra) + count * (per_piece + redo)
+
+
+def board_calls(quality_mode: str) -> int:
+    """Most calls a concept-board slice can make (ADR 0039): the study, the board's
+    candidates written and critiqued in chunks, one redevelopment round and one rewrite,
+    and their exclusion check. Nothing is rendered."""
+    from idea_factory.generation.creative import engine
+    from idea_factory.generation.creative import modes as qm
+
+    q = qm.get(quality_mode)
+    return q.reasoning_calls() + 2 + 1 + q.candidate_calls(engine.BOARD_CANDIDATES) + 1
+
+
+def chosen_calls(count: int, quality_mode: str, visual: bool) -> int:
+    """Most calls drawing concepts chosen on a board can make (ADR 0039): per batch of up
+    to four, one art direction call and its exclusion check (no concepts are written or
+    critiqued); per piece, the render, review, refinements, looks and one redo."""
+    from idea_factory.generation.creative import modes as qm
+
+    q = qm.get(quality_mode)
+    looks = (1 + (q.refine if q.director else 0)) if visual else 0
+    per_piece = q.calls_per_piece() + looks
+    redo = q.redo * max(2 + (1 if visual else 0), per_piece)
+    return -(-count // 4) * 2 + count * (per_piece + redo)
 
 
 def universe_calls(visual: bool) -> int:
@@ -581,15 +609,56 @@ def run_art(
     status = "done"
     remaining = sl.count
     batch = 0
+    # A concept board (ADR 0039) is one batch of candidates whatever the quantity; chosen
+    # concepts are drawn in order, a batch at a time.
+    board = st.cfg.concept_board and not st.cfg.chosen_concepts
+    if board:
+        remaining = 1
+    chosen = [str(x) for x in st.cfg.chosen_concepts]
+    if chosen:
+        # On a resume, the concepts already drawn (linked to their artwork) are done.
+        done = {
+            str(r[0])
+            for r in rt.conn.execute(
+                "SELECT id FROM creative_concept WHERE id = ANY(%s) AND artwork_id IS NOT NULL",
+                ([UUID(x) for x in chosen],),
+            )
+        }
+        chosen = [x for x in chosen if x not in done]
+        if not chosen:
+            st.summary["chosen_already_drawn"] = True
+            return {"made": [], "excluded": [], "status": "done"}
+        # Every chosen concept is drawn in this one slice (_collapse_chosen), in the mode
+        # its board was written for, never redistributed by area.
+        remaining = min(sl.count, len(chosen))
+        row = rt.conn.execute(
+            """SELECT b.request->>'mode' FROM creative_concept c
+               JOIN creative_board b ON b.id = c.board_id WHERE c.id = %s""",
+            (UUID(chosen[0]),),
+        ).fetchone()
+        if row and row[0]:
+            mode = str(row[0])
+    drawn = 0
+
+    def cost(n: int) -> int:
+        if chosen:
+            return chosen_calls(n, st.cfg.art_quality(), visual)
+        return art_calls(n, st.cfg.art_quality(), visual)
+
     while remaining > 0:
         # The largest batch (up to four) whose worst case fits the run's call limit; the
         # rest waits for the next resume (ADR 0038 batches can make more calls per piece).
         room = st.cfg.max_external_calls - rt.calls_used
         count = min(4, remaining)
-        if art_calls(count, st.cfg.art_quality(), visual) > room:
+        if board:
+            # One batch of candidates, no renders: its own (smaller) worst case.
+            if board_calls(st.cfg.art_quality()) > room:
+                status = "call_limit"
+                break
+        elif cost(count) > room:
             # A collection's pieces are planned together, so it is never split.
             count = 0 if sl.output_type == "collections" else count
-        while count > 0 and art_calls(count, st.cfg.art_quality(), visual) > room:
+        while not board and count > 0 and cost(count) > room:
             count -= 1
         if count == 0:
             status = "call_limit"
@@ -625,6 +694,11 @@ def run_art(
             "eval_backend": rt.reasoning.backend,
             "eval_model": rt.reasoning.model,
         }
+        if board:
+            ctx["board"] = True
+        if chosen:
+            ctx["chosen_concepts"] = chosen[drawn : drawn + count]
+            drawn += count
         if st.cfg.novelty in ("variation", "combination") and refs["parent_artwork_id"]:
             ctx["parent_artwork_id"] = refs["parent_artwork_id"]
             ctx["relation"] = st.cfg.novelty
@@ -650,7 +724,11 @@ def run_art(
             "run_id": str(st.run_id),
             "run_ctx": ctx,
             "brand_id": str(st.brand_id) if st.brand_id and st.cfg.add_to_brand else None,
-            "universe_id": refs["universe_id"] if mode != "fan_art" else None,
+            # A board and its draw go through the concept stage, which a universe brief
+            # skips: a board run never draws before the person chooses (ADR 0039).
+            "universe_id": refs["universe_id"]
+            if mode != "fan_art" and not (board or chosen)
+            else None,
             "quality_mode": st.cfg.art_quality(),
             "output_type": sl.output_type,
             "areas": sl.areas,
@@ -668,6 +746,10 @@ def run_art(
         )
         if result.get("concepts"):
             st.summary.setdefault("concepts", []).append(result["concepts"])
+        if result.get("board_id"):
+            st.summary["board_id"] = result["board_id"]
+            status = "board_ready"
+            break
         for a in result.get("artworks", []):
             if a.get("replaced"):
                 continue  # kept in the library, replaced by a spare (ADR 0038)
@@ -691,7 +773,11 @@ def _art_engine(rt: Runtime, st: RunState) -> dict[str, Any]:
     critic, critic_model = cset.critic(rt.conn, rt.env)
     knowledge = st.cfg.art_knowledge
     return {
-        "engine": cset.engine_version(rt.conn, rt.env),
+        # Concept boards and drawing chosen concepts exist only in pipeline v2 (ADR 0039):
+        # "show me concepts first" must never fall back to drawing at once.
+        "engine": "v2"
+        if st.cfg.concept_board or st.cfg.chosen_concepts
+        else cset.engine_version(rt.conn, rt.env),
         "critic_backend": critic,
         "critic_model": critic_model,
         "art_knowledge": {"pin": list(knowledge.pin), "avoid": list(knowledge.avoid)}
@@ -1351,6 +1437,23 @@ def _remaining(rt: Runtime, st: RunState, slices: list[Slice]) -> list[Slice]:
     return left
 
 
+def _collapse_chosen(slices: list[Slice], cfg: GenerationConfig) -> list[Slice]:
+    """Chosen board concepts (ADR 0039) are drawn together in one slice sized to the
+    choice, so admission, resume accounting and made/asked all count the same pieces;
+    any other art slices of the plan are dropped (the board already decided the art)."""
+    if not cfg.chosen_concepts:
+        return slices
+    out: list[Slice] = []
+    kept = False
+    for sl in slices:
+        if EXECUTORS[sl.output_type][0] not in ("art", "collection"):
+            out.append(sl)
+        elif not kept:
+            out.append(replace(sl, count=len(cfg.chosen_concepts), areas=[], combine=False))
+            kept = True
+    return out
+
+
 def _execute(rt: Runtime, st: RunState) -> None:
     cfg = st.cfg
     tax, eff = run_constraints(rt.conn, st.run_id)
@@ -1376,6 +1479,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
     st.summary["visual_check"] = visual
     slices = eg.split_slices(expand_for_action(plan(cfg, eff), cfg, st.action), st.equipment)
     slices = [replace(s, no=i) for i, s in enumerate(slices)]
+    slices = _collapse_chosen(slices, cfg)
     _check_unchecked(rt, st, slices)
     _review_unreviewed(rt, st)
     slices = _remaining(rt, st, slices)
@@ -1399,6 +1503,15 @@ def _execute(rt: Runtime, st: RunState) -> None:
             mode = "open_exploration" if sl.output_type == "artwork" else mode
         if executor in IMAGE_NEEDED and rt.image is None:
             entry["status"] = "skipped: no image backend authorized"
+            continue
+        if (
+            executor in ("art", "collection")
+            and cfg.concept_board
+            and not cfg.chosen_concepts
+            and st.summary.get("board_id")
+        ):
+            # One board per run (ADR 0039): its concepts are drawn with one request.
+            entry["status"] = "skipped: this run's concepts are already on its board"
             continue
         wanted = sl.count
         allow = allowance(rt.conn, rt.env, mode, rt.business, wanted)
@@ -1558,6 +1671,8 @@ def _execute(rt: Runtime, st: RunState) -> None:
     if st.stopped:
         st.summary["stopped"] = st.stopped
         status = "stopped" if made == 0 else "partial"
+    elif (st.summary.get("board_id") or st.summary.get("chosen_already_drawn")) and made == 0:
+        status = "done"  # the concepts wait on their board for the person (ADR 0039)
     elif made == 0:
         status = "failed"
     elif made < asked or shortfalls:
