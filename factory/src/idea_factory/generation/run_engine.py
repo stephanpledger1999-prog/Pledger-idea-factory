@@ -628,7 +628,17 @@ def run_art(
         if not chosen:
             st.summary["chosen_already_drawn"] = True
             return {"made": [], "excluded": [], "status": "done"}
-        remaining = min(remaining, len(chosen)) if remaining else len(chosen)
+        # Every chosen concept is drawn in this one slice, in the mode its board was
+        # written for (a run's later slices are skipped), never redistributed by area.
+        remaining = len(chosen)
+        st.summary["chosen_drawn_in_slice"] = sl.no
+        row = rt.conn.execute(
+            """SELECT b.request->>'mode' FROM creative_concept c
+               JOIN creative_board b ON b.id = c.board_id WHERE c.id = %s""",
+            (UUID(chosen[0]),),
+        ).fetchone()
+        if row and row[0]:
+            mode = str(row[0])
     drawn = 0
 
     def cost(n: int) -> int:
@@ -1485,6 +1495,13 @@ def _execute(rt: Runtime, st: RunState) -> None:
         ):
             # One board per run (ADR 0039): its concepts are drawn with one request.
             entry["status"] = "skipped: this run's concepts are already on its board"
+            continue
+        if (
+            executor in ("art", "collection")
+            and cfg.chosen_concepts
+            and st.summary.get("chosen_drawn_in_slice") not in (None, sl.no)
+        ):
+            entry["status"] = "skipped: the chosen concepts are drawn in one slice"
             continue
         wanted = sl.count
         allow = allowance(rt.conn, rt.env, mode, rt.business, wanted)

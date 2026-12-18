@@ -337,7 +337,16 @@ def store_step(
         for ref, found in ip.checks(
             # The concepts they came from compete too (a restyle of its own source is a
             # surface variant); their refs are kept apart from the new ones.
-            [*({**c, "ref": -1 - i} for i, c in enumerate(prep["concepts"])), *concepts],
+            # A refinement keeps its parent's subject and composition on purpose, so it is
+            # only compared with the board's own candidates, not with its parent.
+            [
+                *(
+                    {**c, "ref": -1 - i}
+                    for i, c in enumerate(prep["concepts"])
+                    if fields["action"] != "refine"
+                ),
+                *concepts,
+            ],
             props_wanted=prep["props_wanted"],
         ).items()
         if ref in {c["ref"] for c in concepts}
