@@ -8,6 +8,9 @@ import { useAction, useData, useOperator } from "@/lib/hooks";
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, cx, input, when } from "@/components/ui";
 import { ORIGIN_LABEL, REFINE_EXAMPLES, SUBJECT_LABEL, type BoardConcept, type BoardDetail, type BoardSummary, type Reading } from "@/lib/boards";
 
+// One draw makes at most six pieces (the API's limit).
+const MAX_DRAW = 6;
+
 const ROWS: [keyof BoardConcept["card"], string][] = [
   ["human_experience", "Human experience"],
   ["artistic_direction", "Artistic direction"],
@@ -46,6 +49,7 @@ function ConceptCard({
   onExplore,
   onRefine,
   busy,
+  full,
 }: {
   c: BoardConcept;
   titles: Map<string, string>;
@@ -55,6 +59,7 @@ function ConceptCard({
   onExplore: () => void;
   onRefine: (note: string) => void;
   busy: boolean;
+  full: boolean;
 }) {
   const [refining, setRefining] = useState(false);
   const [note, setNote] = useState("");
@@ -138,7 +143,9 @@ function ConceptCard({
             {c.state === "chosen" ? (
               <Button onClick={() => onState("shown")} disabled={busy}>Unchoose</Button>
             ) : (
-              <Button tone="gold" onClick={() => onState("chosen")} disabled={busy}>Choose</Button>
+              <Button tone="gold" onClick={() => onState("chosen")} disabled={busy || full} title={full ? "Six are chosen: draw them, or unchoose one" : undefined}>
+                Choose
+              </Button>
             )}
             <Button onClick={onExplore} disabled={busy} title="Four fundamentally different interpretations of this one">
               Explore further
@@ -193,7 +200,12 @@ function Board({ id }: { id: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const act = useAction();
-  const data = useData(() => get<BoardDetail>(`/concept-boards/${id}`), [id], job ? 4000 : 0);
+  // Poll while a job writes concepts or a draw run is still making the chosen ones.
+  const [drawing, setDrawing] = useState(false);
+  const data = useData(() => get<BoardDetail>(`/concept-boards/${id}`), [id, job, drawing], job || drawing ? 4000 : 0);
+  useEffect(() => {
+    setDrawing((data.data?.draw_runs ?? []).some((r) => r.status === "queued" || r.status === "running"));
+  }, [data.data]);
   const jobs = useData(() => (job ? get<Job[]>("/jobs") : Promise.resolve([] as Job[])), [job], job ? 3000 : 0);
   useEffect(() => {
     const j = jobs.data?.find((x) => x.id === job);
@@ -211,6 +223,7 @@ function Board({ id }: { id: string }) {
   const more = concepts.filter((c) => c.state === "more" && !c.artwork_id);
   const rejected = concepts.filter((c) => c.state === "rejected" && !c.artwork_id);
   const toDraw = concepts.filter((c) => c.state === "chosen" && !c.artwork_id);
+  const full = toDraw.length >= MAX_DRAW;
   const busy = act.busy || job !== null;
 
   const setState = (cid: string, state: "shown" | "chosen" | "rejected") =>
@@ -227,7 +240,8 @@ function Board({ id }: { id: string }) {
     });
   const draw = () =>
     act.run(async () => {
-      await send("POST", `/concept-boards/${id}/draw`, { actor: operator, concept_ids: toDraw.map((c) => c.id) });
+      await send("POST", `/concept-boards/${id}/draw`, { actor: operator, concept_ids: toDraw.slice(0, MAX_DRAW).map((c) => c.id) });
+      setDrawing(true);
       data.reload();
     });
   const forget = (pid: string) =>
@@ -241,6 +255,7 @@ function Board({ id }: { id: string }) {
       c={c}
       titles={titles}
       busy={busy}
+      full={full}
       selected={selected.includes(c.id)}
       onSelect={() => setSelected((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id].slice(-4)))}
       onState={(s) => void setState(c.id, s)}
@@ -278,6 +293,8 @@ function Board({ id }: { id: string }) {
               Combine {selected.length >= 2 ? selected.length : ""} selected
             </Button>
             {job && <Badge tone="gold">writing and judging new concepts…</Badge>}
+            {drawing && <Badge tone="gold">drawing…</Badge>}
+            {full && <span className="text-xs text-mute">Six chosen: one draw makes up to six.</span>}
           </div>
           {jobNote && <p className="text-xs text-warn">{jobNote}</p>}
           <ErrorBox error={act.error} />

@@ -146,3 +146,13 @@ def test_gym_psychology_and_brand_world() -> None:
     # A profile ignores unknown lenses and clamps weights.
     p = psy.CreativeProfile(name="xx", lens_weights={"mythological": 9, "nope": 2})
     assert p.lens_weights == {"mythological": 3}
+
+
+def test_board_and_draw_fit_the_default_call_limit() -> None:
+    from idea_factory.generation import run_engine as re_
+
+    for q in ("balanced", "high_quality", "deep_exploration", "brand_consistent"):
+        assert re_.board_calls(q) <= 40, q
+        assert re_.chosen_calls(6, q, True) < re_.art_calls(6, q, True), q
+    assert re_.chosen_calls(6, "balanced", False) <= 40
+    assert re_.chosen_calls(6, "deep_exploration", False) <= 40

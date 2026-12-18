@@ -18,6 +18,9 @@ from idea_factory.knowledge import interpretation_store as ist
 router = APIRouter(prefix="/api")
 
 
+MAX_DRAW = 6  # pieces one draw makes at most
+
+
 def _board(ctx: Any, board_id: UUID) -> dict[str, Any]:
     b = ist.board(ctx.conn, ctx.business_id, board_id)
     if b is None:
@@ -90,6 +93,14 @@ class StateIn(Acting):
 def set_state(board_id: UUID, concept_id: UUID, body: StateIn, ctx: DB) -> dict[str, Any]:
     actor = ctx.actor(body.actor)
     _board(ctx, board_id)
+    if body.state == "chosen":
+        n = ctx.conn.execute(
+            """SELECT count(*) FROM creative_concept WHERE board_id = %s AND id <> %s
+               AND board_state = 'chosen' AND artwork_id IS NULL""",
+            (board_id, concept_id),
+        ).fetchone()
+        if n and n[0] >= MAX_DRAW:
+            raise HTTPException(409, "six are chosen: draw them, or unchoose one first")
     try:
         ist.set_state(ctx.conn, board_id, concept_id, body.state)
     except ist.BoardError as exc:
@@ -146,7 +157,7 @@ def act(board_id: UUID, body: ActIn, ctx: DB) -> dict[str, Any]:
 
 
 class DrawIn(Acting):
-    concept_ids: list[UUID] = Field(min_length=1, max_length=6)
+    concept_ids: list[UUID] = Field(min_length=1, max_length=MAX_DRAW)
 
 
 @router.post("/concept-boards/{board_id}/draw")

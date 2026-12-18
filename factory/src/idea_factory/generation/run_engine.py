@@ -200,6 +200,8 @@ def _estimate(
     if executor in ("art", "collection"):
         if cfg.concept_board and not cfg.chosen_concepts:
             return board_calls(cfg.art_quality())
+        if cfg.chosen_concepts:
+            return chosen_calls(sl.count, cfg.art_quality(), visual)
         return art_calls(sl.count, cfg.art_quality(), visual)
     if executor == "brand":
         return sl.count * brand_calls(visual)
@@ -242,6 +244,19 @@ def board_calls(quality_mode: str) -> int:
 
     q = qm.get(quality_mode)
     return q.reasoning_calls() + 2 + 1 + q.candidate_calls(engine.BOARD_CANDIDATES) + 1
+
+
+def chosen_calls(count: int, quality_mode: str, visual: bool) -> int:
+    """Most calls drawing concepts chosen on a board can make (ADR 0039): per batch of up
+    to four, one art direction call and its exclusion check (no concepts are written or
+    critiqued); per piece, the render, review, refinements, looks and one redo."""
+    from idea_factory.generation.creative import modes as qm
+
+    q = qm.get(quality_mode)
+    looks = (1 + (q.refine if q.director else 0)) if visual else 0
+    per_piece = q.calls_per_piece() + looks
+    redo = q.redo * max(2 + (1 if visual else 0), per_piece)
+    return -(-count // 4) * 2 + count * (per_piece + redo)
 
 
 def universe_calls(visual: bool) -> int:
@@ -615,6 +630,12 @@ def run_art(
             return {"made": [], "excluded": [], "status": "done"}
         remaining = min(remaining, len(chosen)) if remaining else len(chosen)
     drawn = 0
+
+    def cost(n: int) -> int:
+        if chosen:
+            return chosen_calls(n, st.cfg.art_quality(), visual)
+        return art_calls(n, st.cfg.art_quality(), visual)
+
     while remaining > 0:
         # The largest batch (up to four) whose worst case fits the run's call limit; the
         # rest waits for the next resume (ADR 0038 batches can make more calls per piece).
@@ -625,10 +646,10 @@ def run_art(
             if board_calls(st.cfg.art_quality()) > room:
                 status = "call_limit"
                 break
-        elif art_calls(count, st.cfg.art_quality(), visual) > room:
+        elif cost(count) > room:
             # A collection's pieces are planned together, so it is never split.
             count = 0 if sl.output_type == "collections" else count
-        while not board and count > 0 and art_calls(count, st.cfg.art_quality(), visual) > room:
+        while not board and count > 0 and cost(count) > room:
             count -= 1
         if count == 0:
             status = "call_limit"
@@ -694,7 +715,11 @@ def run_art(
             "run_id": str(st.run_id),
             "run_ctx": ctx,
             "brand_id": str(st.brand_id) if st.brand_id and st.cfg.add_to_brand else None,
-            "universe_id": refs["universe_id"] if mode != "fan_art" else None,
+            # A board and its draw go through the concept stage, which a universe brief
+            # skips: a board run never draws before the person chooses (ADR 0039).
+            "universe_id": refs["universe_id"]
+            if mode != "fan_art" and not (board or chosen)
+            else None,
             "quality_mode": st.cfg.art_quality(),
             "output_type": sl.output_type,
             "areas": sl.areas,
