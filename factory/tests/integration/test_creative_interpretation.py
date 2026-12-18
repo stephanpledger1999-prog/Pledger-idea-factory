@@ -15,9 +15,9 @@ from uuid import UUID
 import psycopg
 import pytest
 
-from tests.integration.test_cli_images import _cli, _codex
+from tests.integration.test_cli_images import _cli
 from tests.integration.test_cli_slice import fake_cli  # noqa: F401 - fixture
-from tests.integration.test_creative_projects import _create, _last_run, _ready
+from tests.integration.test_creative_projects import _codex, _create, _last_run, _ready
 
 pytestmark = pytest.mark.integration
 
@@ -158,3 +158,23 @@ def test_board_refine_explore_combine_draw(  # type: ignore[no-untyped-def]
             ([UUID(x) for x in chosen],),
         ).fetchall()
         assert len(linked) == 2
+
+    # Drawing the same concepts again (as a resumed run would) draws nothing twice.
+    record = _codex(fake_cli, "ok")
+    out = _create(
+        db_url,
+        fake_cli,
+        {
+            "output_types": ["artwork"],
+            "quantity": 2,
+            "quality_mode": "deep_exploration",
+            "direction": BOARD_CFG["direction"],
+            "chosen_concepts": chosen,
+        },
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "Run" in out.stdout
+    assert "done" in out.stdout
+    assert not record.exists() or not [
+        c for c in json.loads(record.read_text()) if c["stdin"].startswith("$imagegen")
+    ], out.stdout

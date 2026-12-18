@@ -601,6 +601,18 @@ def run_art(
         remaining = 1
     chosen = [str(x) for x in st.cfg.chosen_concepts]
     if chosen:
+        # On a resume, the concepts already drawn (linked to their artwork) are done.
+        done = {
+            str(r[0])
+            for r in rt.conn.execute(
+                "SELECT id FROM creative_concept WHERE id = ANY(%s) AND artwork_id IS NOT NULL",
+                ([UUID(x) for x in chosen],),
+            )
+        }
+        chosen = [x for x in chosen if x not in done]
+        if not chosen:
+            st.summary["chosen_already_drawn"] = True
+            return {"made": [], "excluded": [], "status": "done"}
         remaining = min(remaining, len(chosen)) if remaining else len(chosen)
     drawn = 0
     while remaining > 0:
@@ -727,7 +739,11 @@ def _art_engine(rt: Runtime, st: RunState) -> dict[str, Any]:
     critic, critic_model = cset.critic(rt.conn, rt.env)
     knowledge = st.cfg.art_knowledge
     return {
-        "engine": cset.engine_version(rt.conn, rt.env),
+        # Concept boards and drawing chosen concepts exist only in pipeline v2 (ADR 0039):
+        # "show me concepts first" must never fall back to drawing at once.
+        "engine": "v2"
+        if st.cfg.concept_board or st.cfg.chosen_concepts
+        else cset.engine_version(rt.conn, rt.env),
         "critic_backend": critic,
         "critic_model": critic_model,
         "art_knowledge": {"pin": list(knowledge.pin), "avoid": list(knowledge.avoid)}
@@ -1603,7 +1619,7 @@ def _execute(rt: Runtime, st: RunState) -> None:
     if st.stopped:
         st.summary["stopped"] = st.stopped
         status = "stopped" if made == 0 else "partial"
-    elif st.summary.get("board_id") and made == 0:
+    elif (st.summary.get("board_id") or st.summary.get("chosen_already_drawn")) and made == 0:
         status = "done"  # the concepts wait on their board for the person (ADR 0039)
     elif made == 0:
         status = "failed"
