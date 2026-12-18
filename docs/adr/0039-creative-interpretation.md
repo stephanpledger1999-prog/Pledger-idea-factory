@@ -95,4 +95,6 @@ usual render and review per chosen concept. Nothing uses a paid API.
 - Refining an already drawn image in words ("darker without changing the composition" on
   the artwork itself) still goes through Studio area edits; the board refines concepts.
 - Editing a brand's creative world on screen (the API exists; the CLI sets it).
+- Board-only runs still need an authorised image route (the runtime is set up for
+  drawing); writing a board while image generation is paused is not supported yet.
 - Lens and gate calibration against Stephan's and Dani's choices on boards.
