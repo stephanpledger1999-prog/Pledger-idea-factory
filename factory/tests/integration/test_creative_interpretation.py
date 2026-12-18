@@ -23,7 +23,9 @@ pytestmark = pytest.mark.integration
 
 BOARD_CFG = {
     "output_types": ["artwork"],
-    "quantity": 3,
+    # Six pieces would not fit the default 40-call limit if rendered; a board renders
+    # nothing, so it is admitted.
+    "quantity": 6,
     "quality_mode": "deep_exploration",
     "direction": "Back print for people who train after heartbreak, gym culture.",
     "concept_board": True,
@@ -75,6 +77,9 @@ def test_board_refine_explore_combine_draw(  # type: ignore[no-untyped-def]
         assert board[0] == run_id
         assert board[1]["audience"] == "gym"
 
+        # The person chose the first before refining it: the choice moves to the rewrite.
+        c.execute("UPDATE creative_concept SET board_state = 'chosen' WHERE id = %s", (first,))
+
     # Refine in the person's own words: one call reads it, one judges the rewrite.
     out = _cli(
         db_url, fake_cli, "board-act", "--board", str(board_id), "--action", "refine",
@@ -90,7 +95,7 @@ def test_board_refine_explore_combine_draw(  # type: ignore[no-untyped-def]
         assert by_id[first][1] == "more"  # the original waits under More
         refined = [r for r in rows if r[4].get("kind") == "refine"]
         assert len(refined) == 1
-        assert refined[0][1] == "shown"
+        assert refined[0][1] == "chosen"  # the choice moved to the rewrite
         assert refined[0][4]["from"] == [first]
         assert refined[0][4]["reading"]["preserve"] == ["subject", "composition", "words"]
         prefs = c.execute("SELECT scope, statement, active FROM creative_preference").fetchall()

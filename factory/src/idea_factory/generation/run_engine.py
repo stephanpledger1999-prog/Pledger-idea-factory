@@ -198,6 +198,8 @@ def _estimate(
     if executor == "mockups":
         return 3 * -(-sl.count // 10) + sl.count * (2 if visual else 1)
     if executor in ("art", "collection"):
+        if cfg.concept_board and not cfg.chosen_concepts:
+            return board_calls(cfg.art_quality())
         return art_calls(sl.count, cfg.art_quality(), visual)
     if executor == "brand":
         return sl.count * brand_calls(visual)
@@ -229,6 +231,17 @@ def art_calls(count: int, quality_mode: str, visual: bool) -> int:
     per_piece = q.calls_per_piece() + looks
     redo = q.redo * max(2 + (1 if visual else 0), per_piece)
     return batches * (q.reasoning_calls() + study + 1 + extra) + count * (per_piece + redo)
+
+
+def board_calls(quality_mode: str) -> int:
+    """Most calls a concept-board slice can make (ADR 0039): the study, the board's
+    candidates written and critiqued in chunks, one redevelopment round and one rewrite,
+    and their exclusion check. Nothing is rendered."""
+    from idea_factory.generation.creative import engine
+    from idea_factory.generation.creative import modes as qm
+
+    q = qm.get(quality_mode)
+    return q.reasoning_calls() + 2 + 1 + q.candidate_calls(engine.BOARD_CANDIDATES) + 1
 
 
 def universe_calls(visual: bool) -> int:
@@ -595,10 +608,15 @@ def run_art(
         # rest waits for the next resume (ADR 0038 batches can make more calls per piece).
         room = st.cfg.max_external_calls - rt.calls_used
         count = min(4, remaining)
-        if art_calls(count, st.cfg.art_quality(), visual) > room:
+        if board:
+            # One batch of candidates, no renders: its own (smaller) worst case.
+            if board_calls(st.cfg.art_quality()) > room:
+                status = "call_limit"
+                break
+        elif art_calls(count, st.cfg.art_quality(), visual) > room:
             # A collection's pieces are planned together, so it is never split.
             count = 0 if sl.output_type == "collections" else count
-        while count > 0 and art_calls(count, st.cfg.art_quality(), visual) > room:
+        while not board and count > 0 and art_calls(count, st.cfg.art_quality(), visual) > room:
             count -= 1
         if count == 0:
             status = "call_limit"
@@ -1417,6 +1435,15 @@ def _execute(rt: Runtime, st: RunState) -> None:
             mode = "open_exploration" if sl.output_type == "artwork" else mode
         if executor in IMAGE_NEEDED and rt.image is None:
             entry["status"] = "skipped: no image backend authorized"
+            continue
+        if (
+            executor in ("art", "collection")
+            and cfg.concept_board
+            and not cfg.chosen_concepts
+            and st.summary.get("board_id")
+        ):
+            # One board per run (ADR 0039): its concepts are drawn with one request.
+            entry["status"] = "skipped: this run's concepts are already on its board"
             continue
         wanted = sl.count
         allow = allowance(rt.conn, rt.env, mode, rt.business, wanted)

@@ -168,6 +168,14 @@ def draw(board_id: UUID, body: DrawIn, ctx: DB) -> dict[str, Any]:
         raise HTTPException(404, "a concept is not on this board")
     if any(r[1] for r in rows):
         raise HTTPException(409, "a chosen concept is already drawn")
+    pending = ctx.conn.execute(
+        """SELECT 1 FROM generation_run
+           WHERE business_id = %s AND config->'chosen_concepts' ?| %s
+             AND status IN ('queued', 'running', 'partial', 'stopped')""",
+        (ctx.business_id, [str(i) for i in ids]),
+    ).fetchone()
+    if pending:
+        raise HTTPException(409, "a chosen concept is already being drawn")
     cfg_raw = dict(b["config"] or {})
     if not cfg_raw:
         raise HTTPException(409, "this board has no run settings to draw with")

@@ -153,8 +153,8 @@ def concepts_by_id(
 ) -> list[dict[str, Any]]:
     """Stored concepts (with their review) in the order asked, for drawing them."""
     rows = conn.execute(
-        """SELECT id, concept, fingerprint, review, score, board_id FROM creative_concept
-           WHERE business_id = %s AND id = ANY(%s)""",
+        """SELECT id, concept, fingerprint, review, score, board_id, artwork_id
+           FROM creative_concept WHERE business_id = %s AND id = ANY(%s)""",
         (business, ids),
     ).fetchall()
     found = {
@@ -165,6 +165,7 @@ def concepts_by_id(
             "stored_review": r[3],
             "stored_score": float(r[4]) if r[4] is not None else None,
             "board_id": str(r[5]) if r[5] else None,
+            "artwork_id": str(r[6]) if r[6] else None,
         }
         for r in rows
     }

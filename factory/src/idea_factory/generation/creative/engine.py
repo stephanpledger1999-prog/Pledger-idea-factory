@@ -611,7 +611,11 @@ def chosen_step(req_fields: dict[str, Any]) -> dict[str, Any]:
     req = ArtRequest(**req_fields)
     ids = [UUID(x) for x in chosen_ids(req)]
     with _db() as conn:
-        found = ist.concepts_by_id(conn, UUID(req.business_id), ids)
+        # A concept another draw already linked to its artwork is not drawn twice.
+        found = [
+            c for c in ist.concepts_by_id(conn, UUID(req.business_id), ids)
+            if not c.pop("artwork_id", None)
+        ]  # fmt: skip
     selected: list[dict[str, Any]] = []
     reviews: dict[str, Any] = {}
     for i, c in enumerate(found):

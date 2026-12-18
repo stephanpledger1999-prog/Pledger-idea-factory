@@ -4,6 +4,7 @@ card, audience psychology and the Shredded Empire creative world."""
 from __future__ import annotations
 
 import json
+import re
 from importlib import resources
 
 from idea_factory.generation.creative import concepts as cc
@@ -21,8 +22,28 @@ def test_lenses_cover_all_ten_and_weights_repeat_favourites() -> None:
         > weighted.count("historical")
         > weighted.count("human_behavior")
     )
-    # Every lens still comes up once before any repeat.
+    # Every lens still comes up once before any repeat, from every starting point.
     assert len(set(weighted[:10])) == 10
+    raw = (
+        resources.files("idea_factory.generation.creative")
+        .joinpath("profiles/shredded_empire.json")
+        .read_text()
+    )
+    brand = psy.CreativeProfile.model_validate(json.loads(raw)).lens_weights
+    assert brand
+    for offset in range(10):
+        assert set(ip.assign_lenses(12, offset=offset, weights=brand)) == set(ip.LENSES)
+
+
+def test_refine_schema_resolves_every_reference() -> None:
+    from idea_factory.generation.creative import board
+
+    schema = board.refine_schema()
+    text = json.dumps(schema)
+    refs = set(re.findall(r'"#/\$defs/([A-Za-z_]+)"', text))
+    assert "Lasting" in refs
+    assert refs <= set(schema["$defs"])
+    assert "$defs" not in schema["properties"]["reading"]
 
 
 def _c(ref: int, subject: str, comp: str, lens: str = "", **extra: object) -> dict:

@@ -62,15 +62,19 @@ class Reading(BaseModel):
 
 
 def refine_schema() -> dict[str, Any]:
+    """The reading and the concept in one schema; every definition at the root, where
+    `#/$defs/...` references resolve."""
     concept = cc.concept_schema()
+    reading = Reading.model_json_schema()
+    defs = {**concept.get("$defs", {}), **reading.pop("$defs", {})}
     return {
         "type": "object",
         "properties": {
-            "reading": Reading.model_json_schema(),
+            "reading": reading,
             "concepts": concept["properties"]["concepts"],
         },
         "required": ["reading", "concepts"],
-        "$defs": concept.get("$defs", {}),
+        "$defs": defs,
     }
 
 
@@ -78,7 +82,7 @@ def _clean(c: dict[str, Any]) -> dict[str, Any]:
     """A stored concept as the model should see it."""
     drop = {
         "selection", "concept_id", "low_effort", "generic_slogan", "surface_variant_of",
-        "obvious_prop", "revision", "redeveloped", "template", "board",
+        "obvious_prop", "revision", "redeveloped", "template", "board", "artwork_id",
     }  # fmt: skip
     return {k: v for k, v in c.items() if k not in drop}
 
@@ -249,7 +253,11 @@ def prepare_step(fields: dict[str, Any]) -> dict[str, Any]:
         brief, study, development, ad = context(req, board, conn)
     settings = adm.settings_text(ad)
     concepts = [
-        {k: v for k, v in c.items() if k not in ("stored_review", "stored_score", "board_id")}
+        {
+            k: v
+            for k, v in c.items()
+            if k not in ("stored_review", "stored_score", "board_id", "artwork_id")
+        }
         for c in found
     ]
     action = fields["action"]
@@ -374,11 +382,20 @@ def store_step(
         saved: list[dict[str, str]] = []
         if fields["action"] == "refine":
             # The refined concept takes the original's place; the original waits under More.
-            conn.execute(
-                """UPDATE creative_concept SET board_state = 'more'
-                   WHERE id = %s AND board_id = %s AND board_state = 'shown'""",
+            # A chosen original passes its choice to the refinement, so a draw uses it.
+            was = conn.execute(
+                """UPDATE creative_concept c SET board_state = 'more'
+                   FROM creative_concept o
+                   WHERE c.id = o.id AND c.id = %s AND c.board_id = %s
+                     AND c.artwork_id IS NULL AND c.board_state IN ('shown', 'chosen')
+                   RETURNING o.board_state""",
                 (UUID(fields["concept_ids"][0]), board_id),
-            )
+            ).fetchone()
+            if was and was[0] == "chosen":
+                conn.execute(
+                    "UPDATE creative_concept SET board_state = 'chosen' WHERE id = %s",
+                    (UUID(ids[concepts[0]["ref"]]),),
+                )
             for item in (reading or {}).get("lasting") or []:
                 scope, where = _scope(item["scope"], prep)
                 pid = ist.add_preference(

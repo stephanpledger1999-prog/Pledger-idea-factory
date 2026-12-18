@@ -101,14 +101,15 @@ def assign_lenses(n: int, offset: int = 0, weights: dict[str, int] | None = None
 
     `weights` (a brand's or audience's favourite lenses, 1..3) repeats a lens in the
     rotation, so favoured lenses come up more often without crowding the others out."""
-    order: list[str] = []
-    for key in LENSES:
-        order += [key] * max(1, min(3, int((weights or {}).get(key, 1))))
-    # Spread repeats apart: every lens once, then the second copies, then the third.
-    spread: list[str] = []
-    for round_ in range(3):
-        spread += [k for k in LENSES if order.count(k) > round_]
-    return [spread[(offset + i) % len(spread)] for i in range(n)]
+    keys = list(LENSES)
+    # Every lens once (rotated by `offset`), then the favoured lenses' extra copies, then
+    # the whole rotation again: ten or more candidates always cover all ten lenses.
+    first = [keys[(offset + i) % len(keys)] for i in range(len(keys))]
+    extra: list[str] = []
+    for round_ in (2, 3):
+        extra += [k for k in first if int((weights or {}).get(k, 1)) >= round_]
+    cycle = first + extra
+    return [cycle[i % len(cycle)] for i in range(n)]
 
 
 class SubjectStudy(BaseModel):
